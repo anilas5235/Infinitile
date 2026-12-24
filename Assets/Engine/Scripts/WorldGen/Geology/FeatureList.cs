@@ -1338,7 +1338,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < features.Count; i++){
                 string[] needs = (FeatureShape)features.Types[i].Shape switch{
                     FeatureShape.Doline => new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.SurfaceUnfeatured },
-                    FeatureShape.Highlight => new[]{ GraphOutputs.SurfaceUnfeatured, GraphOutputs.CaveVolcanic, GraphOutputs.CaveIce, GraphOutputs.CaveMossy, GraphOutputs.CaveKarst },
+                    FeatureShape.Highlight => new[]{ GraphOutputs.SurfaceUnfeatured, GraphOutputs.PreliminarySurface, GraphOutputs.ProvinceA, GraphOutputs.ProvinceB, GraphOutputs.CaveVolcanic, GraphOutputs.CaveIce, GraphOutputs.CaveMossy, GraphOutputs.CaveKarst },
                     _ => Array.Empty<string>()
                 };
                 foreach (string name in needs){
@@ -1346,6 +1346,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                     string missing = $"feature row \"{features.Types[i].Name}\" needs the graph's output \"{name}\"";
                     problems = problems == null ? missing : problems + "\n" + missing;
                 }
+
+                if (features.Types[i].Shape != (byte)FeatureShape.Highlight || Density.DensityTerrainGraph.NoiseEntryOf(graph.Tables, Density.DensityTerrainGraph.CaveSystemNoise) >= 0) continue;
+                string noise = $"feature row \"{features.Types[i].Name}\" needs the graph's noise \"{Density.DensityTerrainGraph.CaveSystemNoise}\"";
+                problems = problems == null ? noise : problems + "\n" + noise;
             }
 
             return problems;

@@ -10,6 +10,7 @@ using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEditor;
@@ -30,6 +31,7 @@ namespace Engine.Tests.EditMode{
         private readonly Dictionary<uint, WorldGenConfig> _configs = new();
         private readonly Dictionary<uint, Feature[]> _highlights = new();
         private FixtureVoxelIds _ids;
+        private readonly List<NativeArray<FeatureTypeDef>> _copies = new();
         private int _type;
 
         [OneTimeSetUp]
@@ -55,6 +57,8 @@ namespace Engine.Tests.EditMode{
         public void TearDown(){
             foreach (WorldGenConfig cfg in _configs.Values) cfg.Dispose();
             _configs.Clear();
+            foreach (NativeArray<FeatureTypeDef> types in _copies) types.Dispose();
+            _copies.Clear();
             _graph?.Dispose();
         }
 
@@ -93,15 +97,50 @@ namespace Engine.Tests.EditMode{
                 row.Spacing = 2 * HighlightShapes.ReachMax - 1;
                 StringAssert.Contains("Spacing must keep two rooms apart", string.Join("\n", FeatureRules.Errors(shipped.Features)));
                 row.Spacing = spacing;
+                shipped.Features.Add(row);
+                StringAssert.Contains("only one highlight row may be active", string.Join("\n", FeatureRules.Errors(shipped.Features)));
+                shipped.Features.RemoveAt(shipped.Features.Count - 1);
                 row.ShapeRadiusMax = row.RadiusMax = 80;
                 row.ListRadiusAdd = 0;
                 StringAssert.Contains("RadiusMax must cover the largest room", string.Join("\n", FeatureRules.Errors(shipped.Features)));
                 CollectionAssert.IsEmpty(FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves).ToArray());
+                int lava = shipped.Caves.LavaLevel, aquifer = shipped.Caves.AquiferLavaMaxLevel;
+                shipped.Caves.LavaLevel = HighlightShapes.FloorMin;
+                StringAssert.Contains("lava stands in its rooms", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
+                shipped.Caves.LavaLevel = lava;
+                shipped.Caves.AquiferLavaMaxLevel = HighlightShapes.LakeMin;
+                StringAssert.Contains("lakes lie beside lava", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
+                shipped.Caves.AquiferLavaMaxLevel = aquifer;
                 shipped.Caves.Enabled = false;
                 StringAssert.Contains("rooms are never carved", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
             }
             finally{
                 UnityEngine.Object.DestroyImmediate(shipped);
+            }
+        }
+
+        /// <summary>A graph without what the kinds and places read is refused by name, instead of a world without highlights.</summary>
+        [TestCase(GraphOutputs.CaveMossy)]
+        [TestCase(GraphOutputs.ProvinceA)]
+        [TestCase("cave_system")]
+        public void Row_NeedsItsPartsOfTheGraph(string part){
+            NoiseGraph graph = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
+            // Another name is another noise; the caves themselves still find it.
+            string json = part == "cave_system" ? NoiseGraphJson.Write(graph).Replace("\"cave_system\"", "\"cave_system_renamed\"") : null;
+            if (json == null){
+                Assert.IsTrue(graph.Outputs.Remove(part));
+                json = NoiseGraphJson.Write(graph);
+            }
+
+            GraphCompileResult r = GraphCompiler.Compile(json, "no-" + part + ".json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            FeatureConfig features = _configs[DensityFixture.Seed].Features;
+            try{
+                StringAssert.Contains($"\"{part}\"", FeatureList.Bind(features, r.Graph));
+            }
+            finally{
+                r.Graph.Dispose();
+                Assert.IsNull(FeatureList.Bind(features, _graph));
             }
         }
 
@@ -158,7 +197,7 @@ namespace Engine.Tests.EditMode{
                     Feature f = own[i];
                     Assert.LessOrEqual(f.Top, f.BaseY - HighlightShapes.Roof, At(seed, f));
                     Assert.AreEqual(1f, math.length(f.Dir), 1e-3f, At(seed, f));
-                    Assert.AreNotEqual(f.Centre, HighlightShapes.Stand(f).xz * (f.Variant == (byte)HighlightKind.Ravine ? 0 : 1), "no dry ground to arrive on: " + At(seed, f));
+                    Assert.AreNotEqual(new int3(f.Centre.x, (int)HighlightShapes.Space.Of(f).TubeY, f.Centre.y), HighlightShapes.Stand(f), "no dry ground to arrive on: " + At(seed, f));
                     Assert.GreaterOrEqual(HighlightShapes.Stand(f).y, HighlightShapes.FloorMin - 1, "arrives over the lava: " + At(seed, f));
                     for (int j = 0; j < i; j++) Assert.GreaterOrEqual(math.distance((float2)own[j].Centre, f.Centre), 2f * HighlightShapes.ReachMax, At(seed, f));
                 }
@@ -203,6 +242,7 @@ namespace Engine.Tests.EditMode{
                         if (!s.Takes(c, y)) continue;
                         open++;
                         if (x < lo.x || z < lo.y || x > hi.x || z > hi.y) Assert.Fail($"{At(seed, f)}: ({x}, {y}, {z}) lies outside its box");
+                        if (y < s.Lowest || y > s.Highest) Assert.Fail($"{At(seed, f)}: ({x}, {y}, {z}) lies outside {s.Lowest}…{s.Highest}");
                         if (y < c.Low || y > c.High) Assert.Fail($"{At(seed, f)}: ({x}, {y}, {z}) lies outside {c.Low}…{c.High}");
                     }
                 }
@@ -233,9 +273,10 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        private Block Build(in WorldGenConfig cfg, in Feature f){
+        /// <summary>The block round a highlight, its chunks' edges moved by <paramref name="shift" /> columns.</summary>
+        private Block Build(in WorldGenConfig cfg, in Feature f, int shift = 0){
             HighlightShapes.Space.Of(f).Bounds(out int2 a, out int2 z1);
-            int2 lo = (int2)math.floor((float2)(a - 24) / N) * N, hi = (int2)math.floor((float2)(z1 + 24) / N) * N;
+            int2 lo = (int2)math.floor((float2)(a - 24 - shift) / N) * N + shift, hi = (int2)math.floor((float2)(z1 + 24 - shift) / N) * N + shift;
             int size = math.max(hi.x - lo.x, hi.y - lo.y) + N, low = math.max(0, (int)f.Foot - 40), rows = math.min(H, (int)f.Top + 40) - low;
             Block b = new(){ Lo = new int3(lo.x, low, lo.y), Size = size, Rows = rows, Voxels = new ushort[size * size * rows], Solid = new byte[size * size * rows], Top = new short[size * size] };
             int side = size / N;
@@ -275,6 +316,317 @@ namespace Engine.Tests.EditMode{
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, 1, 0), new(0, -1, 0) };
 
         /// <summary>
+        ///     The voxels through which a highlight opens to the surface: its own open voxels beside the air or the sea over the
+        ///     ground, and voxels of its shape under too little rock that are open only because of it.
+        /// </summary>
+        private int Holes(in WorldGenConfig cfg, in Feature f, Block b, out string where){
+            HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+            Block without = null;
+            int holes = 0, sideways = 0;
+            where = "";
+            for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
+            for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++){
+                if (!space.At(x, z, out HighlightShapes.Column c)) continue;
+                int top = b.Top[(x - b.Lo.x) * b.Size + z - b.Lo.z];
+                for (int y = math.max(b.Lo.y + 1, c.Low); y <= math.min(b.Lo.y + b.Rows - 2, c.High); y++){
+                    int3 p = new(x, y, z);
+                    int i = b.Index(p);
+                    if (b.Solid[i] is 0 or 1 || !space.Takes(c, y)) continue;
+                    string how = null;
+                    if (y > top - HighlightShapes.ColumnRoof){
+                        without ??= Build(Without(cfg), f);
+                        if (without.Solid[i] == 1) how = $"{top - y} under the ground";
+                    }
+                    else
+                        foreach (int3 d in Sides)
+                            if (how == null && b.Solid[b.Index(p + d)] == 0){
+                                how = $"open toward {d}";
+                                if (d.y == 0) sideways++;
+                            }
+                    if (how != null && holes++ < 3) where += $"{p} {how}; ";
+                }
+            }
+
+            if (holes > 0) where += $"{sideways} of them sideways";
+            return holes;
+        }
+
+        /// <summary><paramref name="cfg" /> with the highlights switched off. Its feature types are a copy to dispose with the test.</summary>
+        private WorldGenConfig Without(WorldGenConfig cfg){
+            NativeArray<FeatureTypeDef> types = new(cfg.Features.Types, Allocator.Persistent);
+            _copies.Add(types);
+            FeatureTypeDef row = types[_type];
+            row.Rarity = 0f;
+            types[_type] = row;
+            cfg.Features.Types = types;
+            return cfg;
+        }
+
+        /// <summary>Whether two free blocks over each other lead from the far end of the tube into the room.</summary>
+        private static bool WayIn(in HighlightShapes.Space space, Block b){
+            Queue<int3> queue = new();
+            HashSet<int3> seen = new();
+            bool Free(int3 p){
+                return b.Has(p) && b.Has(p + new int3(0, 1, 0)) && b.Voxels[b.Index(p)] == 0 && b.Voxels[b.Index(p + new int3(0, 1, 0))] == 0;
+            }
+
+            for (int x = b.Lo.x; x < b.Lo.x + b.Size; x++)
+            for (int z = b.Lo.z; z < b.Lo.z + b.Size; z++){
+                float along = math.dot(new float2(x, z) - space.Middle, space.Dir) - space.TubeFrom;
+                if (along < space.TubeLength - 3f || !space.At(x, z, out HighlightShapes.Column c) || !c.Tube) continue;
+                for (int y = c.Low; y <= c.High; y++){
+                    int3 p = new(x, y, z);
+                    if (space.Takes(c, y) && Free(p) && seen.Add(p)) queue.Enqueue(p);
+                }
+            }
+
+            while (queue.Count > 0){
+                int3 q = queue.Dequeue();
+                if (space.At(q.x, q.z, out HighlightShapes.Column c) && c.Room && !c.Tube) return true;
+                foreach (int3 d in Sides){
+                    int3 n = q + d;
+                    if (space.At(n.x, n.z, out c) && space.Takes(c, n.y) && Free(n) && seen.Add(n)) queue.Enqueue(n);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     On the finished voxels of the highlights with the least rock between them and the ground, over their roofs or beside
+        ///     them: none opens to the surface. Most of them on land: under the sea the rock skin keeps every cave closed too.
+        /// </summary>
+        [Test]
+        public void Highlights_NearTheSurface_StayClosed(){
+            const int step = 4;
+            // A slope can open a room sideways: what its columns' ground falls to beside them counts.
+            List<(float rock, uint seed, Feature f)> tight = new();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                List<int2> points = new();
+                List<(Feature f, int first, int side)> rooms = new();
+                foreach (Feature f in _highlights[seed]){
+                    int side = 2 * ((HighlightShapes.HalfMax + 24) / step) + 1;
+                    rooms.Add((f, points.Count, side));
+                    for (int i = 0; i < side * side; i++) points.Add(f.Centre + step * (new int2(i / side, i % side) - side / 2));
+                }
+
+                float[] ground = GraphEvaluator.SamplePoints(_graph, seed, points.ToArray(), new[]{ GraphOutputs.SurfaceUnfeatured }, out _);
+                foreach ((Feature f, int first, int side) in rooms){
+                    HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+                    float rock = float.MaxValue;
+                    for (int x = 1; x < side - 1; x++)
+                    for (int z = 1; z < side - 1; z++){
+                        int2 at = points[first + x * side + z];
+                        if (!space.At(at.x, at.y, out HighlightShapes.Column c)) continue;
+                        for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++) rock = math.min(rock, ground[first + (x + dx) * side + z + dz] - c.High);
+                    }
+
+                    tight.Add((rock, seed, f));
+                }
+            }
+
+            List<string> bad = new();
+            foreach ((float rock, uint seed, Feature f) in tight.OrderBy(t => t.rock).GroupBy(t => t.f.BaseY > _configs[t.seed].WaterLevel + 10).SelectMany(g => g.Take(g.Key ? 9 : 3))){
+                Block b = Build(_configs[seed], f);
+                int holes = Holes(_configs[seed], f, b, out string where);
+                TestContext.WriteLine($"{At(seed, f)}: about {rock:0} blocks of rock, {holes} openings {where}");
+                if (holes > 0) bad.Add($"{At(seed, f)}: {holes} openings to the surface: {where}");
+            }
+
+            CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
+        }
+
+        /// <summary>
+        ///     Ravines in karst caves, where rimstone terraces grow, hold their own water alone, also where every candidate for a pool
+        ///     or a terrace stands.
+        /// </summary>
+        [Test]
+        public void Ravines_TakeNoPoolsOfTheCaves(){
+            List<(uint seed, Feature f)> karst = new();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                Feature[] own = _highlights[seed].Where(f => f.Variant == (byte)HighlightKind.Ravine).ToArray();
+                float[] v = GraphEvaluator.SamplePoints(_graph, seed, own.Select(f => f.Centre).ToArray(), new[]{ GraphOutputs.CaveKarst }, out _);
+                karst.AddRange(own.Where((_, i) => v[i] >= .9f).Take(3).Select(f => (seed, f)));
+            }
+
+            Assert.GreaterOrEqual(karst.Count, 6, "ravines in karst caves");
+            List<string> bad = new();
+            int around = 0;
+            foreach ((uint seed, Feature f) in karst){
+                WorldGenConfig cfg = _configs[seed];
+                cfg.Caves.FloorPoolChance = cfg.Caves.FloorPoolLargeChance = cfg.Caves.RimstoneChance = 1f;
+                Block b = Build(cfg, f);
+                HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+                int foreign = 0;
+                for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
+                for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++)
+                for (int y = b.Lo.y + 1; y < b.Lo.y + b.Rows - 1; y++){
+                    int3 p = new(x, y, z);
+                    if (b.Voxels[b.Index(p)] != cfg.WaterVoxel || b.Voxels[b.Index(p + new int3(0, 1, 0))] != 0) continue;
+                    if (space.At(x, z, out HighlightShapes.Column c) && c.Room && space.Takes(c, y + 1) && !space.Wet(c, y)) foreign++;
+                    else around++;
+                }
+
+                TestContext.WriteLine($"{At(seed, f)}: {foreign} columns of foreign water");
+                if (foreign > 0) bad.Add($"{At(seed, f)}: {foreign} columns of water that are not its own");
+            }
+
+            CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
+            Assert.Greater(around, 0, "the caves round them hold pools");
+        }
+
+        /// <summary>
+        ///     What stands in the rooms is the same in a chunk and in the chunks moved by half a chunk: columns, boulders and
+        ///     glow-worms go on across every edge. Without the pools and terraces, whose places are the chunk's own.
+        /// </summary>
+        [Test]
+        public void Dress_ContinuesAcrossTheChunks(){
+            Dictionary<HighlightKind, int> dressed = new();
+            List<string> bad = new();
+            foreach ((uint seed, Feature f) in Built(4)){
+                HighlightKind kind = (HighlightKind)f.Variant;
+                bool boulders = kind == HighlightKind.GiantHall && f.Level < 0, worms = kind == HighlightKind.CaveLake && f.Activity != 0;
+                if (kind != HighlightKind.DripstoneDome && !boulders && !worms) continue;
+                WorldGenConfig cfg = _configs[seed];
+                cfg.Caves.FloorPools = false;
+                cfg.Caves.RimstoneChance = 0f;
+                cfg.Caves.Geodes = false;
+                cfg.Caves.Decor.Enabled = false;
+                Block a = Build(cfg, f), b = Build(cfg, f, N / 2);
+                // The caves' ordinary dressing has edges of its own: only the highlight's dress is compared, on boulders the rock under it.
+                int deep = cfg.Caves.DeepSlateVoxel, dress = boulders ? cfg.Caves.DeepSlateHost : worms ? cfg.Caves.Decor.GlowWorm : _ids.ByName("std:Dripstone");
+                HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+                int differ = 0, own = 0;
+                string where = "";
+                for (int x = math.max(a.Lo.x, b.Lo.x); x < math.min(a.Lo.x + a.Size, b.Lo.x + b.Size); x++)
+                for (int z = math.max(a.Lo.z, b.Lo.z); z < math.min(a.Lo.z + a.Size, b.Lo.z + b.Size); z++){
+                    if (!space.At(x, z, out HighlightShapes.Column c) || !c.Room) continue;
+                    for (int y = (int)math.floor(c.Floor - c.Fallen); y <= c.High; y++){
+                        int3 p = new(x, y, z);
+                        bool boulder = y < c.Floor;
+                        if (!a.Has(p) || !b.Has(p) || !boulder && !space.Takes(c, y)) continue;
+                        ushort va = a.Voxels[a.Index(p)], vb = b.Voxels[b.Index(p)];
+                        if (va == dress && boulder == boulders) own++;
+                        if (boulder != boulders || va == dress == (vb == dress) || boulders && va != deep && vb != deep) continue;
+                        if (differ++ < 3) where += $"{p} {_ids.Name(va)} and {_ids.Name(vb)}; ";
+                    }
+                }
+
+                TestContext.WriteLine($"{At(seed, f)}: {own} voxels of dress, {differ} differ {where}");
+                dressed[kind] = dressed.GetValueOrDefault(kind) + own;
+                if (differ > 0) bad.Add($"{At(seed, f)}: {differ} voxels differ: {where}");
+            }
+
+            CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
+            foreach (HighlightKind kind in new[]{ HighlightKind.GiantHall, HighlightKind.DripstoneDome, HighlightKind.CaveLake })
+                Assert.Greater(dressed.GetValueOrDefault(kind), 20, $"{kind}: something stands in the rooms compared");
+        }
+
+        /// <summary>With <see cref="FeatureType.Rarity" /> 0 the chunks of the benchmark's highlights are those of a world without the row.</summary>
+        [Test]
+        public void RarityZero_IsTheWorldWithoutTheRow(){
+            WorldGenSettings shipped = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath));
+            WorldGenConfig on = _configs[DensityFixture.Seed], off = Without(on), none = default;
+            try{
+                Assert.AreEqual(1, shipped.Features.RemoveAll(f => f.Shape == FeatureShape.Highlight));
+                none = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
+                none.Seed = DensityFixture.Seed;
+                DensityFixture.UseShippedSurface(ref none, _graph);
+                // The fixture takes the shipped rows again.
+                BiomeSet biomes = AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath);
+                none.Features.Dispose();
+                none.Features = FeatureConfig.Create(shipped.Features, biomes, Allocator.Persistent);
+                Assert.IsNull(FeatureList.Bind(none.Features, _graph));
+                none.Strata.Dispose();
+                none.Strata = StrataConfig.Create(shipped.Strata, biomes, _ids.Id, Allocator.Persistent, shipped.Features);
+                Assert.IsNull(Strata.Bind(none.Strata, _graph));
+                foreach (int2 chunk in DensityFixture.Highlights){
+                    using DensityProbeResult a = DensityProbe.RunFlora(_graph, off, chunk * N), b = DensityProbe.RunFlora(_graph, none, chunk * N), c = DensityProbe.RunFlora(_graph, on, chunk * N);
+                    int[] differ = Enumerable.Range(0, a.Voxels.Length).Where(i => a.Voxels[i] != b.Voxels[i]).ToArray();
+                    if (differ.Length > 0) Assert.Fail($"chunk {chunk} has {differ.Length} voxels that differ: " + string.Join(", ", differ.Take(6).Select(i => $"y {i % H} {_ids.Name(a.Voxels[i])} and {_ids.Name(b.Voxels[i])}")));
+                    Assert.IsFalse(a.Voxels.ToArray().SequenceEqual(c.Voxels.ToArray()), $"chunk {chunk} has no highlight at all");
+                }
+            }
+            finally{
+                none.Dispose();
+                UnityEngine.Object.DestroyImmediate(shipped);
+            }
+        }
+
+        /// <summary>
+        ///     The flora's carved test for the voxels round a chunk (<see cref="HighlightPass.Queries" />) equals what the chunk that
+        ///     owns them carves (<see cref="HighlightPass.Carve" />). Asked in solid rock with the ground so low that the least
+        ///     rock over a voxel cuts the rooms, which the shipped world hardly has.
+        /// </summary>
+        [Test]
+        public unsafe void Queries_EqualTheOwnersCarving(){
+            FeatureTypeDef* types = stackalloc FeatureTypeDef[1];
+            types[0] = default;
+            types[0].Shape = (byte)FeatureShape.Highlight;
+            const int reach = 16;
+            DensityChunkBuffers b = DensityChunkBuffers.Allocate(1, 1, 1, Allocator.Persistent);
+            NativeArray<int3> queries = new(16, Allocator.Persistent);
+            NativeArray<short> tops = new(16, Allocator.Persistent);
+            NativeArray<byte> carved = new(16, Allocator.Persistent);
+            try{
+                b.FeatureTypes = types;
+                b.FeatureCount = b.Highlights = 1;
+                foreach ((uint seed, Feature found) in Built(2)){
+                    Feature f = found;
+                    f.Type = 0;
+                    b.Features[0] = f;
+                    int2 chunk = (int2)math.floor((float2)f.Centre / N) * N;
+                    int cut = 0, open = 0;
+                    // A ground that slopes, so that a voxel nine under it lies in the room, over it and under it.
+                    short Ground(int2 at) => (short)(int)(math.lerp(f.Foot, f.Top, .6f) + 12 + math.floor(.25f * (at.x - f.Centre.x)) + (at.y & 3));
+                    HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+                    const int depths = 10;
+                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++){
+                        int2 at = chunk + new int2(dx, dz) * N;
+                        UnsafeUtility.MemClear(b.Solid, DensityLayout.Columns * H);
+                        for (int c = 0; c < DensityLayout.Columns; c++){
+                            b.Heightmap[c] = Ground(at + new int2(c / N, c % N));
+                            UnsafeUtility.MemSet(b.Solid + c * H, 1, b.Heightmap[c] + 1);
+                        }
+
+                        DensityWorkCounters counters = default;
+                        HighlightPass.Carve(at, 0, ref b, ref counters);
+                        for (int x = 0; x < N; x++)
+                        for (int z = 0; z < N; z++){
+                            int2 l = new int2(x, z) + at - chunk;
+                            if (dx == 0 && dz == 0 || math.any(l < -reach) || math.any(l >= N + reach)) continue;
+                            short top = b.Heightmap[x * N + z];
+                            for (int k = 0; k < depths; k++){
+                                queries[k] = new int3(l.x, top - (int)HighlightShapes.ColumnRoof + 1 - k, l.y);
+                                tops[k] = top;
+                                carved[k] = 0;
+                            }
+
+                            HighlightPass.Queries(chunk, (int3*)queries.GetUnsafePtr(), (short*)tops.GetUnsafePtr(), (byte*)carved.GetUnsafePtr(), depths, ref b);
+                            for (int k = 0; k < depths; k++){
+                                Assert.AreEqual(b.Solid[(x * N + z) * H + queries[k].y] == 1 ? 0 : 1, carved[k], $"{At(seed, f)}: {queries[k]} {top - queries[k].y} under its ground");
+                                if (carved[k] != 0) open++;
+                                if (k == 0 && space.At(at.x + x, at.y + z, out HighlightShapes.Column column) && space.Takes(column, queries[k].y)) cut++;
+                            }
+                        }
+                    }
+
+                    TestContext.WriteLine($"{At(seed, f)}: {open} carved, {cut} kept by the rock over them");
+                    Assert.Greater(open, 0, $"{At(seed, f)}: nothing carved round the chunk");
+                    Assert.Greater(cut, 0, $"{At(seed, f)}: the ground cuts nothing");
+                }
+            }
+            finally{
+                b.Dispose();
+                queries.Dispose();
+                tops.Dispose();
+                carved.Dispose();
+            }
+        }
+
+        /// <summary>
         ///     On the finished voxels of five of each kind: no water or lava stands beside or over air at a highlight, its lake has
         ///     its fluid, no opening leads to the surface, and most lead into the caves.
         /// </summary>
@@ -292,7 +644,7 @@ namespace Engine.Tests.EditMode{
                 Block b = Build(cfg, f);
                 HighlightShapes.Space space = HighlightShapes.Space.Of(f);
                 ushort water = cfg.WaterVoxel, lava = cfg.Caves.LavaVoxel;
-                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, pools = 0, leaks = 0, roof = int.MaxValue;
+                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, pools = 0, leaks = 0, roof = int.MaxValue, holes = Holes(cfg, f, b, out string hole);
                 string leak = "";
                 HashSet<int3> seen = new();
                 Queue<int3> queue = new();
@@ -335,22 +687,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                // The way in: the tube's middle, a block apart.
-                string way = "";
-                for (float at = 0f; at <= space.TubeLength; at++){
-                    int3 found = default;
-                    float least = float.MaxValue;
-                    for (int side = -4; side <= 4; side++){
-                        int2 p = (int2)math.round(space.Middle + (space.TubeFrom + at) * space.Dir + side * new float2(-space.Dir.y, space.Dir.x));
-                        if (!space.At(p.x, p.y, out HighlightShapes.Column c) || !c.Tube || c.TubeSide2 >= least) continue;
-                        least = c.TubeSide2;
-                        found = new int3(p.x, (int)math.round(c.TubeHeight), p.y);
-                    }
-
-                    if (least == float.MaxValue || !b.Has(found)) continue;
-                    ushort v = b.Voxels[b.Index(found)], under = b.Voxels[b.Index(found - new int3(0, 1, 0))];
-                    way += v == lava || under == lava ? "L" : v == water || under == water ? "w" : v == 0 ? "." : "#";
-                }
+                bool through = WayIn(space, b);
 
                 // Everything the highlight opens to.
                 int beyond = 0;
@@ -367,12 +704,13 @@ namespace Engine.Tests.EditMode{
 
                 all++;
                 if (beyond >= 1000) joined++;
-                s.AppendLine($"{At(seed, f)}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, tube {f.Flow:0}: {own} voxels, {air} air, {wet} water, {hot} lava, {rock} rock, roof {roof}, {beyond} of the caves, {leaks} leaks{leak}, way in {way}; " +
+                s.AppendLine($"{At(seed, f)}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, tube {f.Flow:0}: {own} voxels, {air} air, {wet} water, {hot} lava, {rock} rock, roof {roof}, {beyond} of the caves, {leaks} leaks{leak}, {(through ? "a" : "no")} way in; " +
                              string.Join(", ", held.OrderByDescending(h => h.Value).Take(8).Select(h => $"{_ids.Name(h.Key)} {h.Value}")));
                 if (kind == HighlightKind.DripstoneDome && held.Sum(h => h.Value) > .02f * own) drip++;
                 if (kind == HighlightKind.Ravine && pools > 0) bad.Add($"{At(seed, f)}: {pools} columns of water in a ravine that are not its own");
                 if (leaks > 0) bad.Add($"{At(seed, f)}: {leaks} leaks:{leak}");
-                if (roof < HighlightShapes.ColumnRoof) bad.Add($"{At(seed, f)}: roof {roof}");
+                if (holes > 0) bad.Add($"{At(seed, f)}: {holes} openings to the surface: {hole}");
+                if (!through) bad.Add($"{At(seed, f)}: no way of two free blocks from the tube's far end into the room");
                 if (f.Level >= 0 && f.Fluid == (byte)LocalFluidKind.Water && wet < (kind == HighlightKind.Ravine ? 10 : 200)) bad.Add($"{At(seed, f)}: {wet} voxels of water");
                 if (f.Level >= 0 && f.Fluid == (byte)LocalFluidKind.Lava && hot < 200) bad.Add($"{At(seed, f)}: {hot} voxels of lava");
                 if (rock > own / 20) bad.Add($"{At(seed, f)}: {rock} of {own} voxels are rock");

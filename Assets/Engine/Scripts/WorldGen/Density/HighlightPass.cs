@@ -50,6 +50,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 CaveBiome biome = HighlightShapes.Biome(f);
                 if (biome == CaveBiome.Stone) continue;
                 HighlightShapes.Space s = HighlightShapes.Space.Of(f);
+                // The list reaches farther than the cave biome.
+                const float middle = .5f * N;
+                if (math.any(math.abs((float2)chunk + middle - s.Middle) > middle + CaveBiomes.Cell * ring + s.Half + HighlightShapes.BiomeMargin)) continue;
                 int low = math.max(0, (int)(s.Foot - s.Depth - HighlightShapes.BiomeMargin) / CaveBiomes.Cell - 1);
                 int high = math.min(CaveBiomes.CellsY - 1, (int)(s.Top + HighlightShapes.BiomeMargin) / CaveBiomes.Cell + 1);
                 for (int x = -ring; x < CaveBiomes.CellsXZ + ring; x++)
@@ -125,7 +128,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 hi = math.min(N - 1, hi + pad - chunk);
                 float end = s.TubeY + s.Slope * s.TubeLength;
                 int low = math.max(CavePass.FloorY + 1, (int)(math.min(s.Foot - (lake ? HighlightShapes.ShellReach + s.Depth : 0f), math.min(s.TubeY, end)) - 5f));
-                int high = math.min(H - 1, (int)(math.max(s.Top, end) + 8f));
+                int high = math.min(H - 1, (int)s.Highest + 2);
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.y; z <= hi.y; z++){
                     int c = x * N + z, wx = chunk.x + x, wz = chunk.y + z;
@@ -193,9 +196,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight || f.ShapeRadius <= 0) continue;
                 HighlightShapes.Space s = HighlightShapes.Space.Of(f);
                 s.Bounds(out int2 lo, out int2 hi);
-                float end = s.TubeY + s.Slope * s.TubeLength;
                 if (math.all(at.xz >= lo - (int)GeodeRoom) && math.all(at.xz <= hi + (int)GeodeRoom) &&
-                    at.y > math.min(s.Foot - s.Depth, end) - GeodeRoom && at.y < math.max(s.Top, end) + GeodeRoom) return true;
+                    at.y > s.Lowest - GeodeRoom && at.y < s.Highest + GeodeRoom) return true;
             }
 
             return false;

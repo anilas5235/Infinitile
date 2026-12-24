@@ -213,6 +213,13 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
                 else if (rows[i] is{ Shape: FeatureShape.Highlight, Rarity: > 0f }){
                     if (caves is not{ Enabled: true }) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Enabled, or its rooms are never carved";
+                    else{
+                        // The rooms' lowest floors and lakes are fixed heights over the caves' lava.
+                        if (caves.LavaLevel > HighlightShapes.FloorMin - 3)
+                            yield return $"Features[{i}] ({rows[i].Name}) needs Caves.LavaLevel at {HighlightShapes.FloorMin - 3} or lower, or lava stands in its rooms, got {caves.LavaLevel}";
+                        if (caves.Aquifers && caves.AquiferLavaMaxLevel > HighlightShapes.LakeMin - 3)
+                            yield return $"Features[{i}] ({rows[i].Name}) needs Caves.AquiferLavaMaxLevel at {HighlightShapes.LakeMin - 3} or lower, or its lakes lie beside lava, got {caves.AquiferLavaMaxLevel}";
+                    }
                 }
                 else if (!(volcano != null && volcano.Rock) && rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
                     yield return $"Features[{i}] ({rows[i].Name}) needs Volcano.Rock, or its vent fields are bare rises without rock, magma and chimneys";
@@ -314,6 +321,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                             yield return $"{at}.Spacing must keep two rooms apart on a highlight row: at least {2 * HighlightShapes.ReachMax}, got {t.Spacing}";
                         if (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0)
                             yield return $"{at}: a highlight row takes no variant or activity weights: the caves round it decide its kind";
+                        for (int j = 0; j < i; j++)
+                            if (t.Rarity > 0f && rows[j] is{ Shape: FeatureShape.Highlight, Rarity: > 0f })
+                                yield return $"{at}: only one highlight row may be active, \"{rows[j].Name}\" is one already: Spacing keeps two rooms of one row apart, not of two";
                     }
 
                     if (t.AvoidIslands > 0 && t.Shape != FeatureShape.Vent) yield return $"{at}.AvoidIslands needs the Vent shape";

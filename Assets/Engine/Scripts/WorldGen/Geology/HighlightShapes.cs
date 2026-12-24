@@ -51,8 +51,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float SystemMin = .5f;
 
         /// <summary>
-        ///     The rock over a roof under the probed ground, and over every carved voxel under its own column's ground: a
-        ///     highlight never opens to the surface.
+        ///     The rock over the roof of the record (<see cref="Feature.Top" />) under the probed ground, and the least rock over every
+        ///     carved voxel under its own column's ground. The wall noise raises a hall's roof here and there
+        ///     (<see cref="Space.Highest" />), so where the ground lies low about 16 blocks of rock stand over it and never under 8.
         /// </summary>
         public const float Roof = 16f, ColumnRoof = 8f;
 
@@ -386,6 +387,21 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (s.Kind == HighlightKind.CaveLake) pitch = math.abs(pitch);
                 s.Slope = math.max(pitch, (FloorMin + 2f - s.TubeY) / s.TubeLength);
                 return s;
+            }
+
+            /// <summary>
+            ///     The heights that hold every own voxel, the tube's too. A hall's wall noise moves its roof as well as its walls, so it
+            ///     reaches over <see cref="Top" />.
+            /// </summary>
+            public readonly float Highest =>
+                math.max(Kind == HighlightKind.Ravine ? Top : Foot + (1f + Band) * Height + 1f, math.max(TubeY, TubeY + Slope * TubeLength) + 9f);
+
+            /// <inheritdoc cref="Highest" />
+            public readonly float Lowest => math.min(Foot - Depth - 1f, math.min(TubeY, TubeY + Slope * TubeLength) - 4f);
+
+            /// <summary>Whether the floor voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />) is ground of a ravine, which holds its own water alone.</summary>
+            public readonly bool RavineFloor(int x, int y, int z){
+                return Kind == HighlightKind.Ravine && y >= Foot - 5f && y <= Top && At(x, z, out _);
             }
 
             /// <summary>The box in plan that holds the highlight.</summary>
