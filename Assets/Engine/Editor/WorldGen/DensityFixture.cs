@@ -155,6 +155,9 @@ namespace Engine.Editor.WorldGen{
         /// <summary>Chunks with much water of the river stretches in karst galleries (§10.19), as <see cref="Highlights" />.</summary>
         public static readonly int2[] CaveRivers ={ new int2(-7, -115), new int2(20, -78), new int2(29, 112), new int2(-6, -117), new int2(30, 113), new int2(-113, -18), new int2(21, -78), new int2(28, 111) };
 
+        /// <summary>Chunks in the middle of four surf caves (the second has a way inland), two blue holes and two grottos (§10.19), as <see cref="Highlights" />.</summary>
+        public static readonly int2[] SeaCaves ={ new int2(22, -18), new int2(35, -5), new int2(30, 54), new int2(22, 61), new int2(26, -32), new int2(0, -44), new int2(29, -33), new int2(39, -45) };
+
         /// <summary>Chunks with the most crystal clusters in geodes near the origin (§10.5), as <see cref="Highlights" />.</summary>
         public static readonly int2[] Geodes ={ new int2(-10, -5), new int2(-12, 5), new int2(-1, -8), new int2(-1, -14), new int2(-3, 4), new int2(-2, 3), new int2(13, 4), new int2(-12, -14) };
 

@@ -406,12 +406,12 @@ namespace Engine.Tests.Performance{
             MeasureColliders(DecorChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
         }
 
-        /// <summary>The rows of the surface hints and the highlights (§10.19): the dolines' shafts, the trees with roots in a mossy cave, the halls, domes, lakes and ravines, the crystal caves, the river stretches, and the geodes with their clusters.</summary>
-        private static readonly string[] SurfaceHintRows ={ "Doline", "RootedTree", "Highlight", "Crystal", "CaveRiver", "Geode" };
+        /// <summary>The rows of the surface hints and the highlights (§10.19): the dolines' shafts, the trees with roots in a mossy cave, the halls, domes, lakes and ravines, the crystal caves, the river stretches, the geodes with their clusters, and the sea caves.</summary>
+        private static readonly string[] SurfaceHintRows ={ "Doline", "RootedTree", "Highlight", "Crystal", "CaveRiver", "Geode", "SeaCave" };
 
         private static int2[] HintChunks(string row) => row switch{
             "Doline" => DensityFixture.Dolines, "Highlight" => DensityFixture.Highlights, "Crystal" => DensityFixture.Crystals, "CaveRiver" => DensityFixture.CaveRivers,
-            "Geode" => DensityFixture.Geodes, _ => DensityFixture.RootedTrees
+            "Geode" => DensityFixture.Geodes, "SeaCave" => DensityFixture.SeaCaves, _ => DensityFixture.RootedTrees
         };
 
         /// <summary>The game's job on the chunks of a surface hint row, beside the six-class mean (DEC-541).</summary>
@@ -419,6 +419,17 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void DensityChunkJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
             MeasureJob<ShippedNoiseGraphCode>(_shipped, HintChunks(row), $"DensityChunkJob.Run game config {row} ms/chunk", _game);
+        }
+
+        /// <summary>The game's job on the six classes and on the sea caves' own chunks with and without all sea caves, in turn: the search in every chunk, and the caves where a chunk holds one.</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_SeaCaves_MsPerChunk([Values("Ocean", "Coast", "Lowland", "Massif", "TallMassif", "CoastalCliff", "SeaCave")] string row){
+            GeneratorConfig off = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            off.WorldGen.Caves.SeaCaves = false;
+            IReadOnlyList<int2> chunks = row == "SeaCave" ? DensityFixture.SeaCaves : DensityFixture.Chunks((DensityChunkClass)Enum.Parse(typeof(DensityChunkClass), row));
+            MeasureInTurn(chunks, ($"DensityChunkJob.Run game config, sea caves off {row} ms/chunk", Job<ShippedNoiseGraphCode>(_shipped, off)),
+                ($"DensityChunkJob.Run game config, sea caves on {row} ms/chunk", Job<ShippedNoiseGraphCode>(_shipped, _game)));
         }
 
         /// <summary>The light job on the chunks of a surface hint row: daylight falls down a doline's shaft (W2-PERF-03).</summary>

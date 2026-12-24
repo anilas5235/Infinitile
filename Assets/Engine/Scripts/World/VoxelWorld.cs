@@ -606,6 +606,7 @@ namespace Engine.Scripts.World{
                     targets.Add(CaveTarget);
                     if (_chunkScheduler.Graph.Output(GraphOutputs.CavePatch) != null) targets.AddRange(CaveBiomes.Names[1..]);
                     targets.Add(SeaCaveTarget);
+                    if (_chunkScheduler.WorldGen.Caves is{ SeaCaves: true } and ({ SurfCaveChance: > 0f } or{ SeaHoleChance: > 0f })) targets.AddRange(SeaCaveFinder.Names);
                 }
                 if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
                 if (_chunkScheduler.WorldGen.Caves is{ Enabled: true, RiverChance: > 0f } && _chunkScheduler.Graph.Output(GraphOutputs.KarstGallery) != null) targets.Add(CaveRiverTarget);
@@ -713,7 +714,13 @@ namespace Engine.Scripts.World{
             }
             else if (string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!SeaCavePath.Find(graph, cfg, start, count, places)){
-                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? "No sea cave within 2048 blocks." : "This world has no sea caves.";
+                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? $"No sea cave within {SeaCavePath.MaxFindRadius} blocks." : "This world has no sea caves.";
+                    return false;
+                }
+            }
+            else if (Array.FindIndex(SeaCaveFinder.Names, n => string.Equals(n, target, StringComparison.OrdinalIgnoreCase)) is >= 0 and var seaCave){
+                if (!SeaCaveFinder.Locate(graph, cfg, SeaCaveRules.Of(cfg.Caves, cfg.Seed, cfg.WaterLevel), (SeaCaveKind)seaCave, start, count, places)){
+                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? $"No {SeaCaveFinder.Names[seaCave].Replace('_', ' ')} within {SeaCaveFinder.MaxRadius} blocks." : "This world has no sea caves.";
                     return false;
                 }
             }

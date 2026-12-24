@@ -416,6 +416,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P8 (§11.4): the flora, last, on the final ground; the ring around the chunk decides as its owners do.
             if (layout) airFrom = math.max(airFrom, FloraPass.Run(programs, terrain, code, worldGen, origin, voxels, ref b, ref counters));
 
+            // P8s (§10.19): the beaches of the surf caves and the life of the blue holes and grottos, over what the caves' dressing left there.
+            if (p6) SeaCaveDress.Run(voxels, worldGen, origin, ref b, ref counters.Caves);
+
             // P8c (§10.19): what stands and hangs in the caves, on the finished ground and never over water, lava or a plant.
             if (p6) CaveDecor.Run(voxels, worldGen, terrain, origin, ref b, airFrom - 1, ref counters.Caves);
 

@@ -48,6 +48,15 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The sea caves (<see cref="SeaCavePass" />): candidates tested, caves that reach the chunk, terrain voxels they flooded.</summary>
         public long SeaCaveCandidates, SeaCaves, SeaCaveVoxels;
 
+        /// <summary>
+        ///     The shaped sea caves: rooms listed for the chunk, voxels they and the ways inland opened, voxels of other caves the
+        ///     seal of all sea caves turned to rock, and caves past the lists' end (never).
+        /// </summary>
+        public long SeaRooms, SeaRoomVoxels, SeaLinkVoxels, SeaCaveSealVoxels, SeaCaveOverflow;
+
+        /// <summary>The voxels the sea caves' dress wrote (<see cref="Caves.SeaCaveDress" />): ground, and plants on it.</summary>
+        public long SeaCaveGround, SeaCavePlants;
+
         /// <summary>The floor pools (<see cref="FloorPoolPass" />): candidates tested, pools dug (large ones among them), water voxels.</summary>
         public long PoolCandidates, Pools, LargePools, PoolVoxels;
 
@@ -185,6 +194,13 @@ namespace Engine.Scripts.WorldGen.Density{
             SeaCaveCandidates += o.SeaCaveCandidates;
             SeaCaves += o.SeaCaves;
             SeaCaveVoxels += o.SeaCaveVoxels;
+            SeaRooms += o.SeaRooms;
+            SeaRoomVoxels += o.SeaRoomVoxels;
+            SeaLinkVoxels += o.SeaLinkVoxels;
+            SeaCaveSealVoxels += o.SeaCaveSealVoxels;
+            SeaCaveOverflow += o.SeaCaveOverflow;
+            SeaCaveGround += o.SeaCaveGround;
+            SeaCavePlants += o.SeaCavePlants;
             PoolCandidates += o.PoolCandidates;
             Pools += o.Pools;
             LargePools += o.LargePools;
@@ -219,7 +235,7 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels} " +
                    $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
                    $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
-                   $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
+                   $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}, rooms {SeaRooms}, voxels {SeaRoomVoxels}, links {SeaLinkVoxels}, sealed {SeaCaveSealVoxels}, dress {SeaCaveGround}, plants {SeaCavePlants}; " +
                    $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}, deep {DeepCarverCaves} carved {DeepCarverVoxels}; " +
                    $"volcano tubes {VolcanoTubes} (points {TubePoints}, pieces {TubeSegments}, overflow {TubeOverflow}) carved {TubeVoxels}, " +
                    $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}; doline shafts {DolineVoxels}; highlights {HighlightVoxels}, sealed {HighlightSealVoxels}, columns {HighlightColumns}; " +

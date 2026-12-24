@@ -481,6 +481,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["SeaCaveHeightMin"] = c.SeaCaveHeightMin,
                 ["SeaCaveHeightMax"] = c.SeaCaveHeightMax,
                 ["SeaCaveMinWater"] = c.SeaCaveMinWater,
+                ["SurfCaveChance"] = c.SurfCaveChance,
+                ["SurfCaveLinkChance"] = c.SurfCaveLinkChance,
+                ["SeaHoleChance"] = c.SeaHoleChance,
                 ["FloorPools"] = c.FloorPools,
                 ["FloorPoolChance"] = c.FloorPoolChance,
                 ["FloorPoolLargeChance"] = c.FloorPoolLargeChance,
@@ -577,7 +580,17 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["DriftLayer"] = VoxelName(d.DriftLayer), ["DriftBlock"] = VoxelName(d.DriftBlock), ["DriftChance"] = d.DriftChance,
                 ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin,
                 ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["DolineRock"] = VoxelName(d.DolineRock),
-                ["CrystalLining"] = VoxelName(d.CrystalLining), ["Crystal"] = VoxelName(d.Crystal), ["CrystalCluster"] = VoxelName(d.CrystalCluster)
+                ["CrystalLining"] = VoxelName(d.CrystalLining), ["Crystal"] = VoxelName(d.Crystal), ["CrystalCluster"] = VoxelName(d.CrystalCluster),
+                ["SeaCaves"] = SeaCaveDressTree(d.SeaCaves)
+            };
+        }
+
+        private static Dictionary<string, object> SeaCaveDressTree(SeaCaveDressSettings s){
+            if (s == null) return null;
+            return new Dictionary<string, object>{
+                ["Gravel"] = VoxelName(s.Gravel), ["Sand"] = VoxelName(s.Sand), ["CoralBlocks"] = VoxelNames(s.CoralBlocks), ["CoralBranches"] = VoxelNames(s.CoralBranches),
+                ["CoralFans"] = VoxelNames(s.CoralFans), ["CoralWallFans"] = VoxelNames(s.CoralWallFans), ["Sponge"] = VoxelName(s.Sponge), ["TubeSponge"] = VoxelName(s.TubeSponge),
+                ["Seagrass"] = VoxelNames(s.Seagrass), ["Pickles"] = VoxelNames(s.Pickles)
             };
         }
 
