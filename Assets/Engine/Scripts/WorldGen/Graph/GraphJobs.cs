@@ -94,8 +94,9 @@ namespace Engine.Scripts.WorldGen.Graph{
         }
 
         /// <summary>
-        ///     Segment spans and, when no point gives a derivative and every value is constant, Fritsch–Carlson
-        ///     tangents from the constant values (as NestedSpline's MonotoneCubic); otherwise a missing derivative is 0.
+        ///     Segment spans and, for a cubic or monotone spline when no point gives a derivative and every value is constant,
+        ///     Fritsch–Carlson tangents from the constant values; otherwise a missing derivative is 0. A monotone spline in
+        ///     the reference list keeps its mode and works its tangents out per position; the compiled one reads these.
         /// </summary>
         private void PrepareSpline(SplineInfo s, SplinePoint* all, float4* values){
             SplinePoint* p = all + s.PointStart;
@@ -111,38 +112,17 @@ namespace Engine.Scripts.WorldGen.Graph{
                 }
             }
 
-            if (s.Mode != SplineMode.Cubic || n < 2) return;
+            if (s.Mode == SplineMode.Linear || n < 2) return;
             for (int k = 0; k < n; k++){
                 if (p[k].HasDerivative != 0) return;
                 if (p[k].Value >= 0 && Constant[p[k].Value] == 0) return;
             }
 
-            float* y = stackalloc float[GraphLimits.MaxSplinePoints];
-            float* d = stackalloc float[GraphLimits.MaxSplinePoints];
-            float* m = stackalloc float[GraphLimits.MaxSplinePoints];
+            float4* y = stackalloc float4[GraphKernels.SplineScratch];
+            float4* tangents = y + 2 * GraphLimits.MaxSplinePoints;
             for (int k = 0; k < n; k++) y[k] = p[k].Value >= 0 ? values[p[k].Value].x : p[k].Constant;
-            for (int k = 0; k < n - 1; k++) d[k] = (y[k + 1] - y[k]) / p[k].Span;
-            m[0] = d[0];
-            for (int k = 1; k < n - 1; k++) m[k] = d[k - 1] * d[k] > 0f ? 0.5f * (d[k - 1] + d[k]) : 0f;
-            m[n - 1] = d[n - 2];
-            for (int k = 0; k < n - 1; k++){
-                if (d[k] == 0f){
-                    m[k] = 0f;
-                    m[k + 1] = 0f;
-                    continue;
-                }
-
-                float alpha = m[k] / d[k];
-                float beta = m[k + 1] / d[k];
-                float r2 = alpha * alpha + beta * beta;
-                if (r2 > 9f){
-                    float tau = 3f / math.sqrt(r2);
-                    m[k] = tau * alpha * d[k];
-                    m[k + 1] = tau * beta * d[k];
-                }
-            }
-
-            for (int k = 0; k < n; k++) p[k].Derivative = m[k];
+            GraphKernels.MonotoneTangents(p, y, n, y + GraphLimits.MaxSplinePoints, tangents);
+            for (int k = 0; k < n; k++) p[k].Derivative = tangents[k].x;
         }
     }
 

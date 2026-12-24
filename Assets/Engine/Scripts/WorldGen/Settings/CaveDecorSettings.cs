@@ -139,5 +139,32 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The clusters on its lining and beams.")]
         public Voxel CrystalCluster;
+
+        [Tooltip("The ground and the life of the surf caves, blue holes and grottos.")]
+        public SeaCaveDressSettings SeaCaves = new();
+    }
+
+    /// <summary>The voxels of the shaped sea caves (<see cref="SeaCaveDress" />); an empty field leaves its part out.</summary>
+    [Serializable]
+    public class SeaCaveDressSettings{
+        [Tooltip("The beach of the surf caves; the sand also lies in the halls under the sea.")]
+        public Voxel Gravel, Sand;
+
+        [Tooltip("The coral rock on the rims and upper ledges of the blue holes and on the grottos' mounds, one voxel per colour (at most 4).")]
+        public List<Voxel> CoralBlocks = new();
+
+        [Tooltip("The corals that stand on it, in the same order.")]
+        public List<Voxel> CoralBranches = new(), CoralFans = new();
+
+        [Tooltip("The corals on the walls beside it, in the same order.")]
+        public List<Voxel> CoralWallFans = new();
+
+        public Voxel Sponge, TubeSponge;
+
+        [Tooltip("The seagrass in the light under a grotto's opening, low to high (at most 4).")]
+        public List<Voxel> Seagrass = new();
+
+        [Tooltip("The sea pickles in the dark of the halls, few to many (at most 4).")]
+        public List<Voxel> Pickles = new();
     }
 }

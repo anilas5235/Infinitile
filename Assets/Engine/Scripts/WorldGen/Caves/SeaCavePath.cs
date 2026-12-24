@@ -13,7 +13,8 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///     and a vertical radius (the height within <see cref="CaveConfig.SeaCaveHeight" />) and a depth below the
     ///     preliminary surface at its column: the entrance reaches above the sea floor, so the cave opens to the sea, and
     ///     the others lie under the floor. A candidate is a cave when the preliminary surface at every node lies at least
-    ///     <see cref="CaveConfig.SeaCaveMinWater" /> blocks below the water level. The volume between two nodes is a swept
+    ///     <see cref="CaveConfig.SeaCaveMinWater" /> blocks below the water level, and only near a coast: land within 96 blocks of its
+    ///     entrance keeps every candidate, land within 176 three in four, land within 256 half of them. The volume between two nodes is a swept
     ///     ellipse: the column's nearest point of the segment in x and z, with the radii and centre height interpolated.
     /// </summary>
     public static class SeaCavePath{
@@ -23,17 +24,24 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const int MaxNodes = 5;
 
         /// <summary>The settings' upper bounds: length, height and the horizontal radius.</summary>
-        public const int MaxLength = 48, MaxHeight = 12;
+        public const int MaxLength = 80, MaxHeight = 14;
 
-        public const float MaxRadius = 7f;
+        public const float MaxRadius = 10f;
 
         /// <summary>How far a cave's volume reaches from its entrance, in blocks.</summary>
         public const int MaxExtent = MaxLength + (int)MaxRadius + 1;
+
+        /// <summary>The rings round an entrance that are asked for land, and the points on each.</summary>
+        public const int CoastRings = 3, CoastPoints = 8;
 
         /// <summary>A candidate's nodes: columns (world x, z), radii and depths below the surface; heights follow from the surface.</summary>
         public unsafe struct Cave{
             public uint Id;
             public int Count;
+
+            /// <summary>The roll against the share of candidates that land at a ring's distance keeps.</summary>
+            public float Coast;
+
             public fixed float X[MaxNodes], Z[MaxNodes], Rh[MaxNodes], Rv[MaxNodes], Depth[MaxNodes];
 
             /// <summary>Node i's column as a lattice column (the point program's input).</summary>
@@ -77,6 +85,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (!caves.SeaCaves || Hash.Hash01(region.x, region.y, seed, HashSalts.SeaCave) >= caves.SeaCaveChance) return false;
             uint id = Hash.Hash32(region.x, region.y, seed, HashSalts.SeaCave ^ 0x9E3779B9u);
             cave.Id = id;
+            cave.Coast = Roll(id, 40, seed);
             cave.Count = 3 + (int)(Roll(id, 0, seed) * (MaxNodes - 2));
             float2 at = region * Region + new float2(Roll(id, 1, seed), Roll(id, 2, seed)) * Region;
             float2 dir = new(Roll(id, 3, seed) * 2f - 1f, Roll(id, 4, seed) * 2f - 1f);
@@ -129,6 +138,24 @@ namespace Engine.Scripts.WorldGen.Caves{
             return true;
         }
 
+        /// <summary>Whether land on ring <paramref name="ring" /> would keep the cave.</summary>
+        public static bool AsksRing(in Cave cave, int ring){
+            return cave.Coast < 1f - .25f * ring;
+        }
+
+        /// <summary>Point <paramref name="i" /> (of <see cref="CoastPoints" />) of ring <paramref name="ring" /> round the entrance, as a lattice column.</summary>
+        public static unsafe int2 CoastColumn(in Cave cave, int ring, int i){
+            return GraphPoints.Snap(new float2(cave.X[0], cave.Z[0]) + (96f + 80f * ring) * SeaCaveSites.Direction((i + .5f * (ring & 1)) / CoastPoints));
+        }
+
+        /// <summary>Whether one of a ring's surfaces is land.</summary>
+        public static unsafe bool AnyLand(float* surfaces, int waterLevel){
+            for (int i = 0; i < CoastPoints; i++)
+                if (surfaces[i] >= waterLevel)
+                    return true;
+            return false;
+        }
+
         /// <summary>The segments of a valid cave into <paramref name="into" />; returns how many (<see cref="Cave.Count" /> − 1).</summary>
         public static unsafe int Segments(in Cave cave, float* surfaces, Segment* into){
             for (int i = 0; i + 1 < cave.Count; i++){
@@ -143,16 +170,31 @@ namespace Engine.Scripts.WorldGen.Caves{
             return cave.Count - 1;
         }
 
+        private static unsafe bool NearCoast(CompiledNoiseGraph graph, in WorldGenConfig worldGen, in Cave cave){
+            for (int ring = 0; ring < CoastRings && AsksRing(cave, ring); ring++){
+                int2[] points = new int2[CoastPoints];
+                for (int i = 0; i < CoastPoints; i++) points[i] = CoastColumn(cave, ring, i);
+                fixed (float* s = GraphEvaluator.SamplePoints(graph, worldGen.Seed, points, new[]{ GraphOutputs.PreliminarySurface }, out _))
+                    if (AnyLand(s, worldGen.WaterLevel))
+                        return true;
+            }
+
+            return false;
+        }
+
         private static float Roll(uint id, int i, uint seed){
             return Hash.Hash01((int)id, i, seed, HashSalts.SeaCave);
         }
+
+        /// <summary>How far <see cref="Find" /> searches.</summary>
+        public const int MaxFindRadius = 4096;
 
         /// <summary>
         ///     The sea caves nearest to <paramref name="from" /> within <paramref name="radius" /> blocks, nearest first, as
         ///     located columns at their entrance (with the column's top terrain voxel and wet flag); the point program
         ///     decides which candidates are caves, as in the chunks.
         /// </summary>
-        public static unsafe bool Find(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 from, int count, List<LocatedColumn> places, int radius = 2048){
+        public static unsafe bool Find(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 from, int count, List<LocatedColumn> places, int radius = MaxFindRadius){
             CaveConfig caves = worldGen.Caves;
             if (!caves.Enabled || !caves.SeaCaves || caves.SeaCaveChance <= 0f) return false;
             int2 home = RegionOf(from);
@@ -164,6 +206,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int2 entrance = (int2)math.floor(new float2(cave.X[0], cave.Z[0]));
                 float distance = math.distance((float2)entrance, (float2)from);
                 if (distance > radius) continue;
+                if (!NearCoast(graph, worldGen, cave)) continue;
                 int2[] points = new int2[cave.Count];
                 for (int i = 0; i < cave.Count; i++) points[i] = cave.Column(i);
                 float[] surfaces = GraphEvaluator.SamplePoints(graph, worldGen.Seed, points, new[]{ GraphOutputs.PreliminarySurface }, out _);

@@ -75,7 +75,7 @@ namespace Engine.Scripts.WorldGen.Density{
             // Water rows that can lie within the reach of a carved voxel.
             int wLo = math.max(0, cLo - reach), wHi = math.min(waterLevel - 1, cHi + reach);
             if (wLo > wHi) return;
-            if (!Ranges(terrain, wHi, ref b) && b.SeaCaveSegmentCount == 0) return;
+            if (!Ranges(terrain, wHi, ref b) && !SeaCavePass.Near(b, chunk, reach)) return;
             counters.Caves.SkinChunks++;
             RingCorners(programs, terrain, code, seed, chunk, reach, wLo, wHi, ref b, ref counters);
 

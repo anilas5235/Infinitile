@@ -7,8 +7,7 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     The flora's carved test outside the chunk (§11.4): whether the carvers of the chunk that owns a voxel carve it,
     ///     before the rock skin, the seal and the floor pools. A terrain voxel is carved where the cave density is at most 0
-    ///     (the cave pass's block evaluation, done here for the one block that holds it), inside a sea cave under a sea
-    ///     column, inside a cave carver's room or tunnel, inside a canyon, inside a volcano's lava tube, chamber or active pipe, inside a doline's shaft, or inside a cave highlight, each with the roof rule its pass keeps. Every
+    ///     (the cave pass's block evaluation, done here for the one block that holds it), inside a sea cave, inside a cave carver's room or tunnel, inside a canyon, inside a volcano's lava tube, chamber or active pipe, inside a doline's shaft, or inside a cave highlight, each with the roof rule its pass keeps. Every
     ///     input is a pure function of the position, so the answer equals the owning chunk's raw carve
     ///     (<see cref="DensityChunkBuffers.RawCarved" />).
     /// </summary>
@@ -33,16 +32,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (count == 0 || !caves.Enabled) return;
             counters.Flora.CarveQueries += count;
 
-            // Sea caves: the chunk's segments reach the skin's reach around it, which holds every flora query.
-            for (int i = 0; i < count; i++){
-                int3 q = queries[i];
-                if (q.y <= CavePass.FloorY || q.y > waterLevel - 1 || tops[i] >= waterLevel - 1) continue;
-                int3 w = new(chunk.x + q.x, q.y, chunk.y + q.z);
-                for (int s = 0; s < b.SeaCaveSegmentCount && carved[i] == 0; s++)
-                    if (b.SeaCaveSegments[s].Contains(w))
-                        carved[i] = 1;
-            }
-
+            SeaCavePass.Queries(chunk, waterLevel, queries, tops, carved, count, ref b);
             VolcanoCarvePass.Queries(chunk, queries, tops, carved, count, ref b);
             DolineCarvePass.Queries(chunk, queries, tops, carved, count, ref b);
             HighlightPass.Queries(chunk, queries, tops, carved, count, ref b);

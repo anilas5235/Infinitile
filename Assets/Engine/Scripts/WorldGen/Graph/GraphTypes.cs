@@ -151,6 +151,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         ///     NestedSpline MonotoneCubic): values that are splines themselves give their tangents per lane.
         /// </summary>
         public const int Monotone = 2;
+
+        /// <summary>
+        ///     <see cref="Monotone" /> with constant values only: the compiler works the tangents out once and the points
+        ///     hold them as derivatives. The same values bit for bit; like a monotone segment, one never leaves the hull of its two values.
+        /// </summary>
+        public const int MonotoneFixed = 3;
     }
 
     /// <summary>
