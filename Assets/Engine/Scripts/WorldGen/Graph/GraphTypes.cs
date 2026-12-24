@@ -370,6 +370,17 @@ namespace Engine.Scripts.WorldGen.Graph{
             };
         }
 
+        /// <summary>
+        ///     True for a channel only the features fill, so it holds its <see cref="Neutral" /> value in a chunk without a
+        ///     feature's shape. A channel not listed here counts as filled everywhere: the surface rules keep testing it.
+        /// </summary>
+        public static bool IsFeature(int channel){
+            return channel switch{
+                Cone or Crater or Add or Weight or Distance or Activity or Land or Ribbon or Lava or Kind or Field => true,
+                _ => false
+            };
+        }
+
         /// <summary>The channel named <paramref name="name" />, −1 when none.</summary>
         public static int Of(string name){
             return Array.IndexOf(Names, name);

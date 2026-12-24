@@ -702,6 +702,7 @@ A           = bound of the N3 term (interval rules); K = the factor output
   <li>Interior voxels take the column's <strong>interior plan</strong>: the rules resolved once per column for interior voxels, at most four y ranges, each with a block or a bands action (more is a validator error, §7.6). Only voxels near a surface run the full lists.</li>
 </ul>
 <p><strong>Built in V4.</strong> The interior plan sorts the column's y thresholds (at most three, so four ranges) and walks the interior graph once per range, lazily; <code>InteriorPlan_EqualsFullEvaluation_OnEveryVoxel</code> compares it with the full graph on every voxel of the sample chunks. The full graph runs within R<sub>above</sub> of a run's top and R<sub>below</sub> of its bottom; the Δdown margin of the top rules adds R<sub>above</sub> to the column's window (AD-31). Cost: §2.4.</p>
+<p><strong>Plain roots (AD-345).</strong> In a chunk without a feature's shape every feature channel is neutral, so the rules of volcanoes, islands and their relatives cannot apply there. Each run then walks a graph compiled for its case (top run dry, top run under water, run under terrain) in which those tests, <code>sky_open</code> and the known water tests are folded; the interior plan has such a graph too. <code>SurfacePlainRootTests</code> compares them with the full graph. Measured cost: DEC-1044.</p>
 
 <h3 id="s7-6">7.6 Rule validator</h3>
 <ul class="tight">
