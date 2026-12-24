@@ -534,6 +534,62 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The tubes' dress (DEC-584): ash and scoria on the floors of all, glowing cracks only on the floors of an active
+        ///     volcano's, sulfur only on walls and ceilings of one that is not extinct, and tips that hang from rock and leave
+        ///     three blocks of air under them. Without the cave dressing the tubes have their basalt alone.
+        /// </summary>
+        [Test]
+        public void Tubes_AreDressedByTheirVolcano(){
+            List<string> failures = new();
+            foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant, VolcanoShapes.Extinct }){
+                (uint seed, Feature f) = First(activity);
+                WorldGenConfig cfg = _configs[seed];
+                LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed)).Where(s => s.Kind == LavaTubes.Tube).ToArray();
+                Assert.IsNotEmpty(segs, Name(f));
+                using Block block = new(_graph, cfg, Along(segs));
+                ushort ash = cfg.VolcanoBody.Ash, sulfur = cfg.VolcanoBody.Sulfur, scoria = cfg.VolcanoDress.Scoria, glow = cfg.VolcanoDress.Glow, magma = cfg.VolcanoDress.Magma;
+                VoxelIds4 down = cfg.Caves.Decor.Speleothems.First(r => r.Biome == (byte)CaveBiome.Volcanic).Down;
+                Dictionary<string, int> floor = new(), wall = new();
+                int tips = 0;
+                HashSet<int3> seen = new();
+                foreach (LavaTubes.Segment s in segs){
+                    s.Bounds(H, out int3 lo, out int3 hi);
+                    for (int x = lo.x; x <= hi.x; x++)
+                    for (int z = lo.z; z <= hi.z; z++){
+                        DensityProbeResult p = block.At(new int2(x, z), out int c);
+                        for (int y = lo.y; y <= hi.y; y++){
+                            if (!s.Contains(x, y, z, p.Heightmap[c]) || p.Solid[c * H + y] != 2) continue;
+                            foreach (int3 d in Six){
+                                int3 q = new int3(x, y, z) + d;
+                                if (!seen.Add(q) || block.SolidAt(q.x, q.y, q.z) != 1) continue;
+                                ushort v = block.VoxelAt(q.x, q.y, q.z);
+                                if (v != ash && v != sulfur && v != scoria && v != glow && v != magma) continue;
+                                Dictionary<string, int> at = block.SolidAt(q.x, q.y + 1, q.z) == 2 ? floor : wall;
+                                at[_ids.Name(v)] = at.GetValueOrDefault(_ids.Name(v)) + 1;
+                            }
+
+                            ushort own = block.VoxelAt(x, y, z);
+                            if (own != down.W || !seen.Add(new int3(x, -y, z))) continue;
+                            tips++;
+                            int top = block.VoxelAt(x, y + 1, z) == down.Z ? y + 2 : y + 1;
+                            if (block.SolidAt(x, top, z) != 1) failures.Add($"{Name(f)}: a tip at ({x}, {y}, {z}) hangs from nothing");
+                            for (int k = 1; k <= 3; k++)
+                                if (block.VoxelAt(x, y - k, z) != 0)
+                                    failures.Add($"{Name(f)}: under the tip at ({x}, {y}, {z}) stands {_ids.Name(block.VoxelAt(x, y - k, z))}");
+                        }
+                    }
+                }
+
+                TestContext.WriteLine($"seed {seed} {Name(f)}: floor {string.Join(", ", floor)}; walls {string.Join(", ", wall)}; {tips} tips");
+                Assert.IsTrue(floor.ContainsKey(_ids.Name(ash)) && floor.ContainsKey(_ids.Name(scoria)) && tips > 0, $"{Name(f)}: ash, scoria and tips");
+                Assert.AreEqual(activity == VolcanoShapes.Active, floor.ContainsKey(_ids.Name(glow)), $"{Name(f)}: glowing cracks");
+                Assert.IsFalse(activity == VolcanoShapes.Extinct && wall.ContainsKey(_ids.Name(sulfur)), $"{Name(f)}: sulfur");
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures.Take(20)));
+        }
+
+        /// <summary>
         ///     DEC-987: no skylight of any tube lies on an active volcano's lava flow or right beside it, and the flow closes no
         ///     tube: wherever a tube or a shaft reaches its column's top, that is open.
         /// </summary>

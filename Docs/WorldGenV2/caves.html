@@ -937,19 +937,20 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>Graph size.</strong> The shipped graph has 510 of at most 512 instructions (§3.7). C2 needs the limit raised or terms merged first.</li>
 </ul>
 <table>
-<tr><th>Cave report, seed 1337, 16.8 km²</th><th>Before (master 7e0788f5)</th><th>C1</th><th>Target</th></tr>
-<tr><td>Entrances per km² (open 4+ blocks down)</td><td>not counted</td><td>72.2; median 58 columns, p90 231, largest 979</td><td>about 60…70 (DEC-924)</td></tr>
-<tr><td>Mouths per km² (carved top, dents too)</td><td>201.6; largest 2169</td><td>91.9; largest 979</td><td>—</td></tr>
-<tr><td>Entrances in a river's bed or banks</td><td>not counted</td><td>at least 1 of 1211</td><td>none (DEC-924)</td></tr>
-<tr><td>Entrances with a river about 24 blocks away</td><td>not counted</td><td>at least 56 of 1211</td><td>accepted by the owner</td></tr>
-<tr><td>Carved voxels</td><td>243.8 M</td><td>222.5 M (−8.7 %)</td><td>±10 % (DEC-911)</td></tr>
-<tr><td>Carved share: S &lt; 0.3 / S ≥ 0.3</td><td>—</td><td>5.3 % / 20.2 %</td><td>dense in systems (DEC-909)</td></tr>
-<tr><td>Carved share: top / middle / deep tier</td><td>5.35 / 11.15 / 15.51 %</td><td>2.30 / 8.57 / 17.13 %</td><td>DEC-912</td></tr>
-<tr><td>Gap to the next cave, p99 (max)</td><td>29 (57)</td><td>29 (52) blocks</td><td>p99 ≤ 48 (DEC-910)</td></tr>
-<tr><td>Connectivity</td><td>99.87 %</td><td>99.67 %</td><td>within 1 point (W2-CAV-07)</td></tr>
-<tr><td>Water walls</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><th>Cave report, seed 1337, 16.8 km²</th><th>Before (master 7e0788f5)</th><th>C1</th><th>C7, all slices</th><th>Target</th></tr>
+<tr><td>Entrances per km² (open 4+ blocks down)</td><td>not counted</td><td>72.2; median 58 columns, p90 231, largest 979</td><td>72.4; median 58 columns, p90 231, largest 979</td><td>about 60…70 (DEC-924)</td></tr>
+<tr><td>Mouths per km² (carved top, dents too)</td><td>201.6; largest 2169</td><td>91.9; largest 979</td><td>92.2; largest 979</td><td>—</td></tr>
+<tr><td>Entrances in a river's bed or banks</td><td>not counted</td><td>at least 1 of 1211</td><td>at least 2 of 1215</td><td>none (DEC-924)</td></tr>
+<tr><td>Entrances with a river about 24 blocks away</td><td>not counted</td><td>at least 56 of 1211</td><td>at least 58 of 1215</td><td>accepted by the owner</td></tr>
+<tr><td>Carved voxels</td><td>243.8 M</td><td>222.5 M (−8.7 %)</td><td>228.9 M (−6.1 %)</td><td>±10 % (DEC-911)</td></tr>
+<tr><td>Carved share: S &lt; 0.3 / S ≥ 0.3</td><td>—</td><td>5.3 % / 20.2 %</td><td>5.2 % / 20.7 %</td><td>dense in systems (DEC-909)</td></tr>
+<tr><td>Carved share: top / middle / deep tier</td><td>5.35 / 11.15 / 15.51 %</td><td>2.30 / 8.57 / 17.13 %</td><td>2.25 / 8.25 / 18.19 %</td><td>DEC-912</td></tr>
+<tr><td>Gap to the next cave, p99 (max)</td><td>29 (57)</td><td>29 (52) blocks</td><td>29 (52) blocks</td><td>p99 ≤ 48 (DEC-910)</td></tr>
+<tr><td>Connectivity</td><td>99.87 %</td><td>99.67 %</td><td>99.67 %</td><td>within 1 point (W2-CAV-07)</td></tr>
+<tr><td>Water walls</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
 </table>
 <p>Of the 1211 entrances 694 lead 20 or more blocks down inside their chunk, 325 leave the chunk before that, and 192 (16 %) end shallow. The two river rows are lower bounds: the report samples about 12 columns per entrance. The galleries open nothing: with them switched off, the land mouths and the seabed openings of a 6.6 km² window round the origin stay the same.</p>
+<p>Counted again in C7 with the dolines, ravines, sea caves and highlights in: 1215 entrances, four more than in C1, so 72.4 per km². That is a little over the target of about 60…70, as it was when the owner accepted C1. The ravines open nothing (DEC-998). The openings in the sea bed went from 12 to 22 (1.3 per km²): the longer caves in the sea&rsquo;s floor, the blue holes and the grottos (C6).</p>
 <p><strong>Cost</strong> (ABBA, 2026-12-21, Editor focused, 6000.3.28f1, master 7e0788f5 against afbebd1d): the six-class mean goes from 8.20 to 8.54 ms per chunk, <strong>+0.33 ms</strong> (accepted, DEC-925; +4.1 %; p50, the two runs of each side within 0.3 %), from Ocean and Coast at under +0.1 to the coastal cliffs at +0.56 ms. That leaves about 0.67 ms of V6c's 1.0 ms (DEC-921) for C2…C6. Chunks with a volcano or a sea island cost more, because they read the unfeatured surface a second time for the slope: islands 7.35 and 7.22 → 8.63 and 8.18 ms (+1.1). The volcano row is uneven: master 9.61 and 10.96, C1 11.07 and 11.20 ms, so +0.85 ms over all four runs and +1.5 ms without the slow master run. Both rows run outside the mean.</p>
 
 <h4>Form per cave biome (slice C2; DEC-908, DEC-913, AD-263)</h4>
