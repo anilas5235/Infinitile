@@ -208,6 +208,23 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(expected, Left(rules, rules.Biomes[0].PlainInterior), "the plain interior graph");
         }
 
+        /// <summary>Which graph a run walks: a feature's shape in the chunk keeps every test, then the sky decides, then the water.</summary>
+        [TestCase(0, true, 0, false, 2)]
+        [TestCase(0, true, 1, false, 3)]
+        [TestCase(0, false, 0, false, 4)]
+        [TestCase(0, false, 7, false, 4)]
+        [TestCase(1, true, 0, false, 1)]
+        [TestCase(1, true, 1, false, 1)]
+        [TestCase(1, false, 0, false, 1)]
+        [TestCase(0, true, 0, true, 1)]
+        [TestCase(0, false, 0, true, 1)]
+        public void Root_FollowsFeaturesThenSkyThenWater(int featureNodes, bool sky, int waterDepth, bool fullEvaluation, int expected){
+            BiomeRules b = new(){ Root = 1, PlainDry = 2, PlainWet = 3, PlainCovered = 4, Interior = 5, PlainInterior = 6 };
+            SurfaceRules rules = new(){ FullEvaluation = fullEvaluation };
+            Assert.AreEqual(expected, SurfacePass.Root(rules, b, featureNodes, sky, waterDepth));
+            Assert.AreEqual(featureNodes != 0 ? 5 : 6, SurfacePass.InteriorRoot(b, featureNodes), "the interior graph");
+        }
+
         /// <summary>An output with an operation on a feature channel, or of the slope channel (filled in every chunk), is no neutral channel.</summary>
         [Test]
         public void OutputsThatAreNoBareFeatureChannel_StayTested(){
