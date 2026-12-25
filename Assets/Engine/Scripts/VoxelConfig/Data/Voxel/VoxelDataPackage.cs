@@ -19,6 +19,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
         public List<VoxelStructure> structures;
 
+        /// <summary>The plants and loose pieces among <see cref="voxel" />, one per inventory entry.</summary>
+        public List<VoxelPlant> plants;
+
         private void OnValidate(){
             DeduplicateLists();
             MarkAllVoxels();
@@ -28,6 +31,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             voxel?.RemoveAll(v => !v);
             biomes?.RemoveAll(b => !b);
             structures?.RemoveAll(s => !s);
+            plants?.RemoveAll(p => !p);
         }
 
         private void DeduplicateLists(){

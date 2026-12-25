@@ -287,8 +287,8 @@ namespace Engine.Tests.EditMode{
             // Every page carries the AABB of its partition (grown by the plant offset); a released page holds an
             // empty box again.
             PageBounds bounds = PageBounds.FromPartition(new int3(2, 3, -1));
-            Assert.AreEqual(new float3(63.75f, 95.8f, -32.25f), bounds.Min);
-            Assert.AreEqual(new float3(96.25f, 128f, 0.25f), bounds.Max);
+            Assert.AreEqual(new float3(64f - PlantOffsetMax, 96f - PlantOffsetDownMax, -32f - PlantOffsetMax), bounds.Min);
+            Assert.AreEqual(new float3(96f + PlantOffsetMax, 128f, PlantOffsetMax), bounds.Max);
 
             Assert.IsTrue(_pages.TryAllocPages(700, 3, 0, bounds, out AllocInfo info));
             foreach (int index in info.GetPageIndices()){
