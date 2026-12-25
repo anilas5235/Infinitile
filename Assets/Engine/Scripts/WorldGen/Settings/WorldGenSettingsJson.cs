@@ -507,6 +507,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["OreRegions"] = RegionTree(c.OreRegions),
                 ["RockHosts"] = VoxelNames(c.RockHosts),
                 ["DeepRockHosts"] = VoxelNames(c.DeepRockHosts),
+                ["LimeRocks"] = VoxelNames(c.LimeRocks),
+                ["LimeOres"] = LimeOreTree(c.LimeOres),
                 ["DeepSlateVoxel"] = VoxelName(c.DeepSlateVoxel),
                 ["DeepSlateHost"] = VoxelName(c.DeepSlateHost),
                 ["DeepSlateTop"] = c.DeepSlateTop,
@@ -613,6 +615,14 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["Raw"] = VoxelName(v.Raw), ["Richness"] = new List<object>{ v.Richness.x, v.Richness.y }, ["Biomes"] = BiomeNames(v.Biomes),
                 ["Provinces"] = Provinces(v.Provinces), ["FaultReach"] = v.FaultReach
             };
+        }
+
+        private static List<object> LimeOreTree(List<LimeOreRow> rows){
+            List<object> list = new();
+            if (rows != null)
+                foreach (LimeOreRow r in rows)
+                    list.Add(r == null ? null : new Dictionary<string, object>{ ["Ore"] = VoxelName(r.Ore), ["LimeOre"] = VoxelName(r.LimeOre) });
+            return list;
         }
 
         private static List<object> VoxelNames(List<VoxelConfig.Data.Voxel.Voxel> voxels){

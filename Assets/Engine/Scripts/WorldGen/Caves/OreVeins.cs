@@ -196,6 +196,25 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
+        ///     The limestone version of <paramref name="ore" /> where it replaces <paramref name="v" />, a pale rock of the table
+        ///     <paramref name="limeRock" />, at every height; <paramref name="ore" /> itself in any other rock and for an ore without one.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static unsafe ushort InLime(ushort ore, ushort v, byte* limeRock, int limeRocks, ushort* limeOre, int limeOres){
+            if (v >= limeRocks || limeRock[v] == 0 || ore >= limeOres || limeOre[ore] == 0) return ore;
+            return limeOre[ore];
+        }
+
+        /// <summary>
+        ///     The ore rule <paramref name="def" /> leaves in a pale lens (<see cref="CaveConfig.LimeLens" />), which is no host otherwise:
+        ///     the limestone version of its ore; 0 for a rock deposit, a rule with a host of its own and an ore without one.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static unsafe ushort InLens(in OreRuleDef def, ushort* limeOre, int limeOres){
+            return def.Hosts == OreHosts.Rock && def.Ore < limeOres ? limeOre[def.Ore] : (ushort)0;
+        }
+
+        /// <summary>
         ///     The rule leaves its own ores as they are: a voxel it turned into ore turns into the same ore (or nothing) when
         ///     a later sphere or vein of the rule passes it again. Then the rule's result does not depend on how often or in
         ///     which order its spheres pass a voxel.
