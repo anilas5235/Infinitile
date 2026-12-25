@@ -133,16 +133,24 @@ namespace Engine.Scripts.Commands{
 
         public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
             PlantEdit plants = Plants();
-            if (plants == null) return before.Count - first;
+            return plants == null ? before.Count - first : PlanAfter(plants, before, first, count, keep, writes, _beforeRuns);
+        }
+
+        /// <summary>
+        ///     <see cref="ICommandPlants.PlanAfter" /> with a cleared <paramref name="plants" />; <paramref name="column" />
+        ///     is reused for the runs of a column.
+        /// </summary>
+        internal static int PlanAfter(PlantEdit plants, IReadOnlyList<VoxelRun> before, int first, int count,
+            System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes, List<(int3 bottom, int height, ushort id)> column){
             if (keep != null) plants.Keep = (cell, id) => keep(new Vector3Int(cell.x, cell.y, cell.z), id);
             int taken = 0;
             while (taken < count && first + taken < before.Count){
                 // Only the runs of this column are needed
-                _beforeRuns.Clear();
+                column.Clear();
                 Vector3Int bottom = before[first + taken].Bottom;
                 for (int i = first + taken; i < before.Count && before[i].Bottom.x == bottom.x && before[i].Bottom.z == bottom.z; i++)
-                    _beforeRuns.Add((ToInt3(before[i].Bottom), before[i].Height, before[i].Id));
-                taken += plants.Follow(_beforeRuns, 0);
+                    column.Add((ToInt3(before[i].Bottom), before[i].Height, before[i].Id));
+                taken += plants.Follow(column, 0);
             }
 
             CopyWrites(plants, writes);

@@ -384,7 +384,7 @@ namespace Engine.Scripts.World{
             bool held = true;
             if (hold.Equals(changed)) held = IsHeld(id, cell);
             else if (old != 0 && _registry.DryOf(old) == _registry.DryOf(id)){
-                // It may have been held by the one that went, and then any full block of its own is enough
+                // It may have been held by the one that went, unless a block holds it, also where only the generator sets it
                 if (_plants.HoldsTogether(id)) held = GroupIsHeld(id, cell, false);
                 else if (_plants.HangsOnItself(id) && changed.Equals(cell + new int3(0, 1, 0)))
                     held = IsHeld(id, cell) || !Read(hold, out ushort holder) || _plants.HolderOf(holder) != VoxelHolder.None;
@@ -412,11 +412,13 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Whether any of the voxels <paramref name="id" /> connected to <paramref name="cell" /> stands on a full block; a
-        ///     group larger than <see cref="MaxGroup" /> counts as held. With <paramref name="ownGround" /> the block under
-        ///     the cell itself has to be one of its grounds.
+        ///     Whether any of the voxels <paramref name="id" /> connected to <paramref name="cell" /> stands on one of its
+        ///     grounds or on soil, where the generator sets some at a biome's border; a group larger than
+        ///     <see cref="MaxGroup" /> counts as held. With <paramref name="ownGround" /> soil under the cell itself is not
+        ///     enough.
         /// </summary>
         private bool GroupIsHeld(ushort id, int3 cell, bool ownGround){
+            VoxelHolder own = _plants.HoldsOn(id), any = own | VoxelHolder.Soil;
             _group.Clear();
             _inGroup.Clear();
             _group.Add(cell);
@@ -424,8 +426,7 @@ namespace Engine.Scripts.World{
             for (int i = 0; i < _group.Count; i++){
                 if (i >= MaxGroup) return true;
                 if (!Read(_group[i] + _plants.ToHolder(id), out ushort ground)) return true;
-                VoxelHolder kind = _plants.HolderOf(ground);
-                if ((i == 0 && ownGround ? _plants.HoldsOn(id) & kind : kind) != VoxelHolder.None) return true;
+                if (((i == 0 && ownGround ? own : any) & _plants.HolderOf(ground)) != VoxelHolder.None) return true;
                 foreach (int3 step in Around){
                     int3 next = _group[i] + step;
                     if (!Read(next, out ushort voxel)) return true;

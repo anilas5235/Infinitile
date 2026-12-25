@@ -392,6 +392,37 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(Click("Cactus", grass, Up), "the player needs sand");
         }
 
+        [TestCase("Stone", false)]
+        [TestCase("Planks", false)]
+        [TestCase("Leaves", false)]
+        [TestCase("Dirt", true)]
+        [TestCase("Sand", true)]
+        public void ACactusGroup_HoldsOnSandAndSoilOnly(string ground, bool holds){
+            int3 sand = new(8, 72, 8), root = sand + Up, side = new(1, 0, 0);
+            void Build(){
+                Set(sand, "Sand");
+                Set(sand + side, ground);
+                Set(root, "Cactus");
+                Set(root + side, "Cactus");
+            }
+
+            Build();
+            Break(root);
+            Assert.AreEqual(holds ? "Cactus" : "", At(root + side), "the one beside it");
+            Build();
+            Break(sand);
+            CollectionAssert.AreEqual(holds ? new[]{ "Cactus", "Cactus" } : new[]{ "", "" }, Column(root, side, 2), "without the sand");
+
+            // An arm over the block hangs on the stem
+            Build();
+            Set(root + side, null);
+            Set(root + Up, "Cactus");
+            Set(root + side, ground);
+            Set(root + Up + side, "Cactus");
+            Break(root);
+            Assert.AreEqual(holds ? "Cactus" : "", At(root + Up + side), "the arm");
+        }
+
         [Test]
         public void AGeneratedVine_StaysOnItsWall_WhenTheOneAboveGoes(){
             int3 wall = new(8, 72, 8), side = new(1, 0, 0);
@@ -515,13 +546,8 @@ namespace Engine.Tests.EditMode{
 
             public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
                 _test._edit.Clear();
-                _test._edit.Keep = (cell, id) => keep(ToVector(cell), id);
-                List<(int3 bottom, int height, ushort id)> runs = before.Select(r => (ToInt3(r.Bottom), r.Height, r.Id)).ToList();
-                int taken = 0;
-                while (taken < count && first + taken < runs.Count) taken += _test._edit.Follow(runs, first + taken);
                 Plans++;
-                writes.AddRange(_test._edit.Writes.Select(w => new VoxelWrite(ToVector(w.position), w.id)));
-                return taken;
+                return VoxelWorldCommands.PlanAfter(_test._edit, before, first, count, keep, writes, new List<(int3 bottom, int height, ushort id)>());
             }
 
             public int Plans;
@@ -755,10 +781,9 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine("Plants: " + string.Join(", ", all.Select(e => $"{e.Key} {e.Value}")));
             TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}{examples.GetValueOrDefault(e.Key)}")));
             string[] known ={
-                "Cactus", "FlowersBlue", "FlowersRed", "FlowersYellow", "GrassFSwamp", "HangingMoss", "HangingMossBase", "HangingMossTip",
-                "LilyPad", "MushroomBrown", "MushroomRed", "MushroomTan", "PinkPetals", "Reeds"
+                "Cactus at Grass", "HangingMoss at air", "HangingMossBase at air", "HangingMossTip at air", "LilyPad at Ice", "Reeds at Water"
             };
-            CollectionAssert.IsEmpty(loose.Keys.Where(k => !known.Contains(k.Split(' ')[0])), "plants the generator sets where nothing holds them");
+            CollectionAssert.IsEmpty(loose.Keys.Except(known), "plants the generator sets where nothing holds them");
         }
     }
 }
