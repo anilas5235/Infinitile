@@ -318,14 +318,14 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The models of Docs/Tools/solid_shapes.py: tapering boxes, each with its quads in a row (a mushroom's stem has
-        ///     four sides, its cap sides, underside and top; a shelf of the bracket fungus an upper and a lower side, two pairs
-        ///     of edges and a front). Every face looks away from its box, shows the slot "body" and lies in the block. The
+        ///     four sides, its cap sides, underside and top; a shelf of the bracket fungus two boxes with two pairs of sides
+        ///     each and a front). Every face looks away from its box, shows the slot "body" and lies in the block. The
         ///     mushrooms stand on the floor and turn per column; the shelves start on the wall behind them, without a gap.
         /// </summary>
         [TestCase("MushroomRed", true, new[]{ 4, 10 })]
         [TestCase("MushroomBrown", true, new[]{ 4, 10 })]
         [TestCase("MushroomTan", true, new[]{ 4, 6, 4, 6, 4, 6 })]
-        [TestCase("BracketFungus", false, new[]{ 7, 7, 7 })]
+        [TestCase("BracketFungus", false, new[]{ 9, 9, 9 })]
         public void SolidModels_BakeToTaperingBoxes(string name, bool standing, int[] perBox){
             List<BakedQuad> baked = BakeShipped(name);
             Assert.AreEqual(standing, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
@@ -345,15 +345,16 @@ namespace Engine.Tests.EditMode{
                 }
 
                 if (!standing){
-                    foreach (float3[] side in corners.Take(4)) Assert.AreEqual(2, side.Count(p => p.z == 0f), "the shelf starts on the wall");
-                    Assert.Greater(quads[^1].normal.z, 0.99f, "the front of the shelf");
+                    foreach (float3[] side in corners.Take(4)) Assert.AreEqual(2, side.Count(p => math.abs(p.z) < 1e-5f), "the shelf starts on the wall");
+                    Assert.Greater(quads.Max(q => q.normal.z), 0.99f, "the front of the shelf");
                 }
                 else if (box % 2 == 0) Assert.AreEqual(8, corners.Sum(c => c.Count(p => p.y == 0f)), "the stem stands on the floor");
                 else{
-                    Assert.Less(quads[^2].normal.y, -0.99f, "the underside of the cap");
-                    Assert.Greater(quads[^1].normal.y, 0.99f, "the top of the cap");
+                    int under = Array.FindIndex(quads, q => q.normal.y < -0.99f);
+                    Assert.GreaterOrEqual(under, 0, "the underside of the cap");
+                    Assert.Greater(quads.Max(q => q.normal.y), 0.99f, "the top of the cap");
                     float stemTop = baked.Skip(first - 4).Take(4).Max(q => q.Quad.position01.y > q.Quad.position02.y ? q.Quad.position01.y : q.Quad.position02.y);
-                    Assert.Greater(stemTop, corners[^2][0].y, "the stem ends inside the cap");
+                    Assert.Greater(stemTop, corners[under][0].y, "the stem ends inside the cap");
                 }
 
                 first += perBox[box];
@@ -620,7 +621,7 @@ namespace Engine.Tests.EditMode{
         }
 
         private static void AssertInBlock(IEnumerable<float3> corners){
-            foreach (float3 q in corners) Assert.IsTrue(math.all(q >= 0f) && math.all(q <= 1f), $"corner {q} in the block");
+            foreach (float3 q in corners) Assert.IsTrue(math.all(q >= -1e-5f) && math.all(q <= 1f + 1e-5f), $"corner {q} in the block");
         }
 
         private static List<BakedQuad> BakeShipped(string name){

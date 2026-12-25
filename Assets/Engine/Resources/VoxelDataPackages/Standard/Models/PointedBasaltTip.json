@@ -1,70 +1,48 @@
 {
-  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor; every face is one plane, its slanted edges cut out by the tile.",
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor, each box narrowed or shifted to its top.",
   "random_rotation": true,
   "elements": [
     {
-      "from": [5.895, 0, 10.435], "to": [9.964, 11.045, 10.435],
+      "from": [6.164, 0, 6.635], "to": [9.964, 11, 10.435], "top": [5.895, 6.441, 8.895, 9.441],
       "rotation": [
-        {"origin": [8, 0, 10.435], "axis": "x", "angle": -5.16},
         {"origin": [8, 0, 8], "axis": "y", "angle": 15}
       ],
-      "faces": {"south": {"uv": [8.618, 0.6, 4.874, 10.722], "texture": "#body"}}
+      "faces": {
+        "south": {"uv": [8.618, 0.6, 4.874, 10.722], "texture": "#body"},
+        "north": {"uv": [4.874, 0.6, 8.618, 10.722], "texture": "#body"}
+      }
     },
     {
-      "from": [5.895, 0, 6.635], "to": [9.964, 11.002, 6.635],
+      "from": [5.895, 11, 6.441], "to": [8.895, 16, 9.441], "top": [7.609, 7.891, 7.619, 7.901],
       "rotation": [
-        {"origin": [8, 0, 6.635], "axis": "x", "angle": -1.007},
         {"origin": [8, 0, 8], "axis": "y", "angle": 15}
       ],
-      "faces": {"north": {"uv": [4.874, 0.6, 8.618, 10.722], "texture": "#body"}}
+      "faces": {
+        "south": {"uv": [15.338, 0.6, 12.578, 5.39], "texture": "#body"},
+        "north": {"uv": [12.578, 0.6, 15.338, 5.39], "texture": "#body"}
+      }
     },
     {
-      "from": [5.895, 11, 9.441], "to": [8.895, 16.232, 9.441],
+      "from": [5.565, 0, 6.164], "to": [9.365, 11, 9.964], "top": [6.559, 5.895, 9.559, 8.895],
       "rotation": [
-        {"origin": [8, 11, 9.441], "axis": "x", "angle": -17.117},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 15}
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5}
       ],
-      "faces": {"south": {"uv": [15.338, 0.6, 12.578, 5.39], "texture": "#body"}}
+      "faces": {
+        "south": {"uv": [4.274, 0.6, 0.6, 10.723], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 4.274, 10.723], "texture": "#body"}
+      }
     },
     {
-      "from": [5.895, 11, 6.441], "to": [8.895, 16.206, 6.441],
+      "from": [6.559, 11, 5.895], "to": [9.559, 16, 8.895], "top": [8.099, 7.609, 8.109, 7.619],
       "rotation": [
-        {"origin": [8, 11, 6.441], "axis": "x", "angle": 16.174},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 15}
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5}
       ],
-      "faces": {"north": {"uv": [12.578, 0.6, 15.338, 5.39], "texture": "#body"}}
-    },
-    {
-      "from": [5.565, 0, 9.964], "to": [9.559, 11.052, 9.964],
-      "rotation": [
-        {"origin": [8, 0, 9.964], "axis": "x", "angle": -5.552},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 105}
-      ],
-      "faces": {"south": {"uv": [4.274, 0.6, 0.6, 10.723], "texture": "#body"}}
-    },
-    {
-      "from": [5.565, 0, 6.164], "to": [9.559, 11.003, 6.164],
-      "rotation": [
-        {"origin": [8, 0, 6.164], "axis": "x", "angle": -1.402},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 105}
-      ],
-      "faces": {"north": {"uv": [0.6, 0.6, 4.274, 10.723], "texture": "#body"}}
-    },
-    {
-      "from": [6.559, 11, 8.895], "to": [9.559, 16.16, 8.895],
-      "rotation": [
-        {"origin": [8, 11, 8.895], "axis": "x", "angle": -14.316},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 105}
-      ],
-      "faces": {"south": {"uv": [11.978, 0.6, 9.218, 5.463], "texture": "#body"}}
-    },
-    {
-      "from": [6.559, 11, 5.895], "to": [9.559, 16.286, 5.895],
-      "rotation": [
-        {"origin": [8, 11, 5.895], "axis": "x", "angle": 18.922},
-        {"origin": [8, 0, 8], "axis": "y", "angle": 105}
-      ],
-      "faces": {"north": {"uv": [9.218, 0.6, 11.978, 5.463], "texture": "#body"}}
+      "faces": {
+        "south": {"uv": [11.978, 0.6, 9.218, 5.463], "texture": "#body"},
+        "north": {"uv": [9.218, 0.6, 11.978, 5.463], "texture": "#body"}
+      }
     }
   ]
 }

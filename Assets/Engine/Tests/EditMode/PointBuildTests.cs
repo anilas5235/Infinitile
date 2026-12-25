@@ -74,8 +74,9 @@ namespace Engine.Tests.EditMode{
         // Partition 3 re-recorded: plants shift by up to 1/6 of a block instead of 1/4, and the reeds shift too (same point
         // counts; with 1/4 and steady reeds the hash was the old one)
         // Partition 3 re-recorded: the loose stones are a model of 23 quads instead of two crossed planes (26 stones in the
-        // set, so 26 * 21 foliage points more; their two tiles shift the texture ids after them)
-        [TestCase(3, 12167, 1254, 944, 8393094259521600031UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // set, so 26 * 21 foliage points more; their two tiles shift the texture ids after them), and so are the mushrooms
+        // (27 of 14 quads, 16 of 30: 772 points more, three tiles)
+        [TestCase(3, 12167, 1254, 1716, 17317288641083490971UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,

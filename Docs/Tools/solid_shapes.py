@@ -1,10 +1,10 @@
 """Plants and stone pieces with a body (mushrooms, bracket fungus, standing corals, pointed rock
 columns): tapering and leaning boxes in place of a cross of two planes.
 
-A Solid is a stack of rectangular levels joined by four sides each, like a mushroom's cap: rim, slope, flat top. A model
-element is a box with rectangular faces only, so every side is a rectangle as wide as the solid at its widest, leaned
-about its lower edge, and the tile cuts the slanted edges out of it (as the loose stones do). A solid stands on the
-floor (axis 'y') or grows out of the back wall z = 0 towards +Z (axis 'z', for a voxel with facing Horizontal).
+A Solid is a stack of rectangular levels joined by four sides each, like a mushroom's cap: rim, slope, flat top. The part
+between two levels is one box of the model, narrowed or shifted by its `top`, so its sides lean and meet in shared edges and
+nothing is cut out by the tile. A solid stands on the floor (axis 'y') or grows out of the back wall z = 0 towards +Z
+(axis 'z', for a voxel with facing Horizontal).
 
 Every face of a solid has its own rectangle in the tile, packed here; opposite upright sides share one. paint() draws
 the tile from a colour function. The voxel keeps its flat sprite as `all`, the inventory icon; the faces take the
@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 
 N, T = 128, 8  # tile size in px, px per texel (16 texels per block)
 GAP = .6       # texels between two rectangles of the tile
+CLEAR = 1.4    # texels of the square that stays clear
 FACES = ('up', 'down', 'south', 'north', 'west', 'east')
 
 
@@ -27,20 +28,14 @@ class Solid:
     """levels: (h, a0, a1, b0, b1) in texels, h along the axis, a along x, b along z (axis 'y') or y (axis 'z'), about the
     point `at` = (x, z) on the floor or (x, y) on the wall. first / last: whether the solid has a face at its first and
     last level (a stem in a cap needs none). kind: the name its colours are picked by. lean: (rx, rz) tips a standing
-    solid about its floor point, then yaw turns it. plate: a wall solid of one thickness; its upper and lower side are one
-    face each, cut out along all levels. tight: the faces of a band are only as wide as that band (one that does not taper
-    then needs nothing cut out of it)."""
+    solid about its floor point, then yaw turns it. skip: the names of sides it does not draw, of a standing one."""
 
-    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', plate=False, tight=False, skip=()):
+    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', skip=()):
         self.kind, self.at, self.levels, self.first, self.last = kind, at, levels, first, last
-        self.lean, self.yaw, self.axis, self.plate, self.tight = lean, yaw, axis, plate, tight
-        self.skip = skip
-        self.a0, self.a1 = min(l[1] for l in levels), max(l[2] for l in levels)
-        self.b0, self.b1 = min(l[3] for l in levels), max(l[4] for l in levels)
+        self.lean, self.yaw, self.axis, self.skip = lean, yaw, axis, skip
 
     def span(self, n):
-        """(a0, a1, b0, b1) of the faces of band n."""
-        if not self.tight: return self.a0, self.a1, self.b0, self.b1
+        """(a0, a1, b0, b1): the widest the faces of band n get."""
         l, h = self.levels[n], self.levels[n + 1]
         return min(l[1], h[1]), max(l[2], h[2]), min(l[3], h[3]), max(l[4], h[4])
 
@@ -53,36 +48,28 @@ def _r(v): return round(v, 3) + 0.0
 
 
 def faces(s):
-    """Per face (key, band, side name, from, to, rotations, width, height); key names its tile rectangle: A front and back,
-    B left and right, U and D the upper and lower side of a wall solid, F the first and L the last level."""
-    x, q = s.at; out = []; upright = s.axis == 'y'
-    whole = [((x, 0, q), a, v) for a, v in (('x', s.lean[0]), ('z', s.lean[1]), ('y', s.yaw)) if v] if upright else []
+    """Per face (key, band, side name, width, height); key names its tile rectangle: A front and back, B left and right, U and
+    D the upper and lower side of a wall solid, F the first and L the last level. The side names are those of the standing
+    box; bands() lays a wall solid's box down, its up towards +Z and its north up."""
+    out = []; upright = s.axis == 'y'
     for n, (l, h) in enumerate(zip(s.levels, s.levels[1:])):
-        sa0, sa1, sb0, sb1 = s.span(n)
-        for i, sides in ((4, ('south', 'A') if upright else ('up', 'U')), (3, ('north', 'A') if upright else ('down', 'D')),
-                         (2, ('east', 'B')), (1, ('west', 'B'))):
-            side, key = sides
-            if side in s.skip: continue
-            if s.plate and key in 'UD':
-                if n: continue
-                rise = s.levels[-1][0] - l[0]
-            else: rise = h[0] - l[0]
-            d = h[i] - l[i]; run = math.hypot(rise, d); top = _r(l[0] + run)
-            deg = _r(math.degrees(math.atan2(d, rise)))
-            if i > 2: lo, hi, w = _r(x + sa0), _r(x + sa1), sa1 - sa0; p = _r(q + l[i])
-            else: lo, hi, w = _r(q + sb0), _r(q + sb1), sb1 - sb0; p = _r(x + l[i])
-            if upright:
-                f, t = ((lo, l[0], p), (hi, top, p)) if i > 2 else ((p, l[0], lo), (p, top, hi))
-                turn = ((x, l[0], p), 'x', deg) if i > 2 else ((p, l[0], q), 'z', -deg)
-            else:
-                f, t = ((lo, p, l[0]), (hi, p, top)) if i > 2 else ((p, lo, l[0]), (p, hi, top))
-                turn = ((x, p, l[0]), 'x', -deg) if i > 2 else ((p, q, l[0]), 'y', deg)
-            out.append((key, n, side, f, t, ([turn] if deg else []) + whole, w, run))
-    for used, key, l, side in ((s.first, 'F', s.levels[0], 'down' if upright else 'north'), (s.last, 'L', s.levels[-1], 'up' if upright else 'south')):
-        if not used: continue
-        a0, a1, b0, b1 = _r(x + l[1]), _r(x + l[2]), _r(q + l[3]), _r(q + l[4])
-        f, t = ((a0, l[0], b0), (a1, l[0], b1)) if upright else ((a0, b0, l[0]), (a1, b1, l[0]))
-        out.append((key, 0, side, f, t, whole, l[2] - l[1], l[4] - l[3]))
+        a0, a1, b0, b1 = s.span(n)
+        for i, side, key in ((4, 'south', 'A' if upright else 'D'), (3, 'north', 'A' if upright else 'U'), (2, 'east', 'B'), (1, 'west', 'B')):
+            if side not in s.skip: out.append((key, n, side, a1 - a0 if i > 2 else b1 - b0, math.hypot(h[0] - l[0], h[i] - l[i])))
+    for used, key, n, l, side in ((s.first, 'F', 0, s.levels[0], 'down'), (s.last, 'L', len(s.levels) - 2, s.levels[-1], 'up')):
+        if used: out.append((key, n, side, l[2] - l[1], l[4] - l[3]))
+    return out
+
+
+def bands(s):
+    """Per band the box (from, to, top or None, rotations)."""
+    x, q = s.at; out = []
+    if s.axis == 'y': turns = [((x, 0, q), a, v) for a, v in (('x', s.lean[0]), ('z', s.lean[1]), ('y', s.yaw)) if v]
+    else: turns = [((x, q, 0), 'x', 90)]
+    for l, h in zip(s.levels, s.levels[1:]):
+        def rect(v): return (_r(x + v[1]), _r(q + v[3]), _r(x + v[2]), _r(q + v[4])) if s.axis == 'y' else (_r(x + v[1]), _r(-v[4]), _r(x + v[2]), _r(-v[3]))
+        lo, hi = rect(l), rect(h); up = 0 if s.axis == 'y' else q
+        out.append(((lo[0], _r(up + l[0]), lo[1]), (lo[2], _r(up + h[0]), lo[3]), None if lo == hi else hi, turns))
     return out
 
 
@@ -93,20 +80,19 @@ def form_of(s):
 
 def rects(solids, scale=None):
     """{(solid, key, band): (u, v, w, h)} in texels: shelves of rectangles, at the largest texel density up to 2 that fits.
-    Solids of one kind and form share their rectangles. scale: {(kind, key[, band]): factor or (across, up)} for faces that are
-    uniform one way (a stem along its height), so the slanted edges get the pixels."""
+    Solids of one kind and form share their rectangles; () is the clear square (_bleed). scale: {(kind, key[, band]): factor or (across, up)} for faces that are
+    uniform one way (a stem along its height), so the others get the pixels."""
     scale = scale or {}; items = {}; same = {}
     for i, s in enumerate(solids):
         form = form_of(s)
         first = same.setdefault(form, i)
-        for key, n, _, _, _, _, w, h in faces(s):
+        for key, n, _, w, h in faces(s):
             k = scale.get((s.kind, key, n), scale.get((s.kind, key), 1))
             items[(first, key, n)] = (h * (k[1] if isinstance(k, tuple) else k), w * (k[0] if isinstance(k, tuple) else k))
     d = 2.0
     while d > .2:
         shelves, place = [], {}
-        for (h, w), k in sorted(((v, k) for k, v in items.items()), reverse=True):
-            h, w = h * d, w * d
+        for h, w, k in sorted([(h * d, w * d, k) for k, (h, w) in items.items()] + [(CLEAR, CLEAR, ())], reverse=True):
             for sh in shelves:
                 if sh[1] + w + GAP <= 16 and h <= sh[2]: break
             else:
@@ -114,21 +100,22 @@ def rects(solids, scale=None):
             place[k] = (_r(sh[1]), _r(sh[0]), _r(w), _r(h)); sh[1] += w + GAP
         if sum(o[2] + GAP for o in shelves) + GAP <= 16 and all(p[0] + p[2] <= 16 for p in place.values()): break
         d -= .01
-    return {(i, key, n): place[(same[form_of(s)], key, n)] for i, s in enumerate(solids) for key, n, *_ in faces(s)}
+    return {(i, key, n): place[(same[form_of(s)], key, n)] for i, s in enumerate(solids) for key, n, *_ in faces(s)} | {(): place[()]}
 
 
 def elements(solids, scale=None):
-    """[(side, from, to, rotations, uv, tile turn)] in the terms of the model JSON; the tile's u runs along +x, +z or
-    (left and right of a wall solid) +y, its v up, away from the wall, or along +z on level faces."""
+    """[(from, to, top, rotations, {side: uv})] in the terms of the model JSON; the tile's u runs along +x, +z or (left and
+    right of a wall solid) +y, its v up, away from the wall, or along +z (of a wall solid +y) on level faces."""
     R = rects(solids, scale); out = []
     for i, s in enumerate(solids):
-        for key, n, side, f, t, turns, _, _ in faces(s):
-            u, v, w, h = R[(i, key, n)]; a, b = (u, v), (_r(u + w), _r(v + h))
-            turn = 0
-            if s.axis == 'z' and side in ('west', 'east'): turn = 270 if side == 'west' else 90; uv = (*a, *b) if side == 'west' else (b[0], a[1], a[0], b[1])
-            elif side in ('south', 'west', 'down'): uv = (b[0], a[1], a[0], b[1])
-            else: uv = (*a, *b)
-            out.append((side, f, t, turns, uv, turn))
+        uvs = [{} for _ in s.levels[1:]]
+        for key, n, side, _, _ in faces(s):
+            u, v, w, h = R[(i, key, n)]; u1, v1 = _r(u + w), _r(v + h)
+            if s.axis == 'z' and side == 'up': uv = (u, v1, u1, v)
+            elif side in (('south', 'west', 'down') if s.axis == 'y' else ('south', 'east')): uv = (u1, v, u, v1)
+            else: uv = (u, v, u1, v1)
+            uvs[n][side] = uv
+        out += [(*b, uv) for b, uv in zip(bands(s), uvs)]
     return out
 
 
@@ -159,67 +146,71 @@ def turned(p, rotations):
 def quads(solids, scale=None):
     """The baked quads: ([p00, p01, p02, p03], [uv ...]) in blocks and tiles."""
     out = []
-    for side, f, t, turns, uv, turn in elements(solids, scale):
-        p = _corners(side, f, t); a = [_AUTO[side](q) for q in p]
-        lo = [min(q[k] for q in a) for k in (0, 1)]; hi = [max(q[k] for q in a) for k in (0, 1)]
-        st = [((q[0] - lo[0]) / (hi[0] - lo[0]), (q[1] - lo[1]) / (hi[1] - lo[1])) for q in a]
-        st = [{0: (x, y), 90: (1 - y, x), 180: (1 - x, 1 - y), 270: (y, 1 - x)}[turn] for x, y in st]
-        out.append(([tuple(v / 16 for v in turned(q, turns)) for q in p],
-                    [((uv[0] + x * (uv[2] - uv[0])) / 16, (uv[1] + y * (uv[3] - uv[1])) / 16) for x, y in st]))
+    for f, t, top, turns, uvs in elements(solids, scale):
+        for side in FACES:
+            if side not in uvs: continue
+            uv = uvs[side]; p = _corners(side, f, t)
+            if top: p = [(top[0 if q[0] < t[0] else 2], q[1], top[1 if q[2] < t[2] else 3]) if q[1] == t[1] else q for q in p]
+            a = [_AUTO[side](q) for q in p]
+            lo = [min(q[k] for q in a) for k in (0, 1)]; hi = [max(q[k] for q in a) for k in (0, 1)]
+            st = [((q[0] - lo[0]) / (hi[0] - lo[0]), (q[1] - lo[1]) / (hi[1] - lo[1])) for q in a]
+            out.append(([tuple(v / 16 for v in turned(q, turns)) for q in p],
+                        [((uv[0] + x * (uv[2] - uv[0])) / 16, (uv[1] + y * (uv[3] - uv[1])) / 16) for x, y in st]))
     return out
 
 
 # --- The tile ------------------------------------------------------------------------------------------------------
 class Face:
-    """One rectangle of the tile while it is painted: at(p, t) is the place p along the face's slanted outline (0 and 1 its cut
-    edges) and t up it (0 its lower edge); fill() covers it, poly() draws a shape in those terms. lower and upper may be
-    lists of the outline's (left, right, t) for a plate."""
+    """One rectangle of the tile while it is painted: at(p, t) is the place p along the face (0 and 1 its leaning edges) and t
+    up it (0 its lower edge). The model's own edges bound the face, so what is painted up to one runs on past it, to the
+    side of the rectangle and OVER further."""
+    OVER = GAP / 2
 
-    def __init__(self, draw, k, rect, lower, upper, over, top_over):
-        self.draw, self.k, self.rect, self.lower, self.upper, self.over, self.top_over = draw, k, rect, lower, upper, over, top_over
-        self.fine = 1.0; self.plate = None  # [(t, left, right)] of a plate's outline
+    def __init__(self, draw, k, rect, lower, upper, fine):
+        self.draw, self.k, self.rect, self.lower, self.upper, self.fine = draw, k, rect, lower, upper, fine
 
-    def outline(self, colour, inset=0.0):
-        """A plate's outline filled, drawn in by inset texels on its three free sides (the wall side stays)."""
-        inset *= self.fine; u, v, w, h = self.rect; o = self.over - inset; pts = [(a, b, t) for t, a, b in self.plate]; top = pts[-1][2] - max(0, inset) / h
-        q = [(u + a * w - o, v + min(t, top) * h) for a, _, t in pts] + [(u + b * w + o, v + min(t, top) * h) for _, b, t in reversed(pts)]
-        self.draw.polygon([(x * T * self.k, (16 - y) * T * self.k) for x, y in q], fill=tuple(colour[:3]) + (255,))
-
-    def at(self, p, t, over=None):
-        over = self.over if over is None else over
+    def at(self, p, t):
         u, v, w, h = self.rect; (l0, l1), (h0, h1) = self.lower, self.upper
-        x = (l0 + (l1 - l0) * p) * (1 - t) + (h0 + (h1 - h0) * p) * t
-        x = u + x * w + (-over if p == 0 else over if p == 1 else 0)
-        y = v + h * t + (self.top_over if t == 1 else -self.top_over if t == 0 else 0)
+        x = u - self.OVER if p == 0 else u + w + self.OVER if p == 1 else u + w * ((l0 + (l1 - l0) * p) * (1 - t) + (h0 + (h1 - h0) * p) * t)
+        y = v + h * t + (self.OVER if t == 1 else -self.OVER if t == 0 else 0)
         return x * T * self.k, (16 - y) * T * self.k
 
-    def poly(self, pts, colour, over=None):
-        self.draw.polygon([self.at(p, t, over) for p, t in pts], fill=tuple(colour[:3]) + (255,))
+    def poly(self, pts, colour): self.draw.polygon([self.at(p, t) for p, t in pts], fill=tuple(colour[:3]) + (255,))
 
-    def fill(self, colour, over=None): self.poly([(0, 0), (1, 0), (1, 1), (0, 1)], colour, over)
+    def fill(self, colour): self.poly([(0, 0), (1, 0), (1, 1), (0, 1)], colour)
+
+
+def _bleed(im, clear):
+    """The colours run on into the gaps, so no smaller mip mixes in something clear; only the middle of the clear square
+    stays so, which keeps the tile in the cut-out layer's format."""
+    import numpy as np
+    a = np.array(im); full = a[..., 3] > 0
+    while not full.all():
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            b, on = np.roll(a, step, axis), np.roll(full, step, axis)
+            edge = [slice(None)] * 2; edge[axis] = 0 if step == 1 else -1; on[tuple(edge)] = False
+            new = on & ~full; a[new] = b[new]; full |= new
+    a[..., 3] = 255; u, v, w, h = clear; x, y = round((u + w / 2) * T), round(N - (v + h / 2) * T); a[y - 4:y + 4, x - 4:x + 4, 3] = 0
+    return Image.fromarray(a)
 
 
 def paint(solids, colour, scale=None):
-    """The tile: colour(face, solid, key, band) paints every rectangle. The front and back reach a little over their slanted
-    edges and the other sides stop a little short of them, so one side owns every edge; else the cut-outs of both
-    alternate there as a dotted line, or a slit shows the ground."""
+    """The tile: colour(face, solid, key, band) paints every rectangle."""
     k = 4; im = Image.new('RGBA', (N * k, N * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im); done = set()
-    for (i, key, n), rect in rects(solids, scale).items():
+    R = rects(solids, scale); clear = R.pop(())
+    for (i, key, n), rect in R.items():
         if rect in done: continue
         done.add(rect); s = solids[i]
-        if key in 'FL': f = Face(d, k, rect, (0, 1), (0, 1), .15, .15)
+        if key in 'FL': f = Face(d, k, rect, (0, 1), (0, 1), 1)
         else:
             sp = s.span(n); c0, c1, lo, hi = (1, 2, *sp[:2]) if key in 'AUD' else (3, 4, *sp[2:])
             at = lambda l: ((l[c0] - lo) / (hi - lo), (l[c1] - lo) / (hi - lo))
-            fine = rect[2] / (hi - lo)  # tile texels per texel of the solid, across
-            f = Face(d, k, rect, at(s.levels[n]), at(s.levels[n + 1]), (.1 if key in 'AUD' else .06) * min(1, fine), .1); f.fine = fine
-        if s.plate and key in 'UD':
-            deep = s.levels[-1][0] - s.levels[0][0]
-            f.plate = [((l[0] - s.levels[0][0]) / deep, *at(l)) for l in s.levels]
+            f = Face(d, k, rect, at(s.levels[n]), at(s.levels[n + 1]), rect[2] / (hi - lo))  # tile texels per texel of the solid, across
         colour(f, s, key, n)
     out = im.convert('RGBa').resize((N, N), Image.BOX).convert('RGBA')
     out.putalpha(out.getchannel('A').point(lambda a: 255 if a >= 128 else 0))
-    return out
+    out.paste((0, 0, 0, 0), mask=out.getchannel('A').point(lambda a: 255 - a))
+    return _bleed(out, clear)
 
 
 # --- The layouts ---------------------------------------------------------------------------------------------------
@@ -234,7 +225,7 @@ def _cap(kind, at, *levels): return Solid(kind, at, [_sq(h, w) for h, w in level
 
 def _shelf(at, w, d, t=1.5):
     return Solid('fungus', at, [(0, -w / 2, w / 2, -t / 2, t / 2), (d * .55, -w * .46, w * .46, -t / 2, t / 2),
-                                (d, -w * .25, w * .25, -t / 2, t / 2)], axis='z', plate=True)
+                                (d, -w * .25, w * .25, -t / 2, t / 2)], axis='z')
 
 
 # Mushrooms: a square stem into a cap with an underside; red and brown with a thick dark rim, three slim tan ones with a
@@ -246,7 +237,7 @@ def _branch(kind, p, tilt, az, length, w, back=0.0):
     p = tuple(q - e * back for q, e in zip(p, d)); length += back; h0 = p[1] / d[1]  # the length from the floor to p
     at = (round(p[0] - d[0] * h0, 3), round(p[2] - d[2] * h0, 3)); r = w / 2
     return Solid(kind, at, [(round(h, 3), -r, r, -r, r) for h in (h0, h0 + length)], last=kind == 'coral_twig', lean=(tilt, 0),
-                 yaw=az, tight=True), tuple(q + e * length for q, e in zip(p, d))
+                 yaw=az), tuple(q + e * length for q, e in zip(p, d))
 
 
 def _fork(p, tilt, az, length, w, twigs):
@@ -271,6 +262,8 @@ CORALS = {
         [_fork((7.8, y, 8), t, a, l, 2.6, [(8, a, u, 2.2), (54, a + s, 2.8, 1.9)])
          for y, t, a, l, u, s in ((1, 60, 85, 5.6, 6, 35), (.8, 62, 205, 5.8, 4.8, -40), (1.6, 56, 325, 5.4, 4, 35))], []),
 }
+
+
 def _ring(levels, sides, yaw=0, at=(8, 8), kind='ring'):
     """A regular polygon of sides (4 or 6) faces whose size and middle change with the height: levels (h, width between two
     opposite faces, dx, dz). Two opposite faces are one Solid each, turned about the point at."""
@@ -279,7 +272,7 @@ def _ring(levels, sides, yaw=0, at=(8, 8), kind='ring'):
         y = i * 360 / sides + yaw; c, d = math.cos(math.radians(y)), math.sin(math.radians(y)); lv = []
         for h, w, dx, dz in levels:
             u, v = dx * c - dz * d, dx * d + dz * c; lv.append((h, u - w * k, u + w * k, v - w / 2, v + w / 2))
-        out.append(Solid(f'{kind}{i}/{sides // 2}', at, lv, last=False, yaw=y, tight=True, skip=('west', 'east')))
+        out.append(Solid(f'{kind}{i}/{sides // 2}', at, lv, last=False, yaw=y, skip=('west', 'east')))
     return out
 
 
@@ -365,10 +358,18 @@ def _paint_stem(f, key):
     f.poly([(.5, 0), (1, 0), (1, 1), (.5, 1)], _mix(STEM, STEM_D, .45 if key == 'A' else .8))
 
 
-def _paint_shelf(f, key):
+def _paint_shelf(f, key, band):
+    """Upper and lower side in rings along the shelf's edge, the front in its light tone with a dark lower line."""
     edge = _mix(FUNGUS_L, FUNGUS_D, .6)
-    if key == 'U': f.outline(FUNGUS_L); f.outline(FUNGUS, .7); f.outline(_mix(FUNGUS, FUNGUS_D, .16), 2.4)
-    elif key == 'D': f.outline(_mix(FUNGUS_D, FUNGUS_L, .25)); f.outline(FUNGUS_D, .8)
+    if key in 'UD':
+        rings = ((0, FUNGUS_L), (.7, FUNGUS), (2.4, _mix(FUNGUS, FUNGUS_D, .16))) if key == 'U' else ((0, _mix(FUNGUS_D, FUNGUS_L, .25)), (.8, FUNGUS_D))
+        u, v, w, h = f.rect
+        for inset, c in rings:
+            if inset == 0: f.fill(c); continue
+            # the ring's distance from the leaning sides is measured across the shelf; the front one ends the upper band only
+            def side(t): lo, hi = (f.lower[k] + (f.upper[k] - f.lower[k]) * t for k in (0, 1)); return max(.02, inset * f.fine / w / (hi - lo))
+            t = 1 if band == 0 else max(.05, 1 - inset * f.fine / h)
+            f.poly([(side(0), 0), (1 - side(0), 0), (1 - side(t), t), (side(t), t)], c)
     elif key == 'L': f.fill(FUNGUS_L); f.poly([(0, 0), (1, 0), (1, .34), (0, .34)], edge)
     else: f.fill(FUNGUS_L); f.poly([(0, 0), (.34, 0), (.34, 1), (0, 1)], edge)
 
@@ -385,9 +386,8 @@ def _paint_cap(f, s, key, band):
     elif own_rim and band == 0: f.fill(rim)
     else:
         lit, dim = (_mix(light, c, .35), c) if key == 'A' else (_mix(c, dark, .35), _mix(c, dark, .7))
-        if key == 'B': f.fill(c, .1); f.over = -.12  # its edges in the front's colour: the pixels that alternate there show no dots
         f.fill(lit); f.poly([(.52, 0), (1, 0), (1, 1), (.6, 1)], dim)
-        if not own_rim: f.over = .06 if key == 'B' else .1; f.poly([(0, 0), (1, 0), (1, .16), (0, .16)], rim)
+        if not own_rim: f.poly([(0, 0), (1, 0), (1, .16), (0, .16)], rim)
         if s.kind == 'red':
             for p, t, r in ((.24, .55, .95), (.72, .5, 1.15)) if key == 'A' else ((.3, .48, 1.1), (.76, .6, .9)):
                 r *= .92 / 10.6; _diamond(f, p, t, r, r * f.rect[2] / f.rect[3], SPOT)
@@ -395,7 +395,7 @@ def _paint_cap(f, s, key, band):
 
 def colour(f, s, key, band):
     if s.kind == 'stem': _paint_stem(f, key)
-    elif s.kind == 'fungus': _paint_shelf(f, key)
+    elif s.kind == 'fungus': _paint_shelf(f, key, band)
     else: _paint_cap(f, s, key, band)
 
 
@@ -410,7 +410,7 @@ def coral_colour(tones, paler=False):
         if key == 'L': f.fill(_mix(lit, mid, .3)); return
         if s.kind == 'coral_stem': ramp = ((0, _mix(mid, sh, .62)), (1, _mix(mid, sh, .05)))
         else: ramp = ((0, _mix(mid, sh, .4)), (.35, _mix(mid, lit, .1)), (.8, _mix(mid, lit, .8)), (1, lit))
-        f.fill(g(ramp[0][1]), .1); steps = 16
+        f.fill(g(ramp[0][1])); steps = 16
         for i in range(steps):
             m = (i + .5) / steps; (t0, c0), (t1, c1) = next((p, q) for p, q in zip(ramp, ramp[1:]) if p[0] <= m <= q[0])
             f.poly([(0, i / steps), (1, i / steps), (1, 1), (0, 1)], g(_mix(c0, c1, (m - t0) / (t1 - t0))))
@@ -461,20 +461,28 @@ def _n(v): return str(int(v)) if v == int(v) else repr(v)
 def _v(p): return '[%s]' % ', '.join(_n(v) for v in p)
 
 
+def _steps(turns):
+    """The rotations of an element as the game reads them: each under 90 degrees, a bigger turn in equal parts."""
+    for o, axis, deg in turns:
+        deg = (deg + 180) % 360 - 180; n = int(abs(deg) // 90) + 1
+        yield from [(o, axis, round(deg / n, 6))] * n
+
+
 def model(name):
-    """The JSON box model of a layout: one plane per face."""
+    """The JSON box model of a layout: one box per band of a solid."""
     els = []
-    for side, a, z, turns, uv, turn in elements(LAYOUTS[name], scale_of(LAYOUTS[name])):
-        rots = ',\n'.join('        {"origin": %s, "axis": "%s", "angle": %s}' % (_v(o), axis, _n(deg)) for o, axis, deg in turns)
-        els.append('    {\n      "from": %s, "to": %s,\n%s      "faces": {"%s": {"uv": %s%s, "texture": "#body"}}\n    }' % (
-            _v(a), _v(z), '      "rotation": [\n%s\n      ],\n' % rots if rots else '', side, _v(uv), ', "rotation": %d' % turn if turn else ''))
+    for a, z, top, turns, uvs in elements(LAYOUTS[name], scale_of(LAYOUTS[name])):
+        rots = ',\n'.join('        {"origin": %s, "axis": "%s", "angle": %s}' % (_v(o), axis, _n(deg)) for o, axis, deg in _steps(turns))
+        look = ',\n'.join('        "%s": {"uv": %s, "texture": "#body"}' % (side, _v(uvs[side])) for side in FACES if side in uvs)
+        els.append('    {\n      "from": %s, "to": %s,%s\n%s      "faces": {\n%s\n      }\n    }' % (
+            _v(a), _v(z), ' "top": %s,' % _v(top) if top else '', '      "rotation": [\n%s\n      ],\n' % rots if rots else '', look))
     where = 'out of the back wall towards +Z (the authored front)' if LAYOUTS[name][0].axis == 'z' else 'on the block floor'
     if name in CORALS:
-        return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: a standing coral, its branches and twigs leaning boxes; every '
-                'face is one plane.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
+        return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: a standing coral, its branches and twigs leaning boxes'
+                '.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
     what = 'a piece of a rock column' if name in COLUMNS else 'tapering boxes'
-    return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: %s %s; every face is one plane, its slanted edges cut '
-            'out by the tile.",\n%s  "elements": [\n' % (what, where, '  "random_rotation": true,\n' if name in TURNED else '') + ',\n'.join(els) + '\n  ]\n}\n')
+    return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: %s %s, each box narrowed or '
+            'shifted to its top.",\n%s  "elements": [\n' % (what, where, '  "random_rotation": true,\n' if name in TURNED else '') + ',\n'.join(els) + '\n  ]\n}\n')
 
 
 def assets():
