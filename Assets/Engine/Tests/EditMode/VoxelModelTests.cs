@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -313,6 +314,195 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(math.all(tip >= 0f) && math.all(tip <= 1f), $"tip {tip} in the block");
                 }
             }
+        }
+
+        /// <summary>
+        ///     A box with a <c>top</c>: its sides lean to that rectangle, and a side shows the part of its UV rectangle
+        ///     inside its own leaning edges (nothing is squeezed into the narrow end).
+        /// </summary>
+        [Test]
+        public void Top_NarrowsTheBoxAndKeepsTheTileInPlace(){
+            const string json = "{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"top\": [4, 2, 12, 14], \"faces\": " +
+                                "{\"up\": {}, \"north\": {\"uv\": [0, 0, 16, 8]}}}]}";
+            VoxelModel model = VoxelModel.Parse(json, "test");
+            List<BakedQuad> baked = model.Bake();
+            Assert.AreEqual(2, baked.Count);
+            float3[] up = Corners(baked[0].Quad), north = Corners(baked[1].Quad);
+            Assert.AreEqual(new float3(4f, 8f, 2f) / 16f, up.Aggregate(math.min));
+            Assert.AreEqual(new float3(12f, 8f, 14f) / 16f, up.Aggregate(math.max));
+            Assert.AreEqual(new float3(0f, 0f, 0f), north[0]);
+            Assert.AreEqual(new float3(4f, 8f, 2f) / 16f, north[1]);
+            Assert.AreEqual(new float3(16f, 0f, 0f) / 16f, north[2]);
+            Assert.AreEqual(new float3(12f, 8f, 2f) / 16f, north[3]);
+            Assert.AreEqual(new float2(4f, 8f) / 16f, baked[1].Quad.uv01);
+            Assert.AreEqual(new float2(12f, 8f) / 16f, baked[1].Quad.uv03);
+            Assert.IsFalse(model.IsAxisAlignedBox(0));
+            Assert.AreEqual(0, model.FloorHeight);
+            Assert.AreEqual(1f, Corners(model.Stretched(2).Bake()[0].Quad)[0].y);
+        }
+
+        /// <summary>
+        ///     <c>top</c> changes nothing but the upper corners: every shipped model bakes to the same quads, bit for bit,
+        ///     when its boxes name their own upright top.
+        /// </summary>
+        [Test]
+        public void Top_OfAnUprightBox_BakesTheSameQuads(){
+            int boxes = 0;
+            foreach (TextAsset asset in Resources.LoadAll<TextAsset>(ModelPath.TrimEnd('/'))){
+                if (!asset.text.Contains("\"elements\"")) continue;
+                VoxelModel model = VoxelModel.Parse(asset.text, asset.name);
+                // unturned boxes lying against each other hide faces by their plain form (FloorHeight, covered faces)
+                List<ModelElement> named = model.Elements.Select(e => {
+                    if (e.Top.HasValue || !e.IsTurned || math.any(e.From >= e.To)) return e;
+                    boxes++;
+                    return new ModelElement(e.From, e.To, e.Rotations, e.Faces, new float4(e.From.xz, e.To.xz));
+                }).ToList();
+                VoxelModel twin = new(model.Name, named, model.AmbientOcclusion, model.RandomRotation, model.CutAtWall);
+                QuadDef[] expected = model.Bake().Select(b => b.Quad).ToArray(), actual = twin.Bake().Select(b => b.Quad).ToArray();
+                CollectionAssert.AreEqual(expected, actual, asset.name);
+            }
+
+            Assert.Greater(boxes, 0);
+        }
+
+        /// <summary>A <c>top</c> that is the box's own footprint is no top: the box stays a plain box.</summary>
+        [Test]
+        public void Top_EqualToTheFootprint_CountsAsNone(){
+            const string box = "\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"faces\": {\"up\": {}, \"down\": {}, \"south\": {}, \"north\": {}, \"west\": {}, \"east\": {}}";
+            VoxelModel plain = VoxelModel.Parse("{\"elements\": [{" + box + "}]}", "test");
+            VoxelModel named = VoxelModel.Parse("{\"elements\": [{\"top\": [0, 0, 16, 16], " + box + "}]}", "test");
+            Assert.IsFalse(named.Elements[0].Top.HasValue);
+            Assert.AreEqual(8, plain.FloorHeight);
+            Assert.AreEqual(8, named.FloorHeight);
+            Assert.IsTrue(named.IsAxisAlignedBox(0));
+        }
+
+        /// <summary>A box that ends in a line or a point: its up face has no area and is left out, the sides stay.</summary>
+        [TestCase("[8, 0, 8, 16]")]
+        [TestCase("[8, 8, 8, 8]")]
+        public void Top_OfZeroWidth_LeavesOutTheUpFace(string top){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"top\": " + top + ", \"faces\": " +
+                                         "{\"up\": {}, \"south\": {}, \"north\": {}, \"west\": {}, \"east\": {}}}]}", warnings);
+            Assert.AreEqual(4, quads.Count);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("zero area", warnings[0]);
+            foreach (BakedQuad q in quads)
+                Assert.Greater(math.dot(q.Quad.normal, (float3)VoxelOrientation.Direction(q.Face)), 0.1f, $"{q.Face} looks outwards");
+        }
+
+        /// <summary>A box wider at its top: the UV rectangle spans the side at its widest, here the upper edge.</summary>
+        [Test]
+        public void Top_WiderThanTheBottom_SpreadsTheBox(){
+            VoxelModel model = VoxelModel.Parse("{\"elements\": [{\"from\": [4, 0, 4], \"to\": [12, 8, 12], \"top\": [0, 0, 16, 16], " +
+                                                "\"faces\": {\"north\": {\"uv\": [0, 0, 16, 8]}}}]}", "test");
+            QuadDef north = model.Bake().Single().Quad;
+            Assert.AreEqual(new float3(4f, 0f, 4f) / 16f, north.position00);
+            Assert.AreEqual(new float3(0f, 8f, 0f) / 16f, north.position01);
+            Assert.AreEqual(4f / 16f, north.uv00.x, Tolerance);
+            Assert.AreEqual(0f, north.uv01.x, Tolerance);
+            Assert.AreEqual(1f, north.uv03.x, Tolerance);
+            Assert.Less(north.normal.y, -0.1f, "it leans over");
+            Assert.IsTrue(model.TryGetElementBounds(0, out float3 min, out float3 max));
+            Assert.AreEqual(float3.zero, min);
+            Assert.AreEqual(new float3(1f, 0.5f, 1f), max);
+        }
+
+        /// <summary>A leaning side that starts behind the wall ends on it, its UV with it.</summary>
+        [Test]
+        public void Top_WithCutAtWall_EndsOnTheWall(){
+            List<string> warnings = new();
+            QuadDef east = Bake("{\"cut_at_wall\": true, \"elements\": [{\"from\": [4, 4, -4], \"to\": [12, 12, 4], \"top\": [6, -2, 10, 2], " +
+                                "\"faces\": {\"east\": {}}}]}", warnings).Single().Quad;
+            Assert.IsEmpty(warnings);
+            Assert.IsTrue(math.all(math.abs(east.position00 - new float3(12f, 4f, 0f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.position01 - new float3(10f, 12f, 0f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.uv00 - new float2(0f, 4f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.uv01 - new float2(0f, 12f) / 16f) < Tolerance));
+        }
+
+        /// <summary>A leaning side does not lie on the block's side, so no neighbour may hide it; the flat top still can.</summary>
+        [Test]
+        public void Top_CullfaceOnALeaningSide_WarnsAndDrawsAlways(){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 16, 16], \"top\": [4, 4, 12, 12], " +
+                                         "\"faces\": {\"up\": {\"cullface\": \"up\"}, \"north\": {\"cullface\": \"north\"}}}]}", warnings);
+            Assert.AreEqual(QuadDrawCondition.Up, quads.Single(q => q.Face == QuadDrawCondition.Up).Condition);
+            Assert.AreEqual(QuadDrawCondition.Always, quads.Single(q => q.Face == QuadDrawCondition.Backward).Condition);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("cullface", warnings[0]);
+        }
+
+        [TestCase("[4, 2, 12]", "[16, 8, 16]")]
+        [TestCase("[12, 2, 4, 14]", "[16, 8, 16]")]
+        [TestCase("[4, 2, 40, 14]", "[16, 8, 16]")]
+        [TestCase("[4, 2, 12, 14]", "[16, 8, 0]")]
+        public void Top_RejectsBadValues(string top, string to){
+            Assert.Throws<FormatException>(() => VoxelModel.Parse(
+                $"{{\"elements\": [{{\"from\": [0, 0, 0], \"to\": {to}, \"top\": {top}, \"faces\": {{}}}}]}}", "test"));
+        }
+
+        /// <summary>
+        ///     The loose stones: two with bevelled edges (nine quads) and a small one (five), all on the slot "stones" and
+        ///     turned by a quarter turn per column. Each stone is closed: its sides and top meet in shared edges. Its
+        ///     feet lie under the floor, no deeper than the page bounds reach, so a tipped stone shows no gap.
+        /// </summary>
+        [Test]
+        public void LooseStones_BakeToThreeClosedStonesOnTheFloor(){
+            List<BakedQuad> baked = BakeShipped("LooseStones");
+            Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "LooseStones").text, "LooseStones").RandomRotation);
+            int[] perStone = { 9, 9, 5 };
+            Assert.AreEqual(perStone.Sum(), baked.Count);
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("stones", b.Texture);
+                Assert.AreEqual(0u, b.Quad.flags);
+                foreach (float3 p in Corners(b.Quad)){
+                    Assert.IsTrue(p.x >= 0f && p.x <= 1f && p.z >= 0f && p.z <= 1f && p.y <= 0.5f, $"corner {p} in the block");
+                    Assert.GreaterOrEqual(p.y, -VoxelRenderConstants.PlantOffsetDownMax, "inside the page bounds");
+                }
+            }
+
+            int first = 0;
+            foreach (int count in perStone){
+                QuadDef[] stone = baked.Skip(first).Take(count).Select(b => b.Quad).ToArray();
+                first += count;
+                float3 middle = stone.SelectMany(Corners).Aggregate((a, b) => a + b) / (4 * count);
+                foreach (QuadDef q in stone) Assert.Greater(math.dot(q.normal, q.position00 - middle), 0f, "every face looks outwards");
+                Assert.AreEqual(1, stone.Count(q => q.normal.y > 0.9f), "one top");
+
+                // closed: every edge above the foot belongs to two quads, down to the same corners
+                Dictionary<(float3, float3), int> edges = new();
+                foreach (QuadDef q in stone){
+                    float3[] c = Corners(q);
+                    foreach ((int i, int j) in new[]{ (0, 1), (1, 3), (3, 2), (2, 0) }){
+                        float3 v = math.round(c[i] * 1e4f), w = math.round(c[j] * 1e4f);
+                        (float3, float3) key = v.x < w.x || (v.x == w.x && v.z < w.z) ? (v, w) : (w, v);
+                        edges[key] = edges.GetValueOrDefault(key) + 1;
+                    }
+                }
+
+                Assert.AreEqual(4, edges.Values.Count(n => n == 1), "only the four edges of the foot are open");
+                Assert.AreEqual((count * 4 - 4) / 2, edges.Values.Count(n => n == 2), "every other edge is shared by two quads");
+
+                float[] feet = stone.Where(q => q.normal.y < 0.9f).Take(4).SelectMany(q => Corners(q)).Select(p => p.y).OrderBy(y => y).Take(8).ToArray();
+                Assert.LessOrEqual(feet[^1], 0.05f / 16f, "no foot in the air (by more than a twentieth of a texel)");
+            }
+        }
+
+        /// <summary>
+        ///     Both loose stones draw the 3D model with a tile of their own, and keep the flat sprite as their icon.
+        /// </summary>
+        [TestCase("Rock", "rock", "rock_stones")]
+        [TestCase("RockMossy", "rock_moss", "rock_moss_stones")]
+        public void LooseStoneVoxels_UseTheModelAndKeepTheirIcon(string name, string icon, string tile){
+            Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
+            Assert.IsNotNull(voxel);
+            Assert.AreEqual("LooseStones", voxel.model.name);
+            Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
+            Assert.AreEqual(tile, voxel.TextureFor("stones", QuadDrawCondition.Up).name);
+            Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
+            Assert.IsFalse(voxel.collision);
         }
 
         /// <summary>

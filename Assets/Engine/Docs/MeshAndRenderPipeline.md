@@ -1290,6 +1290,7 @@ voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
 | `pick_in_block` | model | default `false`; the player targets the voxel only up to its block's top although it draws higher, so the next part of a plant can be aimed at through its leaves |
 | `comment` | model, element | ignored |
 | `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
+| `top` | element | `[x1, z1, x2, z2]`, −16 … 32: the box's upper end where it differs from the lower one, so its four sides lean and still meet in shared edges (the bands of a loose stone; DEC-1096). A side shows the part of its `uv` rectangle inside its leaning edges: the rectangle spans the side at its widest, nothing is squeezed. The box's own footprint counts as no `top`. Not for planes |
 | `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block. A list of such turns is applied in order (`"rotation": [ { … }, { … } ]`), for a box that leans in two directions or a slanted face on a leaning box (the tips of the geode crystal clusters) |
 | `faces` | element | `up`, `down`, `south` (+z), `north` (−z), `west` (−x), `east` (+x); a missing face is not drawn |
 | `uv` | face | `[u1, v1, u2, v2]` in texels from the tile's bottom-left; a reversed pair mirrors. Without it, the part of the tile at the box's place, seen from outside |
@@ -1365,6 +1366,7 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `TubeWorm` (added for V6v S6, 2026-12-22) | eight leaning worms, each a tube and a slimmer plume that comes out of it (80 quads), written by `Docs/Tools/box_shapes.py`; five worms in the tile, three stand twice; `random_rotation`, so a group of tufts does not repeat | tube worm |
 | `GypsumCrystalCluster` (added for V6c C5, 2026-12-23) | seven slanted crystals of unlike length and thickness that grow out of the back wall towards +Z (35 self-lit quads, no ambient occlusion; the shafts start inside the wall and `cut_at_wall` ends them on it), written by `Docs/Tools/box_shapes.py` (`WALL`); the voxel has facing Full and the top/bottom toggle, so it sits on floor, walls and ceiling in two looks each | gypsum crystal cluster |
 | `AmethystCluster`, `QuartzCluster`, `CitrineCluster`, `CelestineCluster` (added for the geodes, 2026-12-23) | four to six leaning crystals each, a form of its own per crystal: a shaft of four sides and a four-sided tip cut out of the tile (8 quads a crystal: 48, 40, 32, 32; not self-lit), written by `Docs/Tools/box_shapes.py` (`Point`, `WALL`); the tips need the list form of `rotation`, the feet `cut_at_wall`; facing Full and the top/bottom toggle as above | the four geode crystal clusters |
+| `LooseStones` (added 2026-12-25, DEC-1095) | three stones, two with bevelled edges: five boxes narrowed by `top` (23 quads), tipped and turned with their stone; the feet lie up to 1.4 texels under the floor, so a tipped stone shows no gap; `random_rotation`; written by `Docs/Tools/box_shapes.py` (`STONES`). The faces use the texture slot `#stones`; the voxel's `all` stays the flat sprite, which only the inventory icon shows | Rock, RockMossy (crossed planes before) |
 | `CubeGlowingShaded` (added for V6c C5, 2026-12-23) | as `CubeGlowing` (a full self-lit block), but its faces light themselves unevenly: top and x sides 15, z sides 14, underside 13. The face shade works on sky light only, so evenly lit blocks merge into one flat shape; the voxel's own light must stay at or below 13 | gypsum crystal |
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
@@ -2018,15 +2020,17 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
   (`VoxelRaycastTests.RayCost_Report` measures it). On an exact seam between two boxes the first voxel tested
   wins. `VoxelHit.Origin` is the hit voxel's
   corner as drawn (cell plus offset), where its boxes start. A box sunk below its cell's floor (short grass and ferns
-  moved down by their offset) is cut at the floor, for the ray as for the outline, so grass leaning over a cliff edge
-  never covers the top of the face below it. A ray that starts inside one part of a voxel passes the whole voxel, as it
+  moved down by their offset, loose stones with their feet in the ground) is cut at the floor, for the ray as for the
+  outline, so grass leaning over a cliff edge never covers the top of the face below it. Only a shape that lies below the
+  floor as a whole (a lily pad) is hit there. A ray that starts inside one part of a voxel passes the whole voxel, as it
   passes a one-box voxel it starts in.
 - **Outline** (`VoxelEditor`, `TargetOutline.shader`). One mesh of the unit cube's twelve edges, each a quad whose
   corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
   pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
   close, and moves an end behind the near plane along the edge onto it. It is drawn once per box of the hit shape,
   colour `VoxelEditor.outlineColor`, so a stair shows the joint of its two boxes as a line. A box sunk below its
-  cell's floor (short grass and ferns are moved down by their random offset) is framed from that floor up, so its
+  cell's floor (short grass and ferns are moved down by their random offset, loose stones stand with their feet in the
+  ground) is framed from that floor up, so its
   bottom edges stay on the ground. The default is black at 70 % and 3 pixels (DEC-882, look B of three; white reads
   better at night, black on daylit grass, stone and sky). No per-frame allocations.
 - **Cost** (DEC-883). `RayCost_Report`, 10 000 rays in a grass field in the Editor: the old one-cell ray 5.1 lookups

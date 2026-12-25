@@ -52,7 +52,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             get{
                 if (Elements.Count != 1) return 0;
                 ModelElement e = Elements[0];
-                if (e.IsTurned || math.any(math.abs(e.From) > Epsilon) || math.abs(e.To.x - 16f) > Epsilon ||
+                if (!e.IsPlainBox || math.any(math.abs(e.From) > Epsilon) || math.abs(e.To.x - 16f) > Epsilon ||
                     math.abs(e.To.z - 16f) > Epsilon || e.To.y < 1f - Epsilon || e.To.y > 16f + Epsilon ||
                     math.abs(e.To.y - math.round(e.To.y)) > Epsilon) return 0;
                 foreach (ModelFace? face in e.Faces)
@@ -62,21 +62,22 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         }
 
         /// <summary>
-        ///     The bounds of element <paramref name="index" /> after its own rotation, in voxels; false for an element
-        ///     without faces (it draws nothing). The pick shape of a voxel is built from these (<c>VoxelTargetShapes</c>).
-        /// </summary>
-        /// <summary>
         ///     Element <paramref name="index" /> is a box (at least a texel on every axis) turned by right angles only, so
-        ///     its bounds are its own shape; a plane or a tilted box has bounds far bigger than what it draws.
+        ///     its bounds are its own shape; a plane, a tilted box or one with a top of its own has bounds bigger than what
+        ///     it draws.
         /// </summary>
         public bool IsAxisAlignedBox(int index){
             ModelElement e = Elements[index];
-            if (math.any(math.abs(e.To - e.From) < 1f - Epsilon)) return false;
+            if (e.Top.HasValue || math.any(math.abs(e.To - e.From) < 1f - Epsilon)) return false;
             foreach (ModelRotation r in e.Rotations)
                 if (math.abs(math.fmod(r.Angle, 90f)) >= Epsilon) return false;
             return true;
         }
 
+        /// <summary>
+        ///     The bounds of element <paramref name="index" /> after its own rotation, in voxels; false for an element
+        ///     without faces (it draws nothing). The pick shape of a voxel is built from these (<c>VoxelTargetShapes</c>).
+        /// </summary>
         public bool TryGetElementBounds(int index, out float3 min, out float3 max){
             min = max = float3.zero;
             ModelElement e = Elements[index];
@@ -89,7 +90,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             for (int c = 0; c < 8; c++){
                 float3 corner = new((c & 1) != 0 ? e.To.x : e.From.x, (c & 2) != 0 ? e.To.y : e.From.y,
                     (c & 4) != 0 ? e.To.z : e.From.z);
-                float3 p = Turn(corner, e.Rotations) * Texel;
+                float3 p = Turn(e.Place(corner), e.Rotations) * Texel;
                 min = math.min(min, p);
                 max = math.max(max, p);
             }
@@ -113,7 +114,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                     rotations[i] = new ModelRotation(r.Origin * scale, r.Axis, r.Angle, r.Rescale);
                 }
 
-                elements.Add(new ModelElement(e.From * scale, e.To * scale, rotations, e.Faces));
+                elements.Add(new ModelElement(e.From * scale, e.To * scale, rotations, e.Faces, e.Top));
             }
 
             return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation, CutAtWall, PickInBlock);
@@ -179,12 +180,24 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         }
 
         private static ModelElement ParseElement(Dictionary<string, object> element, string where){
-            CheckKeys(element, where, "from", "to", "rotation", "faces", "comment");
+            CheckKeys(element, where, "from", "to", "top", "rotation", "faces", "comment");
             float3 from = Vector(element, "from", where);
             float3 to = Vector(element, "to", where);
             if (math.any(from > to)) throw new FormatException($"{where}: 'from' must not exceed 'to'");
             if (math.any(from < -16f) || math.any(to > 32f))
                 throw new FormatException($"{where}: coordinates must lie in -16 … 32");
+
+            float4? top = null;
+            if (element.TryGetValue("top", out object topValue)){
+                if (topValue is not List<object> r || r.Count != 4) throw new FormatException($"{where}: 'top' needs 4 numbers");
+                float4 rect = new(ToFloat(r[0], where), ToFloat(r[1], where), ToFloat(r[2], where), ToFloat(r[3], where));
+                if (math.any(from >= to)) throw new FormatException($"{where}: 'top' needs a box, not a plane");
+                if (math.any(rect.xy > rect.zw)) throw new FormatException($"{where}: 'top' must be [x1, z1, x2, z2] with x1 <= x2, z1 <= z2");
+                if (math.any(rect < -16f) || math.any(rect > 32f))
+                    throw new FormatException($"{where}: coordinates must lie in -16 … 32");
+                // The box's own footprint: a plain box, which keeps its floor height, covered faces and pick box
+                if (math.any(math.abs(rect - new float4(from.xz, to.xz)) > Epsilon)) top = rect;
+            }
 
             List<ModelRotation> rotations = new();
             if (element.TryGetValue("rotation", out object rot)){
@@ -205,7 +218,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 parsed[f] = ParseFace(face, $"{where} {FaceNames[f]}");
             }
 
-            return new ModelElement(from, to, rotations, parsed);
+            return new ModelElement(from, to, rotations, parsed, top);
         }
 
         private static ModelRotation ParseRotation(object value, string where){
@@ -334,18 +347,18 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         /// <summary>
         ///     The face of element <paramref name="index" /> towards <paramref name="direction" /> lies flat against
-        ///     another box that covers it whole; both boxes unturned.
+        ///     another box that covers it whole; both boxes unturned and without a top of their own.
         /// </summary>
         private bool IsCovered(int index, QuadDrawCondition direction){
             ModelElement a = Elements[index];
-            if (a.IsTurned) return false;
+            if (!a.IsPlainBox) return false;
             int3 dir = Orientation(direction);
             int axis = dir.x != 0 ? 0 : dir.y != 0 ? 1 : 2;
             int u = (axis + 1) % 3, v = (axis + 2) % 3;
             float plane = dir[axis] > 0 ? a.To[axis] : a.From[axis];
             for (int i = 0; i < Elements.Count; i++){
                 ModelElement b = Elements[i];
-                if (i == index || b.IsTurned || b.To[axis] - b.From[axis] < Epsilon) continue;
+                if (i == index || !b.IsPlainBox || b.To[axis] - b.From[axis] < Epsilon) continue;
                 float touch = dir[axis] > 0 ? b.From[axis] : b.To[axis];
                 if (math.abs(touch - plane) > Epsilon) continue;
                 if (b.From[u] <= a.From[u] + Epsilon && b.To[u] >= a.To[u] - Epsilon &&
@@ -360,6 +373,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             quad = default;
             problem = "zero area";
             float3[] p = Corners(FaceNames[faceIndex], element.From, element.To);
+            for (int i = 0; i < 4; i++) p[i] = element.Place(p[i]);
             float2[] auto = new float2[4];
             for (int i = 0; i < 4; i++) auto[i] = AutoUv(FaceNames[faceIndex], p[i]);
             float2 min = math.min(math.min(auto[0], auto[1]), math.min(auto[2], auto[3]));
@@ -496,11 +510,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
     /// <summary>One box of a model, in texels; a box of zero thickness is a single plane.</summary>
     public readonly struct ModelElement{
-        public ModelElement(float3 from, float3 to, IReadOnlyList<ModelRotation> rotations, ModelFace?[] faces){
+        public ModelElement(float3 from, float3 to, IReadOnlyList<ModelRotation> rotations, ModelFace?[] faces,
+            float4? top = null){
             From = from;
             To = to;
             Rotations = rotations;
             Faces = faces;
+            Top = top;
         }
 
         public float3 From{ get; }
@@ -510,6 +526,21 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         public IReadOnlyList<ModelRotation> Rotations{ get; }
 
         public bool IsTurned => Rotations.Count > 0;
+
+        /// <summary>
+        ///     The rectangle (x1, z1, x2, z2) of the box's upper end where it differs from the lower one: four leaning sides
+        ///     that meet in shared edges, like a loose stone's bevel. Null = an upright box.
+        /// </summary>
+        public float4? Top{ get; }
+
+        /// <summary>An unturned, upright box.</summary>
+        public bool IsPlainBox => !IsTurned && !Top.HasValue;
+
+        /// <summary>A corner of the box <see cref="From" /> … <see cref="To" />, moved to <see cref="Top" /> if it is an upper one.</summary>
+        public float3 Place(float3 corner){
+            if (Top is not { } top || corner.y < To.y) return corner;
+            return new float3(corner.x < To.x ? top.x : top.z, corner.y, corner.z < To.z ? top.y : top.w);
+        }
 
         /// <summary>The faces by <see cref="VoxelModel.FaceNames" /> index; null where the box has none.</summary>
         public ModelFace?[] Faces{ get; }
