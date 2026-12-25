@@ -140,7 +140,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                         int i = column + y * sy;
                         ushort v = vox[i];
                         byte kind = v < hostLength ? hostClass[v] : (byte)0;
-                        // The veins run through the pale lenses too: before the geodes, all calcite is a lens.
+                        // In a pale lens the vein leaves only its ore: its filler would be a host, which a geode takes and a lens is not.
+                        // Before the geodes all calcite is a lens.
                         if (kind == 0 && (v >= limeRocks || limeRock[v] != CaveConfig.LimeLens)) continue;
                         float fy = (y - cellY) / (float)VeinCellY;
                         float t = math.lerp(tLow, tHigh, fy);
@@ -162,7 +163,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         float richness = math.lerp(type.Richness.x, type.Richness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
                         bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
                                    && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
-                        ushort put = !ore ? type.Filler
+                        ushort put = !ore ? kind != 0 ? type.Filler : (ushort)0
                             : type.Raw != 0 && Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x85EBCA6Bu, HashSalts.OreRibbon) < c.VeinRawChance ? type.Raw
                             : OreVeins.InLime(type.DeepOre != 0 && OreVeins.Deep(kind, y, c) ? type.DeepOre : type.Ore, v, limeRock, limeRocks, limeOre, limeOres);
                         if (put != 0) vox[i] = put;

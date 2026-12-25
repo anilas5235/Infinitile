@@ -54,6 +54,17 @@ namespace Engine.Tests.EditMode{
             return rock < _config.Caves.LimeRock.Length && _config.Caves.LimeRock[rock] != 0;
         }
 
+        /// <summary>
+        ///     The rules with every ore that has a limestone version switched off, or every rule (<paramref name="none" />). The rules keep
+        ///     their places, which their veins hang on.
+        /// </summary>
+        private NativeArray<OreRuleDef> Rules(bool none){
+            OreRuleDef[] rules = _config.Caves.Ores.ToArray();
+            for (int r = 0; r < rules.Length; r++)
+                if (none || Lime(rules[r].Ore) != 0) rules[r].VeinsPerCell = 0f;
+            return new NativeArray<OreRuleDef>(rules, Allocator.Persistent);
+        }
+
         private static IEnumerable<int2> Around(int2 origin, int side){
             for (int k = 0; k < side * side; k++) yield return origin + new int2(k % side - side / 2, k / side - side / 2) * N;
         }
@@ -83,22 +94,27 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Against the same chunks without ores and large veins: where pale rock lies in that world an ore has its limestone
-        ///     version, and in any other rock it never has. The calcite shell of a geode keeps all its rock.
+        ///     Against the same chunks without the ores: where pale rock lies in that world an ore has its limestone version, and in
+        ///     any other rock it never has. The rock deposits stay in both worlds, since an ore may lie in one that lies in
+        ///     limestone; the large veins stand alone, without deposits and ores in their filler. A cave row or a pool that lays other
+        ///     rock (magma, clay) over limestone leaves its ore as it is.
         /// </summary>
         [Test]
-        public void Ores_TakeTheVersionOfTheirRock([Values(true, false)] bool karst){
-            WorldGenConfig bare = _config;
+        public void Ores_TakeTheVersionOfTheirRock([Values(true, false)] bool karst, [Values(true, false)] bool veins){
+            WorldGenConfig full = _config, bare = _config;
+            full.Caves.LargeVeins = veins;
             bare.Caves.LargeVeins = false;
-            bare.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            bare.Caves.Ores = Rules(veins);
+            if (veins) full.Caves.Ores = bare.Caves.Ores;
             HashSet<ushort> versions = _config.Caves.LimeOre.Where(v => v != 0).ToHashSet();
+            HashSet<ushort> covers = _config.Caves.DressRows.Select(d => d.Voxel).Append(_config.Caves.PoolClay).Append(_config.Caves.PoolIce).Where(v => !Pale(v)).ToHashSet();
             Dictionary<string, int> into = new();
             StringBuilder wrong = new();
             int failures = 0, pale = 0, deep = 0;
             try{
                 foreach (int2 at in Around(karst ? Karst : Ice, 5)){
                     using DensityProbeResult rock = DensityProbe.Run(_graph, bare, at);
-                    using DensityProbeResult ores = DensityProbe.Run(_graph, _config, at);
+                    using DensityProbeResult ores = DensityProbe.Run(_graph, full, at);
                     for (int i = 0; i < DensityLayout.Voxels; i++){
                         ushort was = rock.Voxels[i], now = ores.Voxels[i];
                         bool version = versions.Contains(now);
@@ -112,7 +128,7 @@ namespace Engine.Tests.EditMode{
                             if (i % H < _config.Caves.DeepSlateFull) deep++;
                         }
 
-                        if (version != Pale(was) && failures++ < 12) wrong.AppendLine($"  ({at.x + i / H / N}, {i % H}, {at.y + i / H % N}): {key}");
+                        if (version != Pale(was) && !(version && covers.Contains(was)) && failures++ < 12) wrong.AppendLine($"  ({at.x + i / H / N}, {i % H}, {at.y + i / H % N}): {key}");
                     }
                 }
             }
@@ -124,6 +140,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, failures, wrong.ToString());
             if (!karst) return;
             Assert.Greater(pale, 0);
+            if (veins) return;
             Assert.Greater(deep, 0);
             foreach (string lens in new[]{ "std:Calcite", "std:Flowstone", "std:Dripstone" })
                 Assert.IsTrue(into.Keys.Any(k => k.StartsWith(lens + " ") && k.Contains("std:Limestone")), "no ore in " + lens);
@@ -131,11 +148,15 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Against the same settings without limestone versions only ores change, each into its own version, and lens rock that
-        ///     now takes ore or, in a large vein, its filler. The veins themselves do not move.
+        ///     now takes ore, in a large vein a raw block too. The veins themselves do not move, and their filler stays out of the lenses.
+        ///     Ores and large veins apart.
         /// </summary>
         [Test]
-        public void TheVersions_MoveNoVein(){
-            WorldGenConfig old = _config;
+        public void TheVersions_MoveNoVein([Values(true, false)] bool large){
+            WorldGenConfig now = _config;
+            now.Caves.LargeVeins = large;
+            now.Caves.Ores = large ? Rules(true) : new NativeArray<OreRuleDef>(_config.Caves.Ores, Allocator.Persistent);
+            WorldGenConfig old = now;
             old.Caves.LimeOre = new NativeArray<ushort>(1, Allocator.Persistent);
             old.Caves.LimeRock = new NativeArray<byte>(1, Allocator.Persistent);
             Dictionary<string, int> into = new();
@@ -143,20 +164,19 @@ namespace Engine.Tests.EditMode{
             int failures = 0;
             HashSet<ushort> versions = _config.Caves.LimeOre.Where(v => v != 0).ToHashSet(), veins = new();
             foreach (LargeVeinDef d in new[]{ _config.Caves.VeinPositive, _config.Caves.VeinNegative, _config.Caves.VeinThird }){
-                veins.Add(d.Filler);
                 veins.Add(d.Raw);
             }
 
             try{
                 foreach (int2 at in Around(Karst, 5)){
                     using DensityProbeResult a = DensityProbe.Run(_graph, old, at);
-                    using DensityProbeResult b = DensityProbe.Run(_graph, _config, at);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, now, at);
                     for (int i = 0; i < DensityLayout.Voxels; i++){
-                        ushort was = a.Voxels[i], now = b.Voxels[i];
-                        if (was == now) continue;
-                        string key = $"{_ids.Name(was)} -> {_ids.Name(now)}";
+                        ushort was = a.Voxels[i], has = b.Voxels[i];
+                        if (was == has) continue;
+                        string key = $"{_ids.Name(was)} -> {_ids.Name(has)}";
                         into[key] = into.TryGetValue(key, out int n) ? n + 1 : 1;
-                        bool own = Lime(was) != 0 && Lime(was) == now, lens = Pale(was) && (versions.Contains(now) || veins.Contains(now));
+                        bool own = Lime(was) != 0 && Lime(was) == has, lens = Pale(was) && (versions.Contains(has) || large && veins.Contains(has));
                         if (!own && !lens && failures++ < 12) wrong.AppendLine($"  ({at.x + i / H / N}, {i % H}, {at.y + i / H % N}): {key}");
                     }
                 }
@@ -164,6 +184,7 @@ namespace Engine.Tests.EditMode{
             finally{
                 old.Caves.LimeOre.Dispose();
                 old.Caves.LimeRock.Dispose();
+                now.Caves.Ores.Dispose();
             }
 
             TestContext.WriteLine(string.Join("\n", into.OrderByDescending(e => e.Value).Select(e => $"  {e.Key}: {e.Value}")));
