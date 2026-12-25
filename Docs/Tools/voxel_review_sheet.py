@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal|limestone-ore]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal|limestone-ore|loose-stones]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2891,6 +2891,17 @@ def lo_caves():
     lo_save('Cave wall: limestone, flowstone sheets, a sinter lens, one blob of every ore', rows, 'lo_3_cave.png')
 
 
+# --- Loose stones (voxel session 2026-12-25, DEC-1095) -------------------------------------------------------------
+def ls_sheet():
+    """The model on its grounds in all four quarter turns, then small as from afar, day and cave light."""
+    s = Sheet('Loose stones: four quarter turns | 24 px | 24 px cave light', 1500); st = _box().STONES['LooseStones']
+    for t, grounds in (('rock_stones', ('stone', 'grass_top', 'snow')), ('rock_moss_stones', ('grass_top', 'stone', 'dirt'))):
+        for g in grounds:
+            s.row(f'{t} on {g}', [_box().render(st, tile(t), 130, ground=tile(g), turn=k) for k in range(4)]
+                  + [_box().render(st, tile(t), 24, light=l, ground=tile(g)) for l in (1.0, .45)])
+    return s
+
+
 if BATCH == 'gypsum-crystal':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
@@ -2950,6 +2961,8 @@ elif BATCH == 'palm':
 elif BATCH == 'limestone-ore':
     lo_sheet(); lo_caves()
     if OPTIONS: lo_options()
+elif BATCH == 'loose-stones':
+    ls_sheet().save('ls_1_stones.png')
 elif BATCH == 'karst':
     _sets = ka_sets(); _sfx = '_all' if OPTIONS else ''
     ka_candidates(_sets).save(f'ka_1_candidates{_sfx}.png'); ka_neighbours(_sets).save(f'ka_2_neighbours{_sfx}.png')

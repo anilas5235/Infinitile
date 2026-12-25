@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -299,6 +300,69 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(math.all(tip >= 0f) && math.all(tip <= 1f), $"tip {tip} in the block");
                 }
             }
+        }
+
+        /// <summary>
+        ///     The loose stones: two with bevelled edges (nine quads) and a small one (five), all on the slot "stones" and
+        ///     turned by a quarter turn per column. Each stone is closed: neighbouring sides meet in one edge below its top. Its
+        ///     feet lie under the floor, no deeper than the page bounds reach, so a tipped stone shows no gap.
+        /// </summary>
+        [Test]
+        public void LooseStones_BakeToThreeClosedStonesOnTheFloor(){
+            List<BakedQuad> baked = BakeShipped("LooseStones");
+            Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "LooseStones").text, "LooseStones").RandomRotation);
+            int[] perStone = { 9, 9, 5 };
+            Assert.AreEqual(perStone.Sum(), baked.Count);
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("stones", b.Texture);
+                Assert.AreEqual(0u, b.Quad.flags);
+                foreach (float3 p in Corners(b.Quad)){
+                    Assert.IsTrue(p.x >= 0f && p.x <= 1f && p.z >= 0f && p.z <= 1f && p.y <= 0.5f, $"corner {p} in the block");
+                    Assert.GreaterOrEqual(p.y, -VoxelRenderConstants.PlantOffsetDownMax, "inside the page bounds");
+                }
+            }
+
+            int first = 0;
+            foreach (int count in perStone){
+                QuadDef[] stone = baked.Skip(first).Take(count).Select(b => b.Quad).ToArray();
+                first += count;
+                float3 middle = stone.SelectMany(Corners).Aggregate((a, b) => a + b) / (4 * count);
+                foreach (QuadDef q in stone) Assert.Greater(math.dot(q.normal, q.position00 - middle), 0f, "every face looks outwards");
+                Assert.Greater(stone[^1].normal.y, 0.9f, "the last quad is the top");
+                for (int band = 0; band < count - 1; band += 4)
+                    for (int side = 0; side < 4; side++){
+                        // the planes of the front or back and of the right or left side cross in the stone's edge: a point of it is
+                        // where both planes and the horizontal through the band's middle meet, and it must lie on both quads
+                        QuadDef a = stone[band + side / 2], b = stone[band + 2 + side % 2];
+                        float3 along = math.normalize(math.cross(a.normal, b.normal));
+                        Assert.Greater(math.abs(along.y), 0.5f, "an upright edge");
+                        float3 point = math.mul(math.inverse(math.transpose(new float3x3(a.normal, b.normal, along))),
+                            new float3(math.dot(a.normal, a.position00), math.dot(b.normal, b.position00), math.dot(along, (Corners(a).Aggregate((p, q) => p + q) + Corners(b).Aggregate((p, q) => p + q)) / 8f)));
+                        foreach (QuadDef q in new[]{ a, b }){
+                            float3[] c = Corners(q);
+                            Assert.IsTrue(math.all(point >= c.Aggregate(math.min) - 1e-3f) && math.all(point <= c.Aggregate(math.max) + 1e-3f), $"band {band}, side {side}: the edge at {point} lies on both sides");
+                        }
+                    }
+
+                float[] feet = stone.Take(4).SelectMany(q => Corners(q)).Select(p => p.y).OrderBy(y => y).Take(8).ToArray();
+                Assert.LessOrEqual(feet[^1], 0f, "no foot in the air");
+            }
+        }
+
+        /// <summary>
+        ///     Both loose stones draw the 3D model with a tile of their own, and keep the flat sprite as their icon.
+        /// </summary>
+        [TestCase("Rock", "rock", "rock_stones")]
+        [TestCase("RockMossy", "rock_moss", "rock_moss_stones")]
+        public void LooseStoneVoxels_UseTheModelAndKeepTheirIcon(string name, string icon, string tile){
+            Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
+            Assert.IsNotNull(voxel);
+            Assert.AreEqual("LooseStones", voxel.model.name);
+            Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
+            Assert.AreEqual(tile, voxel.TextureFor("stones", QuadDrawCondition.Up).name);
+            Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
+            Assert.IsFalse(voxel.collision);
         }
 
         /// <summary>

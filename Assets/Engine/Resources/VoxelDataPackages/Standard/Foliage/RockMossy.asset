@@ -28,7 +28,10 @@ MonoBehaviour:
     saturation: 0
     enableFog: 0
     fogDensity: 0.01
-  model: {fileID: 4900000, guid: 27b2e585bc6055d41aa94a9679f07c4d, type: 3}
+  model: {fileID: 4900000, guid: ef24149123805a8fb4c4c886662c6d6f, type: 3}
+  textureSlots:
+  - name: stones
+    texture: {fileID: 2800000, guid: 70087a24abf94b64af5c7de875965739, type: 3}
   top: {fileID: 0}
   bottom: {fileID: 0}
   front: {fileID: 0}

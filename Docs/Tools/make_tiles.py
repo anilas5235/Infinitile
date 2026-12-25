@@ -2227,6 +2227,43 @@ for n, (ore, base, face) in ORES.items():
     tiles[f'limestone_{n}'] = ore_on_clean(ore, base, tiles['limestone'], LIMESTONE_FACE.get(n, face))
 
 
+# --- Loose stones (voxel session 2026-12-25, DEC-1095…1097) --------------------------------------------------------
+# std:Rock and std:RockMossy as 3D stones (T1): the sprites' greys and greens, one tile with every side and top of the
+# model (box_shapes.STONES). The sprites rock and rock_moss stay as inventory icons.
+MOSS_EDGE = [(0, .63), (.22, .8), (.45, .52), (.72, .76), (1, .63)]  # along a side: (place, how far down the bevel)
+
+
+def loose_stones(stones, mossy):
+    """Flat-coloured sides with one broken-off corner each, lighter bevels and tops. Moss hangs from the top over the bevel;
+    the smallest stone stays bare. Every side reaches a little over its leaning edges and its upper edge, or a slit shows
+    the ground where two cut-outs meet; the rim of the left and right sides has the colours of the front and back, so
+    the pixels of the two sides that alternate along an edge do not show as a dotted line."""
+    F = flora_shapes; mix = lambda a, b, k: tuple(round(i + (j - i) * k) for i, j in zip(a[:3], b[:3])) + (255,)
+    s = []; poly = lambda pts, c: s.append(('poly', [(u * 8, 128 - v * 8) for u, v in pts], c))
+    lit, dark = (F.ROCK, mix(F.MOSS, F.MOSS_L, .35)), (F.ROCK_D, mix(F.MOSS, (40, 138, 76), .5))  # stone and moss of a side
+    for n, b in enumerate(stones):
+        lv = b.levels; moss = mossy and len(lv) > 2; edge = MOSS_EDGE if n % 2 == 0 else [(1 - p, d) for p, d in MOSS_EDGE[::-1]]
+        for (u0, v0), i, lo, (base, green), broken, e in ((b.a, 1, b.x0, lit, F.ROCK_D, .1), (b.b, 3, b.z0, lit, None, .08),
+                                                          (b.b, 3, b.z0, dark, (92, 100, 108), -.06)):
+            for k, (l, h) in enumerate(zip(lv, lv[1:])):
+                def at(p, t):  # p along the side (0 and 1: its cut edges), t up the band
+                    x = (l[i] + (l[i + 1] - l[i]) * p) * (1 - t) + (h[i] + (h[i + 1] - h[i]) * p) * t
+                    over = .15 if t == 1 and h is lv[-1] else 0
+                    return u0 + x - lo + (e if p == 1 else -e if p == 0 else 0), v0 + l[0] - lv[0][0] + (h[0] - l[0]) * t + over
+                poly([at(0, 0), at(1, 0), at(1, 1), at(0, 1)], base if k == 0 else mix(base, F.ROCK_L, .4))
+                if k == 0 and broken:
+                    right = (n + (i == 3)) % 2 == 0
+                    poly([at(1, 0), at(.45, 0), at(1, .85)] if right else [at(0, 0), at(.5, 0), at(0, .8)], mix(base, broken, .5))
+                elif k and moss: poly([at(0, 1)] + [at(p, 1 - d) for p, d in edge] + [at(1, 1)], green)
+        t = lv[-1]; w, h = t[2] - t[1], t[4] - t[3]; q = lambda p, r: (b.t[0] - .15 + (w + .3) * p, b.t[1] - .15 + (h + .3) * r)
+        light, dim = (F.MOSS_L, mix(F.MOSS_L, F.MOSS, .4)) if moss else (F.ROCK_L, mix(F.ROCK_L, F.ROCK, .4))
+        poly([q(0, 0), q(1, 0), q(1, 1), q(0, 1)], light); poly([q(.5, 0), q(1, 0), q(1, 1), q(.75, 1)], dim)
+    im = F.sprite(s); im.putalpha(im.getchannel('A').point(lambda a: 255 if a >= 128 else 0)); return im
+
+
+for _n, _m in (('rock_stones', False), ('rock_moss_stones', True)): tiles[_n] = loose_stones(box_shapes.STONES['LooseStones'], _m)
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
