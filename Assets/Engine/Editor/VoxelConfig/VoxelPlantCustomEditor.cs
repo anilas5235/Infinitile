@@ -17,6 +17,7 @@ namespace Engine.Editor.VoxelConfig{
                 Field("tip");
                 Field("neck");
                 Field("root");
+                Field("maxDry");
             }
 
             serializedObject.ApplyModifiedProperties();

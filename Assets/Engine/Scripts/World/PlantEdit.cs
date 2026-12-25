@@ -305,9 +305,23 @@ namespace Engine.Scripts.World{
             if (id == 0) return false;
             // A plant that does not stand in the liquid would leave a hole in it
             if (liquid != 0 && _plants.SupportOf(id) != VoxelSupport.None && VoxelPlacement.LiquidIn(_registry, id) != liquid) return false;
+            if (liquid == 0 && IsTooTall(cell, id)) return false;
             Write(cell, id);
             Settle();
             return true;
+        }
+
+        /// <summary>Whether a piece in a cell without a liquid would be one too many of them (<see cref="VoxelPlant.maxDry" />).</summary>
+        private bool IsTooTall(int3 cell, ushort id){
+            int max = _plants.MaxDry(id), dry = 1;
+            if (max == 0) return false;
+            int3 back = _plants.ToHolder(id);
+            for (int3 at = cell + back; dry <= max && Read(at, out ushort next) && _plants.SameStack(id, next); at += back){
+                if (VoxelPlacement.LiquidIn(_registry, next) != 0) break;
+                dry++;
+            }
+
+            return dry > max;
         }
 
         /// <summary>Air or a liquid.</summary>

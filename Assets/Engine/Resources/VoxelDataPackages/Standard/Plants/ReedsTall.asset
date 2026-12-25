@@ -21,3 +21,4 @@ MonoBehaviour:
   tip: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   neck: {fileID: 0}
   root: {fileID: 0}
+  maxDry: 2

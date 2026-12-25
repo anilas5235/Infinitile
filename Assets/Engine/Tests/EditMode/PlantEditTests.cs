@@ -164,11 +164,22 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(Click("ReedsTall", bed, Up));
             Assert.AreEqual("ReedsTallTop~", At(root));
             for (int i = 0; i < 3; i++) Assert.IsTrue(Click("ReedsTall", root, Up), "a click on it adds a piece at the top");
+            Assert.IsFalse(Click("ReedsTall", root, Up), "no more than two above the water");
+            _edit.Clear();
+            Assert.IsFalse(_edit.PlaceAt(Id("ReedsTall"), root + Up * 4), "nor by a command");
             CollectionAssert.AreEqual(new[]{ "ReedsTall~", "ReedsTall~", "ReedsTall", "ReedsTallTop" }, Column(root, Up, 4));
             Break(root + Up * 2);
             CollectionAssert.AreEqual(new[]{ "ReedsTall~", "ReedsTallTop~", "", "" }, Column(root, Up, 4));
             Break(bed);
             CollectionAssert.AreEqual(new[]{ "Water", "Water", "", "" }, Column(root, Up, 4));
+
+            Set(root, null);
+            Set(root + Up, null);
+            Set(bed, "Dirt");
+            Assert.IsTrue(Click("ReedsTall", bed, Up), "on land");
+            Assert.IsTrue(Click("ReedsTall", root, Up));
+            Assert.IsFalse(Click("ReedsTall", root, Up), "no more than two on land");
+            CollectionAssert.AreEqual(new[]{ "ReedsTall", "ReedsTallTop", "" }, Column(root, Up, 3));
         }
 
         [TestCase("GrassF", "Grass", "Stone")]

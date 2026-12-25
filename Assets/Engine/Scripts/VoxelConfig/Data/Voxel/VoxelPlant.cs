@@ -57,6 +57,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         /// </summary>
         [Tooltip("The piece at the holding end, once tip and neck are there; empty for none")]
         public Voxel root;
+
+        /// <summary>
+        ///     <see cref="VoxelPlantForm.Column" />: the most pieces outside a liquid, counted from the liquid's surface or on
+        ///     land from the ground (tall reeds: 2); 0 for any number.
+        /// </summary>
+        [Tooltip("The most pieces above the water, or on land; 0 for any number")]
+        [Min(0)] public int maxDry;
     }
 
     /// <summary>How a plant grows by clicks (<see cref="VoxelPlant.form" />).</summary>

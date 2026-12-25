@@ -17,6 +17,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             public VoxelHolder HoldsOn;
             public VoxelSupport Support;
             public ushort FloatsOn;
+            public int MaxDry;
 
             // The entry first: the only voxel, the sizes from the smallest, or middle, tip, neck and root (0 for none)
             public ushort[] Voxels;
@@ -88,7 +89,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             ushort index = (ushort)_plants.Count;
             _plants.Add(new Plant{
                 Form = asset.form, Support = asset.support, HoldsOn = asset.support == VoxelSupport.Liquid ? VoxelHolder.None : asset.holdsOn,
-                FloatsOn = liquid, Voxels = ids
+                FloatsOn = liquid, MaxDry = asset.form == VoxelPlantForm.Column ? asset.maxDry : 0, Voxels = ids
             });
             foreach (ushort id in ids)
                 if (id != 0)
@@ -188,6 +189,11 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>Whether <paramref name="id" /> is a piece of a stacked plant (<see cref="VoxelPlantForm.Column" />).</summary>
         public bool IsStacked(ushort id){
             return PlantOf(id)?.Form == VoxelPlantForm.Column;
+        }
+
+        /// <summary>The most pieces of a stacked plant outside a liquid (<see cref="VoxelPlant.maxDry" />); 0 for any number.</summary>
+        public int MaxDry(ushort id){
+            return PlantOf(id)?.MaxDry ?? 0;
         }
 
         /// <summary>Whether both are pieces of one stacked plant that grow the same way.</summary>
