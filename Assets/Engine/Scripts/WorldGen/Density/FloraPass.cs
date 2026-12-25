@@ -767,9 +767,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (t < 0 || t + 1 >= H) continue;
                 int level = Level(ctx, b, x, z);
                 int need = Need(d, b.Surface[c], cfg);
-                // The tall form roots in a sandy bed as well as in soil and mud.
                 bool wades = d.TallWetVoxel != 0 && t + 1 < level;
-                if (wades && d.Soil == 0) need |= SandBit;
+                if (wades) need = WadingNeed(d, need);
                 if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 if (d.InWater == 0){
                     bool dry = o < 1f && ColourSprings.FringeDry(cfg.VolcanoBody, wx, wz, cfg.Seed, o);
@@ -804,7 +803,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 FloraRuleDef d = cfg.FloraRules[grid.Rule[grid.Index(x, z)]];
                 bool wades = t + 1 < level;
                 int need = Need(d, b.Surface[c], cfg);
-                if (wades && d.Soil == 0) need |= SandBit;
+                if (wades) need = WadingNeed(d, need);
                 // A sunk rock may have taken the ground.
                 if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 int top = !wades ? t + 2 : level + (Hash.Hash01(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, HashSalts.FloraStackHeight) < TallerShare ? 1 : 0);
@@ -1045,7 +1044,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
         ///     blocks under it (kept where a column hash lies below (line − top) / fade), the line no higher than the rule's
         ///     <see cref="FloraRuleDef.TreeLineCeiling" /> plus the tree-line wobble; the column temperature (the one the
-        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />); at wide water (<see cref="SurfacePass.WideWater" />); in the patch of its group cell (<see cref="FloraPlacement.InGroupPatch" />). Each input is a pure function
+        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />), no further from the water's edge than <see cref="FloraRuleDef.MaxShoreDistance" />; at wide water (<see cref="SurfacePass.WideWater" />); in the patch of its group cell (<see cref="FloraPlacement.InGroupPatch" />). Each input is a pure function
         ///     of the position, so the ring decides a column as its own chunk does.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1059,7 +1058,8 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0 && (foot == null || !InFootBelt(foot, at.X, at.Z))) return false;
-            if ((d.PositionChecks & FloraRuleDef.CheckBank) != 0 && !OnBank(at.X, at.Z, top, cfg, ref b)) return false;
+            if ((d.PositionChecks & FloraRuleDef.CheckBank) != 0 &&
+                (!OnBank(at.X, at.Z, top, cfg, ref b) || d.MaxShoreDistance > 0 && !SurfacePass.AtWaterEdge(ref b, at.X, at.Z, d.MaxShoreDistance))) return false;
             if ((d.PositionChecks & FloraRuleDef.CheckWideWater) != 0 && !SurfacePass.WideWater(ref b, at.X, at.Z, WideWaterReach, WideWaterProbes)) return false;
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
@@ -1128,6 +1128,14 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Whether chunk-relative column (x, z) of the chunk or its ring lies in the foot belt: the foot field, bilinear at the column, reaches <see cref="FootBeltRise" />.</summary>
         internal static bool InFootBelt(float* foot, int x, int z){
             return SurfacePass.Lattice(foot, 0, x, z) >= FootBeltRise;
+        }
+
+        /// <summary>
+        ///     The ground classes <paramref name="need" /> for the tall form in water: it roots in a sandy bed as well as in soil
+        ///     and mud, never in rock.
+        /// </summary>
+        private static int WadingNeed(in FloraRuleDef d, int need){
+            return d.Soil != 0 ? need : (need | SandBit) & ~RockBit;
         }
 
         /// <summary>

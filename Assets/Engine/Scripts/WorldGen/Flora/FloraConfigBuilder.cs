@@ -124,6 +124,9 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
 
+                        if (rule.MaxShoreDistance > 0 && !rule.RequiresBankGround)
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a largest shore distance but does not need bank ground; the distance is ignored.", owner);
+
                         // v1 has no foot field, no tree-line band and no bank test; such a rule would grow everywhere there.
                         if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater || rule.GroupCell > 0)) continue;
 
@@ -152,6 +155,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                             TreeLineFade = math.max(rule.TreeLineFade, 0),
                             TreeLineBand = math.max(rule.TreeLineBand, 0),
                             GroupCell = math.max(rule.GroupCell, 0),
+                            MaxShoreDistance = math.clamp(rule.MaxShoreDistance, 0, FloraRule.MaxShoreDistanceLimit),
                             TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
                             TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
                             PositionChecks = PositionChecks(rule),

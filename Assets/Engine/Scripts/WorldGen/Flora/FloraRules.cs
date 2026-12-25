@@ -79,6 +79,13 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Density generator: the plant grows only near lakes and wide rivers, not near narrow ones. Use it together with bank ground.")]
         public bool OnlyAtWideWater;
 
+        [Tooltip("Density generator, together with bank ground: the plant grows at most this many blocks from the line between land and water, on either side of it (0 = no limit). For single reeds in the shallows that do not run out into a flat lake. Values above 8 count as 8.")]
+        [Range(0, MaxShoreDistanceLimit)]
+        public int MaxShoreDistance;
+
+        /// <summary>The largest <see cref="MaxShoreDistance" />; every column within it is read.</summary>
+        public const int MaxShoreDistanceLimit = 8;
+
         [Tooltip("Density generator: keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one patch per cell, 5 blocks wide and at least 11 blocks from the next patch. 0 = everywhere. Values below 16 count as 16; larger = rarer.")]
         [Min(0)]
         public int GroupCell;
@@ -216,6 +223,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>The plant grows only in one patch per cell of this many blocks (density generator); 0 everywhere.</summary>
         public int GroupCell;
+
+        /// <summary>With <see cref="CheckBank" />: the plant grows at most this many blocks from the water's edge (density generator); 0 no limit.</summary>
+        public int MaxShoreDistance;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
         public int Structure;

@@ -649,6 +649,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (rule.OnlyInFootBelt) tree["OnlyInFootBelt"] = true;
             if (rule.RequiresBankGround) tree["RequiresBankGround"] = true;
             if (rule.OnlyAtWideWater) tree["OnlyAtWideWater"] = true;
+            if (rule.MaxShoreDistance != 0) tree["MaxShoreDistance"] = rule.MaxShoreDistance;
             if (rule.GroupCell != 0) tree["GroupCell"] = rule.GroupCell;
             if (rule.TallVoxel) tree["TallVoxel"] = VoxelName(rule.TallVoxel);
             if (rule.TallTopVoxel) tree["TallTopVoxel"] = VoxelName(rule.TallTopVoxel);
