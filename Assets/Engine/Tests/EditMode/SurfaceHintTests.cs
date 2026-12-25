@@ -350,7 +350,8 @@ namespace Engine.Tests.EditMode{
                     for (int y = 1; y < H - 1; y++){
                         ushort v = a.At(x, y, z), was = b.At(x, y, z);
                         if (v == was || pieces.Contains(v)) continue;
-                        if (pieces.Contains(was)) was = 0;
+                        // A single root of the decor gives way to a longer string.
+                        if (pieces.Contains(was) || TreeRoots.IsRoots(was, decor)) was = 0;
                         if (v == was) continue;
                         string at = $"({x}, {y}, {z})";
                         changed = true;
