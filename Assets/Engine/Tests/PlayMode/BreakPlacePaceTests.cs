@@ -8,6 +8,7 @@ using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 
 namespace Engine.Tests.PlayMode{
@@ -23,6 +24,7 @@ namespace Engine.Tests.PlayMode{
 
         private PlayerButtonRig _rig;
         private MonoBehaviour _editor;
+        private PlayerInput _gameInput;
         private VoxelWorld _world;
         private int3 _block;
         private Vector3 _start;
@@ -38,6 +40,9 @@ namespace Engine.Tests.PlayMode{
             while (!game.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.IsTrue(game.isActiveAndEnabled, "the player did not spawn");
 
+            // A mouse moved over the Editor would turn the shared camera, a click would edit the row
+            _gameInput = game.GetComponent<PlayerInput>();
+            _gameInput.DeactivateInput();
             _world = VoxelWorld.Instance;
             _start = Camera.main!.transform.position;
             _block = new int3((int)math.floor(_start.x), 400, (int)math.floor(_start.z));
@@ -57,6 +62,7 @@ namespace Engine.Tests.PlayMode{
             Time.captureDeltaTime = 0f;
             _rig?.Dispose();
             _rig = null;
+            if (_gameInput) _gameInput.ActivateInput();
             if (!_world) return;
             Clear();
             CommandConsole.Active.Submit(string.Format(CultureInfo.InvariantCulture, "pose {0:F3} {1:F3} {2:F3}", _start.x, _start.y, _start.z));
@@ -235,6 +241,14 @@ namespace Engine.Tests.PlayMode{
             yield return Frames(0.6f, 60);
             Assert.AreEqual(1, Filled(), "placing goes on without a new press");
             _rig.Release(PlayerButtonTestState.Place);
+
+            // Both in one frame: only the break counts
+            _rig.Press(PlayerButtonTestState.Place);
+            _rig.Press(PlayerButtonTestState.Attack);
+            yield return Frames(0.1f, 60);
+            Assert.AreEqual(0, Filled(), "the place press still acts after the break");
+            _rig.Release(PlayerButtonTestState.Attack);
+            _rig.Release(PlayerButtonTestState.Place);
         }
 
         [UnityTest]
@@ -248,6 +262,13 @@ namespace Engine.Tests.PlayMode{
             _editor.enabled = true;
             yield return Frames(0.6f, 60);
             Assert.AreEqual(Row - 1, Filled(), "the press from before goes on");
+            _rig.Release(PlayerButtonTestState.Attack);
+
+            _rig.Press(PlayerButtonTestState.Attack);
+            _editor.enabled = false;
+            _editor.enabled = true;
+            yield return Frames(0.6f, 60);
+            Assert.AreEqual(Row - 1, Filled(), "a press that had not acted yet acts after the menu");
             _rig.Release(PlayerButtonTestState.Attack);
         }
     }

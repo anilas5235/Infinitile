@@ -267,7 +267,8 @@ namespace Player{
             if (!value.isPressed) _break.Release();
             else if (isActiveAndEnabled){
                 _break.Press();
-                _place.Release();
+                // Also when it has not acted yet; a click that is already over still gets its block
+                if (_place.Held) _place.Cancel();
             }
         }
 
