@@ -17,6 +17,12 @@ namespace Engine.Scripts.Commands{
         /// <summary>Cells an edit may have and still run at once.</summary>
         public const int ImmediateCells = 32768;
 
+        /// <summary>
+        ///     Changed runs whose plants an edit that ran at once follows in the same frame. With more, its result is
+        ///     printed and the plants follow over the next frames (<see cref="FollowsPlants" />).
+        /// </summary>
+        public const int ImmediatePlantRuns = 256;
+
         /// <summary>Time a running edit takes per frame.</summary>
         public const double FrameBudgetMs = 1.0;
 
@@ -27,6 +33,10 @@ namespace Engine.Scripts.Commands{
         private readonly List<VoxelRun> _before = new();
         private readonly long _cells;
         private readonly List<VoxelRun> _changed = new();
+        private readonly Func<Vector3Int, ushort, bool> _keep;
+        private readonly List<VoxelWrite> _plantWrites = new();
+        private bool _written;
+        private int _followed, _toFollow;
         private readonly CommandContext _context;
         private readonly Func<VoxelEditTask, string> _result;
         private readonly IEnumerator<VoxelRun?> _steps;
@@ -41,8 +51,14 @@ namespace Engine.Scripts.Commands{
         /// <param name="columns">The number of nulls in the steps, for the progress.</param>
         /// <param name="undoable">Keeps what the cells held as an undo step (not for undo itself).</param>
         /// <param name="result">The line printed when it is done.</param>
+        /// <param name="keep">
+        ///     Names the cells it writes on purpose (cell, voxel). With it, once everything is written, the plants the edit
+        ///     took the hold from break off, except in these cells, and stacked plants get their pieces
+        ///     (<see cref="ICommandPlants" />); undo takes that back too. Null: it writes its cells and nothing else.
+        /// </param>
         public VoxelEditTask(CommandContext context, string label, IEnumerable<VoxelRun?> steps, long cells, long columns,
-            bool undoable, Func<VoxelEditTask, string> result){
+            bool undoable, Func<VoxelEditTask, string> result, Func<Vector3Int, ushort, bool> keep = null){
+            _keep = undoable ? keep : null;
             _context = context;
             Label = label;
             _steps = steps.GetEnumerator();
@@ -75,6 +91,12 @@ namespace Engine.Scripts.Commands{
         /// <summary>True when it runs over several frames.</summary>
         public bool Staged{ get; private set; }
 
+        /// <summary>
+        ///     True for an edit that ran at once and whose result is printed, while the plants around it are still being
+        ///     followed; the next edit finishes it first.
+        /// </summary>
+        public bool FollowsPlants{ get; private set; }
+
         /// <summary>How far it is, 0 to 99 while it runs.</summary>
         public int Percent => Total <= 0 ? 0 : (int)Math.Min(99, Steps * 100 / Total);
 
@@ -92,7 +114,8 @@ namespace Engine.Scripts.Commands{
             }
 
             RunAtOnce();
-            Done = true;
+            if (FollowsPlants) _context.Console.StartEdit(this);
+            else Done = true;
             return true;
         }
 
@@ -106,9 +129,23 @@ namespace Engine.Scripts.Commands{
             double ticks = budgetMs * Stopwatch.Frequency / 1000.0;
             long end = ticks >= long.MaxValue - start ? long.MaxValue : start + (long)ticks;
             do{
-                bool more = Read();
-                Flush();
-                if (more) continue;
+                if (!_written){
+                    bool more = Read();
+                    Flush();
+                    if (more) continue;
+                    _written = true;
+                    _toFollow = _before.Count;
+                }
+
+                if (FollowPlants(1)){
+                    foreach (VoxelWrite write in _plantWrites) _batch.Add(new VoxelRun(write.Position, 1, write.Id));
+                    int set = Set, writes = Writes;
+                    Flush();
+                    Set = set; // the result counts what the command itself changed
+                    Writes = writes;
+                    continue;
+                }
+
                 Finish();
                 return true;
             } while (Stopwatch.GetTimestamp() < end);
@@ -167,7 +204,32 @@ namespace Engine.Scripts.Commands{
 
             if (changed.Count == 0) return;
             Set = world.SetVoxels(changed);
+            _toFollow = _before.Count;
+            if (_toFollow > ImmediatePlantRuns && _keep != null && _context.Console != null && world is ICommandPlants){
+                _written = true;
+                FollowsPlants = true;
+                return;
+            }
+
+            // All of them in one write, so the light around them is worked out once
+            if (FollowPlants(_toFollow)){
+                foreach (VoxelWrite write in _plantWrites)
+                    if (world.TryGetVoxel(write.Position, out ushort old)) VoxelRuns.Add(_before, write.Position, old);
+                world.SetVoxels(_plantWrites);
+            }
+
             _context.Console?.Undo.Record(Label, _before);
+        }
+
+        /// <summary>
+        ///     Works out what the next changed columns, at least <paramref name="runs" /> runs, do to the plants, into
+        ///     <see cref="_plantWrites" />; false when every column is done or the edit does not ask for it.
+        /// </summary>
+        private bool FollowPlants(int runs){
+            _plantWrites.Clear();
+            if (_keep == null || _followed >= _toFollow || _context.World is not ICommandPlants plants) return false;
+            _followed += Math.Max(1, plants.PlanAfter(_before, _followed, runs, _keep, _plantWrites));
+            return true;
         }
 
         /// <summary>Writes the batch, without remeshing or light; what it changed goes into the undo step.</summary>

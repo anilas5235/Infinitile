@@ -1,5 +1,6 @@
 ﻿using System;
 using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using Unity.Mathematics;
@@ -48,6 +49,20 @@ namespace Player{
         private InputAction _attackAction, _placeAction;
         private Material _outlineMaterial;
         private Mesh _outlineMesh;
+        private PlantEdit _edit;
+
+        // Something was placed since the place button went down
+        private bool _placedInPress;
+
+        // Something was broken since the break button went down, and the time from which the held button breaks on
+        private bool _brokeInPress;
+        private float _nextBreak;
+
+        /// <summary>
+        ///     Seconds a held break button waits after its first voxel, so that a click breaks one voxel and not also what
+        ///     stands behind it (the vine on a wall).
+        /// </summary>
+        public const float HoldToBreakOn = 0.25f;
 
         // How far the frame stands off the targeted box, in blocks
         private const float OutlinePad = 0.002f;
@@ -57,29 +72,63 @@ namespace Player{
 
         private void FixedUpdate(){
             if (destruct){
+                if (_brokeInPress && Time.fixedTime < _nextBreak) return;
                 if (!TryGetLookedAt(out VoxelHit hit) || IsUnbreakable(hit.Id)) return;
-                VoxelWorld.Instance.SetVoxel(VoxelPlacement.AfterBreak(DataImporter.Instance.VoxelRegistry, hit.Id),
-                    ToVector(hit.Cell));
+                _edit ??= VoxelWorld.Instance.CreatePlantEdit();
+                _edit.Clear();
+                _edit.Break(hit.Cell);
+                if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0 || _brokeInPress) return;
+                _brokeInPress = true;
+                _nextBreak = Time.fixedTime + HoldToBreakOn;
             }
             else if (place){
-                if (voxelId == 0 || !TryGetLookedAt(out VoxelHit hit)) return;
-                VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
-                ushort id = VoxelPlacement.Resolve(registry, voxelId, (float3)hit.Normal, hit.Point,
-                    _camera.transform.forward);
-                int3 cell = VoxelPlacement.PlaceCell(registry, id, hit.Id, hit.Cell, hit.Normal);
-                // Not into the player: every collider but the chunks' counts
-                if (Physics.CheckBox((float3)cell + 0.5f, Vector3.one * 0.45f, Quaternion.identity, ~voxelLayerMask,
+                if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return;
+                // Not into the player: every collider but the chunks' counts. What floats lies flat at the cell's floor
+                Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
+                if (Floats()){
+                    middle.y = cell.y;
+                    half.y = 0.05f;
+                }
+
+                if (Physics.CheckBox(middle, half, Quaternion.identity, ~voxelLayerMask,
                         QueryTriggerInteraction.Ignore)) return;
-                ushort current = VoxelWorld.Instance.GetVoxel(cell);
-                if (!VoxelPlacement.CanReplace(registry, id, current)) return;
-                id = VoxelPlacement.InCell(registry, id, current);
-                if (id == 0) return;
-                VoxelWorld.Instance.SetVoxel(id, ToVector(cell));
+                // One press adds one piece to a plant, however long it is held
+                if (VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0) _placedInPress = true;
             }
         }
 
+        /// <summary>Works out in <see cref="_edit" /> what placing the voxel changes; false when it cannot be placed.</summary>
+        private bool PlanPlace(out int3 cell){
+            _edit ??= VoxelWorld.Instance.CreatePlantEdit();
+            _edit.Clear();
+            if (TryGetSurface(out cell)) return _edit.PlaceAt(voxelId, cell);
+            if (Floats()) return false;
+            Transform view = _camera.transform;
+            return TryGetLookedAt(out VoxelHit hit) && _edit.Place(voxelId, hit.Id, hit.Cell, hit.Normal, hit.Point,
+                view.forward, !_placedInPress, out cell);
+        }
+
+        /// <summary>The selected voxel floats on a liquid (a lily pad).</summary>
+        private bool Floats(){
+            return voxelId != 0 && DataImporter.Instance &&
+                   DataImporter.Instance.VoxelRegistry?.Plants?.SupportOf(voxelId) == VoxelSupport.Liquid;
+        }
+
+        /// <summary>The cell on the water where the selected voxel would go; false when it does not float or sees no water.</summary>
+        private bool TryGetSurface(out int3 cell){
+            cell = default;
+            if (!_camera || !VoxelWorld.Instance || !Floats()) return false;
+            if (_edit == null) _edit = VoxelWorld.Instance.CreatePlantEdit();
+            else _edit.Clear();
+            Transform view = _camera.transform;
+            return _edit.TryFindSurface(voxelId, view.position, view.forward, Reach, out cell);
+        }
+
         private void LateUpdate(){
-            if (!TryGetLookedAt(out VoxelHit hit)) return;
+            bool floats = TryGetSurface(out int3 surface), sees = TryGetLookedAt(out VoxelHit hit);
+            // A plant in front of the water is what a break or a pick takes
+            if (floats && sees) floats = hit.Distance * _camera.transform.forward.y < surface.y - _camera.transform.position.y;
+            if (!floats && !sees) return;
             if (!_outlineMaterial){
                 if (!outlineShader) outlineShader = Shader.Find("Hidden/Engine/TargetOutline");
                 if (!outlineShader) return;
@@ -93,10 +142,18 @@ namespace Player{
                 camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false
             };
+            // What floats goes onto the water, where no voxel is framed: its own place there gets the frame
+            if (floats){
+                VoxelTarget pad = DataImporter.Instance.VoxelRegistry.TargetOf(voxelId);
+                Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS((float3)surface + pad.Min - OutlinePad,
+                    Quaternion.identity, pad.Max - pad.Min + 2f * OutlinePad));
+                return;
+            }
+
             // One frame per box of the pick shape: one for most voxels, a stair's two parts
             VoxelTargetShapes shapes = DataImporter.Instance.VoxelRegistry.TargetShapes;
             int boxes = shapes.BoxCount(hit.Id);
-            float floor = hit.Cell.y - OutlinePad;
+            float floor = hit.BoxMin.y - OutlinePad;
             for (int i = 0; i < boxes; i++){
                 shapes.GetBox(hit.Id, i, out float3 boxMin, out float3 boxMax);
                 Vector3 min = hit.Origin + boxMin - OutlinePad, size = boxMax - boxMin + 2f * OutlinePad;
@@ -153,10 +210,6 @@ namespace Player{
             return new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
         }
 
-        private static Vector3Int ToVector(int3 p){
-            return new Vector3Int(p.x, p.y, p.z);
-        }
-
         /// <summary>True when the voxel (or the base of a turned variant) is flagged unbreakable.</summary>
         private static bool IsUnbreakable(ushort id){
             return DataImporter.Instance.VoxelRegistry.TryGet(id, out Engine.Scripts.VoxelConfig.Data.Voxel.Voxel so) &&
@@ -207,17 +260,18 @@ namespace Player{
         public void OnAttack(InputValue value){
             // SendMessage reaches a disabled editor too: a press only counts while it edits, a release always
             destruct = value.isPressed && isActiveAndEnabled;
+            _brokeInPress = false;
         }
 
         /// <summary>
         ///     Input System callback to sample the voxel currently looked at and set it as the active <see cref="voxelId" />;
-        ///     a turned voxel gives its base.
+        ///     a turned voxel gives its base, a piece of a stacked plant the plant.
         /// </summary>
         /// <param name="value">Button state indicating whether selection is triggered.</param>
         public void OnSelectVoxel(InputValue value){
             if (!value.isPressed) return;
             if (!TryGetLookedAt(out VoxelHit hit)) return;
-            SelectVoxel(DataImporter.Instance.VoxelRegistry.BaseOf(hit.Id));
+            SelectVoxel(DataImporter.Instance.VoxelRegistry.EntryOf(hit.Id));
         }
 
         /// <summary>Makes <paramref name="id" /> the placed voxel (air is ignored) and raises <see cref="OnVoxelIdChanged" />.</summary>
@@ -238,6 +292,7 @@ namespace Player{
         /// <param name="value">Button state indicating whether placement should be active.</param>
         public void OnPlaceVoxel(InputValue value){
             place = value.isPressed && isActiveAndEnabled;
+            _placedInPress = false;
         }
 
         /// <summary>
