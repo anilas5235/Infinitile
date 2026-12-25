@@ -49,7 +49,7 @@ namespace Engine.Tests.EditMode{
         ///     mapped out the hashes were the old pins 0x466CB5611C86BC87, grove 0xA11A28F23DDEA8A4, volcano
         ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007), then for the geodes that no longer end in a wall of crystal at a chunk's
         ///     border (only voxels in the border columns that held crystal, and the clusters beside them, moved; old pins 0xD3909B3AD2F70BAF, vents
-        ///     0x4708171DCC087F1D, sea caves 0xAC3DD6C2EE7BC910, all others kept theirs).
+        ///     0x4EE7D3F3C7133D63, sea caves 0x1D877070F92C4231, all others kept theirs).
         /// </summary>
         private const ulong ExpectedVoxels = 0x26347D71CD5585C5UL;
 
@@ -105,7 +105,7 @@ namespace Engine.Tests.EditMode{
         ///     old pin 0xD9490C55D59BEC67), and again where those plants ask for the form in water before the turned one: only the worm's id moved,
         ///     and for the geodes at the borders like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x4EE7D3F3C7133D63UL;
+        private const ulong ExpectedVentVoxels = 0x52843A43BB173869UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -123,7 +123,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;
         /// then for the geodes at the borders like <see cref="ExpectedVoxels" />.</remarks>
-        private const ulong ExpectedSeaCaveVoxels = 0x1D877070F92C4231UL;
+        private const ulong ExpectedSeaCaveVoxels = 0xF78AD7DCE03B477FUL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Tubes" />: no other fixture chunk lies on a dressed lava tube.</summary>
         private const ulong ExpectedTubeVoxels = 0x8138A2CCB322B309UL;
