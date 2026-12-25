@@ -152,7 +152,12 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
      on them.
    - The registry, the texture arrays and the inventory pick the new voxel up from there. The block icons are built
      at runtime, so no atlas or icon files need editing.
-4. **Biome tint:** grass-like tiles that the biome colours are grey tint tiles (`make_tint_tiles.py`,
+4. **Hold (foliage, crystals, wall pieces, stacked plants):** a voxel that needs a block to hold on to gets a plant
+   asset, `Standard/Plants/<Name>.asset` (`VoxelPlant`: support, holdsOn, form, pieces or sizes), in the `plants:`
+   list of `Standard.asset`, and a row in `PlaceablePlantTests`. One asset per inventory entry; pieces and larger
+   sizes go into the asset of their plant. Without one it is a plain block, and `ShippedPlants_SayWhatHoldsThem`
+   fails for the foliage layer (engine spec §18.8).
+5. **Biome tint:** grass-like tiles that the biome colours are grey tint tiles (`make_tint_tiles.py`,
    `biomeTint`, `biomeTintMask`). Copy a tinted voxel if you need one.
 
 ## 3. Review

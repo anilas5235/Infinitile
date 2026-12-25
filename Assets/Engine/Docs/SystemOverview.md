@@ -82,6 +82,8 @@ Important entry points:
 - `Voxel`
 - `VoxelModel` (JSON box models in `Resources/VoxelDataPackages/<package>/Models`, baked into `QuadDef`s)
 - `QuadRegistry`
+- `VoxelPlant` (one asset per plant or loose piece in `<package>/Plants`: its voxels, what holds it, how it grows) and
+  `VoxelPlantTable` (the same per voxel id; read on player and console edits only, see `PlantEdit`)
 
 ### `Data`
 Chunk data containers shared by the jobs: `Chunk`, `ChunkVoxelData`, `ChunkLightData` (interval lists), the
