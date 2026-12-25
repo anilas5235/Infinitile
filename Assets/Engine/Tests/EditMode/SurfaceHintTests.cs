@@ -306,9 +306,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     With the roots on, the only voxels that change are rock and soil turned to rooted soil and air turned to roots, all
-        ///     within reach of a trunk; every string of roots hangs from rock, soil or rooted soil, has air under it and
-        ///     is made of the base, middles and the tip, a single one of the tip alone. Some trees
-        ///     at a chunk's edge have roots in both chunks.
+        ///     within reach of a trunk; every string of roots hangs from rock, soil or rooted soil, has air under it,
+        ///     is at most three pieces long (DEC-1107) and is made of the base, a middle and the tip, a single one of the tip
+        ///     alone. Some trees at a chunk's edge have roots in both chunks.
         /// </summary>
         [Test]
         [Timeout(600000)]
@@ -370,6 +370,9 @@ namespace Engine.Tests.EditMode{
                         ushort over = a.At(x, y + 1, z), under = a.At(x, y - 1, z);
                         bool first = !TreeRoots.IsRoots(over, decor), last = !TreeRoots.IsRoots(under, decor);
                         Assert.AreEqual(_ids.Name(last ? decor.RootsTip : first ? decor.RootsBase : decor.Roots), _ids.Name(v), $"the piece at {at}");
+                        int length = 1;
+                        while (first && y - length > 0 && TreeRoots.IsRoots(a.At(x, y - length, z), decor)) length++;
+                        Assert.LessOrEqual(length, 3, $"the length of the roots from {at} down");
                         if (v == decor.RootsBase) bases++;
                         if (v == decor.Roots) middles++;
                         Assert.IsTrue(!first || TreeRoots.Takes(over, cfg) || over == decor.RootSoil, $"roots hang from {_ids.Name(over)} at {at}");
