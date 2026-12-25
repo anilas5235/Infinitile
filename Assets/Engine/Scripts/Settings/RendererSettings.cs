@@ -58,7 +58,7 @@ namespace Engine.Scripts.Settings{
         public Material skyMaterial;
 
         /// <summary>
-        ///     Blocky cloud layer (Engine/VoxelClouds): height, thickness, cell size, drift and fade on the material,
+        ///     Blocky clouds and the veil over them (Engine/VoxelClouds): heights, cell sizes, drift and fade on the material,
         ///     colours on the sky material. Empty or <see cref="clouds" /> off draws no clouds.
         /// </summary>
         public Material cloudMaterial;

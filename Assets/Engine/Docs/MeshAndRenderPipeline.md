@@ -27,7 +27,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
-   clouds right after the skybox, writing depth, 1.22, 1.29), caustics on shallow floors (1.17); underwater fog and glass in
+   clouds right after the skybox, writing depth, 1.22, 1.29, heap clouds with domes and a veil, 1.30), caustics on shallow floors (1.17); underwater fog and glass in
    `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
    running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
@@ -2071,3 +2071,30 @@ colour over the cloud's white, in about one of seven poses (8 of 60 in the test,
   same rule as for one behind a cloud seen from outside. The opaque terrain still shows faintly through the cloud.
 - **Tests.** `CloudDepthTests` renders the pass with a quad in the transparent queue: hidden in 60 poses inside a cloud
   (8 of them showed it before the fix), and drawn in front of, hidden behind a cloud from below and from above.
+
+# Version 1.30 (Heap Clouds with Domes, and a Veil)
+
+## Description
+
+The clouds of 1.16 were flat plates, four blocks thick. Now heap clouds with a flat underside rise in steps to a dome,
+and a thin veil lies far above them (DEC-1058, AD-353). Both still come from one tiling map and one full-screen pass
+right after the skybox; the place in the frame and the depth rules (1.22, 1.29) are unchanged.
+
+- **Map** (`VoxelClouds.CreateMap`, 256 × 256, RG16, made once). Red holds the steps of the heap cloud over the cell,
+  1 to 7 (`MaxLevel`), green the veil. A cloud is a connected group of 12 to 140 cells of two octaves of value noise; a
+  larger one is thinned from its rim until it falls apart or fits. The steps grow with the square root of the distance
+  to the rim, varied by a wide noise. The shipped map has 204 clouds of 68 cells on average over 21 % of the sky,
+  and the veil covers 22 %.
+- **Heap clouds.** Underside at y 300, 6 blocks a step, so at most 42 blocks high; cells of 12 blocks; drift 0.6 blocks
+  per second; fade from 600 to 1200 blocks. The ray walks the cells (2D DDA) and hits a side, the top or the underside;
+  top 1, x sides 0.92, z sides 0.87, underside 0.64, the sides a little darker toward the underside.
+- **Veil.** A sheet without height at y 460, cells of 16 blocks, drift 0.3, opacity 0.17, fade from 900 to 2200 blocks.
+  It writes no depth, and a cloud in front hides it.
+- **Opacity** (DEC-1059). 0.95 from outside (`_Alpha`), 0.8 with the camera inside a cloud (`_InsideAlpha`).
+- **Jumping over clear sky** (AD-354). Four fifths of the cells are clear. In red a clear cell holds 7 plus its
+  distance to the nearest cloud, diagonal steps counting as one (`WithClearDistance`), and the ray leaves the clear
+  square around it in one step. Only pixels on the edge of a cell can come out differently, by rounding.
+- **Tests.** `SkyTests`: the share of the sky, the size and the domes of the clouds, the fields of the veil, tiling, the
+  clear distance checked against every cell around. `CloudDepthTests`: a cloud is as high as its steps on a flat
+  underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, and 24 views with and
+  without the jumps are the same picture.
