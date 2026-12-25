@@ -423,7 +423,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Palm groups on the shores of 400 desert chunks with water (DEC-1071): a few, but never fewer than one per 20
         ///     chunks; each group at least 12 columns from the next; every trunk off the water line and not next to another.
-        ///     And the single reeds in the shallows: in water 1 deep, at most 5 columns from land, never on rock.
+        ///     And the single reeds in the shallows: in water 1 deep, at most 5 columns from land, never on rock, every reed whole.
         /// </summary>
         [Test]
         public void DesertShores_HavePalmGroupsAndSingleReeds(){
@@ -442,6 +442,7 @@ namespace Engine.Tests.EditMode{
             int wet = _ids.InLiquidOf((ushort)_ids.ByName("std:ReedsTall")), singles = 0, inWater = 0;
             foreach (int2 chunk in chunks){
                 using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                failures.AddRange(HalfReeds(p, chunk, out _));
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int2 at = chunk * Size + new int2(x, z);
