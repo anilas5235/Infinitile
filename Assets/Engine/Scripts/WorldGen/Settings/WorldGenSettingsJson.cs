@@ -581,7 +581,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["GlowWorm"] = VoxelName(d.GlowWorm), ["GlowColonyChance"] = d.GlowColonyChance, ["GlowThreads"] = new List<object>{ d.GlowThreads.x, d.GlowThreads.y },
                 ["DriftLayer"] = VoxelName(d.DriftLayer), ["DriftBlock"] = VoxelName(d.DriftBlock), ["DriftChance"] = d.DriftChance,
                 ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin,
-                ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["DolineRock"] = VoxelName(d.DolineRock),
+                ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["RootsBase"] = VoxelName(d.RootsBase), ["RootsTip"] = VoxelName(d.RootsTip),
+                ["DolineRock"] = VoxelName(d.DolineRock),
                 ["CrystalLining"] = VoxelName(d.CrystalLining), ["Crystal"] = VoxelName(d.Crystal), ["CrystalCluster"] = VoxelName(d.CrystalCluster),
                 ["SeaCaves"] = SeaCaveDressTree(d.SeaCaves)
             };

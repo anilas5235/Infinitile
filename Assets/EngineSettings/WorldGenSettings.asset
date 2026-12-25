@@ -1206,14 +1206,14 @@ MonoBehaviour:
       - Biome: 1
         NearMouth: 0
         Place: 1
-        Voxel: {fileID: 11400000, guid: 10b359719ac1421ab482c6634a9f5080, type: 2}
+        Voxel: {fileID: 11400000, guid: f4f7ddd17c76415f8017dfac5ca327d5, type: 2}
         PatchMin: -1
         PatchMax: -0.78
         Chance: 0.5
       - Biome: 1
         NearMouth: 0
         Place: 1
-        Voxel: {fileID: 11400000, guid: 10b359719ac1421ab482c6634a9f5080, type: 2}
+        Voxel: {fileID: 11400000, guid: f4f7ddd17c76415f8017dfac5ca327d5, type: 2}
         PatchMin: 0.3
         PatchMax: 1
         Chance: 0.05
@@ -1271,6 +1271,8 @@ MonoBehaviour:
       AshPatchMin: -0.25
       RootSoil: {fileID: 11400000, guid: 663211ed354141f39516e337f8d1a16f, type: 2}
       Roots: {fileID: 11400000, guid: 10b359719ac1421ab482c6634a9f5080, type: 2}
+      RootsBase: {fileID: 11400000, guid: d7ca888e74f1422cbc3b086710ccd2fd, type: 2}
+      RootsTip: {fileID: 11400000, guid: f4f7ddd17c76415f8017dfac5ca327d5, type: 2}
       DolineRock: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       CrystalLining: {fileID: 11400000, guid: 1f6e4b04990848ed90fc48843d297246, type: 2}
       Crystal: {fileID: 11400000, guid: 5d0c4e6b7a914f3c8b21e09d6f7ac358, type: 2}

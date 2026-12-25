@@ -16,8 +16,8 @@ MonoBehaviour:
   support: 2
   holdsOn: 29
   floatsOn: {fileID: 0}
-  form: 3
+  form: 2
   larger: []
-  tip: {fileID: 0}
+  tip: {fileID: 11400000, guid: f4f7ddd17c76415f8017dfac5ca327d5, type: 2}
   neck: {fileID: 0}
-  root: {fileID: 0}
+  root: {fileID: 11400000, guid: d7ca888e74f1422cbc3b086710ccd2fd, type: 2}

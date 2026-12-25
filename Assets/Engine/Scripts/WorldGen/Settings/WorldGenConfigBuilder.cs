@@ -586,6 +586,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.AshPatchMin = s.AshPatchMin;
                 d.RootSoil = Id(s.RootSoil, voxelId);
                 d.Roots = Id(s.Roots, voxelId);
+                d.RootsBase = s.RootsBase != null ? Id(s.RootsBase, voxelId) : d.Roots;
+                d.RootsTip = s.RootsTip != null ? Id(s.RootsTip, voxelId) : d.Roots;
                 d.DolineRock = Id(s.DolineRock, voxelId);
                 d.CrystalLining = Id(s.CrystalLining, voxelId);
                 d.Crystal = Id(s.Crystal, voxelId);
