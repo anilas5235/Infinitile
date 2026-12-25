@@ -346,16 +346,51 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The standing corals of Docs/Tools/solid_shapes.py: a branch has four sides, the twigs on it four sides and an
+        ///     end face. The feet of the branches reach a little into the floor, everything else lies in the block, so no
+        ///     quarter turn takes a twig into a neighbour.
+        /// </summary>
+        [TestCase("CoralBranchPink", 4, 8)]
+        [TestCase("CoralBranchYellow", 4, 9)]
+        [TestCase("CoralBranchBlue", 4, 8)]
+        public void StandingCorals_BakeToForkedBranches(string name, int branches, int twigs){
+            const float intoTheFloor = 1.25f / 16f;
+            List<BakedQuad> baked = BakeShipped(name);
+            Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
+            Assert.AreEqual(branches * 4 + twigs * 5, baked.Count);
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("body", b.Texture);
+                Assert.AreEqual(0u, b.Quad.flags);
+                foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                    Assert.IsTrue(math.all(p.xz >= 0f) && math.all(p.xz <= 1f), $"{p} in the column");
+                    Assert.IsTrue(p.y >= -intoTheFloor && p.y <= 1f, $"{p} between the floor and the top");
+                }
+            }
+
+            Assert.AreEqual(twigs, baked.Count(b => b.Quad.normal.y > 0.35f && IsSquare(b.Quad)), "one end face per twig");
+        }
+
+        private static bool IsSquare(QuadDef q) =>
+            math.abs(math.distance(q.position00, q.position01) - math.distance(q.position00, q.position02)) < 1e-3f;
+
+        /// <summary>
         ///     The voxels of these models draw a tile of their own and keep the flat sprite as their inventory icon.
         /// </summary>
         [TestCase("MushroomRed", "mushroom_red")]
         [TestCase("MushroomBrown", "mushroom_brown")]
         [TestCase("MushroomTan", "mushroom_tan")]
         [TestCase("BracketFungus", "bracket_fungus")]
+        [TestCase("CoralBranchPink", "coral_branch_pink")]
+        [TestCase("CoralBranchYellow", "coral_branch_yellow")]
+        [TestCase("CoralBranchBlue", "coral_branch_blue")]
+        [TestCase("CoralBranchDeadPink", "coral_branch_dead_pink")]
+        [TestCase("CoralBranchDeadYellow", "coral_branch_dead_yellow")]
+        [TestCase("CoralBranchDeadBlue", "coral_branch_dead_blue")]
         public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon){
             Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
             Assert.IsNotNull(voxel);
-            Assert.AreEqual(name, voxel.model.name);
+            Assert.AreEqual(name.Replace("BranchDead", "Branch"), voxel.model.name, "a dead coral has the shape of the living one");
             Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
             Assert.AreEqual(icon + "_body", voxel.TextureFor("body", QuadDrawCondition.Up).name);
             Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
