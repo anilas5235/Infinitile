@@ -342,7 +342,7 @@ namespace Engine.Tests.EditMode{
                     groups.Add(g);
                 }
 
-                TestContext.WriteLine($"palms at {at}: wide shore {shore}, palms {palms.Count}, at the water {edge}, low {low}, over 4 off {far}, groups {string.Join(" ", groups.OrderByDescending(q => q.Count).Select(q => $"{q.Count}@({q[0].x} {q[0].y})"))}");
+                TestContext.WriteLine($"palms at {at}: wide shore {shore}, touching {palms.Count(q => palms.Any(b => !q.Equals(b) && math.distancesq(q, b) < 16))}, palms {palms.Count}, at the water {edge}, low {low}, over 4 off {far}, groups {string.Join(" ", groups.OrderByDescending(q => q.Count).Select(q => $"{q.Count}@({q[0].x} {q[0].y})"))}");
             }
         }
 

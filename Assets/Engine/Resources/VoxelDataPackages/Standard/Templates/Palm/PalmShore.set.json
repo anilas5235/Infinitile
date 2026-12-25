@@ -26,10 +26,6 @@
     {
       "file": "Palm_GroupTripleA",
       "weight": 1.0
-    },
-    {
-      "file": "Palm_GroupTripleB",
-      "weight": 1.0
     }
   ],
   "holeChance": 0,

@@ -39,9 +39,9 @@ def group(names):
         for i, n in enumerate(names):
             l, f = forms[n, rnd.randrange(8)]
             dx, dz = (0, 0) if i == 0 else (rnd.randint(-7, 7), rnd.randint(-7, 7))
-            if i and not all(16 <= (dx - u) ** 2 + (dz - w) ** 2 <= 45 for u, w in bases[:i]): break
+            if i and not all(16 <= (dx - u) ** 2 + (dz - w) ** 2 <= 20 for u, w in bases[:i]): break
             l = {(x + dx, y, z + dz) for x, y, z in l}; f = {(x + dx, y, z + dz) for x, y, z in f}
-            if any(near(l, k, 4) for k in logs): break
+            if any(near(l, k, 3.6) for k in logs): break
             score += sum(len(f & k) for k in leaves) * 3 + sum(len(f & k) + len(l & q) for k, q in zip(logs, leaves)) * 6
             if i: bases.append((dx, dz))
             logs.append(l); leaves.append(f)
@@ -93,6 +93,6 @@ for count, kinds, key in ((2, PAIRS, 'Pair'), (3, TRIPLES, 'Triple')):
         name = f'Palm_Group{key}{"ABCDEFGH"[len(sets) - (0 if count == 2 else PAIRS)]}'; write(name, g); sets.append((name, count))
         print(name, pick, 'bases', g[3], 'overlap', g[0])
 shore = json.load(open(ROOT + '/PalmShore.set.json', encoding='utf-8'))
-shore['ground'] = 'level'  # no palm of a group stands lower, at the water line
+shore['ground'] = 'near'
 shore['templates'] = [{'file': n, 'weight': 1.0} for n, _ in sets]
 save('PalmShore.set.json', json.dumps(shore, indent=2) + '\n')
