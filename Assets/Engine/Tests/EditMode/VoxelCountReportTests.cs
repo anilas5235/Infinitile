@@ -1,7 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -26,8 +26,8 @@ namespace Engine.Tests.EditMode{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;
 
-        /// <summary>The voxels counted, by the start of their name.</summary>
-        private static readonly string[] Counted ={ "std:Mushroom", "std:BracketFungus", "std:CoralBranch", "std:PointedDripstone", "std:PointedBasalt", "std:Icicle", "std:Rock" };
+        /// <summary>The voxels counted, by their asset name. RockSalt is a solid block, not a loose stone.</summary>
+        private static readonly Regex Counted = new("^(Mushroom|BracketFungus|CoralBranch|PointedDripstone|PointedBasalt|Icicle|Rock$|RockMossy$)");
 
         [Test]
         [TestCase("wide", 0, 0, 96, 6)]
@@ -52,7 +52,7 @@ namespace Engine.Tests.EditMode{
                     if (of.TryGetValue(id, out int known)) return known;
                     Voxel v = ids.VoxelOf(id);
                     int at = -1;
-                    if (v && Counted.Any(c => ids.Name(id).StartsWith(c, StringComparison.Ordinal))){
+                    if (v && Counted.IsMatch(v.name)){
                         at = voxels.IndexOf(v);
                         if (at < 0){
                             at = voxels.Count;
