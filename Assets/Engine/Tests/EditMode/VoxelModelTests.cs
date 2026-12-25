@@ -388,6 +388,38 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The coral fans of Docs/Tools/solid_shapes.py: closed boxes that stay in their block. Only the feet of the
+        ///     standing ones reach into the floor, and those of the wall ones end on the wall they grow out of.
+        /// </summary>
+        [TestCase("CoralFanPink", 42)]
+        [TestCase("CoralFanYellow", 45)]
+        [TestCase("CoralFanBlue", 35)]
+        [TestCase("CoralWallFanPink", 42)]
+        [TestCase("CoralWallFanYellow", 40)]
+        [TestCase("CoralWallFanBlue", 44)]
+        public void CoralFans_BakeToSolidsInTheirBlock(string name, int quads){
+            const float intoTheFloor = 1.5f / 16f, tolerance = 1e-4f;
+            bool wall = name.Contains("Wall");
+            List<BakedQuad> baked = BakeShipped(name);
+            VoxelModel model = VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name);
+            Assert.AreEqual(!wall, model.RandomRotation);
+            Assert.AreEqual(quads, baked.Count);
+            float back = 1f;
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("body", b.Texture);
+                Assert.AreEqual(0u, b.Quad.flags);
+                foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                    Assert.IsTrue(math.all(p.xz >= -tolerance) && math.all(p.xz <= 1f + tolerance), $"{p} in the column");
+                    Assert.IsTrue(p.y >= (wall ? 0f : -intoTheFloor) && p.y <= 1f, $"{p} between the floor and the top");
+                    back = math.min(back, p.z);
+                }
+            }
+
+            if (wall) Assert.AreEqual(0f, back, tolerance, "it starts on the wall");
+        }
+
+        /// <summary>
         ///     The pieces of the pointed rock columns of Docs/Tools/solid_shapes.py: rings of leaning sides, open at both
         ///     ends, that fill the height of the block so the next piece continues them. All turn alike in a column.
         /// </summary>
@@ -432,6 +464,18 @@ namespace Engine.Tests.EditMode{
         [TestCase("CoralBranchDeadPink", "coral_branch_dead_pink")]
         [TestCase("CoralBranchDeadYellow", "coral_branch_dead_yellow")]
         [TestCase("CoralBranchDeadBlue", "coral_branch_dead_blue")]
+        [TestCase("CoralFanPink", "coral_fan_pink")]
+        [TestCase("CoralFanYellow", "coral_fan_yellow")]
+        [TestCase("CoralFanBlue", "coral_fan_blue")]
+        [TestCase("CoralFanDeadPink", "coral_fan_dead_pink")]
+        [TestCase("CoralFanDeadYellow", "coral_fan_dead_yellow")]
+        [TestCase("CoralFanDeadBlue", "coral_fan_dead_blue")]
+        [TestCase("CoralWallFanPink", "coral_fan_pink", "coral_wall_fan_pink_body")]
+        [TestCase("CoralWallFanYellow", "coral_fan_yellow", "coral_wall_fan_yellow_body")]
+        [TestCase("CoralWallFanBlue", "coral_fan_blue", "coral_wall_fan_blue_body")]
+        [TestCase("CoralWallFanDeadPink", "coral_fan_dead_pink", "coral_wall_fan_dead_pink_body")]
+        [TestCase("CoralWallFanDeadYellow", "coral_fan_dead_yellow", "coral_wall_fan_dead_yellow_body")]
+        [TestCase("CoralWallFanDeadBlue", "coral_fan_dead_blue", "coral_wall_fan_dead_blue_body")]
         [TestCase("PointedDripstoneBase", "pointed_dripstone_base")]
         [TestCase("PointedDripstone", "pointed_dripstone")]
         [TestCase("PointedDripstoneFrustum", "pointed_dripstone_frustum")]
@@ -444,12 +488,12 @@ namespace Engine.Tests.EditMode{
         [TestCase("Icicle", "icicle")]
         [TestCase("IcicleFrustum", "icicle_frustum")]
         [TestCase("IcicleTip", "icicle_tip")]
-        public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon){
+        public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon, string body = null){
             Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
             Assert.IsNotNull(voxel);
-            Assert.AreEqual(name.Replace("BranchDead", "Branch"), voxel.model.name, "a dead coral has the shape of the living one");
+            Assert.AreEqual(name.Replace("Dead", ""), voxel.model.name, "a dead coral has the shape of the living one");
             Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
-            Assert.AreEqual(icon + "_body", voxel.TextureFor("body", QuadDrawCondition.Up).name);
+            Assert.AreEqual(body ?? icon + "_body", voxel.TextureFor("body", QuadDrawCondition.Up).name);
             Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
             Assert.IsFalse(voxel.collision);
         }

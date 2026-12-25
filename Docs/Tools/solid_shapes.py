@@ -1,5 +1,5 @@
-"""Plants and stone pieces with a body (mushrooms, bracket fungus, standing corals, pointed rock
-columns): tapering and leaning boxes in place of a cross of two planes.
+"""Plants and stone pieces with a body (mushrooms, bracket fungus, standing corals and coral fans, pointed
+rock columns): tapering and leaning boxes in place of a cross of two planes.
 
 A Solid is a stack of rectangular levels joined by four sides each, like a mushroom's cap: rim, slope, flat top. The part
 between two levels is one box of the model, narrowed or shifted by its `top`, so its sides lean and meet in shared edges and
@@ -249,34 +249,38 @@ def _fork(p, tilt, az, length, w, twigs):
     return out
 
 
-def _outside(solids, i, h):
-    """How far the corners of solid i lie outside every other branch if it starts at height h; the floor hides those of a
-    branch too."""
+def _outside(solids, i, h, wall):
+    """How far the corners of solid i lie outside every other branch if it starts at height h; the floor (the wall) hides
+    those of a branch too."""
     def frame(s):
-        x, q = s.at; turns = bands(s)[0][3]; o = turned((x, 0, q), turns)
-        return o, [tuple(b - a for a, b in zip(o, turned((x + e[0], e[1], q + e[2]), turns))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        x, q = s.at; turns = bands(s)[0][3]; o = turned((x, s.y, q), turns)
+        return o, [tuple(b - a for a, b in zip(o, turned((x + e[0], s.y + e[1], q + e[2]), turns))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
 
     (o, axes), l = frame(solids[i]), solids[i].levels[0]; worst = 0
     for a in l[1:3]:
         for b in l[3:]:
-            c = tuple(o[k] + axes[0][k] * a + axes[1][k] * h + axes[2][k] * b for k in range(3)); out = c[1] if solids[i].kind == 'coral_stem' else 99
+            c = tuple(o[k] + axes[0][k] * a + axes[1][k] * h + axes[2][k] * b for k in range(3)); out = c[2 if wall else 1] if solids[i].kind in STEMS else 99
             for j, s in enumerate(solids):
-                if j == i or out <= 0 or s.kind == 'coral_twig': continue
+                if j == i or out <= 0 or s.kind not in STEMS: continue
                 p, ax = frame(s); u, v, w = (sum((c[k] - p[k]) * e[k] for k in range(3)) for e in ax); l0, l1 = s.levels
-                out = min(out, max(l0[0] - v, v - l1[0], l0[1] - u, u - l0[2], l0[3] - w, w - l0[4]))
+                t = min(1, max(0, (v - l0[0]) / (l1[0] - l0[0]))); e = [m + (n - m) * t for m, n in zip(l0, l1)]
+                out = min(out, max(l0[0] - v, v - l1[0], e[1] - u, u - e[2], e[3] - w, w - e[4]))
             worst = max(worst, out)
     return worst
 
 
-def _rooted(solids):
-    """Every branch starts where the corners of its open end are hidden, in another branch or the floor: a corner that
-    pokes out of the branch it grows from reads as a splinter. One that does so at any start gets a slimmer end."""
+STEMS = ('coral_stem', 'fan_arm')
+
+
+def _rooted(solids, wall=False):
+    """Every branch starts where the corners of its open end are hidden, in another branch, the floor or the wall: a
+    corner that pokes out of the branch it grows from reads as a splinter. One that does so at any start gets a slimmer end."""
     starts = []
     for i, s in enumerate(solids):
         full, best = s.levels[0], None
         for slim in (1, .95, .9, .85, .8, .75, .7):
             s.levels[0] = (full[0], *(v * slim for v in full[1:]))
-            out, _, h = min((round(_outside(solids, i, h), 2), abs(h - full[0]), h) for h in (full[0] + k / 20 for k in range(-50, 51))
+            out, _, h = min((round(_outside(solids, i, h, wall), 2), abs(h - full[0]), h) for h in (full[0] + k / 20 for k in range(-50, 51))
                             if h < s.levels[1][0] - 1)
             if best is None or out < best[0] - .01: best = out, (round(h, 3), *(round(v * slim, 3) for v in full[1:]))
             if out <= .04: break
@@ -300,6 +304,78 @@ CORALS = {
          for y, t, a, l, u, s in ((1, 60, 85, 5.6, 6, 35), (.8, 62, 205, 5.8, 4.8, -40), (1.6, 56, 325, 5.4, 4, 35))], []),
 }
 for _s in CORALS.values(): _rooted(_s)
+
+
+class _Plane:
+    """A leaning plane that parts of a coral fan lie on: its foot (x, y, z), how far it tips from upright towards yaw
+    (0 = +Z, 90 = +X)."""
+
+    def __init__(self, foot, lean, yaw): self.foot, self.lean, self.yaw = foot, lean, yaw
+
+    def part(self, kind, levels, t, roll=0, u=0, v=0, off=0, last=True):
+        """A flat box, t thick, of levels (h, width) along roll (from up towards the plane's +x side) from the point (u, v)
+        of the plane; off: how far it stands off the plane."""
+        x, y, z = self.foot
+        turns = [((x + u, y + v, z + off), 'z', -roll), (self.foot, 'x', self.lean), (self.foot, 'y', self.yaw)]
+        return Solid(kind, (x + u, z + off), [(_r(h), _r(-w / 2), _r(w / 2), -t / 2, t / 2) for h, w in levels], last=last, y=_r(y + v),
+                     turns=[(tuple(_r(k) for k in o), a, d) for o, a, d in turns if d])
+
+
+def _cup(foot, lean, l, w0, a, b, n, grow=0.0, uneven=1.0, t=1.1, wide=1.15):
+    """A part of a funnel, n panels from a to b degrees; grow: how much further out the last one reaches, uneven: the length of every other one."""
+    d = (b - a) / (n - 1); out = []
+    for i in range(n):
+        k = l * (1 + grow * i / (n - 1)); w = 2 * k * math.sin(math.radians(lean)) * math.tan(math.radians(d / 2)) * wide
+        out.append(_Plane(foot, lean, a + i * d).part('fan_cup', [(-.6, w0), (k * (uneven if i % 2 else 1), w)], t))
+    return out
+
+
+def _sea(foot, lean, yaw, arms, w, curve):
+    """A sea fan: arms (roll, length, its forks (roll, length)) in one plane that bends with the roll."""
+    out = []
+    for roll, l, forks in arms:
+        f = _Plane(foot, lean, yaw + roll * curve); out.append(f.part('fan_arm', [(-.8, w * (1.1 if abs(roll) < 30 else .7)), (l, w * .9)], w * .85, roll, last=False))
+        u, v = (l - .7) * math.sin(math.radians(roll)), (l - .7) * math.cos(math.radians(roll))
+        for (r, l2), t, off in zip(forks, (w * .62, w * .54), (.12, -.12)): out.append(f.part('fan_twig', [(-.3, w * .8), (l2 + .7, w * .52)], t, r, u, v, off))
+    return out
+
+
+def _ribs(foot, lean, yaw, rows, curve, fold):
+    """A closed fan: ribs (roll, length, width) side by side, folded a little against each other."""
+    return [_Plane(foot, lean + (fold if i % 2 else -fold), yaw + r * curve).part(f'fan_rib{i % 2}', [(-.4, .7), (l, w)], 1, r) for i, (r, l, w) in enumerate(rows)]
+
+
+def _lobe(foot, lean, yaw, roll, l, w, round_=False):
+    """A rounded leaf of a sea fan."""
+    levels = [(-1, w * .24), (l * .52, w * .96), (l * .82, w * .86), (l, w * .46)] if round_ else [(-.5, w * .28), (l * .66, w), (l, w * .55)]
+    return _Plane(foot, lean, yaw).part('fan_leaf' if round_ else 'fan_lobe', levels, 1.1, roll)
+
+
+def _reach(s, level):
+    """How far from the wall the four corners of a level lie."""
+    return [turned((s.at[0] + a, s.y + level[0], s.at[1] + b), s.turns)[2] for a in level[1:3] for b in level[3:]]
+
+
+def _walled(solids):
+    """What grows out of the wall starts with all of its foot behind it, so cut_at_wall can end every side on it."""
+    for s in solids:
+        if s.kind == 'fan_twig': continue
+        while max(_reach(s, s.levels[0])) > -.05: s.levels[0] = (_r(s.levels[0][0] - .05), *s.levels[0][1:])
+    for s in solids:
+        for l in s.levels[0 if s.kind == 'fan_twig' else 1:]: assert min(_reach(s, l)) > .05, ('a part of a wall fan lies in the wall', s.kind, l, _reach(s, l))
+    return solids
+
+
+# Coral fans: another shape per colour, and another one again on the wall. Yellow: scrolls and half cups (plate corals);
+# pink: a forked sea fan; blue: a ribbed fan on the floor, veined leaves on the wall.
+FANS = {
+    'CoralFanPink': _rooted(_sea((8, 0, 10.2), 14, 20, [(-48, 4.6, ((-68, 4), (-30, 5))), (0, 5.6, ((-15, 5.8), (15, 6))), (48, 4.6, ((31, 5.2), (69, 3.8)))], 2.4, .8)),
+    'CoralFanYellow': _cup((7.9, 0, 8.3), 53, 8.2, 2, 0, 220, 5, .06) + _cup((7.9, .8, 8.3), 26, 9.4, 1.8, 200, 400, 4, .18),
+    'CoralFanBlue': _ribs((8.2, 0, 10), 20, 20, [(-69, 7.2, 3.3), (-46, 8.9, 3.9), (-23, 10, 4.3), (0, 10.5, 4.5), (23, 10.1, 4.3), (46, 8.8, 3.9), (69, 7, 3.3)], .7, 2),
+    'CoralWallFanPink': _walled(_rooted(_sea((4.4, 3, .1), 34, 0, [(-16, 5.4, ((-38, 4.2), (4, 5.6))), (22, 7, ((6, 5), (38, 5.6))), (62, 6.2, ((46, 5), (84, 4.4)))], 2.1, -.3), True)),
+    'CoralWallFanYellow': _walled(_cup((8.5, 4.6, -.9), 44, 9.9, 1.6, -60, 60, 5, uneven=.93, t=1, wide=1.08) + _cup((5.2, 1.4, -.9), 52, 6.1, 1.2, -48, 32, 3, uneven=.93, t=1, wide=1.08)),
+    'CoralWallFanBlue': _walled([_lobe((8, 3, -.1), *o) for o in ((30, 0, 8, 12, 7.4, True), (27, -5, -29, 9.8, 6.4, True), (47, 3, 47, 8.4, 5.4), (56, 0, -53, 7.5, 4.8))]),
+}
 
 
 def _ring(levels, sides, yaw=0, at=(8, 8), kind='ring'):
@@ -362,19 +438,24 @@ LAYOUTS = {
     'BracketFungus': [_shelf((6.8, 11.6), 7.6, 4.8), _shelf((9.6, 7.2), 9, 5.6), _shelf((5.6, 3), 6, 3.8)],
 }
 LAYOUTS.update(CORALS)
+LAYOUTS.update(FANS)
 LAYOUTS.update(COLUMNS)
-TURNED = {'MushroomRed', 'MushroomBrown', 'MushroomTan', *CORALS, *COLUMNS}  # random_rotation: a quarter turn picked per column
+TURNED = {'MushroomRed', 'MushroomBrown', 'MushroomTan', *CORALS, *COLUMNS, 'CoralFanPink', 'CoralFanYellow', 'CoralFanBlue'}  # random_rotation: a quarter turn picked per column
 TILES = {'MushroomRed': 'mushroom_red_body', 'MushroomBrown': 'mushroom_brown_body', 'MushroomTan': 'mushroom_tan_body',
          'BracketFungus': 'bracket_fungus_body'}
+
+
+FAN_KINDS = ('fan_cup', 'fan_arm', 'fan_twig', 'fan_rib0', 'fan_rib1', 'fan_lobe', 'fan_leaf')
 
 
 def scale_of(solids):
     """The rectangles of faces that are plain one way take less of the tile (rects())."""
     sc = {('red', 'F'): .4, ('brown', 'F'): .35, ('tan', 'F'): .4, ('stem', 'A'): (.6, .25), ('stem', 'B'): (.6, .25),
           ('red', 'L'): .8, ('brown', 'L'): .5, ('tan', 'L'): .5, ('fungus', 'B'): (1, .4), ('fungus', 'L'): (.4, 1), ('fungus', 'D'): .8,
-          ('coral_twig', 'L'): .4, ('coral_stem', 'L'): .3, ('coral_stem', 'A'): (.6, .8), ('coral_stem', 'B'): (.6, .8)}
+          ('coral_twig', 'L'): .4, ('coral_stem', 'L'): .3, ('coral_stem', 'A'): (.6, .8), ('coral_stem', 'B'): (.6, .8),
+          **{(k, 'L'): .4 if k[:6] in ('fan_ar', 'fan_tw', 'fan_ri') else .5 for k in FAN_KINDS}, **{(k, 'B'): (1, .5) for k in FAN_KINDS}}
     for s in solids:
-        if len(s.levels) == 3 and '/' not in s.kind: sc[(s.kind, 'A', 0)] = sc[(s.kind, 'B', 0)] = (.35, .8)  # a cap's rim, the inner part of a shelf's edge
+        if len(s.levels) == 3 and '/' not in s.kind and s.kind not in FAN_KINDS: sc[(s.kind, 'A', 0)] = sc[(s.kind, 'B', 0)] = (.35, .8)  # a cap's rim, the inner part of a shelf's edge
     return sc
 
 
@@ -459,6 +540,29 @@ def coral_colour(tones, paler=False):
     return paint_face
 
 
+def fan_colour(tones, paler=False):
+    """The colour function of a coral fan: dark at the foot, pale at the rim; veins on the front and back of a leaf.
+    paler: as coral_colour."""
+    lit, mid, sh = (t[:3] for t in tones)
+    if paler: lit, mid = _mix(lit, (255, 236, 236), .3), _mix(mid, lit, .35)
+    # tones along the part, 1 = sh, -1 = lit: from, to[, the height the rim starts at, its tone]; one entry per band
+    ramps = {'fan_cup': [(.5, -.5, .88, -.85)], 'fan_arm': [(.7, .05)], 'fan_twig': [(.05, -.95)], 'fan_rib0': [(.75, -.25, .86, -.95)],
+             'fan_rib1': [(.91, -.09, .86, -.95)], 'fan_lobe': [(.6, .02), (0, -.35, .74, -.9)], 'fan_leaf': [(.6, .1), (.1, -.25), (-.7, -.95)]}
+
+    def paint_face(f, s, key, band):
+        def g(v): return _mix(_mix(mid, sh if v > 0 else lit, min(1, abs(v))), sh, .16 if key == 'B' else 0)
+        def line(p0, t0, p1, t1, d): f.poly([(p0 - d, t0), (p0 + d, t0), (p1 + d * .7, t1), (p1 - d * .7, t1)], g(-.7))
+        if key == 'L': f.fill(lit); return
+        a, b, *rim = ramps[s.kind][band]; steps = 10; f.fill(g(a))
+        for i in range(1, steps): f.poly([(0, i / steps), (1, i / steps), (1, 1), (0, 1)], g(a + (b - a) * i / (steps - 1)))
+        if rim: f.poly([(0, rim[0]), (1, rim[0]), (1, 1), (0, 1)], g(rim[1]))
+        if key == 'A' and s.kind in ('fan_lobe', 'fan_leaf') and band < 2:
+            line(.5, 0, .5, (1, .9 if s.kind == 'fan_leaf' else .74)[band], (.065, .05)[band])
+            if band == 0:
+                for p in (.18, .82): line(.5, .28, p, .95, .055)
+    return paint_face
+
+
 def column_colour(name):
     """The colour function of a piece of a rock column: plain sides whose tone turns with them; an icicle whitens at its point."""
     family = next(f for f in COLUMN_TONES if name.startswith(f)); lit, mid, sh = COLUMN_TONES[family]
@@ -488,6 +592,10 @@ def draw():
         fam = name[len('CoralBranch'):].lower()
         out[f'coral_branch_{fam}_body'] = paint(solids, coral_colour(coral_shapes.TONES[fam], fam == 'pink'), scale_of(solids))
         out[f'coral_branch_dead_{fam}_body'] = paint(solids, coral_colour(coral_shapes.DEAD[fam]), scale_of(solids))
+    for name, solids in FANS.items():
+        fam = name.split('Fan')[1]; place = 'coral_wall_fan' if 'Wall' in name else 'coral_fan'
+        for dead, tones in (('', coral_shapes.TONES), ('_dead', coral_shapes.DEAD)):
+            out[f'{place}{dead}_{fam.lower()}_body'] = paint(solids, fan_colour(tones[fam.lower()], fam == 'Pink' and not dead), scale_of(solids))
     for name, solids in COLUMNS.items(): out[column_tile(name)] = paint(solids, column_colour(name), scale_of(solids))
     return out
 
@@ -518,6 +626,10 @@ def model(name):
     if name in CORALS:
         return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: a standing coral, its branches and twigs leaning boxes'
                 '.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
+    if name in FANS:
+        return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: a coral fan, %s.",\n  "%s": true,\n  "elements": [\n' % (
+            ('out of the back wall towards +Z (the authored front)', 'cut_at_wall') if 'Wall' in name else ('on the block floor', 'random_rotation'))
+                + ',\n'.join(els) + '\n  ]\n}\n')
     what = 'a piece of a rock column' if name in COLUMNS else 'tapering boxes'
     return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: %s %s, each box narrowed or '
             'shifted to its top.",\n%s  "elements": [\n' % (what, where, '  "random_rotation": true,\n' if name in TURNED else '') + ',\n'.join(els) + '\n  ]\n}\n')

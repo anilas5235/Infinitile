@@ -1,0 +1,110 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a coral fan, on the block floor.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 7.2, 10.5], "top": [6.55, 9.5, 9.85, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": 69},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 18},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": -28.3}
+      ],
+      "faces": {
+        "up": {"uv": [10.616, 13.86, 11.408, 14.1], "texture": "#body"},
+        "south": {"uv": [15.18, 0.6, 13.2, 5.16], "texture": "#body"},
+        "north": {"uv": [13.2, 0.6, 15.18, 5.16], "texture": "#body"},
+        "west": {"uv": [12.72, 7.74, 12.12, 10.053], "texture": "#body"},
+        "east": {"uv": [12.12, 7.74, 12.72, 10.053], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 8.9, 10.5], "top": [6.25, 9.5, 10.15, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": 46},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 22},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": -12.2}
+      ],
+      "faces": {
+        "up": {"uv": [9.08, 13.86, 10.016, 14.1], "texture": "#body"},
+        "south": {"uv": [12.6, 0.6, 10.26, 6.18], "texture": "#body"},
+        "north": {"uv": [10.26, 0.6, 12.6, 6.18], "texture": "#body"},
+        "west": {"uv": [10.32, 7.74, 9.72, 10.571], "texture": "#body"},
+        "east": {"uv": [9.72, 7.74, 10.32, 10.571], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 10, 10.5], "top": [6.05, 9.5, 10.35, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": 23},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 18},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": 3.9}
+      ],
+      "faces": {
+        "up": {"uv": [5.912, 13.86, 6.944, 14.1], "texture": "#body"},
+        "south": {"uv": [9.66, 0.6, 7.08, 6.84], "texture": "#body"},
+        "north": {"uv": [7.08, 0.6, 9.66, 6.84], "texture": "#body"},
+        "west": {"uv": [9.12, 7.74, 8.52, 10.906], "texture": "#body"},
+        "east": {"uv": [8.52, 7.74, 9.12, 10.906], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 10.5, 10.5], "top": [5.95, 9.5, 10.45, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 22},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": 20}
+      ],
+      "faces": {
+        "up": {"uv": [2.6, 13.86, 3.68, 14.1], "texture": "#body"},
+        "south": {"uv": [3.3, 0.6, 0.6, 7.14], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 3.3, 7.14], "texture": "#body"},
+        "west": {"uv": [6.72, 7.74, 6.12, 11.059], "texture": "#body"},
+        "east": {"uv": [6.12, 7.74, 6.72, 11.059], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 10.1, 10.5], "top": [6.05, 9.5, 10.35, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": -23},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 18},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": 36.1}
+      ],
+      "faces": {
+        "up": {"uv": [4.28, 13.86, 5.312, 14.1], "texture": "#body"},
+        "south": {"uv": [6.48, 0.6, 3.9, 6.9], "texture": "#body"},
+        "north": {"uv": [3.9, 0.6, 6.48, 6.9], "texture": "#body"},
+        "west": {"uv": [7.92, 7.74, 7.32, 10.936], "texture": "#body"},
+        "east": {"uv": [7.32, 7.74, 7.92, 10.936], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 8.8, 10.5], "top": [6.25, 9.5, 10.15, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": -46},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 22},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": 52.2}
+      ],
+      "faces": {
+        "up": {"uv": [7.544, 13.86, 8.48, 14.1], "texture": "#body"},
+        "south": {"uv": [2.94, 7.74, 0.6, 13.26], "texture": "#body"},
+        "north": {"uv": [0.6, 7.74, 2.94, 13.26], "texture": "#body"},
+        "west": {"uv": [11.52, 7.74, 10.92, 10.541], "texture": "#body"},
+        "east": {"uv": [10.92, 7.74, 11.52, 10.541], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.85, -0.4, 9.5], "to": [8.55, 7, 10.5], "top": [6.55, 9.5, 9.85, 10.5],
+      "rotation": [
+        {"origin": [8.2, 0, 10], "axis": "z", "angle": -69},
+        {"origin": [8.2, 0, 10], "axis": "x", "angle": 18},
+        {"origin": [8.2, 0, 10], "axis": "y", "angle": 68.3}
+      ],
+      "faces": {
+        "up": {"uv": [14.52, 7.74, 15.312, 7.98], "texture": "#body"},
+        "south": {"uv": [5.52, 7.74, 3.54, 12.18], "texture": "#body"},
+        "north": {"uv": [3.54, 7.74, 5.52, 12.18], "texture": "#body"},
+        "west": {"uv": [13.92, 7.74, 13.32, 9.994], "texture": "#body"},
+        "east": {"uv": [13.32, 7.74, 13.92, 9.994], "texture": "#body"}
+      }
+    }
+  ]
+}
