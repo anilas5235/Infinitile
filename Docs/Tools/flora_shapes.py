@@ -277,10 +277,11 @@ def _reed_leaves(spec):
 
 def _tall_reed_straps():
     """The dry form of the lower part, on a cross two blocks high: the stems in the lower block and long strap leaves from its foot
-    over the joint into the top. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
+    over the joint into the top. The stems end 6 px above the joint, behind or before the same stems of the top: ending on it, they
+    left a hairline gap close up. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
     128 x 128, the quads stretch it back."""
     leaves = _reed_leaves(_TALL_REED_STRAPS)
-    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N, 7, G['m'], G['d'])] + leaves[False], 2 * N)
+    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N - 6, 7, G['m'], G['d'])] + leaves[False], 2 * N)
     out = Image.new('RGBA', im.size)
     out.paste(shade_base(im.crop((0, 0, N, N)), .93, .6), (0, 0)); out.paste(shade_base(im.crop((0, N, N, 2 * N)), .93, math.inf), (0, N))
     return out.resize((N, N), Image.BOX)
