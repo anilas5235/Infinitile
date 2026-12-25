@@ -2059,7 +2059,7 @@ compensated colour (1.22). Version 1.28 (DEC-884 in `Docs/Decisions.html`) passe
 ## Description
 
 With the camera inside a cloud, lava lakes, rivers and cave water from under the ground sometimes showed in full
-colour over the cloud's white, in about a quarter of the poses.
+colour over the cloud's white, in about one of seven poses (8 of 60 in the test, 3 of 20 in game).
 
 - **Cause.** Nothing culls what lies under the ground (the culling tests the frustum and the face directions), so the
   terrain's depth is what hides an underground liquid. The cloud pass (1.22) replaces that depth by the cloud's own.
