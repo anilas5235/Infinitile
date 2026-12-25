@@ -9,8 +9,8 @@ using Object = UnityEngine.Object;
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     GPU cost of the cloud pass: the same views rendered with the clouds on and off in interleaved rounds, the
-    ///     difference of the median GPU frame times per rendered view. Two views at noon: looking up into the clouds,
-    ///     and at the horizon. Prints only; a timing run, so it needs one focused Editor.
+    ///     difference of the median GPU frame times per rendered view. Four views at noon: looking up into the clouds,
+    ///     at the horizon, from the height of the clouds and from above them. Prints only; a timing run, so it needs one focused Editor.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]
@@ -27,7 +27,9 @@ namespace Engine.Tests.PlayMode{
 
         private static readonly (string name, Vector3 position, Vector3 euler)[] Views ={
             ("clouds overhead", new Vector3(0f, 200f, 0f), new Vector3(-35f, 120f, 0f)),
-            ("horizon", new Vector3(0f, 200f, 0f), new Vector3(-5f, 200f, 0f))
+            ("horizon", new Vector3(0f, 200f, 0f), new Vector3(-5f, 200f, 0f)),
+            ("cloud height", new Vector3(0f, 315f, 0f), new Vector3(0f, 200f, 0f)),
+            ("above", new Vector3(0f, 430f, 0f), new Vector3(35f, 200f, 0f))
         };
 
         [UnityTest]
