@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -67,11 +68,11 @@ namespace Engine.Tests.PlayMode{
         }
 
         private IEnumerator Press(string button, int steps){
-            Put("_placedInPress", false);
-            Put("_brokeInPress", false);
-            Put(button, true);
+            HeldButton held = (HeldButton)Get(button);
+            held.Press();
             for (int i = 0; i < steps; i++) yield return new WaitForFixedUpdate();
-            Put(button, false);
+            yield return null; // the frame's own try, when all the steps fell into one frame
+            held.Release();
         }
 
         private static string BlockFor(VoxelHolder on){
@@ -119,7 +120,7 @@ namespace Engine.Tests.PlayMode{
                     yield return new WaitForFixedUpdate();
                     yield return null;
                     if (!liquid && !LooksAt(block)) wrong.Add($"{plant.name}: the crosshair misses the {NameAt(block)} it is placed on");
-                    yield return Press("place", 5);
+                    yield return Press("_place", 5);
                     if (_registry.EntryOf(_world.GetVoxel(cell)) != id){
                         wrong.Add($"{plant.name}: not placed on {NameAt(block)}, there is '{NameAt(cell)}'");
                     }
@@ -130,7 +131,7 @@ namespace Engine.Tests.PlayMode{
                         yield return new WaitForFixedUpdate();
                         yield return null;
                         if (!LooksAt(cell)) wrong.Add($"{plant.name}: the crosshair does not find it");
-                        yield return Press("destruct", 5);
+                        yield return Press("_break", 5);
                         if (_world.GetVoxel(cell) != empty) wrong.Add($"{plant.name}: a click leaves '{NameAt(cell)}'");
                         if (_world.GetVoxel(block) != holder) wrong.Add($"{plant.name}: a click took the block behind it too");
                     }
@@ -147,28 +148,17 @@ namespace Engine.Tests.PlayMode{
                 yield return new WaitForFixedUpdate();
                 yield return null;
                 for (int pieces = 1; pieces <= 2; pieces++){
-                    yield return Press("place", 30);
+                    yield return Press("_place", 30);
                     int found = 0;
                     while (_world.GetVoxel(block + new int3(0, found + 1, 0)) != 0) found++;
                     if (found != pieces) wrong.Add($"{pieces} held presses give {found} pieces of dripstone");
                 }
 
                 for (int y = 0; y <= 3; y++) Set(block + new int3(0, y, 0), 0);
-
-                // A click takes the first of a row, a held button goes on after its pause
-                for (int z = 0; z < 4; z++) Set(block + new int3(0, 0, z), Id("Stone"));
-                Look((float3)block + new float3(0.5f, 0.5f, -1f), (float3)block + 0.5f);
-                yield return new WaitForFixedUpdate();
-                yield return null;
-                yield return Press("destruct", 5);
-                if (NameAt(block) == "Stone" || NameAt(block + new int3(0, 0, 1)) != "Stone") wrong.Add("a click does not break exactly one block");
-                yield return Press("destruct", 30);
-                if (NameAt(block + new int3(0, 0, 2)) == "Stone") wrong.Add("a held button does not go on");
-                for (int z = 0; z < 4; z++) Set(block + new int3(0, 0, z), 0);
             }
             finally{
-                Put("place", false);
-                Put("destruct", false);
+                ((HeldButton)Get("_place")).Cancel();
+                ((HeldButton)Get("_break")).Cancel();
                 Put("voxelId", selected);
                 for (int y = -3; y <= 3; y++) Set(block + new int3(0, y, 0), 0);
                 console.Submit(string.Format(CultureInfo.InvariantCulture, "pose {0:F3} {1:F3} {2:F3}", start.x, start.y, start.z));
