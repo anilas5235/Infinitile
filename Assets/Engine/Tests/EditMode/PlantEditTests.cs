@@ -27,7 +27,7 @@ namespace Engine.Tests.EditMode{
     /// <summary>
     ///     Placing and breaking plants with the shipped voxels in real chunks: which pieces a stacked plant gets, what
     ///     breaks off, what may be placed where, across partition and chunk borders and in water. The ground is stone up to
-    ///     y 15, so a column on it starts right at a partition border.
+    ///     y 31, so a column on it starts right at a partition border.
     /// </summary>
     public class PlantEditTests{
         private const int Ground = PartitionHeight - 1; // the top stone
@@ -150,7 +150,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>A plant of <paramref name="length" /> grown by clicks from <paramref name="root" /> on.</summary>
         private (int3 root, int3 grow, string mark) Build(string plant, bool hanging, int length){
-            int3 grow = hanging ? Down : Up, root = hanging ? new int3(8, 40, 8) : new int3(8, Ground + 1, 8);
+            int3 grow = hanging ? Down : Up, root = hanging ? new int3(8, 72, 8) : new int3(8, Ground + 1, 8);
             if (hanging) Set(root + Up, "Stone");
             if (plant == "Kelp") FillWater(root, 12);
             Assert.IsTrue(Click(plant, root - grow, grow), $"{plant} on its hold");
@@ -169,7 +169,7 @@ namespace Engine.Tests.EditMode{
 
         [TestCaseSource(nameof(Stacks))]
         public void Growing_GivesEveryLengthItsPieces(string plant, bool hanging){
-            // Hanging from y 40 and standing from y 16 the columns cross the partition borders at 32 and 16
+            // Hanging from y 72 the columns cross the partition border at 64, the standing ones start on the one at 32
             (int3 root, int3 grow, string mark) = Build(plant, hanging, 1);
             for (int length = 1; length <= 10; length++){
                 if (length > 1) Assert.IsTrue(Click(plant, root, new int3(0, 0, 1)));
@@ -276,7 +276,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("HangingRoots")]
         [TestCase("GlowWormThreads")]
         public void AHangingPlant_NeedsItsCeiling(string plant){
-            int3 ceiling = new(8, 40, 8);
+            int3 ceiling = new(8, 72, 8);
             Assert.IsFalse(Click(plant, new int3(8, Ground, 8), Up), "not on the ground");
             Set(ceiling, "Dirt");
             Assert.IsTrue(Click(plant, ceiling, Down));
@@ -300,7 +300,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void AWallPlant_SticksToTheClickedFace_AcrossTheChunkBorder(){
             // The wall is the last column of chunk 0, the plant the first of chunk 1
-            int3 wall = new(ChunkWidth - 1, 20, 8);
+            int3 wall = new(ChunkWidth - 1, 52, 8);
             foreach (string plant in new[]{ "Vines", "WallMoss", "Lichen", "BracketFungus", "AmethystCluster" })
                 foreach (int3 side in new[]{ new int3(1, 0, 0), new int3(0, 0, 1), new int3(0, 0, -1), new int3(-1, 0, 0) }){
                     Set(wall, "Stone");
@@ -315,7 +315,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Vines_HangOnAVine_AndFallWithIt(){
-            int3 wall = new(8, 40, 8), vine = wall + new int3(1, 0, 0);
+            int3 wall = new(8, 72, 8), vine = wall + new int3(1, 0, 0);
             Set(wall, "Stone");
             Assert.IsTrue(Click("Vines", wall, new int3(1, 0, 0)));
             for (int i = 0; i < 9; i++) Assert.IsTrue(Click("Vines", vine, new int3(1, 0, 0)), "a click on a vine adds one below");
@@ -350,7 +350,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void AnEdit_LeavesUntouchedFloatingPlantsAlone(){
-            int3 floating = new(8, 40, 8);
+            int3 floating = new(8, 72, 8);
             Set(floating, "GrassF");
             Set(floating + new int3(1, 0, 0), "Stone");
             Break(floating + new int3(1, 0, 0));
@@ -491,7 +491,7 @@ namespace Engine.Tests.EditMode{
             List<ushort> cells = new();
             for (int x = 0; x < 2 * ChunkWidth; x++)
             for (int z = 0; z < 2 * ChunkDepth; z++)
-            for (int y = 0; y < 64; y++)
+            for (int y = 0; y < 3 * PartitionHeight; y++)
                 cells.Add(_manager.GetVoxel(new int3(x, y, z)));
             return cells.ToArray();
         }
@@ -518,7 +518,7 @@ namespace Engine.Tests.EditMode{
         public void BoxCommands_CleanUpTheirEdge_AndUndoPutsAllBack(bool staged){
             // A chunk of ground with plants on it, at its wall in the next chunk, and under its top
             CommandConsole console = new(CommandRegistry.CreateWithBuiltins()){ World = new ConsoleWorld(this) };
-            int3 wall = new(ChunkWidth - 1, 30, 8), hanging = new(8, 50, 8), standing = new(20, Ground + 1, 20);
+            int3 wall = new(ChunkWidth - 1, 46, 8), hanging = new(8, 66, 8), standing = new(20, Ground + 1, 20);
             Set(wall, "Stone");
             Assert.IsTrue(Click("Vines", wall, new int3(1, 0, 0)));
             Assert.IsTrue(Click("Vines", wall + new int3(1, 0, 0), new int3(1, 0, 0)));
@@ -527,8 +527,8 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < 4; i++) Assert.IsTrue(Click("PointedBasalt", i == 0 ? standing + Down : standing, Up));
             ushort[] before = Snapshot();
 
-            // Up to y 46: the last two icicle cells (45, 46) go, the first four stay
-            string box = staged ? "0 10 0 31 46 31" : "0 14 0 31 46 9";
+            // Up to y 62: the last two icicle cells (61, 62) go, the first four stay
+            string box = staged ? "0 26 0 31 62 31" : "0 30 0 31 62 9";
             Run(console, $"fill {box} std:air");
             Assert.IsNull(console.RunningEdit);
             CollectionAssert.AreEqual(Pieces("Icicle", 4, "^").Concat(new[]{ "", "" }).ToArray(), Column(hanging, Down, 6), "the hanging column gets a new tip");
@@ -542,12 +542,13 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(Pieces("PointedBasalt", 4, ""), Column(standing, Up, 4));
             Run(console, $"replace 0 0 0 31 {Ground} 31 std:Ash std:Leaves");
             CollectionAssert.AreEqual(new[]{ "", "", "", "" }, Column(standing, Up, 4));
-            Run(console, "undo; undo");
+            Run(console, "undo");
+            Run(console, "undo");
             CollectionAssert.AreEqual(before, Snapshot());
 
             // What the command writes stays, a filled column gets its pieces
-            Run(console, "fill 2 40 2 2 44 2 std:PointedDripstone");
-            CollectionAssert.AreEqual(Pieces("PointedDripstone", 5, ""), Column(new int3(2, 40, 2), Up, 5));
+            Run(console, "fill 2 56 2 2 60 2 std:PointedDripstone");
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 5, ""), Column(new int3(2, 56, 2), Up, 5));
             Run(console, "undo");
             CollectionAssert.AreEqual(before, Snapshot());
         }
