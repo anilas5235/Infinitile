@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal|limestone-ore]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2841,6 +2841,56 @@ def gc_sheets(blocks, clusters, sfx):
     s.save(f'gc_3_cluster{sfx}.png')
 
 
+# --- Sections for the limestone ores (voxel session, 2026-12-25) ----------------------------------------------------
+# The eleven ores on the unchanged Limestone tile, for karst caves. --pick silver=<tile>,iron=<tile> swaps a tile;
+# --options adds the sheet of every limestone_<ore>_<code> in the candidate dir.
+LO_PICK = dict({o: f'limestone_{o}' for o in ORES}, **dict(kv.split('=') for kv in PICK_ARG.split(',') if BATCH == 'limestone-ore' and '=' in kv))
+
+
+def lo_save(title, rows, name):
+    s = Sheet(title, 200 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows))
+    for r in rows: s.row(*r)
+    s.save(name)
+
+
+def lo_row(new, note=''):
+    g = patch('limestone', new, 6, 3, ((1, 1), (2, 1), (4, 1)))
+    return [at(new, 128), wall(g, 40), wall(g, 16), wall(g, 40, .45), wall(g, 16, .45), wall(patch('flowstone', new, 5, 3, ((1, 1), (2, 1), (3, 2))), 40),
+            wall(patch('sinter', new, 5, 3, ((1, 1), (2, 1), (3, 2))), 40)]
+
+
+def lo_sheet():
+    lo_save('Limestone ores: stone version | new 1x | in limestone 40 px, 16 px | cave light x0.45 40 px, 16 px | in flowstone | in sinter',
+            [(o, [at(stone_ore(o), 128)] + lo_row(LO_PICK[o]), '') for o in ORES], 'lo_1_ores.png')
+
+
+def lo_options():
+    opts = [(o, sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith(f'limestone_{o}_') and f.endswith('.png'))) for o in ORES]
+    lo_save('Options: 1x | in limestone 40 px, 16 px | cave light x0.45 40 px, 16 px | in flowstone | in sinter',
+            [(f.split('_', 1)[1], lo_row(f), '') for _, fs in opts for f in fs], 'lo_2_options.png')
+
+
+def lo_cave(ore, w=32, h=15):
+    """A cave wall face on: limestone with flowstone sheets and a sinter lens, ore blobs of 1-4 blocks, one per ore."""
+    g = [['limestone'] * w for _ in range(h)]; rnd = random.Random(5)
+    for x in range(w):
+        for y in range(h):
+            if math.hypot((x - 25) / 6, (y - 4) / 2.6) < 1: g[y][x] = 'sinter'
+            if y > 11 + 1.3 * math.sin(x / 3.1) or math.hypot((x - 6) / 5, (y - 7) / 1.7) < 1: g[y][x] = 'flowstone'
+    for i, o in enumerate(ORES):
+        x, y = 2 + (i % 6) * 5 + (i // 6) * 2, 2 + (i // 6) * 6 + i % 3
+        for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1))[:rnd.randint(2, 4)]: g[y + dy][x + dx] = ore(o)
+    return g
+
+
+def lo_caves():
+    rows = []
+    for t, f in (('today, y < 64', lambda o: f'deepslate_{o}'), ('today, y > 64', stone_ore), ('new', LO_PICK.get)):
+        g = lo_cave(f); rows += [(t, [wall(g, 32), wall(g, 32, .45)], '32 px day | cave x0.45')]
+    g = lo_cave(LO_PICK.get); rows += [('new, far', [wall(g, 12), wall(g, 12, .45)], '12 px ~80 blocks')]
+    lo_save('Cave wall: limestone, flowstone sheets, a sinter lens, one blob of every ore', rows, 'lo_3_cave.png')
+
+
 if BATCH == 'gypsum-crystal':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
@@ -2897,6 +2947,9 @@ elif BATCH == 'palm':
     else:
         pa_logs([PAPICK['log_palm']]).save('pa_2_logs.png'); pa_scenes([('pick', PAPICK)]).save('pa_3_island.png')
         pa_family(PAPICK).save('pa_4_family.png')
+elif BATCH == 'limestone-ore':
+    lo_sheet(); lo_caves()
+    if OPTIONS: lo_options()
 elif BATCH == 'karst':
     _sets = ka_sets(); _sfx = '_all' if OPTIONS else ''
     ka_candidates(_sets).save(f'ka_1_candidates{_sfx}.png'); ka_neighbours(_sets).save(f'ka_2_neighbours{_sfx}.png')
