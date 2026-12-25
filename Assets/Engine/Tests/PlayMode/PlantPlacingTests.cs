@@ -139,6 +139,22 @@ namespace Engine.Tests.PlayMode{
                     Set(block, 0);
                 }
 
+                // A held button adds one piece to a column, the next press the next one
+                Set(block, Id("Stone"));
+                Put("voxelId", Id("PointedDripstone"));
+                float3 top = (float3)block + new float3(0.5f, 1f, 0.5f);
+                Look(top + new float3(0.4f, 1.7f, -0.9f), top);
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                for (int pieces = 1; pieces <= 2; pieces++){
+                    yield return Press("place", 30);
+                    int found = 0;
+                    while (_world.GetVoxel(block + new int3(0, found + 1, 0)) != 0) found++;
+                    if (found != pieces) wrong.Add($"{pieces} held presses give {found} pieces of dripstone");
+                }
+
+                for (int y = 0; y <= 3; y++) Set(block + new int3(0, y, 0), 0);
+
                 // A click takes the first of a row, a held button goes on after its pause
                 for (int z = 0; z < 4; z++) Set(block + new int3(0, 0, z), Id("Stone"));
                 Look((float3)block + new float3(0.5f, 0.5f, -1f), (float3)block + 0.5f);
