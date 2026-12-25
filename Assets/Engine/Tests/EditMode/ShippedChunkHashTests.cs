@@ -119,9 +119,10 @@ namespace Engine.Tests.EditMode{
         ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them. Re-recorded for
         ///     the ids of the four geode crystal clusters, and for the crystal caves, the clusters and the rivers, for which one dome
         ///     gave way to another (without the new voxels, with their chances 0 and no share of crystal caves every pin of this fixture
-        ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water.
+        ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water,
+        ///     then for the one leaf above a moss strand in chunk (81, 77) that is no hole any more (AD-106; old pin 0xBA1A6B7B47B4ED53).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0xBA1A6B7B47B4ED53UL;
+        private const ulong ExpectedHighlightVoxels = 0x9EF6B5B73CE2ADC7UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
