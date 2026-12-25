@@ -314,7 +314,7 @@ namespace Engine.Tests.EditMode{
         [Explicit]
         public void TmpPalms(){
             int log = _ids.ByName("std:LogPalm");
-            foreach (int cell in new[]{ 20, 22, 25 })
+            foreach (int cell in new[]{ 17, 19, 22 })
             foreach (int2 at in DesertWaters){
                 for (int r = 0; r < _worldGen.FloraRules.Length; r++){
                     FloraRuleDef d = _worldGen.FloraRules[r];

@@ -127,13 +127,13 @@ namespace Engine.Scripts.WorldGen.Flora{
                     evaluated |= 1 << d.DensityNoise;
                 }
 
-                total += ColumnProbability(d, factor);
+                total += ColumnProbability(d, factor, x, z, cfg.Seed);
             }
 
             float scale = total > 1f ? 1f / total : 1f;
             float cumulative = 0f;
             for (int r = start; r < end; r++){
-                cumulative += ColumnProbability(cfg.FloraRules[r], factor);
+                cumulative += ColumnProbability(cfg.FloraRules[r], factor, x, z, cfg.Seed);
                 if (u < cumulative * scale) return r;
             }
 
@@ -163,7 +163,28 @@ namespace Engine.Scripts.WorldGen.Flora{
             return (checks & FloraRuleDef.CheckTreeLine) == 0 || !SurfaceCover.AboveTreeLine(x, z, s.ColumnHeight, cfg);
         }
 
-        private static float ColumnProbability(in FloraRuleDef d, float4 factor){
+        /// <summary>
+        ///     Group cells (<see cref="FloraRuleDef.GroupCell" />): side of the patch of a cell the plants stand in, and the
+        ///     least gap between the patches of two cells. The patch is barely wider than the largest template spacing, so it
+        ///     holds one group.
+        /// </summary>
+        internal const int GroupPatch = 6, GroupGap = 11;
+
+        /// <summary>
+        ///     World column <paramref name="p" /> lies in the patch of its cell of <paramref name="cell" /> blocks: a square of
+        ///     <see cref="GroupPatch" /> columns at a hashed place, at least <see cref="GroupGap" /> from the next cell's.
+        /// </summary>
+        internal static bool InGroupPatch(int2 p, int cell, uint seed){
+            cell = math.max(cell, GroupPatch + GroupGap);
+            int2 c = (int2)math.floor((float2)p / cell), o = p - c * cell;
+            uint h = Hash.Hash32(c.x, c.y, seed, HashSalts.FloraGroupCell), room = (uint)(cell - GroupPatch - GroupGap + 1);
+            int2 from = new((int)((h & 0xFFFF) % room), (int)((h >> 16) % room));
+            return math.all(o >= from & o < from + GroupPatch);
+        }
+
+        /// <summary>The rule's probability in column (x, z): 0 outside the patch of its group cell and below its density minimum.</summary>
+        private static float ColumnProbability(in FloraRuleDef d, float4 factor, int x, int z, uint seed){
+            if (d.GroupCell > 0 && !InGroupPatch(new int2(x, z), d.GroupCell, seed)) return 0f;
             if (!(d.Influence > 0f)) return d.Probability;
             float m = factor[d.DensityNoise];
             return m < d.DensityMin ? 0f : d.Probability * math.lerp(1f, m, d.Influence);

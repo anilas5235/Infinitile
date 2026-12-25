@@ -322,7 +322,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 83ab9e9b61f2918449f313873a4e5be6, type: 2}
     TemplateSet: {fileID: 4900000, guid: 96231c1ff66c434596e0ead9c7a78b5c, type: 3}
     TemplateSwaps: []
-    Probability: 0.3
+    Probability: 0.7
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -336,7 +336,7 @@ MonoBehaviour:
     OnlyInFootBelt: 0
     RequiresBankGround: 1
     OnlyAtWideWater: 1
-    GroupCell: 22
+    GroupCell: 17
     DensityNoise: 0
     DensityInfluence: 0
     DensityMin: 0
