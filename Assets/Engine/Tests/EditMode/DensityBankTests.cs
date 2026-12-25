@@ -417,7 +417,47 @@ namespace Engine.Tests.EditMode{
             Assert.Less(Share(planted, 0), Share(planted, 1), "narrow shores carry fewer plants");
             Assert.Less(single, (damp[0] + damp[1]) * 0.03f, "single soil blocks");
             Assert.Greater(bed, 0, "the soil goes on under water");
-            Assert.Greater(palms.Count, 0, "palms at the lakes");
+        }
+
+        /// <summary>
+        ///     Palm groups on the shores of 400 desert chunks with water (DEC-1071): a few, but never fewer than one per 20
+        ///     chunks; each group at least 12 columns from the next; every trunk off the water line and not next to another.
+        /// </summary>
+        [Test]
+        public void DesertShores_HavePalmGroupsThatStandApart(){
+            int desert = _layout.IdOf("Desert"), log = _ids.ByName("std:LogPalm");
+            List<float2> points = new();
+            for (int x = -6144; x <= 6144; x += 48)
+            for (int z = -6144; z <= 6144; z += 48)
+                points.Add(new float2(x, z));
+            HashSet<int2> near = new();
+            using (BiomeColumns c = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, DensityFixture.Seed, points.ToArray(), true, true, _worldGen.WaterLevel))
+                for (int i = 0; i < c.Count; i++)
+                    if (c.Wet[i] != 0 && c.Biome[i] == desert && c.Climate[2 * c.Count + i] >= 0f)
+                        for (int k = 0; k < 9; k++) near.Add((int2)math.floor(points[i] / Size) + new int2(k % 3 - 1, k / 3 - 1));
+            List<int2> chunks = near.OrderBy(q => q.x).ThenBy(q => q.y).Take(400).ToList(), groups = new(), trunks = new();
+            List<string> failures = new();
+            foreach (int2 chunk in chunks){
+                using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int2 at = chunk * Size + new int2(x, z);
+                    int g = (x + DensityLayout.FloraRing) * FloraPass.ProbeGridSide + z + DensityLayout.FloraRing, col = x * Size + z;
+                    if (p.FloraAnchor[g] != 0 && p.FloraRule[g] >= 0 && _worldGen.FloraRules[p.FloraRule[g]].GroupCell > 0) groups.Add(at);
+                    if (p.Heightmap[col] < 0 || p.Voxels[col * Height + p.Heightmap[col] + 1] != log) continue;
+                    trunks.Add(at);
+                    if (AtEdge(p, x, z, 1)) failures.Add($"trunk at {at}: at the water line");
+                }
+            }
+
+            foreach (int2 a in groups)
+                if (groups.Any(b => !a.Equals(b) && math.cmax(math.abs(a - b)) < FloraPlacement.GroupGap + 1)) failures.Add($"group at {a}: another group too near");
+            foreach (int2 a in trunks)
+                if (trunks.Any(b => !a.Equals(b) && math.distancesq(a, b) < 16)) failures.Add($"trunk at {a}: another trunk within four blocks");
+            TestContext.WriteLine($"palm groups at desert water: {groups.Count} with {trunks.Count} trunks in {chunks.Count} chunks");
+            Assert.IsEmpty(failures, string.Join("\n", failures.Take(12)));
+            Assert.Greater(groups.Count, chunks.Count / 20, "palm groups at desert water");
+            Assert.Greater(trunks.Count, groups.Count, "the groups hold two or three palms");
         }
 
         /// <summary>The voxels of tall reeds that have lost their partner: a top with no lower part under it, a lower part with nothing on it or no ground.</summary>
