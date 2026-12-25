@@ -71,6 +71,10 @@ namespace Engine.Scripts.Commands{
 
         public long Cells => (long)Size.x * Size.y * Size.z;
 
+        public bool Contains(Vector3Int cell){
+            return cell.x >= Min.x && cell.y >= Min.y && cell.z >= Min.z && cell.x <= Max.x && cell.y <= Max.y && cell.z <= Max.z;
+        }
+
         public override string ToString(){
             return $"{Min.x} {Min.y} {Min.z} to {Max.x} {Max.y} {Max.z}";
         }
@@ -116,6 +120,14 @@ namespace Engine.Scripts.Commands{
 
     /// <summary>Shared steps of the commands that edit voxels and can be undone.</summary>
     internal static class VoxelEdits{
+        /// <summary>
+        ///     Whether a cell still holds what a command wrote: the voxel, or the piece of its plant the column's length asks
+        ///     for since.
+        /// </summary>
+        public static bool SamePlant(ICommandWorld world, ushort held, ushort written){
+            return held == written || (world is ICommandPlants plants && plants.SamePlant(held, written));
+        }
+
         /// <summary>Null when no edit is running; else why a new one has to wait.</summary>
         public static string Busy(CommandContext context){
             VoxelEditTask running = context.Console?.RunningEdit;
@@ -288,7 +300,8 @@ namespace Engine.Scripts.Commands{
 
             string name = VoxelEdits.Name(world, id), text = body.Describe(hollow);
             VoxelEditTask task = new(context, "fill", body.Runs(hollow, id), count, body.Bounds.Columns, true,
-                t => $"Filled {VoxelEdits.Blocks(t.Set)} with {name} ({text}).{VoxelEdits.NotLoaded(t)}");
+                t => $"Filled {VoxelEdits.Blocks(t.Set)} with {name} ({text}).{VoxelEdits.NotLoaded(t)}",
+                (cell, held) => VoxelEdits.SamePlant(world, held, id) && body.Bounds.Contains(cell));
             return VoxelEdits.Run(context, task, $"Filling {VoxelEdits.Blocks((int)count)} with {name} ({text})");
         }
 
@@ -496,7 +509,8 @@ namespace Engine.Scripts.Commands{
             ushort from = arguments.Get<ushort>(6), to = arguments.Get<ushort>(7);
             string fromName = VoxelEdits.Name(world, from), toName = VoxelEdits.Name(world, to);
             VoxelEditTask task = new(context, "replace", Steps(world, box, from, to), box.Cells, box.Columns, true,
-                t => $"Replaced {VoxelEdits.Blocks(t.Set)} of {fromName} with {toName} ({box}).{VoxelEdits.NotLoaded(t)}");
+                t => $"Replaced {VoxelEdits.Blocks(t.Set)} of {fromName} with {toName} ({box}).{VoxelEdits.NotLoaded(t)}",
+                (cell, held) => VoxelEdits.SamePlant(world, held, to) && box.Contains(cell));
             return VoxelEdits.Run(context, task, $"Replacing {fromName} with {toName} in {VoxelEdits.Blocks((int)box.Cells)} ({box})");
         }
 
@@ -538,7 +552,8 @@ namespace Engine.Scripts.Commands{
 
             string to = $"{target.Min.x} {target.Min.y} {target.Min.z}";
             VoxelEditTask task = new(context, "clone", Steps(world, source, offset), source.Cells, 2 * source.Columns, true,
-                t => $"Cloned {source} to {to} ({VoxelEdits.Blocks(t.Set)} changed).{VoxelEdits.NotLoaded(t)}");
+                t => $"Cloned {source} to {to} ({VoxelEdits.Blocks(t.Set)} changed).{VoxelEdits.NotLoaded(t)}",
+                (cell, _) => target.Contains(cell));
             return VoxelEdits.Run(context, task, $"Cloning {VoxelEdits.Blocks((int)source.Cells)} ({source}) to {to}");
         }
 

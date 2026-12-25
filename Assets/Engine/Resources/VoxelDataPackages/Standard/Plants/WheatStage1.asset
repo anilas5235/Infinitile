@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6401aff9482d5b9a9758d2f8fbee1330, type: 3}
+  m_Name: WheatStage1
+  m_EditorClassIdentifier: 
+  voxel: {fileID: 11400000, guid: b10f30622d5d1f54b87483590e06dccf, type: 2}
+  support: 1
+  holdsOn: 1
+  floatsOn: {fileID: 0}
+  form: 1
+  larger:
+  - {fileID: 11400000, guid: 470bfb84912032e428d4e4037ad98d37, type: 2}
+  - {fileID: 11400000, guid: e398e3904ca8f5a40819f266fb0ff95c, type: 2}
+  - {fileID: 11400000, guid: 5df47a0999f2c2b4bb9d626ce398ed77, type: 2}
+  tip: {fileID: 0}
+  neck: {fileID: 0}
+  root: {fileID: 0}

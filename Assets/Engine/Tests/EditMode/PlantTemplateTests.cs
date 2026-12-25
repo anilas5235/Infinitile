@@ -507,6 +507,42 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The top piece of every hanging moss strand keeps the block it hangs from, even when every outer leaf is a hole.</summary>
+        [Test]
+        public void PackageTemplates_HangingMossKeepsItsHold(){
+            PlantTemplateLibrary.Clear();
+            Ids ids = new();
+            HashSet<ushort> moss = new[]{ "Base", "", "Tip" }.Select(p => ids.Id(PlantTemplateLibrary.Voxel("std:HangingMoss" + p))).ToHashSet();
+            List<string> loose = new();
+            int strands = 0;
+            foreach (TextAsset file in PlantTemplateLibrary.SetFiles()){
+                List<PlantTemplate> templates = new();
+                List<string> errors = new();
+                PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+                Assert.IsEmpty(errors, $"{file.name}:\n" + string.Join("\n", errors));
+                PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef def, templates.ToArray());
+                def.Hole = 1f;
+                def.Bump = def.Hang = 0f;
+                for (int i = 0; i < templates.Count; i++)
+                for (int band = 0; band <= (templates[i].HasBand ? math.max(def.BandMax, 0) : 0); band++){
+                    Dictionary<int3, ushort> at = new();
+                    foreach (FloraVoxel v in Build(0, 0, new TemplatePick{ Template = i, Band = band }, def, cfg)) at[v.Offset] = v.Voxel;
+                    foreach ((int3 cell, ushort id) in at){
+                        if (!moss.Contains(id)) continue;
+                        bool held = at.TryGetValue(cell + new int3(0, 1, 0), out ushort above);
+                        if (held && moss.Contains(above)) continue;
+                        strands++;
+                        if (!held) loose.Add($"{templates[i].Name}, band {band}: {cell}");
+                    }
+                }
+
+                cfg.Dispose();
+            }
+
+            Assert.Greater(strands, 0, "the willows and the cloud trees carry hanging moss");
+            Assert.IsEmpty(loose, $"{loose.Count} of {strands} strands hang from nothing:\n" + string.Join("\n", loose.Take(12)));
+        }
+
         /// <summary>Every template file name occurs once per package; a second file of the same name would hide the first.</summary>
         [Test]
         public void PackageTemplateNames_AreUnique(){

@@ -163,6 +163,18 @@ namespace Engine.Tests.PlayMode{
         }
 
         [Test]
+        public void EveryPress_StartsAnew(){
+            foreach ((int button, string field) in new[]{ (PlayerButtonTestState.Attack, "_brokeInPress"), (PlayerButtonTestState.Place, "_placedInPress") }){
+                Press(button);
+                _editor.GetType().GetField(field, Fields)!.SetValue(_editor, true); // as after its first voxel
+                Release(button);
+                Press(button);
+                Assert.IsFalse(Flag(_editor, field), $"{field} is left over from the press before");
+                Release(button);
+            }
+        }
+
+        [Test]
         public void PressWithoutRelease_DeviceReset_StopsBreakingAndPlacing(){
             Press(PlayerButtonTestState.Attack);
             Press(PlayerButtonTestState.Place);

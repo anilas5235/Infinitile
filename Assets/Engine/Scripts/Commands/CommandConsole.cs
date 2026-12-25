@@ -189,8 +189,16 @@ namespace Engine.Scripts.Commands{
             }
 
             RunningEdit = null;
-            Print(task.Result);
+            if (!task.FollowsPlants) Print(task.Result); // else it was printed when the command ran
             return false;
+        }
+
+        /// <summary>
+        ///     Finishes an edit that only follows its plants any more (<see cref="VoxelEditTask.FollowsPlants" />), so the
+        ///     next command works on its result; other running edits go on.
+        /// </summary>
+        internal void FinishPlants(){
+            if (RunningEdit is{ FollowsPlants: true }) Tick(double.PositiveInfinity);
         }
 
         /// <summary>Drops the running edit without finishing it, e.g. when the world is built again.</summary>
@@ -300,6 +308,7 @@ namespace Engine.Scripts.Commands{
                     return false;
                 }
 
+                FinishPlants();
                 result = command.Execute(context, new CommandArguments(values));
             }
             catch (Exception e){

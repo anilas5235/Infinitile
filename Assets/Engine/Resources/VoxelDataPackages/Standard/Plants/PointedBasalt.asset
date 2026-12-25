@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6401aff9482d5b9a9758d2f8fbee1330, type: 3}
+  m_Name: PointedBasalt
+  m_EditorClassIdentifier: 
+  voxel: {fileID: 11400000, guid: e2e8e4f941334ce3ace88df504470967, type: 2}
+  support: 3
+  holdsOn: 47
+  floatsOn: {fileID: 0}
+  form: 2
+  larger: []
+  tip: {fileID: 11400000, guid: c9045217097543ad9923af5f0894ae6a, type: 2}
+  neck: {fileID: 11400000, guid: 29a186ed83244b65ae015a0663e2ea06, type: 2}
+  root: {fileID: 11400000, guid: a7a2303c7ee24397b31c3500483e3a8a, type: 2}

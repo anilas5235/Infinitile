@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6401aff9482d5b9a9758d2f8fbee1330, type: 3}
+  m_Name: PointedDripstone
+  m_EditorClassIdentifier: 
+  voxel: {fileID: 11400000, guid: 4fae24af6cb04ee09072b8ceb645e12a, type: 2}
+  support: 3
+  holdsOn: 47
+  floatsOn: {fileID: 0}
+  form: 2
+  larger: []
+  tip: {fileID: 11400000, guid: e4d16c9d8a4a4430bff172274c54715a, type: 2}
+  neck: {fileID: 11400000, guid: c18904c0bca7496fb636562c5c53e5fd, type: 2}
+  root: {fileID: 11400000, guid: b93736621e3c4ad4a7cda32b4d0df9cf, type: 2}

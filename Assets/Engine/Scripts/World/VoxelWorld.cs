@@ -154,6 +154,14 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Works out what an edit changes besides its own voxel, for plants (see <see cref="PlantEdit" />); hand its
+        ///     writes to <see cref="SetVoxels" />. Setting a voxel directly changes only that voxel.
+        /// </summary>
+        public PlantEdit CreatePlantEdit(){
+            return new PlantEdit(DataImporter.Instance.VoxelRegistry, TryGetVoxel, ReadColumn);
+        }
+
+        /// <summary>
         ///     Reads cells of one column from <paramref name="bottom" /> upwards as runs of one voxel each (see
         ///     <c>ChunkManager.ReadColumn</c>); false when its chunk is not loaded.
         /// </summary>
