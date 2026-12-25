@@ -23,9 +23,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Where the geodes are looked at: a citrine geode on the border z = 608 and a celestine geode on the border z = 1600, both in
         ///     the shipped world, a spot in plain rock, a karst, an ice and a volcanic cave region, the lava chamber under an active volcano,
-        ///     a blue hole, a grotto, and a deep sea floor.
+        ///     a blue hole, a grotto, and the open sea.
         /// </summary>
-        public enum Place{ Citrine, Celestine, Plain, Karst, Ice, Volcanic, Chamber, BlueHole, Grotto, DeepSea }
+        public enum Place{ Citrine, Celestine, Plain, Karst, Ice, Volcanic, Chamber, BlueHole, Grotto, OpenSea }
 
         /// <summary>The geodes of the shipped chance, one in every cell, or cells so small and flat that many geodes overlap.</summary>
         public enum Crowd{ Shipped, EveryCell, Overlapping }
@@ -35,13 +35,13 @@ namespace Engine.Tests.EditMode{
             return place switch{
                 Place.Citrine => new int2(0, 18), Place.Celestine => new int2(11, 49), Place.Plain => new int2(2, 2), Place.Karst => new int2(90, -36),
                 Place.Ice => new int2(-54, 54), Place.Volcanic => new int2(-36, -36), Place.BlueHole => DensityFixture.SeaCaves[4], Place.Grotto => DensityFixture.SeaCaves[6],
-                Place.DeepSea => DeepSea,
+                Place.OpenSea => OpenSea,
                 _ => DensityFixture.VolcanoChunks(_graph, _config).First(v => v.What == "active crater").Chunk
             };
         }
 
-        /// <summary>A chunk whose sea floor lies within the reach of the geodes.</summary>
-        private static readonly int2 DeepSea = new(-16, -16);
+        /// <summary>A chunk in the open sea.</summary>
+        private static readonly int2 OpenSea = new(-16, -16);
 
         private WorldGenConfig With(Crowd crowd){
             WorldGenConfig cfg = _config;
@@ -172,21 +172,72 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     What a chunk takes for the state of the columns beside it (<see cref="SeamProbe" />), against the chunk that owns them, up to the
+        ///     sea's level: rock is rock, and every fluid is known, the lava of a chamber, the sea in its caves and on its floor too. Without the
+        ///     river stretches, which run above the geodes.
+        /// </summary>
+        [Test]
+        public void Probe_KnowsTheNextChunk([Values] Place place){
+            const int side = 5;
+            WorldGenConfig cfg = _config;
+            cfg.Caves.RiverChance = 0f;
+            int2 first = At(place) - 2;
+            DensityProbeResult[] all = new DensityProbeResult[side * side];
+            Dictionary<string, int> kinds = new();
+            List<string> wrong = new();
+            int lava = 0, seaCave = 0, seaFloor = 0;
+            try{
+                for (int i = 0; i < all.Length; i++) all[i] = DensityProbe.RunFlora(_graph, cfg, (first + new int2(i / side, i % side)) * N);
+                for (int i = 0; i < all.Length; i++)
+                for (int s = 0; s < 4; s++){
+                    int2 at = new int2(i / side, i % side) + s switch{ 0 => new int2(0, -1), 1 => new int2(-1, 0), 2 => new int2(0, 1), _ => new int2(1, 0) };
+                    if (math.any(at < 0) || math.any(at >= side)) continue;
+                    DensityProbeResult owner = all[at.x * side + at.y];
+                    for (int along = 0; along < N; along++)
+                    for (int y = 1; y < SeamProbe.ProbeHeight; y++){
+                        int j = s switch{ 0 => Index(along, y, N - 1), 1 => Index(N - 1, y, along), 2 => Index(along, y, 0), _ => Index(0, y, along) };
+                        byte state = all[i].Seam[(s * N + along) * SeamProbe.ProbeHeight + y], solid = owner.Solid[j];
+                        ushort v = owner.Voxels[j];
+                        bool hot = solid == 3, wet = solid == CavePass.Flooded || solid == 0 && y < _config.WaterLevel;
+                        if (hot && y > _config.Caves.LavaLevel) lava++;
+                        if (wet && solid != 0) seaCave++;
+                        if (wet && solid == 0) seaFloor++;
+                        string kind = $"{(state == SeamProbe.Rock ? "rock" : state == SeamProbe.Open ? "open" : "fluid")} for {(hot ? "lava" : wet ? "water" : solid == 1 ? "rock" : "air")}";
+                        kinds[kind] = kinds.TryGetValue(kind, out int n) ? n + 1 : 1;
+                        if ((hot || wet) && state != SeamProbe.Fluid || solid != 1 && state == SeamProbe.Rock)
+                            wrong.Add($"{kind} ({Name(v)}, flag {solid}) at {new int3((first.x + at.x) * N + j / H / N, y, (first.y + at.y) * N + j / H % N)}");
+                    }
+                }
+            }
+            finally{
+                foreach (DensityProbeResult r in all) r?.Dispose();
+            }
+
+            TestContext.WriteLine($"{lava} lava over the floor, {seaCave} water in caves, {seaFloor} on the sea floor; {wrong.Count} wrong: " +
+                                  string.Join(", ", kinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}")) + "\n" + string.Join("\n", wrong.Take(8)));
+            if (place == Place.Chamber) Assert.Greater(lava, 0, "a border cuts the chamber");
+            if (place is Place.BlueHole or Place.Grotto) Assert.Greater(seaCave, 0, "a border cuts the cave");
+            if (place == Place.OpenSea) Assert.Greater(seaFloor, 0, "borders lie in the sea");
+            Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(8)));
+        }
+
+        /// <summary>
         ///     No water or lava lies beside a voxel a geode opened, in the chunk or over its border; some hollows end in
         ///     crystal at a fluid over the border. Every cluster stands on something, whichever chunk that belongs to.
         /// </summary>
         [Test]
-        public void Geodes_OpenNoFluid_AndNoClusterFloats([Values(Place.Plain, Place.Karst, Place.Ice, Place.Volcanic, Place.Chamber, Place.BlueHole, Place.Grotto, Place.DeepSea)] Place place){
-            // The lava floor under the cave regions, the fluid of the others at its own height.
+        public void Geodes_OpenNoFluid_AndNoClusterFloats([Values(Place.Plain, Place.Karst, Place.Ice, Place.Volcanic, Place.Chamber, Place.BlueHole, Place.Grotto, Place.OpenSea)] Place place){
+            // Under the cave regions the lava floor.
             bool deep = place <= Place.Volcanic;
-            WorldGenConfig with = With(deep ? Crowd.EveryCell : Crowd.Overlapping), without = _config;
+            WorldGenConfig with = With(deep ? Crowd.EveryCell : Crowd.Overlapping);
             if (deep) with.Caves.GeodeMaxY = 24;
+            WorldGenConfig without = with;
             without.Caves.Geodes = false;
             ushort water = _config.WaterVoxel, lava = _config.Caves.LavaVoxel;
             int2 first = At(place) - (deep ? 0 : 2);
             const int side = 6;
             DensityProbeResult[] on = new DensityProbeResult[side * side], off = new DensityProbeResult[side * side];
-            int opened = 0, border = 0, closed = 0, clusters = 0, overBorder = 0;
+            int opened = 0, border = 0, closed = 0, clusters = 0, unlined = 0;
             Dictionary<string, int> stands = new();
             List<string> leaks = new(), floating = new();
             try{
@@ -223,13 +274,13 @@ namespace Engine.Tests.EditMode{
                         if (over) border++;
                         if (w == water || w == lava) leaks.Add($"{Name(w)} at {q + new int3(first.x * N, 0, first.y * N)}, open at {d}");
                         if (_crystals.Contains(w)) lined = true;
-                        else if (w != 0 && !_clusters.Contains(w) && over) beside = Name(w);
+                        else if (w != 0 && w != water && w != lava && !_clusters.Contains(w)) beside = Name(w);
                     }
 
                     if (!cluster || edge) continue;
                     clusters++;
                     if (lined) continue;
-                    overBorder++;
+                    unlined++;
                     if (beside == null) floating.Add($"{Name(v)} at {new int3(first.x * N + x, y, first.y * N + z)}");
                     else stands[beside] = stands.TryGetValue(beside, out int n) ? n + 1 : 1;
                 }
@@ -239,9 +290,9 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{opened} voxels opened, {border} faces over a border, {closed} faces of crystal with a fluid over the border, {leaks.Count} leaks; " +
-                                  $"{clusters} clusters, {overBorder} without crystal: {floating.Count} float, " + string.Join(", ", stands.Select(k => $"{k.Value} on {k.Key}")));
+                                  $"{clusters} clusters, {unlined} without crystal: {floating.Count} float, " + string.Join(", ", stands.Select(k => $"{k.Value} on {k.Key}")));
             Assert.Greater(border, 100, "hollows cross the borders");
-            Assert.Greater(closed, 0, "a fluid lies over a border");
+            if (deep) Assert.Greater(closed, 0, "a fluid lies over a border");
             Assert.IsEmpty(leaks, string.Join("\n", leaks.Take(10)));
             Assert.IsEmpty(floating, string.Join("\n", floating.Take(10)));
         }

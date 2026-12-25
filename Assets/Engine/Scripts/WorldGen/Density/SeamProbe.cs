@@ -61,5 +61,22 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(from, Allocator.Temp);
             UnsafeUtility.Free(rock, Allocator.Temp);
         }
+
+        /// <summary>Voxels per column of <see cref="All{TPrograms}" />, from y 0.</summary>
+        internal const int ProbeHeight = 128;
+
+        /// <summary>For the tests: the states of every column beside the chunk, [side][along][y], the sides −z, −x, +z, +x.</summary>
+        internal static void All<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in WorldGenConfig cfg, int2 chunk, byte* state,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            const int n = DensityLayout.ChunkSize, count = 4 * n * ProbeHeight;
+            int3* at = (int3*)UnsafeUtility.Malloc(count * sizeof(int3), 16, Allocator.Temp);
+            for (int i = 0; i < count; i++){
+                int side = i / (n * ProbeHeight), along = i / ProbeHeight % n, y = i % ProbeHeight;
+                at[i] = side switch{ 0 => new int3(along, y, -1), 1 => new int3(-1, y, along), 2 => new int3(along, y, n), _ => new int3(n, y, along) };
+            }
+
+            Answer(programs, terrain, code, cfg, chunk, at, state, count, ref b, ref counters);
+            UnsafeUtility.Free(at, Allocator.Temp);
+        }
     }
 }

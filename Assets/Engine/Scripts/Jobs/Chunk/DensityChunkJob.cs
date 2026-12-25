@@ -141,11 +141,11 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         public NativeArray<int> FeatureCounts;
 
-        /// <summary>When set, the flora pass's decisions and ring after the run (<see cref="FloraPass.Probe{TPrograms}" />).</summary>
+        /// <summary>When set, the flora pass's decisions and ring after the run (<see cref="FloraPass.Probe{TPrograms}" />), and what <see cref="SeamProbe.All{TPrograms}" /> says.</summary>
         public bool ProbeFlora;
 
         public NativeArray<int> FloraRule;
-        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
+        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved, Seam;
         public NativeArray<short> FloraTop, RingHeights;
 
         /// <summary>The cave biomes of the chunk's cells and the ring around it (<see cref="CaveBiomes.PaddedIndex" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
@@ -240,6 +240,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 FloraPass.Probe(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, ref b, ref probe, (int*)FloraRule.GetUnsafePtr(),
                     (byte*)FloraAnchor.GetUnsafePtr(), (short*)FloraTop.GetUnsafePtr(), (short*)RingHeights.GetUnsafePtr(), (byte*)RingRunBelow.GetUnsafePtr(),
                     (byte*)OwnRaw.GetUnsafePtr(), (byte*)RingCarved.GetUnsafePtr());
+                SeamProbe.All(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, (byte*)Seam.GetUnsafePtr(), ref b, ref probe);
             }
 
             b.Dispose();
