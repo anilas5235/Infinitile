@@ -11,8 +11,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
     ///     What lies on the rock of the lava tubes (§10.19, DEC-584, DEC-818), after the cone rock gave them their basalt rim:
     ///     patches of dark scoria on the floor, red in the middle of the largest, glowing cracks along the floor under an active
-    ///     volcano with a few sulfur crusts beside them near its crater, and short basalt tips under the higher ceilings. The
-    ///     floor under a skylight stays bare, so snow can lie there. Only basalt beside a tube's own air turns, so ores and the rock of a mountain spur stay.
+    ///     volcano with a few sulfur crusts beside them near its crater, and short basalt tips under the higher ceilings. Snow and the
+    ///     plants of a mouth lie on the scoria as on the basalt. Only basalt beside a tube's own air turns, so ores and the rock of a mountain spur stay.
     ///     <para>
     ///         Everything reads the world position, the tubes' pieces and its own column, so chunks agree at their borders.
     ///     </para>
@@ -73,15 +73,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             return LavaTubes.Contains(b.TubeSegments, b.TubeSegmentCount, x, y, z, top);
         }
 
-        private static bool UnderSkylight(ref DensityChunkBuffers b, int x, int z){
-            for (int i = 0; i < b.TubeSegmentCount; i++){
-                LavaTubes.Segment s = b.TubeSegments[i];
-                if (s.Kind == LavaTubes.Skylight && math.distancesq(new float2(x, z) + .5f, s.A.xz) < s.HalfWidth * s.HalfWidth) return true;
-            }
-
-            return false;
-        }
-
         private static void Block(in WorldGenConfig cfg, in VolcanoBodyConfig body, in Feature owner, in VoxelIds4 tips, ref DensityChunkBuffers b, ushort* column, byte* solid,
             int x, int y, int z, int top){
             uint salt = HashSalts.VolcanoDress;
@@ -89,7 +80,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float far = math.distance(new float2(x, z), owner.Centre) / owner.ShapeRadius;
             float roll = Hash.Hash01(x + 57 * y, z - 31 * y, cfg.Seed, salt + 25u);
             ushort block = 0;
-            if (floor && !UnderSkylight(ref b, x, z)){
+            if (floor){
                 float patch = VolcanoDress.Value(x / PatchSpan, z / PatchSpan, cfg.Seed, salt + 26u);
                 block = patch > RedOver ? cfg.VolcanoDress.Scoria : patch + Fray * (roll - .5f) > ScoriaOver ? cfg.VolcanoDress.DarkScoria : (ushort)0;
                 if (owner.Activity == VolcanoShapes.Active){

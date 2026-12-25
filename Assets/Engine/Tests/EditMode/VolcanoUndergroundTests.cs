@@ -589,6 +589,8 @@ namespace Engine.Tests.EditMode{
                 Assert.IsNotEmpty(segs, Name(f));
                 using Block block = new(_graph, cfg, Along(segs));
                 ushort dark = cfg.VolcanoDress.DarkScoria, sulfur = cfg.VolcanoBody.Sulfur, scoria = cfg.VolcanoDress.Scoria, glow = cfg.VolcanoDress.Glow, magma = cfg.VolcanoDress.Magma;
+                foreach (ushort floorBlock in new[]{ dark, scoria })
+                    Assert.IsTrue((cfg.Caves.Decor.Support[floorBlock] & CaveDecorConfig.Host) != 0, $"{_ids.Name(floorBlock)} carries no snow");
                 VoxelIds4 down = cfg.Caves.Decor.Speleothems.First(r => r.Biome == (byte)CaveBiome.Volcanic).Down;
                 Dictionary<string, int> floor = new(), wall = new(), inside = new();
                 int tips = 0;
