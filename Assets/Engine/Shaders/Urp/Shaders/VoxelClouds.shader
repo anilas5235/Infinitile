@@ -94,6 +94,22 @@ Shader "Engine/VoxelClouds"
             // Opacity from which a cloud writes its depth
             static const float DEPTH_ALPHA = 0.5f;
 
+            // Depth buffer value of the point `offset` away from the camera, at the nearest the near plane. A camera
+            // inside a cloud hits it at offset 0, where clip w is zero but for rounding and z / w can come out as the
+            // far plane: every transparent under the ground would then draw over the cloud. The offset instead of the
+            // world position keeps the rounding of large coordinates out.
+            float cloud_depth(float3 offset)
+            {
+                float3 view = mul((float3x3)UNITY_MATRIX_V, offset);
+                view.z = min(view.z, -_ProjectionParams.y);
+                const float4 clip = mul(UNITY_MATRIX_P, float4(view, 1.0f));
+                #if UNITY_REVERSED_Z
+                return clip.z / clip.w;
+                #else
+                return clip.z / clip.w * 0.5f + 0.5f;
+                #endif
+            }
+
             half4 frag(Varyings IN, out float depth : SV_Depth) : SV_Target
             {
                 const float2 uv = GetNormalizedScreenSpaceUV(IN.positionCS);
@@ -175,15 +191,7 @@ Shader "Engine/VoxelClouds"
 
                 // --- depth: the cloud's where it is opaque enough and in front, else the terrain's unchanged ---
                 depth = buffer_depth;
-                if (in_front && alpha >= DEPTH_ALPHA)
-                {
-                    const float4 hit = TransformWorldToHClip(origin + dir * t);
-                    #if UNITY_REVERSED_Z
-                    depth = hit.z / hit.w;
-                    #else
-                    depth = hit.z / hit.w * 0.5f + 0.5f;
-                    #endif
-                }
+                if (in_front && alpha >= DEPTH_ALPHA) depth = cloud_depth(dir * t);
                 // the biome fog veils the clouds as it veils the sky behind them (AD-186)
                 return half4(lerp(_VoxelCloudColor.rgb * shade, biome_fog_color(), biome_fog_sky_veil(dir)), alpha);
             }
