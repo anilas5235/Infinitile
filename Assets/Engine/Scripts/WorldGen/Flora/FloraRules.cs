@@ -79,6 +79,10 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Density generator: the plant grows only near lakes and wide rivers, not near narrow ones. Use it together with bank ground.")]
         public bool OnlyAtWideWater;
 
+        [Tooltip("Density generator: keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one small patch per cell, at least 14 blocks from the next patch. 0 = everywhere. Values below 19 count as 19; larger = rarer.")]
+        [Min(0)]
+        public int GroupCell;
+
         [Tooltip("Density noise whose groves and clearings this rule follows (WorldGenSettings flora density).")]
         public FloraDensity DensityNoise;
 
@@ -204,11 +208,14 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>
         ///     The density generator's position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
         ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" />,
-        ///     <see cref="CheckFootBelt" />, <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />) <see cref="CheckBank" /> and <see cref="CheckWideWater" />. All are pure functions of the position, so every chunk decides a column alike.
+        ///     <see cref="CheckFootBelt" />, <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />) <see cref="CheckBank" />, <see cref="CheckWideWater" /> and <see cref="CheckGroupCell" /> (<see cref="GroupCell" />). All are pure functions of the position, so every chunk decides a column alike.
         /// </summary>
         public byte PositionChecks;
 
-        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16, CheckBank = 32, CheckWideWater = 64;
+        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16, CheckBank = 32, CheckWideWater = 64, CheckGroupCell = 128;
+
+        /// <summary>The plant grows only in one patch per cell of this many blocks (density generator); 0 everywhere.</summary>
+        public int GroupCell;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
         public int Structure;

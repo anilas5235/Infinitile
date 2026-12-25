@@ -128,6 +128,13 @@ namespace Engine.Scripts.WorldGen.Density{
         internal const int WideWaterProbes = 20, WideWaterReach = 16;
 
         /// <summary>
+        ///     Group cells (<see cref="FloraRuleDef.GroupCell" />): side of the patch of a cell the plants stand in, and the
+        ///     least gap between the patches of two cells. The patch is barely wider than the largest template spacing, so it
+        ///     holds one group.
+        /// </summary>
+        internal const int GroupPatch = 5, GroupGap = 14;
+
+        /// <summary>
         ///     The tall form (<see cref="FloraRuleDef.TallVoxel" />): its share of the plants right at the water, and the share
         ///     of the plants in water that reach two blocks above the surface instead of one (DEC-1066, DEC-1067).
         /// </summary>
@@ -1013,18 +1020,31 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
+        ///     World column <paramref name="p" /> lies in the patch of its cell of <paramref name="cell" /> blocks: a square of
+        ///     <see cref="GroupPatch" /> columns at a hashed place, at least <see cref="GroupGap" /> from the next cell's.
+        /// </summary>
+        internal static bool InGroupPatch(int2 p, int cell, uint seed){
+            cell = math.max(cell, GroupPatch + GroupGap);
+            int2 c = (int2)math.floor((float2)p / cell), o = p - c * cell;
+            uint h = Hash.Hash32(c.x, c.y, seed, HashSalts.FloraGroupCell), room = (uint)(cell - GroupPatch - GroupGap + 1);
+            int2 from = new((int)((h & 0xFFFF) % room), (int)((h >> 16) % room));
+            return math.all(o >= from & o < from + GroupPatch);
+        }
+
+        /// <summary>
         ///     The rule's tree line and position conditions (<see cref="FloraRuleDef.PositionChecks" />, AD-180) at a column
         ///     with top terrain voxel <paramref name="top" />: below the tree line if it stops there; within
         ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
         ///     blocks under it (kept where a column hash lies below (line − top) / fade), the line no higher than the rule's
         ///     <see cref="FloraRuleDef.TreeLineCeiling" /> plus the tree-line wobble; the column temperature (the one the
-        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />); at wide water (<see cref="SurfacePass.WideWater" />). Each input is a pure function
+        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />); at wide water (<see cref="SurfacePass.WideWater" />); in the patch of its group cell (<see cref="InGroupPatch" />). Each input is a pure function
         ///     of the position, so the ring decides a column as its own chunk does.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool PositionAllows(in FloraRuleDef d, in SurfacePass.ColumnInputs at, int top, int2 origin, float* foot, in WorldGenConfig cfg,
             ref DensityChunkBuffers b){
             SurfaceRules rules = cfg.SurfaceRules;
+            if ((d.PositionChecks & FloraRuleDef.CheckGroupCell) != 0 && !InGroupPatch(origin + new int2(at.X, at.Z), d.GroupCell, cfg.Seed)) return false;
             if ((d.PositionChecks & FloraRuleDef.CheckTemperature) != 0){
                 float t = rules.TemperatureSlot >= 0 ? SurfacePass.Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
                 if (!(t >= d.TemperatureRange.x && t < d.TemperatureRange.y)) return false;

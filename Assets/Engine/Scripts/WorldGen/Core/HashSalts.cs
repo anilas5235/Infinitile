@@ -307,6 +307,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Whether a warm sea island's tree is a palm (DEC-869).</summary>
         public const uint FloraPalm = 0x5A73E19Bu;
 
+        /// <summary>The patch of a flora group cell (<see cref="FloraRule.GroupCell" />).</summary>
+        public const uint FloraGroupCell = 0x36D9A54Fu;
+
         /// <summary>Where a volcano's foot rock begins on a column (<see cref="Geology.VolcanoBody" />).</summary>
         public const uint VolcanoBody = 0x3C9B5E17u;
 

@@ -314,7 +314,15 @@ namespace Engine.Tests.EditMode{
         [Explicit]
         public void TmpPalms(){
             int log = _ids.ByName("std:LogPalm");
+            foreach (int cell in new[]{ 20, 22, 25 })
             foreach (int2 at in DesertWaters){
+                for (int r = 0; r < _worldGen.FloraRules.Length; r++){
+                    FloraRuleDef d = _worldGen.FloraRules[r];
+                    if (d.GroupCell == 0) continue;
+                    d.GroupCell = cell;
+                    _worldGen.FloraRules[r] = d;
+                }
+
                 List<int2> palms = new();
                 int shore = 0, edge = 0, low = 0, far = 0;
                 for (int cx = -5; cx < 5; cx++)
@@ -342,7 +350,7 @@ namespace Engine.Tests.EditMode{
                     groups.Add(g);
                 }
 
-                TestContext.WriteLine($"palms at {at}: wide shore {shore}, touching {palms.Count(q => palms.Any(b => !q.Equals(b) && math.distancesq(q, b) < 16))}, palms {palms.Count}, at the water {edge}, low {low}, over 4 off {far}, groups {string.Join(" ", groups.OrderByDescending(q => q.Count).Select(q => $"{q.Count}@({q[0].x} {q[0].y})"))}");
+                TestContext.WriteLine($"cell {cell} palms at {at}: wide shore {shore}, touching {palms.Count(q => palms.Any(b => !q.Equals(b) && math.distancesq(q, b) < 16))}, palms {palms.Count}, at the water {edge}, low {low}, over 4 off {far}, groups {string.Join(" ", groups.OrderByDescending(q => q.Count).Select(q => $"{q.Count}@({q[0].x} {q[0].y})"))}");
             }
         }
 
@@ -467,8 +475,10 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"shore columns narrow {shore[0]}, wide {shore[1]}; damp {Share(damp, 0):P0} / {Share(damp, 1):P0}; plants {Share(planted, 0):P0} / {Share(planted, 1):P0}; " +
                                   $"single soil blocks {single}, bed soil {bed}; palms {string.Join(" ", palms.Select(a => $"({a.x} {a.y}: {palms.Count(b => math.distancesq(a, b) <= 400) - 1})"))}");
-            foreach (int2 a in palms)
+            foreach (int2 a in palms){
                 if (palms.Any(b => !a.Equals(b) && math.distancesq(a, b) < 16)) failures.Add($"palm at {a}: another trunk within four blocks");
+                if (palms.Count(b => math.distancesq(a, b) <= 64) > 3) failures.Add($"palm at {a}: more than three palms within eight blocks, two groups stand together");
+            }
 
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(shore[0], 200, "narrow shores");

@@ -58,6 +58,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             if (rule.TreeLineCeiling > 0) checks |= FloraRuleDef.CheckCeiling;
             if (rule.RequiresBankGround) checks |= FloraRuleDef.CheckBank;
             if (rule.OnlyAtWideWater) checks |= FloraRuleDef.CheckWideWater;
+            if (rule.GroupCell > 0) checks |= FloraRuleDef.CheckGroupCell;
             return (byte)checks;
         }
 
@@ -122,7 +123,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
 
                         // v1 has no foot field, no tree-line band and no bank test; such a rule would grow everywhere there.
-                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater)) continue;
+                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater || rule.GroupCell > 0)) continue;
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
                         // against the same floats.
@@ -148,6 +149,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                                                   (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
                             TreeLineFade = math.max(rule.TreeLineFade, 0),
                             TreeLineBand = math.max(rule.TreeLineBand, 0),
+                            GroupCell = math.max(rule.GroupCell, 0),
                             TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
                             TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
                             PositionChecks = PositionChecks(rule),
