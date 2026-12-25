@@ -182,8 +182,14 @@ namespace Engine.Tests.EditMode{
                     float pitch = pose % 3 == 0 ? Range(-60f, -5f) : pose % 3 == 1 ? Range(-20f, 20f) : Range(5f, 60f);
                     _root.transform.SetPositionAndRotation(new Vector3(Range(-4000f, 4000f), y, Range(-4000f, 4000f)),
                         Quaternion.Euler(pitch, pose < 4 ? pose * 90f : Range(0f, 360f), 0f));
+                    // every other pose with the clouds drifted some cells away. The drift follows the clock, so it is a
+                    // little further in each picture; a pixel that changes by that alone does not count.
+                    bool drifts = pose % 2 == 1;
+                    _cloudMaterial.SetFloat("_Speed", drifts ? 40f / Time.realtimeSinceStartup : 0f);
                     Color32[] expected = Picture(cellByCell), actual = Picture(jumping);
+                    Color32[] later = drifts ? Picture(cellByCell) : expected;
                     for (int i = 0; i < expected.Length; i++){
+                        if (Mathf.Abs(expected[i].r - later[i].r) > 0) continue;
                         total++;
                         if (expected[i].r > 20) cloudy++;
                         if (Mathf.Abs(expected[i].r - actual[i].r) > 1 || Mathf.Abs(expected[i].g - actual[i].g) > 1 ||
@@ -193,6 +199,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 TestContext.WriteLine($"{different} of {total} pixels differ, {cloudy / (float)total:P0} show a cloud");
+                Assert.Greater(total, 24 * edge * edge * 0.99f, "the drift hardly moves between two pictures");
                 Assert.Greater(cloudy, total / 20, "the poses see clouds");
                 Assert.LessOrEqual(different, total / 50000, "only rounding at the edge of a cell");
             }
@@ -240,6 +247,21 @@ namespace Engine.Tests.EditMode{
             Color inside = MiddlePixel(new Vector3(3574.6f, Bottom + 0.5f * Step, -2200.5f), 0f, -80f);
             Assert.Less(outside.g - outside.r, 0.02f, "nothing of the green sky from outside");
             Assert.Greater(inside.g - inside.r, 0.1f, "some of it from inside");
+        }
+
+        [Test]
+        public void InsideACloud_TheShadeFollowsTheHeightAndNotTheCell(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Speed", 0f);
+            Color Inside(int steps, float height){
+                FillClouds(steps);
+                return MiddlePixel(new Vector3(3574.6f, Bottom + height, -2200.5f), 0f, 0f);
+            }
+
+            float low = Inside(2, 0.5f * Step).r;
+            Assert.AreEqual(low, Inside(VoxelClouds.MaxLevel, 0.5f * Step).r, 0.005f, "from a low cell into a high one");
+            Assert.Greater(Inside(VoxelClouds.MaxLevel, (VoxelClouds.MaxLevel - 0.5f) * Step).r, low + 0.03f,
+                "lighter towards the top");
         }
 
         [Test]

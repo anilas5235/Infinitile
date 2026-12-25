@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Engine.Scripts.Render;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,7 +13,8 @@ namespace Engine.Tests.PlayMode{
     ///     GPU cost of the cloud pass: the GPU time of the pass itself, and as a control the median GPU frame time of the
     ///     same views with the clouds on and off in interleaved rounds. The frame times drift by more than the pass
     ///     costs, so their difference says little; compare the pass times. Four views at noon: looking up into the clouds,
-    ///     at the horizon, from the height of the clouds and from above them. Prints only; a timing run, so it needs one focused Editor.
+    ///     at the horizon, from the height of the clouds and from above them. The clouds stand still, so every run sees
+    ///     the same ones. Prints only; a timing run, so it needs one focused Editor.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]
@@ -30,7 +32,8 @@ namespace Engine.Tests.PlayMode{
         private static readonly (string name, Vector3 position, Vector3 euler)[] Views ={
             ("clouds overhead", new Vector3(0f, 200f, 0f), new Vector3(-35f, 120f, 0f)),
             ("horizon", new Vector3(0f, 200f, 0f), new Vector3(-5f, 200f, 0f)),
-            ("cloud height", new Vector3(0f, 315f, 0f), new Vector3(0f, 200f, 0f)),
+            // in clear sky, where a ray walks about as far as on the average of the clear places at this height
+            ("cloud height", new Vector3(-90f, 315f, 6f), new Vector3(0f, 200f, 0f)),
             ("above", new Vector3(0f, 430f, 0f), new Vector3(35f, 200f, 0f))
         };
 
@@ -43,8 +46,8 @@ namespace Engine.Tests.PlayMode{
 
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             Assert.IsNotNull(renderer, "VoxelWorldRenderer missing in scene");
-            Assert.IsNotNull(PlayModeFixtures.GetPrivateField<VoxelClouds>(renderer, "_clouds"),
-                "the shipped settings draw no clouds");
+            var clouds = PlayModeFixtures.GetPrivateField<VoxelClouds>(renderer, "_clouds");
+            Assert.IsNotNull(clouds, "the shipped settings draw no clouds");
             DayNightCycle cycle = Object.FindFirstObjectByType<DayNightCycle>();
             if (cycle != null){
                 cycle.Speed = 0f;
@@ -63,6 +66,15 @@ namespace Engine.Tests.PlayMode{
                 cameras[i].CopyFrom(game);
                 cameras[i].targetTexture = target;
             }
+
+            // a copy without drift, the material asset stays as it is
+            FieldInfo materialField = typeof(VoxelClouds).GetField("_material", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(materialField, "VoxelClouds._material not found");
+            var shipped = (Material)materialField.GetValue(clouds);
+            var still = new Material(shipped);
+            still.SetFloat("_Speed", 0f);
+            if (still.HasProperty("_VeilSpeed")) still.SetFloat("_VeilSpeed", 0f);
+            materialField.SetValue(clouds, still);
 
             // the pass of the game's own camera must not count: that camera draws nothing meanwhile
             int gameMask = game.cullingMask;
@@ -101,6 +113,8 @@ namespace Engine.Tests.PlayMode{
                 renderer.DrawClouds = true;
                 pass.enabled = false;
                 game.cullingMask = gameMask;
+                materialField.SetValue(clouds, shipped);
+                Object.Destroy(still);
                 Object.Destroy(root);
                 target.Release();
                 Object.Destroy(target);

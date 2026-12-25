@@ -2100,12 +2100,16 @@ right after the skybox; the place in the frame and the depth rules (1.22, 1.29) 
   veil keeps that colour. The corners cost up to three reads of the map per cloud pixel, once per ray.
 - **Veil.** A sheet without height at y 460, cells of 16 blocks, drift 0.3, opacity 0.17, fade from 900 to 2200 blocks.
   It writes no depth, and a cloud in front hides it.
-- **Opacity** (DEC-1059). 0.95 from outside (`_Alpha`), 0.8 with the camera inside a cloud (`_InsideAlpha`).
+- **Opacity** (DEC-1059). 0.95 from outside (`_Alpha`), 0.8 with the camera inside a cloud (`_InsideAlpha`). From inside
+  the picture has one shade, which follows the camera's height in the layer and not the steps of its cell, so it does
+  not jump from cell to cell.
 - **Jumping over clear sky** (AD-354). Four fifths of the cells are clear. In red a clear cell holds 7 plus its
   distance to the nearest cloud, diagonal steps counting as one (`WithClearDistance`), and the ray leaves the clear
-  square around it in one step. The walk ends after 144 cells, enough for the diagonal up to the fade end.
+  square around it in one step. The walk ends after 144 cells
+  (`MAX_CELLS`), just enough for the diagonal up to the fade end: sqrt(2) · 1200 / 12 + 2. Smaller cells or a farther
+  fade end need a higher limit, or the faint far clouds on the diagonal are cut off.
 - **Tests.** `SkyTests`: the share of the sky, the size and the domes of the clouds, the fields of the veil, tiling, the
   clear distance checked against every cell around. `CloudDepthTests`: a cloud is as high as its steps on a flat
   underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, a high top is lighter than a low
-  one and the underside has one shade, and 24 views with and
+  one and the underside has one shade, the shade inside a cloud does not depend on the cell, and 24 views with and
   without the jumps are the same picture.

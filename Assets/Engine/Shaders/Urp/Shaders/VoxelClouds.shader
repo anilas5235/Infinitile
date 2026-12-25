@@ -95,7 +95,8 @@ Shader "Engine/VoxelClouds"
             float4 _VoxelCloudColor;
 
             // Cells walked at most per pixel: the longest way up to the fade end, along the diagonal of the cells and at
-            // the height of the clouds. Most rays leave the layer or hit after a few, and clear sky is jumped over.
+            // the height of the clouds, sqrt(2) * _FadeEnd / _CellSize + 2. A material with smaller cells or a farther fade
+            // end needs more. Most rays leave the layer or hit after a few, and clear sky is jumped over.
             static const int MAX_CELLS = 144;
 
             // Steps of the highest cloud (VoxelClouds.MaxLevel)
@@ -189,8 +190,9 @@ Shader "Engine/VoxelClouds"
                         lerp(_FootShade, 1.0f, saturate(y / (hit.steps * _Step))) *
                         (1.0f - _CornerShade * corner * corner);
                 }
-                // the underside, or the camera inside: from the shade of the underside to that of the top with the height
-                return lerp(_FaceShade.y, _FaceShade.x, saturate(y / (hit.steps * _Step)));
+                // the underside, or the camera inside: from the shade of the underside to that of the top of the highest
+                // cloud, whatever the steps of this cell, so the picture does not jump where the camera changes the cell
+                return lerp(_FaceShade.y, _FaceShade.x, saturate(y / (MAX_LEVEL * _Step)));
             }
 
             CloudHit heap_cloud(float3 origin, float3 dir, float h, int2 wrap)

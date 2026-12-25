@@ -127,6 +127,7 @@ namespace Engine.Scripts.Render{
                                       0.35f * ValueNoise(x, y, 4, 4, size, seed + 1u);
 
             var cloud = new bool[noise.Length];
+            bool[] rest = new bool[noise.Length], seen = new bool[noise.Length]; // both clear again after every round
             var thresholds = new Queue<(List<int> cells, float threshold)>();
             foreach (List<int> piece in Pieces(Above(noise, CloudThreshold), true, size))
                 thresholds.Enqueue((piece, CloudThreshold));
@@ -140,9 +141,9 @@ namespace Engine.Scripts.Render{
                 }
 
                 threshold += ThinningStep;
-                var rest = new bool[noise.Length];
                 foreach (int i in cells) rest[i] = noise[i] > threshold;
-                foreach (List<int> piece in Pieces(rest, true, size, cells)) thresholds.Enqueue((piece, threshold));
+                foreach (List<int> piece in Pieces(rest, true, size, cells, seen)) thresholds.Enqueue((piece, threshold));
+                foreach (int i in cells) rest[i] = false;
             }
 
             int[] rim = Distance(cloud, 4, size); // 1 at the rim
@@ -217,10 +218,12 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     The connected groups of the cells that are <paramref name="value" />, over the four sides and across the
         ///     map's edges. <paramref name="among" /> names the cells to look at, all when left out.
+        ///     <paramref name="seen" /> is a buffer of the map's size to work in, all false before and after.
         /// </summary>
-        internal static List<List<int>> Pieces(bool[] cells, bool value, int size, List<int> among = null){
+        internal static List<List<int>> Pieces(bool[] cells, bool value, int size, List<int> among = null,
+            bool[] seen = null){
             var pieces = new List<List<int>>();
-            var seen = new bool[cells.Length];
+            seen ??= new bool[cells.Length];
             int count = among?.Count ?? cells.Length;
             for (int k = 0; k < count; k++){
                 int start = among?[k] ?? k;
@@ -238,6 +241,9 @@ namespace Engine.Scripts.Render{
                 pieces.Add(piece);
             }
 
+            foreach (List<int> piece in pieces)
+                foreach (int i in piece)
+                    seen[i] = false;
             return pieces;
         }
 
