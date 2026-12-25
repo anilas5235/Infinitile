@@ -173,6 +173,31 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
+        /// <summary>
+        ///     Whether the aquifer puts lava into the voxels <paramref name="at" /> (chunk-relative, in the chunk or one column beside it)
+        ///     where they are carved: its substance there, before what dries or seals it. For passes after <see cref="Run{TPrograms}" />,
+        ///     whose table this one takes over.
+        /// </summary>
+        internal static void Lavas(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int3* at, byte* lava, int count,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            UnsafeUtility.MemClear(lava, count);
+            if (!terrain.HasCaves || !terrain.Aquifer.IsCreated || !caves.Aquifers) return;
+            int lo = int.MaxValue, hi = int.MinValue;
+            for (int i = 0; i < count; i++){
+                if (at[i].y <= caves.LavaLevel) continue;
+                lo = math.min(lo, at[i].y >> 3);
+                hi = math.max(hi, at[i].y >> 3);
+            }
+
+            if (hi < lo) return;
+            Cells(terrain, caves, seed, chunk, math.max(0, FloorDiv(8 * lo, CellY)), math.min(TableLayers - 1, FloorDiv(8 * hi, CellY) + 3), ref b, ref counters);
+            UnsafeUtility.MemClear(b.AquiferBlockDone, RegionBlocks);
+            Context ctx = new(){ LavaLevel = caves.LavaLevel, Chunk = chunk, Seed = seed };
+            for (int i = 0; i < count; i++)
+                if (Pred(at[i], ref ctx, ref b, ref counters) == Lava)
+                    lava[i] = 1;
+        }
+
         private struct Context{
             /// <summary>The sea's level, and the highest water level of the chunk and its ring (a local fluid's, §10.18).</summary>
             public int WaterLevel, MaxLevel, LavaLevel;

@@ -47,9 +47,11 @@ namespace Engine.Tests.EditMode{
         ///     both ids mapped out the hashes were the old pins 0x289DDCDBF0216DF0, grove 0x1F64F388C5D3F9F1, volcano
         ///     0xA09B3673D1FC0BC5, vents 0x371DCF493BB78B4C), then for the ids of the four geode crystal clusters (with their ids
         ///     mapped out the hashes were the old pins 0x466CB5611C86BC87, grove 0xA11A28F23DDEA8A4, volcano
-        ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007).
+        ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007), then for the geodes that no longer end in a wall of crystal at a chunk's
+        ///     border (only voxels in the border columns that held crystal, and the clusters beside them, moved; old pins 0xD3909B3AD2F70BAF, vents
+        ///     0x4708171DCC087F1D, sea caves 0xAC3DD6C2EE7BC910, all others kept theirs).
         /// </summary>
-        private const ulong ExpectedVoxels = 0xD3909B3AD2F70BAFUL;
+        private const ulong ExpectedVoxels = 0x26347D71CD5585C5UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -100,9 +102,9 @@ namespace Engine.Tests.EditMode{
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
         ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them),
         ///     then for the tube worm's id in water: the sea caves' plants ask for theirs first (without them in the settings the hash was the
-        ///     old pin 0xD9490C55D59BEC67).
+        ///     old pin 0xD9490C55D59BEC67), and for the geodes at the borders like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x4708171DCC087F1DUL;
+        private const ulong ExpectedVentVoxels = 0x71B6EE762345CAEFUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -117,8 +119,8 @@ namespace Engine.Tests.EditMode{
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
         private const ulong ExpectedCrystalVoxels = 0xFCEAFE6804228624UL, ExpectedCaveRiverVoxels = 0x97D4A20D1CAA1820UL;
 
-        /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
-        private const ulong ExpectedSeaCaveVoxels = 0xAC3DD6C2EE7BC910UL;
+        /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto. Re-recorded for the geodes at the borders like <see cref="ExpectedVoxels" />.</summary>
+        private const ulong ExpectedSeaCaveVoxels = 0x0CAB1ED592E27E56UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
