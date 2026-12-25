@@ -27,7 +27,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
-   clouds right after the skybox, writing depth, 1.22), caustics on shallow floors (1.17); underwater fog and glass in
+   clouds right after the skybox, writing depth, 1.22, 1.29), caustics on shallow floors (1.17); underwater fog and glass in
    `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
    running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
@@ -2053,3 +2053,21 @@ compensated colour (1.22). Version 1.28 (DEC-884 in `Docs/Decisions.html`) passe
   colours, so red and green fade a little later in the deeps.
 - **Tests.** `WaterRenderingTests.FogPassAndSurface_GetTheSameLinearFogColour`;
   `LavaAsset_HidesEverythingFromInside` checks the asset's (1, 0.39, 0.12) and its linear red-orange.
+
+# Version 1.29 (Cloud Depth from Inside)
+
+## Description
+
+With the camera inside a cloud, lava lakes, rivers and cave water from under the ground sometimes showed in full
+colour over the cloud's white, in about a quarter of the poses.
+
+- **Cause.** Nothing culls what lies under the ground (the culling tests the frustum and the face directions), so the
+  terrain's depth is what hides an underground liquid. The cloud pass (1.22) replaces that depth by the cloud's own.
+  From inside a cloud the ray hits at distance 0: the clip position of the camera itself, whose w is zero but for the
+  rounding of the world position. `z / w` was then plus or minus infinity by the pose, clamped to the near or to the
+  far plane, and at the far plane every transparent drawn later passed the depth test on the whole screen.
+- **Fix** (AD-352, `cloud_depth` in `VoxelClouds.shader`). The depth comes from the hit's offset to the camera, not
+  from its world position, and is at the nearest the near plane. From inside a cloud every transparent is hidden, the
+  same rule as for one behind a cloud seen from outside. The opaque terrain still shows faintly through the cloud.
+- **Tests.** `CloudDepthTests` renders the pass with a quad in the transparent queue: hidden in 60 poses inside a cloud
+  (8 of them showed it before the fix), and drawn in front of, hidden behind a cloud from below and from above.
