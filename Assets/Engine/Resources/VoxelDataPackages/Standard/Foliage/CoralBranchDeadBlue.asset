@@ -31,10 +31,7 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  model: {fileID: 4900000, guid: a1804b9f53695a50a5c13e81eac79bd3, type: 3}
-  textureSlots:
-  - name: body
-    texture: {fileID: 2800000, guid: 8034044e325a4924835d05c3c1f07e27, type: 3}
+  model: {fileID: 4900000, guid: 27b2e585bc6055d41aa94a9679f07c4d, type: 3}
   facing: 0
   topBottom: 0
   top: {fileID: 0}
