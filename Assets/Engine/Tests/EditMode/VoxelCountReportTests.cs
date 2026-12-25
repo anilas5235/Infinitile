@@ -28,7 +28,7 @@ namespace Engine.Tests.EditMode{
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;
 
         /// <summary>The voxels counted, by their asset name. RockSalt is a solid block, not a loose stone.</summary>
-        private static readonly Regex Counted = new("^(Mushroom|BracketFungus|CoralBranch|PointedDripstone|PointedBasalt|Icicle|Rock$|RockMossy$)");
+        private static readonly Regex Counted = new("^(Mushroom|BracketFungus|CoralBranch|CoralFan|CoralWallFan|PointedDripstone|PointedBasalt|Icicle|Rock$|RockMossy$)");
 
         [Test]
         [TestCase("wide", 0, 0, 96, 6)]
