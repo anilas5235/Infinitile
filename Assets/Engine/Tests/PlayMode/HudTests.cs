@@ -197,7 +197,14 @@ namespace Engine.Tests.PlayMode{
 
                 ScrollView all = hud.Q<ScrollView>("inv-all-grid");
                 int total = all.contentContainer.childCount;
-                Assert.Greater(total, 50, "one entry per base voxel");
+                Assert.Greater(total, 50, "the blocks");
+                VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
+                int entries = 0, pieces = 0;
+                for (ushort id = 1; id < registry.BaseCount; id++)
+                    if (registry.EntryOf(id) == id) entries++;
+                    else pieces++;
+                Assert.Greater(pieces, 0, "the stacked plants have pieces");
+                Assert.AreEqual(entries, total, "one entry per block, and one for all pieces of a stacked plant");
                 Assert.AreEqual($"{total} blocks", hud.Q<Label>("inv-search-count").text);
                 inventory.Query<Label>().ForEach(label => {
                     StringAssert.DoesNotContain("Esc", label.text, "no key text");
@@ -225,9 +232,8 @@ namespace Engine.Tests.PlayMode{
                 document.gameObject.SendMessage("SetCategory", (int)VoxelCategory.Light);
                 yield return null;
                 int lightVoxels = 0;
-                VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
                 for (ushort id = 1; id < registry.BaseCount; id++)
-                    if (registry.TryGet(id, out Voxel voxel) && voxel.category == VoxelCategory.Light)
+                    if (registry.EntryOf(id) == id && registry.TryGet(id, out Voxel voxel) && voxel.category == VoxelCategory.Light)
                         lightVoxels++;
                 int lightShown = 0;
                 foreach (VisualElement slot in all.contentContainer.Children())

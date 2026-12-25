@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6401aff9482d5b9a9758d2f8fbee1330, type: 3}
+  m_Name: Icicle
+  m_EditorClassIdentifier: 
+  voxel: {fileID: 11400000, guid: c9ec86ced39f406389c104ba35607bd9, type: 2}
+  support: 3
+  holdsOn: 47
+  floatsOn: {fileID: 0}
+  form: 2
+  larger: []
+  tip: {fileID: 11400000, guid: 4e59ec84c2ce4a949c1cfd0daa23e23d, type: 2}
+  neck: {fileID: 11400000, guid: 07fa5ed3f74c4627910a2a795bb571f7, type: 2}
+  root: {fileID: 11400000, guid: dc25018c53b94349a85bc0c35dba19ae, type: 2}
