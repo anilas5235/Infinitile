@@ -30,9 +30,10 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             ushort Plant(VoxelAsset v, byte orientation){
+                // The form under water first: a turned id need not know its own.
                 ushort id = Id(v);
-                if (id != 0 && variantOf != null) id = variantOf(id, orientation);
-                return id != 0 && inLiquidOf != null ? inLiquidOf(id) : id;
+                if (id != 0 && inLiquidOf != null) id = inLiquidOf(id);
+                return id != 0 && variantOf != null ? variantOf(id, orientation) : id;
             }
 
             VoxelIds4 Four(List<VoxelAsset> list, Func<VoxelAsset, ushort> of){

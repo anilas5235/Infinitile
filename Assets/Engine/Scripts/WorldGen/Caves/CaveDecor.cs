@@ -204,6 +204,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int i = 0; i < b.SeaRoomCount; i++)
                 if (b.SeaRooms[i].Kind == SeaCaveKind.Surf && b.SeaRooms[i].Room)
                     LeaveOut(w, b.SeaRooms[i]);
+            for (int i = 0; i < b.TubeSegmentCount; i++)
+                if (b.Features[b.TubeSegments[i].Owner].Activity == VolcanoShapes.Active)
+                    LeaveOut(w, b.TubeSegments[i], b.Heightmap);
             // The mouths' rows cost nothing where no cave meets the open sky.
             bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
             anyHumid &= mouths;
@@ -307,6 +310,18 @@ namespace Engine.Scripts.WorldGen.Caves{
                         if (y > column.High) break;
                         if (y >= column.Low && s.TakesRoom(column, y)) air[k] &= ~(1UL << (y & 63));
                     }
+            }
+        }
+
+        /// <summary>Takes the air of a lava tube under an active volcano out: nothing grows there, and its tips are <see cref="TubeDress" />'s.</summary>
+        private static void LeaveOut(in Work w, in LavaTubes.Segment tube, short* tops){
+            tube.Bounds(H, out int3 lo, out int3 hi);
+            for (int x = math.max(0, lo.x - w.Origin.x); x <= math.min(N - 1, hi.x - w.Origin.x); x++)
+            for (int z = math.max(0, lo.z - w.Origin.y); z <= math.min(N - 1, hi.z - w.Origin.y); z++){
+                int c = x * N + z;
+                for (int y = math.max(0, lo.y); y <= math.min(hi.y, tops[c]); y++)
+                    if (w.IsAir(c, y) && tube.Contains(w.Origin.x + x, y, w.Origin.y + z, tops[c]))
+                        w.Air[c * Words + (y >> 6)] &= ~(1UL << (y & 63));
             }
         }
 
