@@ -312,7 +312,7 @@ namespace Engine.Tests.PlayMode{
 
             BlockInventory blocks = (BlockInventory)Private(hud, "_blocks");
             int selected = (int)Private(hud, "_selected");
-            System.Reflection.FieldInfo place = editor.GetType().GetField("place");
+            HeldButton place = (HeldButton)Private(editor, "_place");
             System.Reflection.FieldInfo voxelId = editor.GetType().GetField("voxelId");
             System.Reflection.MethodInfo lookAt = editor.GetType().GetMethod("TryGetLookedAt");
             VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
@@ -320,7 +320,7 @@ namespace Engine.Tests.PlayMode{
             VoxelWorld world = VoxelWorld.Instance;
 
             // a stone 3.5 m ahead, and nothing the editor targets on the ray before it (water and air stay, so the
-            // player does not move); every changed cell is put back. The editor casts from the camera each fixed step.
+            // player does not move); every changed cell is put back. The editor casts from the camera each frame.
             Vector3 eye = camera.transform.position, forward = camera.transform.forward;
             Vector3Int target = Vector3Int.FloorToInt(eye + forward * 3.5f);
             Dictionary<Vector3Int, ushort> saved = new(){ { target, VoxelAt(world, target) } };
@@ -348,21 +348,21 @@ namespace Engine.Tests.PlayMode{
 
                 blocks.Set(BlockInventory.Area.Hotbar, selected, 0);
                 Assert.AreEqual(0, (ushort)voxelId.GetValue(editor), "an empty slot selects nothing");
-                place.SetValue(editor, true);
-                for (int i = 0; i < 5; i++) yield return new WaitForFixedUpdate();
-                place.SetValue(editor, false);
+                place.Press();
+                for (int i = 0; i < 5; i++) yield return null;
+                place.Release();
                 Assert.AreEqual(original, VoxelAt(world, cellBefore), "an empty slot placed a block");
 
                 blocks.Set(BlockInventory.Area.Hotbar, selected, stone);
                 Assert.AreEqual(stone, (ushort)voxelId.GetValue(editor), "a filled slot selects its block");
-                place.SetValue(editor, true);
-                yield return new WaitForFixedUpdate();
-                place.SetValue(editor, false);
+                place.Press();
+                yield return null;
+                place.Release();
                 Assert.AreEqual(stone, registry.BaseOf(VoxelAt(world, cellBefore)),
                     "the same press with stone in the slot places stone");
             }
             finally{
-                place.SetValue(editor, false);
+                place.Cancel();
                 blocks.Set(BlockInventory.Area.Hotbar, selected, slotBefore);
                 foreach (KeyValuePair<Vector3Int, ushort> cell in saved) world.SetVoxel(cell.Value, cell.Key);
             }
