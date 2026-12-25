@@ -357,7 +357,7 @@ uint inner_light(int3 in_chunk_pos, uint own_cell)
 
 // Largest shift of a RandomOffset voxel, in blocks: sideways along x and along z, and down for
 // SidewaysAndDown (VoxelRenderConstants.PlantOffsetMax, PlantOffsetDownMax; the page bounds grow by them).
-static const float PLANT_OFFSET_MAX = 0.25f;
+static const float PLANT_OFFSET_MAX = 0.1666667f;
 static const float PLANT_OFFSET_DOWN_MAX = 0.2f;
 #define RANDOM_OFFSET_SIDEWAYS_AND_DOWN 2u
 

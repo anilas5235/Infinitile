@@ -1227,16 +1227,17 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
   `VoxelDef.RandomOffset` and the GPU definition (`GPUVoxelDef.RandomOffset`, the last word; the struct grows from
   100 to 104 bytes).
 - **Point build** (`PointBuilder.compute`, `plant_offset`). For a voxel with an offset, the points of its always-drawn
-  quads (the Cross shape) move by a hash of the world column (x, z): 16 steps per axis from −0.25 to +0.25 blocks
+  quads (the Cross shape) move by a hash of the world column (x, z): 16 steps per axis from −1/6 to +1/6 of a block
   along x and z (`PLANT_OFFSET_MAX`, `VoxelRenderConstants.PlantOffsetMax`), and for `SidewaysAndDown` 16 steps
   from 0 down to −0.2 blocks (`PLANT_OFFSET_DOWN_MAX`, `PlantOffsetDownMax`). The hash has no y, so every block of a
   column shares the shift and stacked plant blocks stay on top of each other. Face quads, light and AO are
   unchanged (the light is still the voxel's own). The shift is part of the point position, so it is the same after a
   reload or a rebuild and costs nothing in the vertex shader.
 - **Which voxels** (owner's picks, 2026-12-06): `SidewaysAndDown` on GrassF, GrassFDry, GrassFSwamp, GrassFDead and
-  Fern; `Sideways` on the four Flowers, the three Mushrooms, DeadBush, GrassFTall, Rock and RockMossy. Wheat, Reeds,
-  the torch and every block shape keep none.
-- **Page bounds.** `PageBounds.FromPartition` grows by 0.25 along x and z on both sides and by 0.2 below, so a shifted
+  Fern; `Sideways` on the four Flowers, the three Mushrooms, DeadBush, GrassFTall, Rock and RockMossy. Wheat, the
+  torch and every block shape keep none. The sea plants (DEC-746) and the reeds, short and tall, are `Sideways` too.
+- **The limit** was a quarter of a block until the tall reeds; the owner then set 1/6 for every plant (DEC-1074).
+- **Page bounds.** `PageBounds.FromPartition` grows by 1/6 along x and z on both sides and by 0.2 below, so a shifted
   plant on a partition's edge is never culled with its page.
 - **Tests.** `PointBuildTests.BuildPoints_RandomOffsetShiftsPlants` (both modes: an 8 × 8 field and a stacked block,
   shifts within the limits, one shift per column, different shifts between columns, the drop only for

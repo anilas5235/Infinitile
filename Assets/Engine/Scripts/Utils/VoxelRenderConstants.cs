@@ -32,7 +32,7 @@ namespace Engine.Scripts.Utils{
         ///     <see cref="VoxelConfig.Data.Voxel.Voxel.randomOffset" /> (PLANT_OFFSET_MAX in PointBuilder.compute). The
         ///     page bounds grow by it, so a shifted plant on a partition's edge is not culled.
         /// </summary>
-        public const float PlantOffsetMax = 0.25f;
+        public const float PlantOffsetMax = 1f / 6f;
 
         /// <summary>
         ///     Largest downward shift, in blocks, of a voxel with
