@@ -306,8 +306,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     With the roots on, the only voxels that change are rock and soil turned to rooted soil and air turned to roots, all
-        ///     within reach of a trunk; every string of roots hangs from rock, soil or rooted soil and has air under it. Some trees
-        ///     at a chunk's edge have roots in both chunks.
+        ///     within reach of a trunk; every string of roots hangs from rock, soil or rooted soil, has air under it,
+        ///     is at most three pieces long (DEC-1107) and is made of the base, a middle and the tip, a single one of the tip
+        ///     alone. Some trees at a chunk's edge have roots in both chunks.
         /// </summary>
         [Test]
         [Timeout(600000)]
@@ -316,15 +317,16 @@ namespace Engine.Tests.EditMode{
             CaveDecorConfig decor = cfg.Caves.Decor;
             Assert.AreNotEqual(0, decor.RootSoil);
             Assert.AreNotEqual(0, decor.Roots);
+            Assert.AreEqual(("std:HangingRootsBase", "std:HangingRoots", "std:HangingRootsTip"), (_ids.Name(decor.RootsBase), _ids.Name(decor.Roots), _ids.Name(decor.RootsTip)));
             off.Caves.Decor.RootSoil = 0;
             off.Caves.Decor.Roots = 0;
             // The roots come before the decor, whose pieces then find another ceiling.
             HashSet<ushort> pieces = new(decor.Plants.SelectMany(p => new[]{ p.Voxels.X, p.Voxels.Y, p.Voxels.Z, p.Voxels.W })
                 .Concat(decor.Speleothems.SelectMany(p => Enumerable.Range(0, 4).SelectMany(k => new[]{ p.Up[k], p.Down[k] }))).Append(decor.GlowWorm));
             pieces.Remove(0);
-            pieces.Remove(decor.Roots);
+            pieces.Remove(decor.RootsTip);
             Dictionary<ushort, bool> log = new();
-            int soil = 0, roots = 0, across = 0, trees = 0;
+            int soil = 0, roots = 0, across = 0, trees = 0, bases = 0, middles = 0;
             List<string> spots = new();
             Dictionary<int2, int> chunks = new();
             foreach (int2 centre in new[]{ new int2(1728, -3456), new int2(-2304, 1152) }){
@@ -348,7 +350,8 @@ namespace Engine.Tests.EditMode{
                     for (int y = 1; y < H - 1; y++){
                         ushort v = a.At(x, y, z), was = b.At(x, y, z);
                         if (v == was || pieces.Contains(v)) continue;
-                        if (pieces.Contains(was)) was = 0;
+                        // A single root of the decor gives way to a longer string.
+                        if (pieces.Contains(was) || TreeRoots.IsRoots(was, decor)) was = 0;
                         if (v == was) continue;
                         string at = $"({x}, {y}, {z})";
                         changed = true;
@@ -358,15 +361,22 @@ namespace Engine.Tests.EditMode{
                             continue;
                         }
 
-                        Assert.AreEqual(decor.Roots, v, $"another voxel changed at {at}: {_ids.Name(was)} to {_ids.Name(v)}");
+                        Assert.IsTrue(TreeRoots.IsRoots(v, decor), $"another voxel changed at {at}: {_ids.Name(was)} to {_ids.Name(v)}");
                         Assert.AreEqual(0, was, $"roots in {_ids.Name(was)} at {at}");
                         roots++;
                         int2 owner = (int2)math.floor(new float2(x, z) / N);
                         chunks[owner] = chunks.TryGetValue(owner, out int hanging) ? hanging + 1 : 1;
                         if (hung.Add(new int2(x, z)) && spots.Count < 12) spots.Add($"{at} under ground {a.Top[a.Column(x, z)]}");
                         ushort over = a.At(x, y + 1, z), under = a.At(x, y - 1, z);
-                        Assert.IsTrue(over == decor.Roots || TreeRoots.Takes(over, cfg) || over == decor.RootSoil, $"roots hang from {_ids.Name(over)} at {at}");
-                        Assert.IsTrue(under == 0 || under == decor.Roots || pieces.Contains(under), $"{_ids.Name(under)} under the roots at {at}");
+                        bool first = !TreeRoots.IsRoots(over, decor), last = !TreeRoots.IsRoots(under, decor);
+                        Assert.AreEqual(_ids.Name(last ? decor.RootsTip : first ? decor.RootsBase : decor.Roots), _ids.Name(v), $"the piece at {at}");
+                        int length = 1;
+                        while (first && y - length > 0 && TreeRoots.IsRoots(a.At(x, y - length, z), decor)) length++;
+                        Assert.LessOrEqual(length, 3, $"the length of the roots from {at} down");
+                        if (v == decor.RootsBase) bases++;
+                        if (v == decor.Roots) middles++;
+                        Assert.IsTrue(!first || TreeRoots.Takes(over, cfg) || over == decor.RootSoil, $"roots hang from {_ids.Name(over)} at {at}");
+                        Assert.IsTrue(under == 0 || !last || pieces.Contains(under), $"{_ids.Name(under)} under the roots at {at}");
                     }
 
                     if (!changed) continue;
@@ -393,12 +403,14 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{trees} trunk columns with roots, {across} with roots on both sides of a chunk's edge: {soil} rooted soil, {roots} roots; at {string.Join(", ", spots)}");
+            TestContext.WriteLine($"{trees} trunk columns with roots, {across} with roots on both sides of a chunk's edge: {soil} rooted soil, {roots} roots ({bases} bases, {middles} middles); at {string.Join(", ", spots)}");
             TestContext.WriteLine($"roots per chunk: {string.Join(", ", chunks.OrderByDescending(p => p.Value).Take(12).Select(p => $"({p.Key.x}, {p.Key.y}) {p.Value}"))}");
             // The timing rows of the surface hints time chunks that have them.
             foreach (int2 chunk in DensityFixture.RootedTrees) Assert.IsTrue(chunks.ContainsKey(chunk), $"no roots in the timed chunk {chunk}");
             Assert.Greater(trees, 10);
             Assert.Greater(roots, 20);
+            Assert.Greater(bases, 0, "roots of two pieces");
+            Assert.Greater(middles, 0, "roots of three pieces");
             Assert.Greater(across, 0, "a tree at a chunk's edge");
         }
     }

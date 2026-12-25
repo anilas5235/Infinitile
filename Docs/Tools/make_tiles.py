@@ -1628,24 +1628,7 @@ tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, 
 # --- V6c mossy and ice cave voxels (voxel session 2026-12-19, DEC-893...896; owner picks from
 # voxel_review_sheet.py --batch v6c-mossy-ice). MossCarpet draws moss_top (MC1, no tile of its own). Cross sprites in
 # the flora_shapes style: lit left / shaded right halves, 4x box-filtered, alpha in 16 steps.
-# Hanging roots HR2: five brown roots hanging from the top edge, gently wiggling and tapering, with a rootlet or two
-# (rejected: HR1 pale tan, HR3 thick forks read as twigs).
-def _hr_root(x, length, w0, amp, ph, light, dark, kids=(), w1=1.4, n=8):
-    pts = [(x + (amp * math.sin(ph + 2.4 * i / n * math.pi) if i else 0), -2 + (length + 2) * i / n) for i in range(n + 1)]
-    s = flora_shapes.pblade(pts, w0, light, dark, w1)
-    for at_, side, l in kids:  # rootlets: from a point at share at_ of the root, out and down
-        px_, py_ = pts[int(at_ * n)]
-        s += flora_shapes.pblade([(px_, py_), (px_ + side * l * .45, py_ + l * .55), (px_ + side * l * .6, py_ + l)], 2.6,
-                                 light, dark, 1.0)
-    return s
-
-
-ROOT_BROWN = ((170, 124, 80, 255), (122, 86, 54, 255))  # tree-root brown, between the oak trunk and the dead bush
-_HR = ((16, 104, 6, 3, .3, ((.45, -1, 18),)), (40, 74, 5, 2, 1.7, ((.55, 1, 14),)),
-       (64, 120, 7, 3, 2.9, ((.35, 1, 20), (.65, -1, 16))), (88, 90, 5, 2.5, .9, ((.5, -1, 14),)),
-       (112, 112, 6, 3, 2.2, ((.4, 1, 12),)))
-tiles['hanging_roots'] = flora_shapes.sprite([s for x, l, w, amp, ph, kids in _HR
-                                              for s in _hr_root(x, l, w, amp, ph, *ROOT_BROWN, kids)])
+# Hanging roots: three pieces of one strand, drawn in flora_shapes._hanging_roots() like the hanging moss (DEC-1105).
 
 
 # Glow-worm threads GW1 (Earth-like, the Waitomo glow-worms): 11 grey-blue silk threads of low contrast hanging from
