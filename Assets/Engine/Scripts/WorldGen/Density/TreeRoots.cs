@@ -8,7 +8,7 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     The rooted trees (§10.19, DEC-582): a tree over a mossy cave sends its roots down to it. Under its trunk the ground
     ///     turns to rooted soil down to the cave's ceiling, a few columns beside it show rooted soil at the trunk's foot and in
-    ///     the ceiling, and roots hang under them. Every column is decided from its own voxels, the trunk's place and hashes, never
+    ///     the ceiling, and roots of one to three pieces hang under them. Every column is decided from its own voxels, the trunk's place and hashes, never
     ///     from another column, so a tree across a chunk's edge gets the same roots from both chunks.
     /// </summary>
     internal static unsafe class TreeRoots{
@@ -60,12 +60,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (away == 0) counters.Flora.RootedTrunks++;
                 if (decor.Roots == 0 || away == 1 && hang >= SideRoots) continue;
                 int length = away == 0 ? 1 + (int)(hang * 2.99f) : away == 1 ? 1 + (int)(roll * 2.6f) : 1;
-                for (int k = 1; k <= length; k++){
+                int hung = 0;
+                for (; hung < length; hung++){
                     // The last one keeps a block of air under it.
-                    int y = ceiling - k;
+                    int y = ceiling - 1 - hung;
                     if (y - 1 <= CavePass.FloorY || column[y] != 0 || column[y - 1] != 0) break;
-                    column[y] = decor.Roots;
                 }
+
+                for (int k = 0; k < hung; k++)
+                    column[ceiling - 1 - k] = k == hung - 1 ? decor.RootsTip : k == 0 ? decor.RootsBase : decor.Roots;
             }
         }
 
@@ -108,7 +111,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int last = math.max(CavePass.FloorY + 1, from - MaxDepth);
             int y = from;
             // Roots another trunk of the same tree has hung there count as the cave's air.
-            while (y >= last && column[y] != 0 && column[y] != cfg.Caves.Decor.Roots){
+            while (y >= last && column[y] != 0 && !IsRoots(column[y], cfg.Caves.Decor)){
                 if (column[y] == cfg.WaterVoxel || column[y] == cfg.Caves.LavaVoxel) return false;
                 y--;
             }
@@ -117,6 +120,11 @@ namespace Engine.Scripts.WorldGen.Density{
             ceiling = y + 1;
             int3 cell = CaveBiomes.CellOf(new int3(origin.x + x, ceiling, origin.y + z), cfg.Seed);
             return b.CaveBiomes[CaveBiomes.PaddedIndex(cell.x - (origin.x >> 3), cell.y, cell.z - (origin.y >> 3))] == (byte)CaveBiome.Mossy;
+        }
+
+        /// <summary>Whether voxel <paramref name="id" /> is a piece of the hanging roots.</summary>
+        internal static bool IsRoots(ushort id, in CaveDecorConfig decor){
+            return id == decor.Roots || id == decor.RootsBase || id == decor.RootsTip;
         }
 
         private static void Root(ushort* voxel, in WorldGenConfig cfg){
