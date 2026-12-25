@@ -441,32 +441,32 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The voxels with in-liquid variants: the seagrass stages, kelp, the living coral plants (standing, fan and
         ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
-        ///     MatYellow, MatOrange, SpringFloor), in water or dry; dead coral and every other voxel have none. Every
+        ///     MatYellow, MatOrange, SpringFloor) and the two parts of the tall reeds, in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
         ///     the dry id's base and orientation, and the two forms map to each other.
         /// </summary>
         [Test]
-        public void InLiquidVariants_AreTheSeaPlantsAndTheSpringSlabs(){
+        public void InLiquidVariants_AreTheSeaPlantsTheSpringSlabsAndTheTallReeds(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge|TubeWorm)(?!Dead)");
-            Regex springSlab = new("^std:(Travertine|MatYellow|MatOrange|SpringFloor)Slab$");
+            Regex wetOrDry = new("^std:((Travertine|MatYellow|MatOrange|SpringFloor)Slab|ReedsTall|ReedsTallTop)$");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
             int variants = 0;
             for (ushort id = 1; id < registry.BaseCount; id++){
                 Assert.IsTrue(registry.TryGetName(id, out FixedString32Bytes name));
                 Assert.IsTrue(registry.TryGet(id, out Voxel so));
-                bool slab = springSlab.IsMatch(name.ToString());
-                if (seaPlant.IsMatch(name.ToString()) || slab) expected.Add(name.ToString());
+                bool either = wetOrDry.IsMatch(name.ToString());
+                if (seaPlant.IsMatch(name.ToString()) || either) expected.Add(name.ToString());
                 if (!so.inLiquid) continue;
                 flagged.Add(name.ToString());
-                Assert.AreEqual(!slab, so.onlyInLiquid, slab ? $"{name} lies in water or dry" : $"{name} lives only in water");
+                Assert.AreEqual(!either, so.onlyInLiquid, either ? $"{name} stands in water or dry" : $"{name} lives only in water");
                 variants += VoxelOrientation.Count(so.facing, so.topBottom);
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
-            Assert.AreEqual(25, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 1 tube worm, 4 spring slabs");
+            Assert.AreEqual(27, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 1 tube worm, 4 spring slabs, 2 tall reeds");
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");

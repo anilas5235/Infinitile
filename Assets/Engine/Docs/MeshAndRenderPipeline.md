@@ -1192,7 +1192,9 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   shows before light. A grass side has its grass band greyed and an overlay with alpha 255 on that band and 0 on the
   dirt (DXT5); the solid tiles are saved without alpha (DXT1). Tiles: `grass_top_tint` (Grass tops),
   `dirt_grass_tint` + overlay, `grass1_tint` (GrassFSwamp), `grass2_tint` (Fern),
-  `grass3_tint` (GrassFTall), `grass4_tint` (GrassF, Reeds), `grass_tan_tint` (GrassFDry).
+  `grass3_tint` (GrassFTall), `grass4_tint` (GrassF), `grass_tan_tint` (GrassFDry), `reeds_tint` (Reeds),
+  `reeds_tall_tint` and `reeds_tall_top_tint` (ReedsTall, ReedsTallTop). The two tall reed tiles take the scale of
+  `reeds_tint` instead of a mean of their own, so the parts join without a step and match the short reed.
 - **Folded blocks.** With the colour from the biome, the per-biome grass blocks were the same block: GrassDry,
   GrassJungle, GrassSwamp and GrassTaiga are now Grass; StoneGrassyTaiga is StoneGrassy (now tinted too);
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.

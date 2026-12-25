@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal|tall-reeds]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2772,6 +2772,90 @@ def tw_neighbours(opts):
     return s
 
 
+# --- Sections for the tall reeds (voxel session, 2026-12-25) ----------------------------------------------------------
+# A repeating lower part under a top with the cattails, beside the short one-block reed: on the bank, in water one and two
+# deep, in the biome tints. Water plants stand inside the water block, whose surface lies 0.1 under the block top.
+TRPICK = {'reeds_lower': 'reeds_tall_tint', 'reeds_top': 'reeds_tall_top_tint'}
+TRPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in TRPICK))
+# biome: (grass colour, water colour, bank block, bed block)
+TR_BIOMES = {'Plains': ((124, 194, 74), (61, 117, 219), 'grass', 'gravel'), 'Swamp': ((110, 122, 58), (82, 112, 77), 'grass', 'mud'),
+             'Desert': ((192, 178, 90), (66, 130, 219), 'sand', 'sand')}
+# columns from the bank into the water: (ground depth under the water surface, parts from the bottom up)
+TR_SHORE = [(0, 's'), (0, 'lt'), (0, 's'), (0, 'lt'), (1, 'lt'), (1, 'llt'), (1, 'lt'), (1, ''), (2, 'llt'), (2, 'lllt'), (2, 'llt'), (2, '')]
+
+
+def tr_tint(name, colour):
+    import make_tint_tiles as mt
+    key = f'{name}#{colour}'
+    if key not in _cache: _cache[key] = mt.tint(tile(name), None, colour)
+    return _cache[key]
+
+
+def tr_cross(im, px):
+    """The cross model seen level from 20 degrees off a plane's normal: a wide and a narrow quad through the block's middle
+    (each half of the narrow one before or behind the wide one). 1.3 px wide, the middle on the block's middle."""
+    wide, slim = round(px * math.sqrt(2) * math.cos(math.radians(25))), round(px * math.sqrt(2) * math.cos(math.radians(65)))
+    W = wide + 2; out = Image.new('RGBA', (W, px), (0, 0, 0, 0))
+    a, b = im.resize((wide, px), Image.BOX), im.resize((slim, px), Image.BOX)
+    x0, m = (W - slim) // 2, slim // 2
+    out.alpha_composite(b.crop((0, 0, m, px)), (x0, 0)); out.alpha_composite(a, ((W - wide) // 2, 0))
+    out.alpha_composite(b.crop((m, 0, slim, px)), (x0 + m, 0)); return out
+
+
+def tr_scene(parts, biome, px, cross=False, shore=TR_SHORE):
+    """The shore face on. parts: {'l': lower tile, 't': top tile}; the short reed is 's'."""
+    grass, water, bank, bed = TR_BIOMES[biome]; parts = {'s': 'reeds_tint', **parts}
+    W, base = len(shore), 3; H = base + 4  # base: the row of the water's top block and of the bank's ground block
+    im = Image.new('RGBA', (W * px, H * px), SKY + (255,)); wet = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    small = lambda t: t.resize((px, px), Image.BOX)
+    for x, (depth, _) in enumerate(shore):
+        for y in range(base + depth, H):
+            if y > base + depth or depth: t = small(tile(bed if y == base + depth else ('sand' if bed == 'sand' else 'dirt')))
+            elif bank == 'grass':
+                t = small(tile('dirt_grass_tint')); o = small(tr_tint('dirt_grass_tint_overlay', grass)); t = Image.alpha_composite(t, o)
+            else: t = small(tile(bank))
+            im.paste(t, (x * px, y * px))
+        if depth:
+            ImageDraw.Draw(wet).rectangle([x * px, base * px + round(px * .1), (x + 1) * px - 1, (base + depth) * px - 1], fill=water + (120,))
+    for x, (depth, col) in enumerate(shore):
+        for i, k in enumerate(col):
+            t = tr_tint(parts[k], grass); t = tr_cross(t, px) if cross else small(t)
+            im.alpha_composite(t, (max(0, x * px + (px - t.width) // 2), (base + depth - 1 - i) * px))
+    im = Image.alpha_composite(im, wet); d = ImageDraw.Draw(im)
+    for x, (depth, _) in enumerate(shore):
+        if depth: d.line([x * px, base * px + round(px * .1), (x + 1) * px - 1, base * px + round(px * .1)], fill=tuple(min(255, v + 70) for v in water) + (255,), width=max(1, px // 32))
+    return im
+
+
+def tr_sets():
+    if not OPTIONS: return [('pick', {'l': TRPICK['reeds_lower'], 't': TRPICK['reeds_top']})]
+    codes = sorted(f[:-4].rsplit('_', 1)[1] for f in os.listdir(EXTRA) if f.startswith('reeds_lower_'))
+    return [(c, {'l': f'reeds_lower_{c}', 't': f'reeds_top_{c}'}) for c in codes]
+
+
+def tr_parts():
+    s = Sheet('Tall reeds: lower part | top part | short reed (today) at 1x, Plains tint | columns of 1, 2 and 3 lower + top beside the '
+              'short reed: 128 px, 32, 16', 1560)
+    for code, p in tr_sets():
+        g = TR_BIOMES['Plains'][0]; l, t, k = (tr_tint(n, g) for n in (p['l'], p['t'], 'reeds_tint'))
+        one = lambda im: Image.alpha_composite(Image.new('RGBA', im.size, SKY + (255,)), im)
+        def cols(px):
+            im = Image.new('RGBA', (4 * px, 4 * px), SKY + (255,))
+            for x, col in enumerate(((k,), (l, t), (l, l, t), (l, l, l, t))):
+                for i, q in enumerate(col): im.alpha_composite(q.resize((px, px), Image.BOX), (x * px, (3 - i) * px))
+            return im
+        s.row(code, [one(l), one(t), one(k), cols(128), cols(32), cols(16)])
+    s.save('tr_1_parts.png')
+
+
+def tr_shore():
+    for biome in TR_BIOMES:
+        s = Sheet(f'{biome}: bank with the short reed and lower + top | one-deep water: 1, 2, 1 blocks above it | two-deep water: 1, 2, 1 '
+                  'above; as the crossed planes look, 80 px, then 32 and 16 px', 1800)
+        for code, p in tr_sets(): s.row(code, [tr_scene(p, biome, 80, True), tr_scene(p, biome, 32, True), tr_scene(p, biome, 16, True)])
+        s.save(f'tr_2_shore_{biome.lower()}.png')
+
+
 # --- Sections for the dark scoria (voxel session, 2026-12-23; DEC-990, DEC-991) --------------------------------------
 # ScoriaDark is the flank of the cinder cones, Scoria (red) their cap, Basalt the lanes that run down. Shown on 8x6
 # walls (repeats?), as a cone face on with cap and lanes, and beside every block it could be mixed up with.
@@ -3062,6 +3146,8 @@ elif BATCH == 'v6g-raw-ore':
     else:
         _opts = [(k, [RAWPICK[k]]) for k in RAWPICK]
         raw_veins(_opts).save('raw_2_veins.png'); raw_family(_opts).save('raw_3_family.png')
+elif BATCH == 'tall-reeds':
+    tr_parts(); tr_shore()
 elif BATCH == 'v6g-g4':
     if OPTIONS:
         g4_candidates()
