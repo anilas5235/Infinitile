@@ -28,11 +28,12 @@ class Solid:
     """levels: (h, a0, a1, b0, b1) in texels, h along the axis, a along x, b along z (axis 'y') or y (axis 'z'), about the
     point `at` = (x, z) on the floor or (x, y) on the wall. first / last: whether the solid has a face at its first and
     last level (a stem in a cap needs none). kind: the name its colours are picked by. lean: (rx, rz) tips a standing
-    solid about its floor point, then yaw turns it. skip: the names of sides it does not draw, of a standing one."""
+    solid about its floor point, then yaw turns it. skip: the names of sides it does not draw, of a standing one.
+    y: the height of its foot point; turns: rotations (origin, axis, degrees) in place of lean and yaw."""
 
-    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', skip=()):
+    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', skip=(), y=0, turns=None):
         self.kind, self.at, self.levels, self.first, self.last = kind, at, levels, first, last
-        self.lean, self.yaw, self.axis, self.skip = lean, yaw, axis, skip
+        self.lean, self.yaw, self.axis, self.skip, self.y, self.turns = lean, yaw, axis, skip, y, turns
 
     def span(self, n):
         """(a0, a1, b0, b1): the widest the faces of band n get."""
@@ -64,11 +65,12 @@ def faces(s):
 def bands(s):
     """Per band the box (from, to, top or None, rotations)."""
     x, q = s.at; out = []
-    if s.axis == 'y': turns = [((x, 0, q), a, v) for a, v in (('x', s.lean[0]), ('z', s.lean[1]), ('y', s.yaw)) if v]
+    if s.turns is not None: turns = s.turns
+    elif s.axis == 'y': turns = [((x, s.y, q), a, v) for a, v in (('x', s.lean[0]), ('z', s.lean[1]), ('y', s.yaw)) if v]
     else: turns = [((x, q, 0), 'x', 90)]
     for l, h in zip(s.levels, s.levels[1:]):
         def rect(v): return (_r(x + v[1]), _r(q + v[3]), _r(x + v[2]), _r(q + v[4])) if s.axis == 'y' else (_r(x + v[1]), _r(-v[4]), _r(x + v[2]), _r(-v[3]))
-        lo, hi = rect(l), rect(h); up = 0 if s.axis == 'y' else q
+        lo, hi = rect(l), rect(h); up = s.y if s.axis == 'y' else q
         out.append(((lo[0], _r(up + l[0]), lo[1]), (lo[2], _r(up + h[0]), lo[3]), None if lo == hi else hi, turns))
     return out
 
