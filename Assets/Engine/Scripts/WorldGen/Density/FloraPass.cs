@@ -122,10 +122,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Wide water (<see cref="FloraRuleDef.CheckWideWater" />, the surface rules' wide_water): at least this many wet
-        ///     probes within the reach, about a strip of water 8 blocks wide. The flora ring (16) plus the reach stays inside
+        ///     probes within the reach, about a strip of water 12 blocks wide. The flora ring (16) plus the reach stays inside
         ///     the biome padding (32).
         /// </summary>
-        internal const int WideWaterProbes = 15, WideWaterReach = 16;
+        internal const int WideWaterProbes = 20, WideWaterReach = 16;
 
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 

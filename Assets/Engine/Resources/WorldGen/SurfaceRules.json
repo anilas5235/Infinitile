@@ -209,7 +209,7 @@
           },
           {
             "name": "desert_damp_bed",
-            "if": { "all": ["floor", { "biome": "Desert" }, { "water_depth": [1, 3] }, { "water_edge": 2 }, { "not": { "noise_threshold": { "name": "continentalness", "max": -0.11 } } }, { "any": [{ "all": ["wide_water", { "noise_threshold": { "name": "density:undergrowth", "min": 1.0 } }] }, { "all": [{ "water_edge": 1 }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.35 } }] }] }] },
+            "if": { "all": ["floor", { "biome": "Desert" }, { "water_depth": [1, 3] }, { "water_edge": 2 }, { "not": { "noise_threshold": { "name": "continentalness", "max": -0.11 } } }, { "any": [{ "all": ["wide_water", { "noise_threshold": { "name": "density:undergrowth", "min": 1.0 } }] }, { "all": [{ "water_edge": 1 }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.6 } }] }] }] },
             "then": { "block": "@loess" }
           },
           {
@@ -252,7 +252,7 @@
           },
           {
             "name": "desert_damp",
-            "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "biome": "Desert" }, { "top_above_water": [0, 2] }, { "water_edge": 3 }, { "not": { "noise_threshold": { "name": "continentalness", "max": -0.11 } } }, { "not": { "steep": 3 } }, { "any": [{ "all": [{ "water_edge": 1 }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.35 } }] }, { "all": ["wide_water", { "noise_threshold": { "name": "density:undergrowth", "min": 1.0 } }, { "any": [{ "water_edge": 1 }, { "all": [{ "water_edge": 2 }, { "noise_threshold": { "name": "ground_mix", "min": 0 } }] }, { "all": [{ "top_above_water": [0, 1] }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.5 } }] }] }] }] }] },
+            "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "biome": "Desert" }, { "top_above_water": [0, 2] }, { "water_edge": 3 }, { "not": { "noise_threshold": { "name": "continentalness", "max": -0.11 } } }, { "not": { "steep": 3 } }, { "any": [{ "all": [{ "water_edge": 1 }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.6 } }] }, { "all": ["wide_water", { "noise_threshold": { "name": "density:undergrowth", "min": 1.0 } }, { "any": [{ "water_edge": 1 }, { "all": [{ "water_edge": 2 }, { "noise_threshold": { "name": "ground_mix", "min": 0 } }] }, { "all": [{ "top_above_water": [0, 1] }, { "noise_threshold": { "name": "density:undergrowth", "min": 1.5 } }] }] }] }] }] },
             "then": { "block": "@loess" }
           },
           {
