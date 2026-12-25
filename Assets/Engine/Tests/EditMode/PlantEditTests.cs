@@ -31,15 +31,15 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     public class PlantEditTests : PlantEditFixture{
         private static readonly string[] Standing = { "Kelp", "PointedDripstone", "PointedBasalt", "Icicle" };
-        private static readonly string[] Hanging = { "HangingMoss", "PointedDripstone", "PointedBasalt", "Icicle" };
+        private static readonly string[] Hanging = { "HangingMoss", "HangingRoots", "PointedDripstone", "PointedBasalt", "Icicle" };
 
         /// <summary>The pieces of a plant from its hold to its tip, written out by hand.</summary>
         private static string[] Pieces(string plant, int length, string mark){
             string[] names = plant switch{
                 "Kelp" => Enumerable.Repeat("Kelp", length - 1).Append("KelpTop").ToArray(),
-                "HangingMoss" => length switch{
-                    1 => new[]{ "HangingMossTip" },
-                    _ => Enumerable.Repeat("HangingMoss", length - 2).Prepend("HangingMossBase").Append("HangingMossTip").ToArray()
+                "HangingMoss" or "HangingRoots" => length switch{
+                    1 => new[]{ plant + "Tip" },
+                    _ => Enumerable.Repeat(plant, length - 2).Prepend(plant + "Base").Append(plant + "Tip").ToArray()
                 },
                 _ => length switch{
                     1 => new[]{ plant + "Tip" },
@@ -58,7 +58,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(Click(plant, root - grow, grow), $"{plant} on its hold");
             for (int i = 1; i < length; i++)
                 Assert.IsTrue(Click(plant, root + grow * (i / 2), new int3(1, 0, 0)), $"{plant} grows from a click on any piece");
-            string mark = plant == "Kelp" ? "~" : hanging && plant != "HangingMoss" ? "^" : "";
+            string mark = plant == "Kelp" ? "~" : hanging && plant is not ("HangingMoss" or "HangingRoots") ? "^" : "";
             return (root, grow, mark);
         }
 
@@ -201,7 +201,6 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("", At(cell), "gone with its ground");
         }
 
-        [TestCase("HangingRoots")]
         [TestCase("GlowWormThreads")]
         public void AHangingPlant_NeedsItsCeiling(string plant){
             int3 ceiling = new(8, 72, 8);
@@ -275,7 +274,7 @@ namespace Engine.Tests.EditMode{
             Set(ceiling, "Dirt");
             Assert.IsTrue(Click("HangingRoots", ceiling, Down));
             Assert.IsTrue(Click("HangingRoots", roots, new int3(1, 0, 0)), "a click on roots adds one below");
-            CollectionAssert.AreEqual(new[]{ "HangingRoots", "HangingRoots", "" }, Column(roots, Down, 3));
+            CollectionAssert.AreEqual(new[]{ "HangingRootsBase", "HangingRootsTip", "" }, Column(roots, Down, 3));
             Break(ceiling);
             CollectionAssert.AreEqual(new[]{ "", "" }, Column(roots, Down, 2));
         }
@@ -699,7 +698,7 @@ namespace Engine.Tests.EditMode{
 
             string[] entries = Enumerable.Range(1, _registry.BaseCount - 1).Where(i => _registry.Plants.IsStacked((ushort)i))
                 .Select(i => _registry.EntryOf((ushort)i)).Distinct().Select(i => _registry.TryGet(i, out Voxel v) ? v.name : "").ToArray();
-            CollectionAssert.IsSupersetOf(entries, new[]{ "HangingMoss", "Icicle", "Kelp", "PointedBasalt", "PointedDripstone" });
+            CollectionAssert.IsSupersetOf(entries, new[]{ "HangingMoss", "HangingRoots", "Icicle", "Kelp", "PointedBasalt", "PointedDripstone" });
         }
 
         [Test]
