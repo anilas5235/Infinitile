@@ -239,16 +239,43 @@ def _swamp_grass():  # sedge straps arching outward, two rush stems with blunt d
     return shade_base(sprite(s))
 
 
+def _cattail(x, top):
+    b = G['b'][0]
+    return facet_bar(x, top, x, top + 8, 2, G['b'], G['b']) + [
+        ('poly', [(x - 6, top + 8), (x, top + 8), (x, top + 34), (x - 6, top + 34)], grey(round(b * .62))),
+        ('poly', [(x, top + 8), (x + 6, top + 8), (x + 6, top + 34), (x, top + 34)], grey(round(b * .5)))]
+
+
 def _reeds():  # straight stems with dark cattail heads, strap leaves with short points
-    s = []; b = G['b'][0]
+    s = []
     for x0, x1, x2, mid, top, w in ((24, 20, 12, 84, 46, 10), (104, 108, 116, 80, 42, 10)): s += strap(x0, N + 1, x1, mid, x2, top, w, G['d'], G['b'])
-    for x, top in ((40, 12), (64, 6), (88, 18)):
-        s += facet_bar(x, N + 1, x, top + 34, 5, G['m'], G['d']) + facet_bar(x, top, x, top + 8, 2, G['b'], G['b'])
-        s += [('poly', [(x - 6, top + 8), (x, top + 8), (x, top + 34), (x - 6, top + 34)], grey(round(b * .62))),
-              ('poly', [(x, top + 8), (x + 6, top + 8), (x + 6, top + 34), (x, top + 34)], grey(round(b * .5)))]
+    for x, top in ((40, 12), (64, 6), (88, 18)): s += facet_bar(x, N + 1, x, top + 34, 5, G['m'], G['d']) + _cattail(x, top)
     for x0, x1, x2, mid, top, w in ((52, 48, 40, 80, 32, 10), (76, 80, 88, 84, 42, 10), (32, 28, 20, 100, 66, 10), (96, 100, 108, 100, 70, 10)):
         s += strap(x0, N + 1, x1, mid, x2, top, w, G['l'], G['m'])
     return shade_base(sprite(s))
+
+
+# The leaves of the tall reeds' top: (stem x, foot y, side, length, how far the tip leans out, width, back)
+_TALL_REED_LEAVES = ((40, 126, -1, 86, 21, 9.5, True), (88, 106, 1, 72, 21, 9.5, True), (64, 118, -1, 84, 14, 9.5, False),
+                     (64, 88, 1, 48, 13, 9, False), (40, 95, -1, 37, 11, 8, False), (88, 126, 1, 62, 13, 9, False))
+
+
+def _tall_reeds(top):
+    """The short reed grown tall, on its three stems. The lower part repeats in y: bare stems, 7 px wide because the leaves still
+    wrap them, as cattails look under water. In the top the leaves part from the stems one above the other and fan up
+    beside the cattails, and the stems thin to the short reed's 5 px. The lower part is evenly a little darker, the top eases
+    to that tone at its foot."""
+    if not top:
+        return shade_base(sprite([q for x in (40, 64, 88) for q in facet_bar(x, N + 8, x, -8, 7, G['m'], G['d'])]), .93, math.inf)
+    leaves = {True: [], False: []}
+    for x, y, side, l, out, w, back in _TALL_REED_LEAVES:
+        leaves[back] += leafy([(x, y), (x + side * out * .14, y - l * .16), (x + side * out * .56, y - l * .58),
+                               (x + side * out * .84, y - l * .87), (x + side * out, y - l)], [1, w * .8, w, w * .8, 0],
+                              G['d' if back else 'l'], G['b' if back else 'm'])
+    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
+    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
+    for x, t in heads: s += _cattail(x, t)
+    return shade_base(sprite(s + leaves[False]), .93, .6)
 
 
 def _dry_grass():  # thin strap blades and three seed stalks with small hexagon heads
@@ -522,7 +549,7 @@ def _hanging_moss(seed=4):
 def draw():
     """Every cross-plant tile: {name: RGBA}; names ending in _tint are grey (biome tinted)."""
     t = {'grass4_tint': _grass(), 'grass3_tint': _tall_grass(), 'grass1_tint': _swamp_grass(),
-         'reeds_tint': _reeds(), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
+         'reeds_tint': _reeds(), 'reeds_tall_tint': _tall_reeds(False), 'reeds_tall_top_tint': _tall_reeds(True), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
          'grass_brown': _dead_grass(), 'dead_bush': _dead_bush(), 'rock': _rock(), 'rock_moss': _rock_moss(),
          'flowers_red': _poppy(), 'flowers_white': _daisy(), 'flowers_blue': _cornflower(), 'flowers_yellow': _sunflower(),
          'kelp': _kelp(False), 'kelp_top': _kelp(True)}

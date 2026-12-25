@@ -489,8 +489,14 @@ namespace Engine.Tests.EditMode{
 
         private static readonly string[] Tinted ={
             "Solid/Grass", "Foliage/GrassF", "Foliage/GrassFDry", "Foliage/GrassFSwamp",
-            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Solid/LitterLeaves"
+            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Foliage/ReedsTall", "Foliage/ReedsTallTop", "Solid/LitterLeaves"
         };
+
+        /// <summary>
+        ///     Parts of one plant that take the short reed's grey scale instead of a mean of their own, so they join
+        ///     without a step and stand beside it in its tones; their means are only near the shared one.
+        /// </summary>
+        private static readonly HashSet<string> SharesScale = new(){ "Foliage/ReedsTall", "Foliage/ReedsTallTop" };
 
         [Test]
         public void Assets_TintTheGreenGrassAndPlantsOnly(){
@@ -550,11 +556,12 @@ namespace Engine.Tests.EditMode{
                     }
 
                     Assert.Greater(count, 0, tile.name);
-                    Assert.AreEqual(Voxel.BiomeTintGreyMean, sum / count, 0.02, tile.name + ": linear mean");
+                    double delta = SharesScale.Contains(path) ? 0.05 : 0.02;
+                    Assert.AreEqual(Voxel.BiomeTintGreyMean, sum / count, delta, tile.name + ": linear mean");
                 }
             }
 
-            Assert.GreaterOrEqual(checkedTiles.Count, 8, "grass top, grass side overlay, five plant tiles and the leaf litter top");
+            Assert.GreaterOrEqual(checkedTiles.Count, 8, "grass top, grass side overlay, the plant tiles and the leaf litter top");
         }
 
         [Test]
