@@ -2092,15 +2092,20 @@ right after the skybox; the place in the frame and the depth rules (1.22, 1.29) 
   to the rim, varied by a wide noise. The shipped map has 204 clouds of 68 cells on average over 21 % of the sky,
   and the veil covers 22 %.
 - **Heap clouds.** Underside at y 300, 6 blocks a step, so at most 42 blocks high; cells of 12 blocks; drift 0.6 blocks
-  per second; fade from 600 to 1200 blocks. The ray walks the cells (2D DDA) and hits a side, the top or the underside;
-  top 1, x sides 0.92, z sides 0.87, underside 0.64, the sides a little darker toward the underside.
+  per second; fade from 600 to 1200 blocks. The ray walks the cells (2D DDA) and hits a side, the top or the underside.
+- **Shading** (DEC-1060, `cloud_shade`). Top 1, x sides 0.87, z sides 0.71, sides a little darker at the foot. Tops and
+  sides of low steps are darker than those of high ones (down to 0.77), and the corners between two steps darken by up
+  to 0.4 over half a cell or one step. The underside has one shade (0.47), so no pattern of the cells shows on it. The
+  shaded parts are slightly blue, and the heap clouds are 1.12 times as bright as the sky material's cloud colour; the
+  veil keeps that colour. The corners cost up to three reads of the map per cloud pixel, once per ray.
 - **Veil.** A sheet without height at y 460, cells of 16 blocks, drift 0.3, opacity 0.17, fade from 900 to 2200 blocks.
   It writes no depth, and a cloud in front hides it.
 - **Opacity** (DEC-1059). 0.95 from outside (`_Alpha`), 0.8 with the camera inside a cloud (`_InsideAlpha`).
 - **Jumping over clear sky** (AD-354). Four fifths of the cells are clear. In red a clear cell holds 7 plus its
   distance to the nearest cloud, diagonal steps counting as one (`WithClearDistance`), and the ray leaves the clear
-  square around it in one step. Only pixels on the edge of a cell can come out differently, by rounding.
+  square around it in one step. The walk ends after 144 cells, enough for the diagonal up to the fade end.
 - **Tests.** `SkyTests`: the share of the sky, the size and the domes of the clouds, the fields of the veil, tiling, the
   clear distance checked against every cell around. `CloudDepthTests`: a cloud is as high as its steps on a flat
-  underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, and 24 views with and
+  underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, a high top is lighter than a low
+  one and the underside has one shade, and 24 views with and
   without the jumps are the same picture.
