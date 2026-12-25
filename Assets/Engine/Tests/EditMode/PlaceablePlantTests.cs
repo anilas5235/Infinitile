@@ -64,7 +64,7 @@ namespace Engine.Tests.EditMode{
             return plant switch{
                 "Kelp" => "KelpTop",
                 "ReedsTall" => "ReedsTallTop",
-                "PointedDripstone" or "PointedBasalt" or "Icicle" or "HangingMoss" => plant + "Tip",
+                "PointedDripstone" or "PointedBasalt" or "Icicle" or "HangingMoss" or "HangingRoots" => plant + "Tip",
                 _ => plant
             };
         }

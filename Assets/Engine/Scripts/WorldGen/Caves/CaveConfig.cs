@@ -400,8 +400,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         public ushort Column, Ash;
         public float ColumnPatchMin, AshPatchMin;
 
-        /// <summary>The soil and the roots under a tree over a mossy cave (<see cref="Density.TreeRoots" />), and the dolines' rock.</summary>
-        public ushort RootSoil, Roots, DolineRock;
+        /// <summary>
+        ///     The soil and the roots under a tree over a mossy cave (<see cref="Density.TreeRoots" />): the piece in the middle, at
+        ///     the ceiling and at the end; and the dolines' rock.
+        /// </summary>
+        public ushort RootSoil, Roots, RootsBase, RootsTip, DolineRock;
 
         /// <summary>The ground and the life of the sea caves.</summary>
         public SeaCaveDressConfig SeaCaves;

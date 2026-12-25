@@ -125,8 +125,14 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The soil the roots of a tree over a mossy cave turn the ground into, down to the cave's ceiling.")]
         public Voxel RootSoil;
 
-        [Tooltip("The roots of such a tree under the cave's ceiling.")]
+        [Tooltip("The roots of such a tree under the cave's ceiling: the piece between the first and the last one.")]
         public Voxel Roots;
+
+        [Tooltip("The first piece of roots longer than one voxel, at the ceiling; empty: as between.")]
+        public Voxel RootsBase;
+
+        [Tooltip("The last piece of the roots, the only one of roots one voxel long; empty: as between.")]
+        public Voxel RootsTip;
 
         [Tooltip("The rock of the dolines' ribs, rims and shafts.")]
         public Voxel DolineRock;
