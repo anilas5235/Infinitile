@@ -257,7 +257,7 @@ def _reeds():  # straight stems with dark cattail heads, strap leaves with short
 
 # The leaves of the tall reeds' top: (stem x, foot y, side, length, how far the tip leans out, width, back)
 _TALL_REED_LEAVES = ((40, 126, -1, 86, 21, 9.5, True), (88, 106, 1, 72, 21, 9.5, True), (64, 118, -1, 84, 14, 9.5, False),
-                     (64, 88, 1, 48, 13, 9, False), (40, 92, -1, 34, 11, 8, False), (88, 126, 1, 62, 13, 9, False))
+                     (64, 88, 1, 48, 13, 9, False), (40, 95, -1, 37, 11, 8, False), (88, 126, 1, 62, 13, 9, False))
 
 
 def _tall_reeds(top):

@@ -502,6 +502,32 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A plant that goes on above its liquid: the block of its stem that breaks the surface has the light of the dry
+        ///     part above and no caustics, so no band shows between the surface and the block's top. The blocks below it, and a
+        ///     plant that ends in its liquid, stay lit under water.
+        /// </summary>
+        [Test]
+        public void BuildPoints_PlantsThatBreakTheSurface_TakeTheLightAbove(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort stem = registry.InLiquidOf(registry.GetIdOrThrow("std:ReedsTall")), top = registry.GetIdOrThrow("std:ReedsTallTop");
+            (int, int, int, ushort)[] light ={ (0, 0, 0, 0xB000), (0, 1, 0, 0xD000) };
+
+            RawPoint[] reed = BuildBlocks(registry, (int)MeshLayer.Foliage, light, (0, 0, 0, stem), (0, 1, 0, stem), (0, 2, 0, top));
+            float bed = reed.Min(p => p.Y);
+            Assert.AreEqual(3, reed.Select(p => p.Y).Distinct().Count(), "three parts");
+            foreach (RawPoint p in reed){
+                bool under = p.Y == bed;
+                Assert.AreEqual(under, p.Caustics, $"caustics {p.Y - bed} above the bed");
+                Assert.AreEqual(under ? 0xBBBBu : 0xFFFFu, p.E & 0xFFFF, $"sky light {p.Y - bed} above the bed");
+            }
+
+            foreach (RawPoint p in BuildBlocks(registry, (int)MeshLayer.Foliage, light, (0, 0, 0, stem), (0, 1, 0, stem))){
+                Assert.IsTrue(p.Caustics, "a plant that ends in its liquid");
+                Assert.AreEqual(p.Y == bed ? 0xBBBBu : 0xDDDDu, p.E & 0xFFFF, "its own light");
+            }
+        }
+
+        /// <summary>
         ///     The GPU render definition of every id carries its base voxel (PointBuilder.compute compares base voxels,
         ///     so turned variants of one see-through block or liquid count as the same block).
         /// </summary>

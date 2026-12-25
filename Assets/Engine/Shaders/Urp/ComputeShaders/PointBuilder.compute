@@ -403,15 +403,26 @@ uint4 raise_block_light(uint4 corners, uint level)
     return sky | r << 8 | g << 4 | b;
 }
 
+// An in-liquid plant whose next part stands dry in the block above (parts of one plant share their random offset). Its
+// block reaches a little over the liquid's surface, so it takes the light of the part above and no caustics; else the
+// strip between the surface and the block's top shows as a band on the stem.
+bool goes_on_above(in VoxelDef def, uint cell_above)
+{
+    VoxelDef above = get_voxel_def(cell_id(cell_above));
+    return def.InLiquid != 0u && above.InLiquid == 0u && above.Liquid == 0u && above.RandomOffset != 0u &&
+        above.RandomOffset == def.RandomOffset && above.MeshLayer == def.MeshLayer;
+}
+
 // inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light). An inset quad
 // (QUAD_FLAG_INSET: the top of a snow layer or a slab) always takes smooth light and ambient occlusion: around the
 // voxel's own cell when that holds light (a snow layer), as Minecraft does for faces inside the block, else around the
 // cell in front, as a face (an opaque slab, whose cell holds none)
 // liquid_top: the voxel is the top layer of a liquid (is_liquid_top)
 // liquid_step: the face reaches down to a lower liquid surface (is_liquid_step)
+// breaks_surface: the quads of a plant that goes on above its liquid (goes_on_above)
 // offset: added to the point position (plant_offset for the always-drawn quads of a RandomOffset voxel, else 0)
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
-               bool liquid_top, bool liquid_step, float3 offset)
+               bool liquid_top, bool liquid_step, bool breaks_surface, float3 offset)
 {
     for (uint i = 0u; i < quadRange.y; i++)
     {
@@ -455,10 +466,10 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         }
 
         // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
-        // stands in water (a sea plant); never the liquid's own faces
+        // stands in water (a sea plant); never the liquid's own faces, nor a plant that breaks the surface
         VoxelDef lit_from = face_def(myDef);
         if (inner_light_value == NO_INNER_LIGHT || inset) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
-        set_caustics(packed, myDef.Liquid == 0u && casts_caustics(lit_from));
+        set_caustics(packed, myDef.Liquid == 0u && !breaks_surface && casts_caustics(lit_from));
 
         set_ao(packed, ao_mask);
         set_volume_fog(packed, myDef.VolumeFog);
@@ -534,7 +545,11 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
             // The registry lays out the unturned quads and then their three quarter turns, each set always.y long
             if ((myDef.RandomOffset & RANDOM_ROTATION_BIT) != 0u) always.x += (h >> 12 & 3u) * always.y;
         }
-        add_quads(in_chunk_pos, partitionWS, myDef, always, inner_light(in_chunk_pos, cell), own_top, false, offset);
+        int3 above_pos = in_chunk_pos + int3(0, 1, 0);
+        uint cell_above = get_voxel_safe(above_pos);
+        bool breaks_surface = goes_on_above(myDef, cell_above);
+        uint light = breaks_surface ? inner_light(above_pos, cell_above) : inner_light(in_chunk_pos, cell);
+        add_quads(in_chunk_pos, partitionWS, myDef, always, light, own_top, false, breaks_surface, offset);
     }
 
     // Check 6 neighbors for face exposure
@@ -546,10 +561,10 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
 
         if (should_render_face(myDef, otherDef, dir))
             add_quads(in_chunk_pos, partitionWS, myDef, get_voxel_quad_indices(myDef, dir), NO_INNER_LIGHT, own_top,
-                      is_liquid_step(myDef, neighbor_chunk_pos, dir), 0);
+                      is_liquid_step(myDef, neighbor_chunk_pos, dir), false, 0);
         if (in_liquid && should_render_face(liquidDef, otherDef, dir))
             add_quads(in_chunk_pos, partitionWS, liquidDef, get_voxel_quad_indices(liquidDef, dir), NO_INNER_LIGHT,
-                      liquid_top, is_liquid_step(liquidDef, neighbor_chunk_pos, dir), 0);
+                      liquid_top, is_liquid_step(liquidDef, neighbor_chunk_pos, dir), false, 0);
     }
 }
 
