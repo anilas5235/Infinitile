@@ -341,6 +341,30 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1f, Corners(model.Stretched(2).Bake()[0].Quad)[0].y);
         }
 
+        /// <summary>
+        ///     <c>top</c> changes nothing but the upper corners: every shipped model bakes to the same quads, bit for bit,
+        ///     when its boxes name their own upright top.
+        /// </summary>
+        [Test]
+        public void Top_OfAnUprightBox_BakesTheSameQuads(){
+            int boxes = 0;
+            foreach (TextAsset asset in Resources.LoadAll<TextAsset>(ModelPath.TrimEnd('/'))){
+                if (!asset.text.Contains("\"elements\"")) continue;
+                VoxelModel model = VoxelModel.Parse(asset.text, asset.name);
+                // unturned boxes lying against each other hide faces by their plain form (FloorHeight, covered faces)
+                List<ModelElement> named = model.Elements.Select(e => {
+                    if (e.Top.HasValue || !e.IsTurned || math.any(e.From >= e.To)) return e;
+                    boxes++;
+                    return new ModelElement(e.From, e.To, e.Rotations, e.Faces, new float4(e.From.xz, e.To.xz));
+                }).ToList();
+                VoxelModel twin = new(model.Name, named, model.AmbientOcclusion, model.RandomRotation, model.CutAtWall);
+                QuadDef[] expected = model.Bake().Select(b => b.Quad).ToArray(), actual = twin.Bake().Select(b => b.Quad).ToArray();
+                CollectionAssert.AreEqual(expected, actual, asset.name);
+            }
+
+            Assert.Greater(boxes, 0);
+        }
+
         [TestCase("[4, 2, 12]", "[16, 8, 16]")]
         [TestCase("[12, 2, 4, 14]", "[16, 8, 16]")]
         [TestCase("[4, 2, 40, 14]", "[16, 8, 16]")]
