@@ -44,7 +44,7 @@ namespace Engine.Tests.EditMode{
             _graph = r.Graph;
             _ids = new FixtureVoxelIds();
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
-            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, inLiquidOf: _ids.InLiquidOf);
             _worldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
             _layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
@@ -157,6 +157,10 @@ namespace Engine.Tests.EditMode{
 
                 if (rule.SpeciesVoxel && rule.SpeciesVoxel.name == "Reeds" && rule.RequiresBankGround)
                     Assert.GreaterOrEqual(rule.MinHeightAboveWater, -1, $"{what}: bank reeds stand in water at most 1 deep");
+                if (rule.SpeciesVoxel && rule.SpeciesVoxel.name == "Reeds"){
+                    Assert.AreEqual(("ReedsTall", "ReedsTallTop"), (rule.TallVoxel ? rule.TallVoxel.name : null, rule.TallTopVoxel ? rule.TallTopVoxel.name : null), $"{what}: the tall form");
+                    Assert.GreaterOrEqual(rule.MinHeightAboveWater, biome.name == "Swamp" ? -2 : -1, $"{what}: tall reeds in shallow water only");
+                }
             }
 
             CollectionAssert.AreEquivalent(new[]{ "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest", "Taiga", "Savanna", "Jungle", "Swamp", "Desert" }, bank, "the biomes with bank flora");
@@ -211,19 +215,61 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(shoreSand, shore / 2, "sea shores keep their sand");
         }
 
+        /// <summary>The reeds of one column: none, the short plant, or the tall form with its lower part, in-water part and top.</summary>
+        private enum Reed{
+            None,
+            Short,
+            TallOnLand,
+            TallInWater
+        }
+
         /// <summary>
-        ///     Outside the Swamp's own reeds (on any ground and floating on deeper water), every reed stands on a bank column
-        ///     or sits on water at most one deep; every lily pad sits on the water surface over water one to three deep; both
-        ///     grow on the river chunks. On the river and the shore chunks no reed and no lily pad lies in the coast band
-        ///     (bank ground is inland, DEC-785).
+        ///     The reeds on column (x, z) and the rules they break: short reeds stand on dry ground; the tall form stands on the
+        ///     floor of water at most <paramref name="deepest" /> deep and reaches 1 or 2 blocks above it, or is two blocks tall
+        ///     right at the water (DEC-1064…1067). No part lies anywhere else.
+        /// </summary>
+        private Reed ReedAt(DensityProbeResult p, int x, int z, int deepest, out int above, out string error){
+            int tall = _ids.ByName("std:ReedsTall"), top = _ids.ByName("std:ReedsTallTop"), wet = _ids.InLiquidOf((ushort)tall);
+            int reeds = _ids.ByName("std:Reeds"), col = x * Size + z, ground = p.Heightmap[col], level = _worldGen.WaterLevel;
+            int first = p.Voxels[col * Height + ground + 1], depth = math.max(0, level - 1 - ground), y = ground + 1;
+            above = 0;
+            error = null;
+            if (first == reeds){
+                if (depth > 0) error = "short reeds in the water";
+                y++;
+            }
+            else if (first == tall || first == wet){
+                for (; p.Voxels[col * Height + y] == (y < level ? wet : tall); y++){ }
+                if (p.Voxels[col * Height + y] != top) error = $"no top at y {y}";
+                above = y - math.max(ground, level - 1);
+                if (above < 1 || above > 2 || depth == 0 && above != 2) error = $"{above} blocks high over water {depth} deep";
+                if (depth > deepest) error = $"in water {depth} deep";
+                if (depth == 0 && !AtEdge(p, x, z, 1)) error = "tall away from the water";
+                y++;
+            }
+
+            for (int k = y; k < math.min(Height, ground + 6); k++)
+                if (p.Voxels[col * Height + k] is var id && (id == reeds || id == tall || id == wet || id == top)) error = $"a loose reed part at y {k}";
+            return first == reeds ? Reed.Short : first == tall || first == wet ? depth > 0 ? Reed.TallInWater : Reed.TallOnLand : Reed.None;
+        }
+
+        /// <summary>Swamp chunks with water two deep, found once by a scan of the shipped world.</summary>
+        private static readonly int2[] SwampChunks ={ new int2(0, 0) };
+
+        /// <summary>
+        ///     Reeds stand on the ground, never on the water: short on land, tall in water at most one deep (two in the Swamp) and
+        ///     for about a third right at the water (DEC-1064…1067). Outside the Swamp, whose own reeds also grow off the banks,
+        ///     they stand on bank columns. Every lily pad sits on the water surface over water one to three deep. On the river and
+        ///     the shore chunks no reed and no lily pad lies in the coast band (bank ground is inland, DEC-785).
         /// </summary>
         [Test]
-        public void BankPlants_StandOnBanksAndShallowWater(){
-            int reeds = _ids.ByName("std:Reeds"), lily = _ids.ByName("std:LilyPad"), water = _ids.ByName("std:Water");
+        public void BankPlants_StandOnBanksAndInShallowWater(){
+            int lily = _ids.ByName("std:LilyPad"), water = _ids.ByName("std:Water");
             int swamp = _layout.IdOf("Swamp"), level = _worldGen.WaterLevel;
             List<string> failures = new();
-            int reedCount = 0, lilyCount = 0;
-            foreach (int2 chunk in _rivers.Concat(_coasts)){
+            int lilyCount = 0, twoAbove = 0, edgeShort = 0;
+            int[] count = new int[4];
+            foreach (int2 chunk in _rivers.Concat(_coasts).Concat(SwampChunks)){
                 DensityProbeResult p = Probe(chunk);
                 float[] c = Continentalness(chunk);
                 for (int x = 0; x < Size; x++)
@@ -233,32 +279,63 @@ namespace Engine.Tests.EditMode{
                     int4 blend = p.BlendBiomes[col];
                     float4 w = p.BlendWeights[col];
                     bool nearSwamp = math.any((blend == swamp) & (w > 0f));
-                    for (int y = top + 1; y < math.min(Height, top + 4); y++){
-                        int id = p.Voxels[col * Height + y];
-                        string where = $"chunk {chunk}, column ({x}, {z}), y {y}, top {top}";
-                        if ((id == lily || id == reeds && !nearSwamp) && c[col] < CoastEdge - Margin)
-                            failures.Add($"{where}: {_ids.Name(id)} in the coast band, C {c[col]:F3}");
-                        if (id == lily){
-                            lilyCount++;
-                            if (y != level || p.Voxels[col * Height + y - 1] != water || level - 1 - top > 3)
-                                failures.Add($"{where}: lily pad not on the surface of water 1–3 deep");
-                        }
-                        else if (id == reeds && !nearSwamp){
-                            reedCount++;
-                            int above = top - (level - 1);
-                            bool onGround = y == top + 1 && above >= 0;
-                            bool onShallow = y == level && above == -1;
-                            if (!(onGround || onShallow) || above >= FloraPass.BankHeight || !NearWet(p, x, z, FloraPass.BankReach))
-                                failures.Add($"{where}: reeds off the bank");
-                        }
+                    string where = $"chunk {chunk}, column ({x}, {z}), top {top}";
+                    Reed reed = ReedAt(p, x, z, nearSwamp ? 2 : 1, out int above, out string error);
+                    if (error != null) failures.Add($"{where}: {error}");
+                    count[(int)reed]++;
+                    if (reed == Reed.TallInWater && above == 2) twoAbove++;
+                    if (reed == Reed.Short && AtEdge(p, x, z, 1)) edgeShort++;
+                    if (reed != Reed.None && !nearSwamp){
+                        if (c[col] < CoastEdge - Margin) failures.Add($"{where}: reeds in the coast band, C {c[col]:F3}");
+                        if (top - (level - 1) >= FloraPass.BankHeight || !NearWet(p, x, z, FloraPass.BankReach)) failures.Add($"{where}: reeds off the bank");
+                    }
+
+                    for (int y = top + 1; y < math.min(Height, top + 5); y++){
+                        if (p.Voxels[col * Height + y] != lily) continue;
+                        lilyCount++;
+                        if (c[col] < CoastEdge - Margin) failures.Add($"{where}: lily pad in the coast band, C {c[col]:F3}");
+                        if (y != level || p.Voxels[col * Height + y - 1] != water || level - 1 - top > 3)
+                            failures.Add($"{where}: lily pad not on the surface of water 1–3 deep");
                     }
                 }
             }
 
-            TestContext.WriteLine($"reeds {reedCount}, lily pads {lilyCount}");
+            int inWater = count[(int)Reed.TallInWater], onLand = count[(int)Reed.TallOnLand];
+            TestContext.WriteLine($"shore columns with reeds: short {count[(int)Reed.Short]}, tall on land {onLand} (short at the edge {edgeShort}), in water {inWater}, " +
+                                  $"of them two above {twoAbove}; lily pads {lilyCount}");
             Assert.IsEmpty(failures, $"{failures.Count} bank plants:\n" + string.Join("\n", failures.Take(12)));
-            Assert.Greater(reedCount, 0, "reeds grow along the rivers");
+            Assert.Greater(inWater, 40, "tall reeds stand in the shallows");
+            Assert.That((float)twoAbove / inWater, Is.InRange(0.1f, 0.4f), "about a quarter reaches two blocks above the water");
+            Assert.That((float)onLand / math.max(1, onLand + edgeShort), Is.InRange(0.18f, 0.5f), "about a third at the edge is tall");
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
+        }
+
+        [Test]
+        [Explicit]
+        public void TmpReedScan(){
+            Dictionary<string, (int n, string s)> best = new();
+            for (int cx = -150; cx <= 150; cx += 10)
+            for (int cz = -150; cz <= 150; cz += 10){
+                DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, new int2(cx, cz) * Size);
+                int[] n = new int[3];
+                int2 sum = 0;
+                string biome = null;
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    if (p.Heightmap[x * Size + z] < 0) continue;
+                    if (ReedAt(p, x, z, 9, out _, out _) != Reed.TallInWater) continue;
+                    n[math.min(2, _worldGen.WaterLevel - 1 - p.Heightmap[x * Size + z])]++;
+                    sum += new int2(x, z);
+                    biome = _layout.Biomes[p.Surface[x * Size + z]].Name;
+                }
+
+                int all = n[1] + n[2];
+                if (all > 0 && (!best.TryGetValue(biome, out (int n, string s) b) || b.n < all))
+                    best[biome] = (all, $"reedscan {biome} chunk ({cx}, {cz}) one deep {n[1]}, two deep {n[2]}, centre {new int2(cx, cz) * Size + sum / all}");
+                p.Dispose();
+            }
+
+            foreach ((int n, string s) b in best.Values) TestContext.WriteLine(b.s);
         }
 
         /// <summary>A desert lake, a wide river, a narrow river and a small lake: the 4 × 4 chunks around each.</summary>
@@ -286,12 +363,13 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Desert lakes and rivers (DEC-1069…1071): the damp soil lies only within three columns of the water's edge (one at
         ///     narrow water) and two under it, on about half of a wide shore and less of a narrow one, hardly ever as a single
-        ///     block. Reeds and grass stand on the ground, in groups, more on wide shores.
+        ///     block. Reeds and grass stand on the ground (reeds also in the shallows), in groups, more on wide shores.
         /// </summary>
         [Test]
         public void DesertShores_HaveDampRunsAndPlantGroups(){
             int loess = _ids.ByName("std:Loess"), surfaceY = _worldGen.WaterLevel - 1;
-            int[] plants ={ _ids.ByName("std:Reeds"), _ids.ByName("std:GrassFTall"), _ids.ByName("std:GrassF") };
+            int[] plants ={ _ids.ByName("std:Reeds"), _ids.ByName("std:ReedsTall"), _ids.ByName("std:GrassFTall"), _ids.ByName("std:GrassF") };
+            int[] grass ={ _ids.ByName("std:GrassFTall"), _ids.ByName("std:GrassF") };
             int[] logs ={ _ids.ByName("std:LogPalm") };
             List<string> failures = new();
             int[] shore = new int[2], damp = new int[2], planted = new int[2];
@@ -309,9 +387,11 @@ namespace Engine.Tests.EditMode{
                     if (top < 0 || top > surfaceY + 8 || !Named(p.Surface[col], "Desert") || c[col] < CoastEdge + Margin) continue;
                     string where = $"chunk {chunk}, column ({x}, {z}), top {top}";
                     bool soil = p.Voxels[col * Height + top] == loess, wet = p.PaddedWetAt(x, z), wide = Wide(p, x, z);
+                    ReedAt(p, x, z, 1, out _, out string reedError);
+                    if (reedError != null) failures.Add($"{where}: {reedError}");
                     for (int y = top + 1; y < top + 3; y++){
                         int id = p.Voxels[col * Height + y];
-                        if (plants.Contains(id) && y != top + 1) failures.Add($"{where}: {_ids.Name(id)} not on the ground");
+                        if (grass.Contains(id) && y != top + 1) failures.Add($"{where}: {_ids.Name(id)} not on the ground");
                         if (logs.Contains(id) && y == top + 1){
                             palms.Add(chunk * Size + new int2(x, z));
                             if (top <= surfaceY) failures.Add($"{where}: a palm at the water line");

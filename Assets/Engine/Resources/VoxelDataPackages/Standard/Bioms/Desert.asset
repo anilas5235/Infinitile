@@ -117,7 +117,7 @@ MonoBehaviour:
     Probability: 0.12
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: 0
+    MinHeightAboveWater: -1
     RequiresWaterGround: 0
     StopsAtTreeLine: 0
     RequiresSoil: 1
@@ -134,6 +134,8 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 466912d6d4209014096d5dcfcf466b37, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
@@ -192,7 +194,7 @@ MonoBehaviour:
     Probability: 0.08
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: 0
+    MinHeightAboveWater: -1
     RequiresWaterGround: 0
     StopsAtTreeLine: 0
     RequiresSoil: 1
@@ -209,6 +211,8 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
@@ -234,6 +238,8 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 466912d6d4209014096d5dcfcf466b37, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
@@ -267,7 +273,7 @@ MonoBehaviour:
     Probability: 0.12
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: 0
+    MinHeightAboveWater: -1
     RequiresWaterGround: 0
     StopsAtTreeLine: 0
     RequiresSoil: 1
@@ -284,6 +290,8 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
