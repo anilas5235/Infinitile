@@ -91,6 +91,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>What <see cref="Compare" /> found of the rivers in a block of chunks.</summary>
         private struct Tally{
+            /// <summary>The lowest voxel with water of a river.</summary>
+            public int Lowest;
+
             public int Water, Leaks, Seams, Under, Lava, Capped, Opened, Filled, Banks;
 
             /// <summary>Columns with new rock over four open blocks or more, at a chunk's edge and inside; the place with the most of them round it.</summary>
@@ -118,7 +121,7 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig bare = cfg;
             bare.Caves.RiverChance = 0f;
             Dictionary<int2, (byte[] with, byte[] without)> chunks = new();
-            Tally t = new(){ Levels = new HashSet<int>(), Bars = new List<int3>(), Where = "" };
+            Tally t = new(){ Lowest = H, Levels = new HashSet<int>(), Bars = new List<int3>(), Where = "" };
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 using DensityProbeResult a = DensityProbe.Run(_graph, cfg, new int2(x, z) * N, DensityChunk.PassTerrain);
@@ -166,6 +169,7 @@ namespace Engine.Tests.EditMode{
 
                     if (now != CavePass.Flooded) continue;
                     t.Water++;
+                    t.Lowest = math.min(t.Lowest, y);
                     // Open: a cave's air, or the sky over the sea.
                     bool Open(int3 q) => At(q, true) == 2 || At(q, true) == 0 && q.y >= sea;
                     if (Open(p - new int3(0, 1, 0)) || At(p - new int3(0, 1, 0), true) == 3) t.Under++;
@@ -202,6 +206,7 @@ namespace Engine.Tests.EditMode{
                 string text = $"seed {seed}, circle {(int2)centre} radius {radius:0}, best at ({place.At.x}, {place.Top}, {place.At.y}): {columns} columns, {t}";
                 TestContext.WriteLine(text);
                 Assert.Greater(t.Water, 0, text);
+                Assert.Greater(t.Lowest, _configs[seed].Caves.GeodeMaxY + ChunkJob.GeodeReach, "SeamProbe knows no river, so none may run beside a geode: " + text);
                 // Where the level steps, a dam does.
                 if (t.Levels.Count > 1) Assert.Greater(t.Dams, 0, text);
                 if (t.Faults > 0) bad.Add(text);

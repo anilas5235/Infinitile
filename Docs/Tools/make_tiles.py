@@ -6,6 +6,7 @@ Usage: python Docs/Tools/make_tiles.py <project root> <out dir>
 Writes every tile and a contact sheet (_sheet.png) to <out dir>; copy the tiles you want into KenneyDerived. The opaque
 leaves_* tiles are generated but not in the project (the leaf voxels use the *_transparent ones)."""
 import sys, os, colorsys, random, math
+from collections import Counter
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 
 ROOT, OUT = sys.argv[1], sys.argv[2]
@@ -2162,6 +2163,68 @@ for _n, _c in {'amethyst': [(272, .50, .90), (277, .60, .62), (270, .30, 1.), (2
                'citrine': [(45, .62, 1.), (37, .80, .84), (49, .40, 1.), (43, .68, .96), (34, .84, .58)],
                'celestine': [(196, .36, 1.), (203, .54, .82), (191, .20, 1.), (198, .42, .95), (206, .58, .58)]}.items():
     tiles[f'crystal_{_n}_cluster'] = pointed_cluster(box_shapes.LAYOUTS[f'{_n.capitalize()}Cluster'], *(hsv(*c) for c in _c))
+
+
+# --- Limestone ores (voxel session 2026-12-25, DEC-1086…1088) ------------------------------------------------------
+# The eleven ores for karst caves: the ore shapes on the unchanged Limestone tile, so the block vanishes in a limestone
+# wall except for its ore. Shapes and colours of the stone versions; silver (S1, its pale tone was as bright as the
+# limestone: a near-white band over a steel side) and iron (I1, a deeper rust brown) get their own.
+def ore_on_clean(ore, base, new_base, face=None):
+    """ore_on() for a ground far from the ore tile's own rock: the soft edge pixels of the shapes are a mix of ore and old
+    rock, which would leave a rim of the old rock's colour. Each is split into its share of the nearest flat ore colour
+    and mixed again with the new ground."""
+    o = load(ore); b = load(base); po, pb = o.load(), b.load(); w, h = o.size
+    faces, shade = {}, {}
+    for y in range(h):
+        for x in range(w):
+            co, cb = po[x, y][:3], pb[x, y][:3]
+            if sum(abs(p - q) for p, q in zip(co, cb)) <= 10: continue
+            ho, so, vo = colorsys.rgb_to_hsv(*[c / 255 for c in co]); hb, sb, vb = colorsys.rgb_to_hsv(*[c / 255 for c in cb])
+            if min(abs(ho - hb), 1 - abs(ho - hb)) * 360 < 15 and abs(so - sb) < .07 and vo <= vb + .01: shade[x, y] = vo / max(vb, 1e-3)
+            else: faces[x, y] = co
+    side = lambda x, y: {shade[q] for q in ((x, y + 1), (x + 1, y), (x - 1, y)) if q in shade}
+    for x, y in [(x, y) for x, y in faces if (x, y + 1) not in faces and (x, y + 1) not in shade and side(x, y + 1)]:
+        faces[x, y + 1] = po[x, y + 1][:3]  # an edge pixel whose mix of ore and shade happens to match the rock
+    flat = {c for c, n in Counter(faces.values()).items() if n >= 40}
+    def between(c, p, q):  # c is a mix of the ore's own two tones
+        v = [i - j for i, j in zip(p, q)]; k = sum(i * (j - l) for i, j, l in zip(v, c, q)) / sum(i * i for i in v)
+        return 0 < k < 1 and sum((l + k * i - j) ** 2 for i, j, l in zip(v, c, q)) < 12
+    n = new_base.convert('RGBA').copy(); pn = n.load()
+    for (x, y), f in shade.items(): pn[x, y] = tuple(min(255, round(c * f)) for c in pn[x, y][:3]) + (255,)
+    pure = Image.new('RGBA', o.size, (0, 0, 0, 0)); pp = pure.load(); share = {}
+    for (x, y), c in faces.items():
+        near = [(x + i, y + j) for i in range(-2, 3) for j in range(-2, 3)]
+        best = (1e9, c, 1.0, 1.0)
+        by = {faces[q] for q in near if q in faces and faces[q] in flat}
+        for p in {c} if c in flat or any(between(c, p, q) for p in by for q in by if p != q) else by:
+            for f in side(x, y) or {1.0}:  # the ground beside the edge, lit or in the shape's shade
+                g = [i * f for i in pb[x, y][:3]]; v = [i - j for i, j in zip(p, g)]
+                k = max(0, min(1, sum(i * (j - l) for i, j, l in zip(v, c, g)) / (sum(i * i for i in v) or 1)))
+                e = sum((l + k * i - j) ** 2 for i, j, l in zip(v, c, g))
+                if e < best[0]: best = (e, p, k, f)
+        pp[x, y] = best[1] + (255,); share[x, y] = best[2:]
+    if face: pure = face(pure)
+    pp = pure.load()
+    for (x, y), (k, f) in share.items(): pn[x, y] = tuple(round(k * i + (1 - k) * f * j) for i, j in zip(pp[x, y][:3], pn[x, y][:3])) + (255,)
+    return n
+
+
+def two_tones(light, dark):
+    """The ore's flat tones in new colours: the lighter band `light`, the lower side `dark`, tones between them mixed."""
+    def f(im):
+        q = im.copy(); p = q.load(); L = [sum(c[:3]) for c in im.get_flattened_data() if c[3]]; lo, hi = min(L), max(L)
+        for y in range(q.height):
+            for x in range(q.width):
+                if p[x, y][3]:
+                    k = (sum(p[x, y][:3]) - lo) / max(1, hi - lo)
+                    p[x, y] = tuple(round(k * i + (1 - k) * j) for i, j in zip(light, dark)) + (255,)
+        return q
+    return f
+
+
+LIMESTONE_FACE = {'silver': two_tones((226, 236, 242), (134, 154, 170)), 'iron': two_tones((190, 122, 70), (162, 98, 54))}
+for n, (ore, base, face) in ORES.items():
+    tiles[f'limestone_{n}'] = ore_on_clean(ore, base, tiles['limestone'], LIMESTONE_FACE.get(n, face))
 
 
 for name, im in tiles.items():
