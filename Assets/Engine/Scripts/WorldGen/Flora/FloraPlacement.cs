@@ -169,21 +169,25 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     least gap between the patches of two cells. The patch is a square without its corners, so no two of its columns
         ///     lie further apart than the largest template spacing (5) and it holds one group.
         /// </summary>
-        internal const int GroupPatch = 5, GroupGap = 11;
+        internal const int GroupPatch = 5, GroupGap = 11, GroupSlope = 3;
 
         /// <summary>
-        ///     World column <paramref name="p" /> lies in the patch of its cell of <paramref name="cell" /> blocks:
-        ///     <see cref="GroupPatch" /> columns wide, at a hashed place at least <see cref="GroupGap" /> columns from the next
-        ///     cell's. Every row of cells is shifted by a hash of its own, so the patches form no grid.
+        ///     World column <paramref name="p" /> lies in the patch of a group cell of <paramref name="cell" /> blocks:
+        ///     <see cref="GroupPatch" /> columns wide, at least <see cref="GroupGap" /> columns from the next one's. The cells lie
+        ///     in rows that rise by <see cref="GroupSlope" /> sixteenths, each shifted along x by a hash of its own, so neither a
+        ///     grid nor a band without patches shows along a straight bank. Rows stand 3 further apart than the cells of one,
+        ///     which is what the slope takes away between two patches.
         /// </summary>
         internal static bool InGroupPatch(int2 p, int cell, uint seed){
             cell = math.max(cell, GroupPatch + GroupGap);
-            int row = (int)math.floor((float)p.y / cell);
-            p.x += (int)(Hash.Hash32(row, cell, seed, HashSalts.FloraGroupCell) % (uint)cell);
-            int2 c = new((int)math.floor((float)p.x / cell), row), o = p - c * cell;
-            uint h = Hash.Hash32(c.x, c.y, seed, HashSalts.FloraGroupCell), room = (uint)(cell - GroupPatch - GroupGap + 1);
-            int2 from = new((int)((h & 0xFFFF) % room), (int)((h >> 16) % room));
-            o -= from;
+            int rows = cell + GroupSlope;
+            // The patch's own height comes from its first column, at most one below this column's.
+            int row = (int)math.floor((float)(p.y - (p.x * GroupSlope >> 4) + 1) / rows);
+            int shift = (int)(Hash.Hash32(row, cell, seed, HashSalts.FloraGroupCell) % (uint)cell);
+            int along = (int)math.floor((float)(p.x + shift) / cell);
+            uint h = Hash.Hash32(along, row, seed, HashSalts.FloraGroupCell), room = (uint)(cell - GroupPatch - GroupGap + 1);
+            int x = along * cell - shift + (int)((h & 0xFFFF) % room);
+            int2 o = p - new int2(x, row * rows + (x * GroupSlope >> 4) + (int)((h >> 16) % room));
             if (!math.all(o >= 0 & o < GroupPatch)) return false;
             return !math.all(o == 0 | o == GroupPatch - 1);
         }

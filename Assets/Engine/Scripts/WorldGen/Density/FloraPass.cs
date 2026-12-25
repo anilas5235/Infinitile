@@ -803,7 +803,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 // A sunk rock may have taken the ground.
                 if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 int top = !wades ? t + 2 : level + (Hash.Hash01(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, HashSalts.FloraStackHeight) < TallerShare ? 1 : 0);
+                // Under a leaf the plant in water stays one block lower.
                 if (PutTall(vox, x, z, t + 1, level, top, d, cfg, covers, coverCount, stampTop) ||
+                    wades && top > level && PutTall(vox, x, z, t + 1, level, level, d, cfg, covers, coverCount, stampTop) ||
                     !wades && Put(vox, x, t + 1, z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
             }
 

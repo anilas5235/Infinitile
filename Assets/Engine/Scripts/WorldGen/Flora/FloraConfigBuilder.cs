@@ -107,6 +107,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 def.floraRuleStart = rules.Count;
                 float cumulative = 0f, groupSum = 0f;
                 int shoreRules = 0;
+                bool bankInside = false;
                 if (biome.FloraRules != null){
                     for (int r = 0; r < biome.FloraRules.Count; r++){
                         FloraRule rule = biome.FloraRules[r];
@@ -215,6 +216,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                                 d.TallVoxel = voxelId?.Invoke(rule.TallVoxel) ?? 0;
                                 d.TallTopVoxel = voxelId?.Invoke(rule.TallTopVoxel) ?? 0;
                                 d.TallWetVoxel = inLiquidOf?.Invoke(d.TallVoxel) ?? 0;
+                                if (inLiquidOf != null && d.TallWetVoxel == 0)
+                                    Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}): {rule.TallVoxel.name} has no in-water form, so the plant does not stand in water.", owner);
                                 byte cls = FloraVoxelClass.Of(rule.TallVoxel.meshLayer, rule.TallVoxel.collision);
                                 classes[d.TallVoxel] = classes[d.TallTopVoxel] = cls;
                                 if (d.TallWetVoxel != 0) classes[d.TallWetVoxel] = cls;
@@ -227,7 +230,9 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0) cfg.FloraFootBelt = true;
                         if (d.Influence > 0f) def.floraDensity = 1;
                         // The bank rules at the end of the list.
-                        shoreRules = (d.PositionChecks & FloraRuleDef.CheckBank) != 0 ? shoreRules + 1 : 0;
+                        bool bank = (d.PositionChecks & FloraRuleDef.CheckBank) != 0;
+                        bankInside |= !bank && shoreRules > 0;
+                        shoreRules = bank ? shoreRules + 1 : 0;
                         if (d.GroupCell > 0) groupSum += d.Probability;
                         rules.Add(d);
                     }
@@ -235,8 +240,13 @@ namespace Engine.Scripts.WorldGen.Flora{
 
                 // Rules that sum above 1 are scaled down together: then the bank rules at the end of the list join the roll
                 // only at the shore. A group rule counts only in its few patches.
-                if (cumulative > 1f && templates && def.floraDensity != 0) def.floraShoreRules = shoreRules;
-                float rolled = cumulative - groupSum;
+                if (cumulative > 1f && templates && def.floraDensity != 0){
+                    def.floraShoreRules = shoreRules;
+                    if (bankInside)
+                        Debug.LogWarning($"{biome.name}: flora probabilities sum to {cumulative}, and some rules that need bank ground stand before other rules; move them to the end of the list, or they make the other plants rarer away from the water too.", owner);
+                }
+
+                float rolled = def.floraDensity != 0 ? cumulative - groupSum : cumulative;
                 if (rolled > 1f)
                     Debug.LogWarning($"{biome.name}: flora probabilities sum to {rolled}; rules past 1 are partly or never rolled.", owner);
                 def.floraRuleCount = rules.Count - def.floraRuleStart;

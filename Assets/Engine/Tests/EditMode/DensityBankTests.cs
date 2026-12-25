@@ -597,7 +597,9 @@ namespace Engine.Tests.EditMode{
             for (int j = i + 1; j < patches.Count; j++)
                 if (math.cmax(math.abs(patches[i][0] - patches[j][0])) < 24)
                     Assert.Greater(patches[i].SelectMany(a => patches[j].Select(b => math.cmax(math.abs(a - b)))).Min(), FloraPlacement.GroupGap, $"patches at {patches[i][0]} and {patches[j][0]}");
-            Assert.AreEqual((double)span * span / (step * step), inside.Count, 0.12 * span * span / (step * step), "one patch per cell");
+            double cells = (double)span * span / (step * (step + FloraPlacement.GroupSlope));
+            Assert.AreEqual(cells, inside.Count, 0.12 * cells, "one patch per cell");
+            Assert.Greater(inside.Select(p => p.Min(q => q.y) % (step + FloraPlacement.GroupSlope)).Distinct().Count(), step - 2, "a straight bank along x meets patches wherever it runs");
             Assert.Greater(inside.Select(p => (p.Min(q => q.x) % step + step) % step).Distinct().Count(), step / 2, "the patches lie on a grid");
         }
 
