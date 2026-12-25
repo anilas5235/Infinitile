@@ -133,10 +133,10 @@ in [reference.md](reference.md). In short:
   - anchor, ground layer, band and trunk columns inside the grid.
   - The flora padding (widest reach + largest spacing) must fit `DensityLayout.FloraRing` (16); with 8 + 5 it
     always does.
-- **What varies per placement** (AD-106, AD-107): outer leaves (leaves with air on a side) get holes, air beside or
-  above a leaf a bump, air under a leaf a hang, leaves the alt leaf. Only voxels whose class is leaves are touched,
-  so a reef or a boulder comes out exactly as drawn. The band repeats or drops trunk layers. Each roll hashes the
-  anchor's world column, so every chunk builds the same plant.
+- **What varies per placement** (AD-106, AD-107): outer leaves (leaves with air on a side, but none that a plant
+  hangs from) get holes, air beside or above a leaf a bump, air under a leaf a hang, leaves the alt leaf. Only
+  voxels whose class is leaves are touched, so a reef or a boulder comes out exactly as drawn. The band repeats or
+  drops trunk layers. Each roll hashes the anchor's world column, so every chunk builds the same plant.
 
 ## 5. Review
 
