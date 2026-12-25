@@ -87,14 +87,18 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     The cloud map: point filtered, repeating, two 8-bit channels. Red holds the steps of the cloud over the
-        ///     cell (0 = clear), green is 255 where the veil is.
+        ///     cell and how far the clear cells are from a cloud (<see cref="WithClearDistance" />), green is 255 where
+        ///     the veil is.
         /// </summary>
         public static Texture2D CreateMap(int size, uint seed){
-            byte[] levels = CreateLevels(size, seed);
-            bool[] veil = CreateVeil(size, seed);
-            var texels = new byte[levels.Length * 2];
-            for (int i = 0; i < levels.Length; i++){
-                texels[2 * i] = levels[i];
+            return CreateMap(WithClearDistance(CreateLevels(size, seed), size), CreateVeil(size, seed), size);
+        }
+
+        /// <summary>The map of the given red channel and veil.</summary>
+        internal static Texture2D CreateMap(byte[] red, bool[] veil, int size){
+            var texels = new byte[red.Length * 2];
+            for (int i = 0; i < red.Length; i++){
+                texels[2 * i] = red[i];
                 texels[2 * i + 1] = veil[i] ? (byte)255 : (byte)0;
             }
 
@@ -141,7 +145,7 @@ namespace Engine.Scripts.Render{
                 foreach (List<int> piece in Pieces(rest, true, size, cells)) thresholds.Enqueue((piece, threshold));
             }
 
-            int[] rim = RimDistance(cloud, size);
+            int[] rim = Distance(cloud, 4, size); // 1 at the rim
             var levels = new byte[cloud.Length];
             for (int i = 0; i < levels.Length; i++){
                 if (!cloud[i]) continue;
@@ -151,6 +155,23 @@ namespace Engine.Scripts.Render{
             }
 
             return levels;
+        }
+
+        /// <summary>
+        ///     The levels with every clear cell set to <see cref="MaxLevel" /> plus its distance to the nearest cloud in
+        ///     cells, diagonal steps counting as one, so the shader jumps over the clear square around it. A map
+        ///     without clouds stays 0.
+        /// </summary>
+        internal static byte[] WithClearDistance(byte[] levels, int size){
+            var clear = new bool[levels.Length];
+            for (int i = 0; i < clear.Length; i++) clear[i] = levels[i] == 0;
+            int[] distance = Distance(clear, 8, size);
+            var red = new byte[levels.Length];
+            for (int i = 0; i < red.Length; i++)
+                red[i] = clear[i] && distance[i] > 0
+                    ? (byte)Mathf.Min(MaxLevel + distance[i], byte.MaxValue)
+                    : levels[i];
+            return red;
         }
 
         /// <summary>
@@ -220,17 +241,20 @@ namespace Engine.Scripts.Render{
             return pieces;
         }
 
-        /// <summary>Steps over the four sides from each cloud cell to the nearest clear one, 1 at the rim, 0 when clear.</summary>
-        private static int[] RimDistance(bool[] cloud, int size){
-            var distance = new int[cloud.Length];
+        /// <summary>
+        ///     Steps from each cell that is set to the nearest one that is not, 0 for the others, over the four sides or
+        ///     with <paramref name="sides" /> = 8 over the corners too. All 0 when every cell is set.
+        /// </summary>
+        private static int[] Distance(bool[] cells, int sides, int size){
+            var distance = new int[cells.Length];
             var queue = new Queue<int>();
-            for (int i = 0; i < cloud.Length; i++)
-                if (!cloud[i]) queue.Enqueue(i);
+            for (int i = 0; i < cells.Length; i++)
+                if (!cells[i]) queue.Enqueue(i);
             while (queue.Count > 0){
                 int from = queue.Dequeue();
-                for (int side = 0; side < 4; side++){
+                for (int side = 0; side < sides; side++){
                     int i = Neighbour(from, side, size);
-                    if (!cloud[i] || distance[i] != 0) continue;
+                    if (!cells[i] || distance[i] != 0) continue;
                     distance[i] = distance[from] + 1;
                     queue.Enqueue(i);
                 }
@@ -239,16 +263,12 @@ namespace Engine.Scripts.Render{
             return distance;
         }
 
+        // the four sides of a cell, then its four corners
+        private static readonly int[] SideX = { 1, -1, 0, 0, 1, 1, -1, -1 }, SideY = { 0, 0, 1, -1, 1, -1, 1, -1 };
+
         // the cell next to a cell of the map, across the edges too; the size is a power of two
         private static int Neighbour(int cell, int side, int size){
-            int x = cell & (size - 1), y = cell / size;
-            switch (side){
-                case 0: x = (x + 1) & (size - 1); break;
-                case 1: x = (x - 1) & (size - 1); break;
-                case 2: y = (y + 1) & (size - 1); break;
-                default: y = (y - 1) & (size - 1); break;
-            }
-
+            int x = (cell + SideX[side]) & (size - 1), y = (cell / size + SideY[side]) & (size - 1);
             return y * size + x;
         }
 

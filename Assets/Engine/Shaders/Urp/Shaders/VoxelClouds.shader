@@ -4,7 +4,7 @@ Shader "Engine/VoxelClouds"
     // `_Step` blocks, each square cell `_CellSize` blocks wide with its own number of steps. The veil is a thin sheet at
     // `_VeilHeight`. Both come from a tiling cloud map (VoxelClouds.CreateMap, one texel per cell). A full-screen pass
     // right after the skybox (VoxelGlassFeature, LightMode VoxelClouds) marches each pixel's ray through the heap clouds
-    // cell by cell (2D DDA), shades the face it hits like a voxel face, and looks the veil up where the ray meets its
+    // cell by cell (2D DDA), jumping over clear sky as far as the map says, shades the face it hits like a voxel face, and looks the veil up where the ray meets its
     // height. Where a heap cloud is at least half opaque and in front of the terrain it writes its depth, so every
     // transparent drawn later (water, glass) sorts against it: one behind the cloud is hidden, one in front blends over
     // it. Terrain in front hides a cloud only as far as the terrain is not fogged, so fully fogged terrain shows the
@@ -16,7 +16,8 @@ Shader "Engine/VoxelClouds"
         _Step ("Height of one step (blocks)", Range(1, 16)) = 6
         _CellSize ("Cell size (blocks)", Range(2, 32)) = 12
         _Speed ("Drift (blocks per second, +x)", Range(0, 8)) = 0.6
-        _Alpha ("Opacity", Range(0, 1)) = 0.8
+        _Alpha ("Opacity", Range(0, 1)) = 0.95
+        _InsideAlpha ("Opacity with the camera inside a cloud", Range(0, 1)) = 0.8
         _FadeStart ("Fade start (horizontal blocks)", Float) = 600
         _FadeEnd ("Fade end (horizontal blocks)", Float) = 1200
         _FaceShade ("Face shade: top, underside, x sides, z sides", Vector) = (1, 0.64, 0.92, 0.87)
@@ -64,6 +65,7 @@ Shader "Engine/VoxelClouds"
                 float _CellSize;
                 float _Speed;
                 float _Alpha;
+                float _InsideAlpha;
                 float _FadeStart;
                 float _FadeEnd;
                 float4 _FaceShade;
@@ -77,7 +79,7 @@ Shader "Engine/VoxelClouds"
             CBUFFER_END
 
             // One texel per cell, a power-of-two square (VoxelClouds.CreateMap, a global): red = steps of the heap cloud,
-            // 0 = clear, green > 0.5 = veil
+            // 0 = clear, above MAX_LEVEL = clear and MAX_LEVEL less than it cells to the nearest cloud; green > 0.5 = veil
             TEXTURE2D(_VoxelCloudMap);
 
             // linear cloud colour of the time of day (SkyPalette)
@@ -107,12 +109,12 @@ Shader "Engine/VoxelClouds"
                 return o;
             }
 
-            // Texel of a map cell; the map repeats
-            float2 cloud_texel(int2 cell)
+            // What wraps a cell onto the map; the map repeats
+            int2 cloud_wrap()
             {
                 uint w, h;
                 _VoxelCloudMap.GetDimensions(w, h);
-                return LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & int2(w - 1, h - 1))).rg;
+                return int2(w - 1, h - 1);
             }
 
             // Opacity from which a cloud writes its depth
@@ -134,14 +136,14 @@ Shader "Engine/VoxelClouds"
                 #endif
             }
 
-            // First heap cloud on a ray: its distance, < 0 = none, and the shade of the face hit
+            // First heap cloud on a ray: its distance, 0 = the camera is inside, < 0 = none, and the shade of the face hit
             struct CloudHit
             {
                 float t;
                 float shade;
             };
 
-            CloudHit heap_cloud(float3 origin, float3 dir, float h)
+            CloudHit heap_cloud(float3 origin, float3 dir, float h, int2 wrap)
             {
                 CloudHit hit;
                 hit.t = -1.0f;
@@ -175,10 +177,24 @@ Shader "Engine/VoxelClouds"
                 [loop]
                 for (int i = 0; i < MAX_CELLS; i++)
                 {
-                    const float t_next = min(t_max.x, t_max.y);
-                    const float top = floor(cloud_texel(cell).r * 255.0f + 0.5f) * _Step;
-                    if (top > 0.0f)
+                    float t_next = min(t_max.x, t_max.y);
+                    const int steps = (int)(LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & wrap)).r * 255.0f + 0.5f);
+                    if (steps > MAX_LEVEL)
                     {
+                        // clear, and so is the square of cells around it up to the nearest cloud: on to the last cells of
+                        // that square, and out of it below
+                        const int ring = steps - MAX_LEVEL - 1;
+                        const float2 t_out = t_max + ring * t_delta;
+                        t_next = min(t_out.x, t_out.y);
+                        const int2 crossed = t_out.x < t_out.y
+                            ? int2(ring, clamp((int)ceil((t_next - t_max.y) / t_delta.y), 0, ring))
+                            : int2(clamp((int)ceil((t_next - t_max.x) / t_delta.x), 0, ring), ring);
+                        t_max += crossed * t_delta;
+                        cell += crossed * step_dir;
+                    }
+                    else if (steps > 0)
+                    {
+                        const float top = steps * _Step;
                         const float y = origin.y + dir.y * t - _Height;
                         if (y < top)
                         {
@@ -207,12 +223,13 @@ Shader "Engine/VoxelClouds"
             }
 
             // Distance to the veil on a ray, < 0 = none
-            float veil(float3 origin, float3 dir, float h)
+            float veil(float3 origin, float3 dir, float h, int2 wrap)
             {
                 const float t = abs(dir.y) < 1e-5f ? -1.0f : (_VeilHeight - origin.y) / dir.y;
                 if (_VeilAlpha <= 0.0f || t <= 0.0f || t * h >= _VeilFadeEnd) return -1.0f;
                 const float2 p = origin.xz + dir.xz * t - float2(_Time.y * _VeilSpeed, 0.0f);
-                return cloud_texel((int2)floor(p / _VeilCellSize)).g > 0.5f ? t : -1.0f;
+                const int2 cell = (int2)floor(p / _VeilCellSize);
+                return LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & wrap)).g > 0.5f ? t : -1.0f;
             }
 
             half4 frag(Varyings IN, out float depth : SV_Depth) : SV_Target
@@ -223,8 +240,9 @@ Shader "Engine/VoxelClouds"
                 const float3 dir = normalize(far_point - origin);
                 const float h = max(length(dir.xz), 1e-5f); // horizontal distance per unit of t
 
-                const CloudHit cloud = heap_cloud(origin, dir, h);
-                const float veil_t = veil(origin, dir, h);
+                const int2 wrap = cloud_wrap();
+                const CloudHit cloud = heap_cloud(origin, dir, h, wrap);
+                const float veil_t = veil(origin, dir, h, wrap);
                 if (cloud.t < 0.0f && veil_t < 0.0f) discard;
 
                 // --- the terrain on this pixel ---
@@ -249,7 +267,7 @@ Shader "Engine/VoxelClouds"
                 if (veil_t >= 0.0f)
                     veil_alpha = _VeilAlpha * (1.0f - smoothstep(_VeilFadeStart, _VeilFadeEnd, veil_t * h)) *
                         (scene_t < veil_t ? scene_fog : 1.0f);
-                float cloud_alpha = _Alpha * cloud_shown;
+                float cloud_alpha = (cloud.t > 0.0f ? _Alpha : _InsideAlpha) * cloud_shown;
 
                 // --- depth: the heap cloud's where it is opaque enough and in front, else the terrain's unchanged ---
                 depth = buffer_depth;

@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The depth the cloud pass writes: a transparent surface behind a cloud is hidden, one in front of it is drawn,
-    ///     also with the camera inside the cloud; the veil hides nothing. Renders the shipped pass with a magenta quad in the transparent queue
+    ///     also with the camera inside the cloud; the veil hides nothing; and the jumps over clear sky change no picture. Renders the shipped pass with a magenta quad in the transparent queue
     ///     straight ahead and reads the middle pixel.
     /// </summary>
     public class CloudDepthTests{
@@ -156,6 +156,73 @@ namespace Engine.Tests.EditMode{
             PlaceQuad(distance + 1f);
             Assert.IsFalse(SeesQuad(over, 0f, 90f), "behind the top");
             Assert.IsFalse(SeesQuad(under, 0f, -90f), "behind the underside");
+        }
+
+        [Test]
+        public void JumpingOverClearSky_ChangesNoPicture(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Speed", 0f);
+            _cloudMaterial.SetFloat("_VeilSpeed", 0f);
+            int size = VoxelClouds.MapSize;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            var veil = new bool[levels.Length];
+            Texture2D cellByCell = VoxelClouds.CreateMap(levels, veil, size);
+            Texture2D jumping = VoxelClouds.CreateMap(VoxelClouds.WithClearDistance(levels, size), veil, size);
+            const int edge = 256;
+            var target = new RenderTexture(edge, edge, 24);
+            var pixels = new Texture2D(edge, edge, TextureFormat.RGBA32, false);
+            _camera.targetTexture = target;
+            try{
+                var random = new System.Random(11);
+                float Range(float a, float b) => a + (b - a) * (float)random.NextDouble();
+                int different = 0, cloudy = 0, total = 0;
+                for (int pose = 0; pose < 24; pose++){
+                    // a third each from below, at the height of the clouds and from above, on both sides of the origin
+                    float y = pose % 3 == 0 ? 200f : pose % 3 == 1 ? Range(Bottom, Bottom + 28f) : 380f;
+                    float pitch = pose % 3 == 0 ? Range(-60f, -5f) : pose % 3 == 1 ? Range(-20f, 20f) : Range(5f, 60f);
+                    _root.transform.SetPositionAndRotation(new Vector3(Range(-4000f, 4000f), y, Range(-4000f, 4000f)),
+                        Quaternion.Euler(pitch, pose < 4 ? pose * 90f : Range(0f, 360f), 0f));
+                    Color32[] expected = Picture(cellByCell), actual = Picture(jumping);
+                    for (int i = 0; i < expected.Length; i++){
+                        total++;
+                        if (expected[i].r > 20) cloudy++;
+                        if (Mathf.Abs(expected[i].r - actual[i].r) > 1 || Mathf.Abs(expected[i].g - actual[i].g) > 1 ||
+                            Mathf.Abs(expected[i].b - actual[i].b) > 1)
+                            different++;
+                    }
+                }
+
+                TestContext.WriteLine($"{different} of {total} pixels differ, {cloudy / (float)total:P0} show a cloud");
+                Assert.Greater(cloudy, total / 20, "the poses see clouds");
+                Assert.LessOrEqual(different, total / 50000, "only rounding at the edge of a cell");
+            }
+            finally{
+                _camera.targetTexture = _target;
+                foreach (Object o in new Object[]{ target, pixels, cellByCell, jumping }) Object.DestroyImmediate(o);
+            }
+
+            Color32[] Picture(Texture2D map){
+                Shader.SetGlobalTexture("_VoxelCloudMap", map);
+                _clouds.Draw(_camera);
+                _camera.Render();
+                RenderTexture old = RenderTexture.active;
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, edge, edge), 0, 0);
+                RenderTexture.active = old;
+                return pixels.GetPixels32();
+            }
+        }
+
+        [Test]
+        public void ACloudIsThinnerFromInside(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Alpha", 1f);
+            _cloudMaterial.SetFloat("_InsideAlpha", 0.5f);
+            FillClouds(1);
+            Color outside = MiddlePixel(new Vector3(3574.6f, 200f, -2200.5f), 0f, -80f);
+            Color inside = MiddlePixel(new Vector3(3574.6f, Bottom + 0.5f * Step, -2200.5f), 0f, -80f);
+            Assert.Less(outside.g - outside.r, 0.02f, "nothing of the green sky from outside");
+            Assert.Greater(inside.g - inside.r, 0.1f, "some of it from inside");
         }
 
         [Test]

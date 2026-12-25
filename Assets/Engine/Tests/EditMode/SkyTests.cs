@@ -110,6 +110,38 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void ClearDistance_NamesTheNearestCloud(){
+            int size = VoxelClouds.MapSize, w = size - 1;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            byte[] red = VoxelClouds.WithClearDistance(levels, size);
+            long sum = 0;
+            int clear = 0;
+            for (int i = 0; i < red.Length; i++){
+                if (levels[i] != 0){
+                    Assert.AreEqual(levels[i], red[i], "a cloud keeps its steps");
+                    continue;
+                }
+
+                int x = i % size, y = i / size, distance = red[i] - VoxelClouds.MaxLevel;
+                Assert.Greater(distance, 0);
+                sum += distance;
+                clear++;
+                bool reached = false;
+                for (int dy = -distance; dy <= distance; dy++)
+                for (int dx = -distance; dx <= distance; dx++){
+                    if (levels[((y + dy) & w) * size + ((x + dx) & w)] == 0) continue;
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) < distance) Assert.Fail($"a cloud nearer than {distance} at {x}, {y}");
+                    reached = true;
+                }
+
+                if (!reached) Assert.Fail($"no cloud {distance} away at {x}, {y}");
+            }
+
+            TestContext.WriteLine($"clear cells are {sum / (float)clear:F1} cells from a cloud");
+            CollectionAssert.AreEqual(new byte[64 * 64], VoxelClouds.WithClearDistance(new byte[64 * 64], 64), "no cloud at all");
+        }
+
+        [Test]
         public void CloudVeil_IsAFewConnectedFields(){
             int size = VoxelClouds.MapSize;
             bool[] veil = VoxelClouds.CreateVeil(size, VoxelClouds.DefaultSeed);

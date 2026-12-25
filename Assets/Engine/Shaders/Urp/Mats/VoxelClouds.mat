@@ -25,12 +25,13 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Alpha: 0.8
+    - _Alpha: 0.95
     - _CellSize: 12
     - _FadeEnd: 1200
     - _FadeStart: 600
     - _FootShade: 0.88
     - _Height: 300
+    - _InsideAlpha: 0.8
     - _Speed: 0.6
     - _Step: 6
     - _VeilAlpha: 0.17
