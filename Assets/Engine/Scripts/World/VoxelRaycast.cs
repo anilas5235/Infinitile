@@ -63,15 +63,15 @@ namespace Engine.Scripts.World{
         public float Distance;
 
         /// <summary>
-        ///     The hit voxel's whole box (around all its pick boxes) in world space, cut at its cell's floor like each
-        ///     pick box.
+        ///     The hit voxel's whole box (around all its pick boxes) in world space, cut like each pick box at its
+        ///     cell's floor, or where its shape starts when that is lower.
         /// </summary>
         public float3 BoxMin, BoxMax;
 
         /// <summary>
         ///     World position of the hit voxel's corner as its shape is drawn (the cell plus its random offset): its pick
-        ///     boxes (<see cref="VoxelTargetShapes.GetBox" />) start here, cut at the cell's floor. The selection outline
-        ///     draws them.
+        ///     boxes (<see cref="VoxelTargetShapes.GetBox" />) start here, cut at the height of <see cref="BoxMin" />.
+        ///     The selection outline draws them.
         /// </summary>
         public float3 Origin;
     }
@@ -152,8 +152,8 @@ namespace Engine.Scripts.World{
 
             float3 corner = cell + PlantOffset(cell.x, cell.z, target.Offset);
             // A plant moved down by its offset is cut at its cell's floor, so it never covers the top of the face below
-            // it (the side of a cliff under leaning grass)
-            float floor = cell.y;
+            // it (the side of a cliff under leaning grass). A shape drawn below the floor (a lily pad) is hit there
+            float floor = cell.y + math.min(0f, target.Min.y);
             int boxes = shapes.BoxCount(id);
             // A ray that starts inside one part of a voxel passes the whole voxel, as it passes a one-box voxel it
             // starts in, instead of hitting another part from inside
@@ -170,7 +170,7 @@ namespace Engine.Scripts.World{
                 shapes.GetBox(id, i, out float3 min, out float3 max);
                 float3 lo = corner + min, hi = corner + max;
                 lo.y = math.max(lo.y, floor);
-                if (hi.y <= lo.y || !Enter(origin, dir, lo, hi, out float distance, out int axis) ||
+                if (hi.y < lo.y || !Enter(origin, dir, lo, hi, out float distance, out int axis) ||
                     distance > best || (haveHit || found) && distance >= best) continue;
 
                 int3 normal = int3.zero;

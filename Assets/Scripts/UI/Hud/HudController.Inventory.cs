@@ -189,7 +189,8 @@ namespace UI{
         }
 
         /// <summary>
-        ///     One slot per base voxel in id order; turned variants are placed from their base. Rebuilt when the
+        ///     One slot per base voxel in id order, one for all pieces of a stacked plant; turned variants are placed from
+        ///     their base. Rebuilt when the
         ///     registry's voxel count changes (it fills in the DataImporter's Awake).
         /// </summary>
         private void BuildAllBlocks(){
@@ -200,11 +201,11 @@ namespace UI{
             _allEntries.Clear();
             _allGrid.Clear();
             for (ushort id = 1; id < baseCount; id++){
-                if (!registry.TryGet(id, out Voxel voxel)) continue;
+                if (registry.EntryOf(id) != id || !registry.TryGet(id, out Voxel voxel)) continue;
                 string fullName = registry.TryGetName(id, out FixedString32Bytes name) ? name.ToString() : voxel.name;
                 VisualElement slot = CreateSlot("");
                 slot.AddToClassList("is");
-                SetIcon(slot.Q<BlockIcon>("icon"), voxel);
+                SetIcon(slot.Q<BlockIcon>("icon"), id);
                 RegisterSlot(slot, new SlotTag(SlotArea.All, id));
                 _allGrid.Add(slot);
                 _allEntries.Add(new AllEntry{
@@ -363,7 +364,7 @@ namespace UI{
             VoxelRegistry registry = Registry();
             Voxel voxel = null;
             bool known = id != 0 && registry != null && registry.TryGet(id, out voxel);
-            SetIcon(_asideIcon, known ? voxel : null);
+            SetIcon(_asideIcon, id);
             _asideChips.Clear();
             if (!known){
                 _asideName.text = _asideMeta.text = "";

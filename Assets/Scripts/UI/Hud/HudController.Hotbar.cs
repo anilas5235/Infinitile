@@ -69,9 +69,11 @@ namespace UI{
             icon.Set(top ? top : side, side, flat, voxel.DisplayTint, voxel.DisplaySideTint, overlay);
         }
 
+        /// <summary>The icon of an inventory entry; a stacked plant shows its tip.</summary>
         private static void SetIcon(BlockIcon icon, ushort id){
             VoxelRegistry registry = Registry();
-            SetIcon(icon, id != 0 && registry != null && registry.TryGet(id, out Voxel voxel) ? voxel : null);
+            bool known = id != 0 && registry != null && registry.TryGet(id, out _);
+            SetIcon(icon, known && registry.TryGet(registry.Plants?.PieceAt(id, 0, 1) ?? id, out Voxel voxel) ? voxel : null);
         }
 
         /// <summary>
@@ -148,6 +150,7 @@ namespace UI{
                 return -1;
             }
 
+            id = Registry()?.EntryOf(id) ?? id;
             int existing = _blocks.IndexOf(BlockInventory.Area.Hotbar, id);
             if (existing >= 0) SelectSlot(existing);
             else _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
