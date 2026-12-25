@@ -246,9 +246,9 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Shapes_KnowHowFarAShapeReachesOutOfItsCell(){
             Assert.AreEqual(2f, Shapes.ReachMax.y, 1e-6f, "the tall plant");
-            Assert.AreEqual(1.25f, Shapes.ReachMax.x, 1e-6f, "the wide plant shifted sideways");
-            Assert.AreEqual(-0.25f, Shapes.ReachMin.x, 1e-6f, "the wide plant shifted sideways");
-            Assert.AreEqual(-0.2f, Shapes.ReachMin.y, 1e-6f, "the plant shifted down");
+            Assert.AreEqual(1f + VoxelRenderConstants.PlantOffsetMax, Shapes.ReachMax.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-VoxelRenderConstants.PlantOffsetMax, Shapes.ReachMin.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-VoxelRenderConstants.PlantOffsetDownMax, Shapes.ReachMin.y, 1e-6f, "the plant shifted down");
             Assert.AreEqual(0, Shapes.BoxCount(Water));
             Assert.AreEqual(1, Shapes.BoxCount(Plant));
             Assert.IsFalse(Shapes.TargetOf(1000).Targetable);
