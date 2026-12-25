@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6401aff9482d5b9a9758d2f8fbee1330, type: 3}
+  m_Name: LilyPad
+  m_EditorClassIdentifier: 
+  voxel: {fileID: 11400000, guid: 92b8fdd95337442c997695c0b7c86dad, type: 2}
+  support: 5
+  holdsOn: 0
+  floatsOn: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
+  form: 0
+  larger: []
+  tip: {fileID: 0}
+  neck: {fileID: 0}
+  root: {fileID: 0}

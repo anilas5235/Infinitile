@@ -171,6 +171,20 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The cutout shader draws a face from both sides, so a plane with a face on each side lies on itself and
+        ///     flickers.
+        /// </summary>
+        [Test]
+        public void ShippedModels_HaveNoTwoFacesOnOneFlatElement(){
+            foreach (TextAsset asset in Resources.LoadAll<TextAsset>(ModelPath.TrimEnd('/'))){
+                if (!asset.text.Contains("\"elements\"")) continue;
+                foreach (ModelElement element in VoxelModel.Parse(asset.text, asset.name).Elements)
+                    if (math.any(element.From == element.To))
+                        Assert.AreEqual(1, element.Faces.Count(f => f.HasValue), $"{asset.name}: a flat element");
+            }
+        }
+
+        /// <summary>
         ///     The box models written by Docs/Tools/box_shapes.py (x0, z0, width, height, cap; in texels) bake to the
         ///     quads its shape assets had: per box four sides that show the box's rectangle of the tile unmirrored from
         ///     outside, and a top that shows the rectangle's top row (or the square above it for a cap).
