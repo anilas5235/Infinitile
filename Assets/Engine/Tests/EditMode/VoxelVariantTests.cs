@@ -501,6 +501,7 @@ namespace Engine.Tests.EditMode{
         ///     The lower part of the tall reeds draws its long leaves up into the next block when dry and bare stems of one
         ///     block in water; both are targeted in their own block only, so the top part above can be aimed at. The leaves
         ///     above the block take no ambient occlusion: the ground's fades out at the block's top, as in the top part.
+        ///     Cut or not, the leaves show their tile once from the foot to the tips, so it runs through the joint.
         /// </summary>
         [Test]
         public void StandardPackage_TallReeds_HaveLeavesAboveTheWaterAndBareStemsInIt(){
@@ -517,6 +518,22 @@ namespace Engine.Tests.EditMode{
                     float high = math.max(math.max(quad.position00.y, quad.position01.y), math.max(quad.position02.y, quad.position03.y));
                     Assert.AreEqual(1f, high - low, 1e-4f, $"{tile.name}: one block high");
                     Assert.AreEqual(low < 0.5f, QuadFlags.AmbientOcclusion(quad.flags), $"{tile.name}: ambient occlusion in its own block only");
+                }
+
+                List<QuadDef> uncut = VoxelModel.Parse("{\"elements\": [" + string.Join(", ", new[]{ (-45, "north"), (45, "south") }.Select(p =>
+                    $"{{\"from\": [0, 0, {(blocks == 2 ? "8.06" : "8")}], \"to\": [16, {16 * blocks}, {(blocks == 2 ? "8.06" : "8")}], " +
+                    $"\"rotation\": {{\"origin\": [8, 8, 8], \"axis\": \"y\", \"angle\": {p.Item1}, \"rescale\": true}}, " +
+                    $"\"faces\": {{\"{p.Item2}\": {{\"uv\": [0, 0, 16, 16]}}}}}}")) + "]}", "Uncut").Bake(new List<string>()).Select(q => q.Quad).ToList();
+                foreach ((QuadDef quad, ushort _) in quads){
+                    QuadDef whole = uncut.Single(q => math.distance(q.normal, quad.normal) < 1e-4f);
+                    foreach ((float3 p, float2 uv, float3 wholeP, float2 wholeUv) in new[]{
+                                 (quad.position00, quad.uv00, whole.position00, whole.uv00), (quad.position01, quad.uv01, whole.position01, whole.uv01),
+                                 (quad.position02, quad.uv02, whole.position02, whole.uv02), (quad.position03, quad.uv03, whole.position03, whole.uv03)
+                             }){
+                        Assert.AreEqual(p.y / blocks, uv.y, 1e-4f, $"{tile.name}: the tile's height at y {p.y}");
+                        Assert.AreEqual(wholeUv.x, uv.x, 1e-4f, $"{tile.name}: across at y {p.y}");
+                        Assert.Less(math.distance(wholeP.xz, p.xz), 1e-4f, $"{tile.name}: on the uncut plane at y {p.y}");
+                    }
                 }
 
                 Assert.AreEqual(blocks, quads.Max(q => math.max(q.quad.position00.y, q.quad.position03.y)), 1e-4f, tile.name);

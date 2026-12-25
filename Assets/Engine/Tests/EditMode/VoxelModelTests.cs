@@ -795,6 +795,30 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>A broken model for the liquid costs only the in-liquid form; one without a liquid is reported and not used.</summary>
+        [Test]
+        public void Registry_BrokenOrUnusedInLiquidModel_IsReportedAndLeavesTheDryFormAlone(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+            Voxel water = _fixtures.CreateVoxel("Water", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Transparent, false);
+            water.category = VoxelCategory.Liquids;
+            Voxel broken = _fixtures.CreateVoxel("Broken", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Foliage, false);
+            broken.inLiquid = water;
+            broken.inLiquidModel = _fixtures.CreateModel("BrokenModel", "{\"elements\": 3}");
+            Voxel dryOnly = _fixtures.CreateVoxel("DryOnly", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Foliage, false);
+            dryOnly.inLiquidModel = _fixtures.CreateQuadModel("Unused");
+
+            LogAssert.Expect(LogType.Warning, new Regex("DryOnly.*names none; the model is not used"));
+            LogAssert.Expect(LogType.Error, new Regex("BrokenModel.*'Broken'.*its in-liquid form is not drawn"));
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(water, broken, dryOnly);
+            _disposables.Add(registry);
+
+            ushort dry = registry.GetIdOrThrow("std:Broken");
+            Assert.AreEqual(1u, registry.GetVoxelGenData().GetRenderDef(dry).Always.y, "the dry form");
+            Assert.AreEqual(0u, registry.GetVoxelGenData().GetRenderDef(registry.InLiquidOf(dry)).Always.y, "the in-liquid form");
+            Assert.AreEqual(1u, registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:DryOnly")).Always.y, "a voxel without a liquid");
+        }
+
         #endregion
     }
 }

@@ -180,6 +180,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 return cached;
             }
 
+            // A broken model of its own for the liquid leaves the dry voxel as it is
+            string lost = asset == so.inLiquidModel && asset != so.model ? "its in-liquid form is not drawn" : "it is not drawn";
             List<BakedQuad> quads = new();
             if (!asset)
                 VoxelEngineLogger.Error<VoxelRegistry>($"Voxel '{so.name}' has no model; it is not drawn.");
@@ -192,7 +194,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                         VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel model '{asset.name}' ({so.name}): {warning}");
                 }
                 catch (FormatException e){
-                    VoxelEngineLogger.Error<VoxelRegistry>($"{e.Message} (voxel '{so.name}'); it is not drawn.");
+                    VoxelEngineLogger.Error<VoxelRegistry>($"{e.Message} (voxel '{so.name}'); {lost}.");
                     model = null;
                 }
             }
@@ -640,6 +642,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 if (!so.inLiquid){
                     if (so.onlyInLiquid)
                         VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel '{so.name}' is only in a liquid but names none.");
+                    if (so.inLiquidModel)
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel '{so.name}' has a model for its liquid but names none; the model is not used.");
                     continue;
                 }
 

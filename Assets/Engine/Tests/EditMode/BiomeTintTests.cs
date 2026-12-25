@@ -494,9 +494,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Parts of one plant that take the short reed's grey scale instead of a mean of their own, so they join
-        ///     without a step and stand beside it in its tones; their means are only near the shared one.
+        ///     without a step and stand beside it in its tones; how far their means may lie from the shared one.
         /// </summary>
-        private static readonly HashSet<string> SharesScale = new(){ "Foliage/ReedsTall", "Foliage/ReedsTallTop" };
+        private static readonly Dictionary<string, double> SharesScale = new(){
+            ["reeds_tall_tint"] = 0.05, ["reeds_tall_top_tint"] = 0.05, ["reeds_tall_straps_tint"] = 0.07
+        };
 
         [Test]
         public void Assets_TintTheGreenGrassAndPlantsOnly(){
@@ -560,7 +562,7 @@ namespace Engine.Tests.EditMode{
                     }
 
                     Assert.Greater(count, 0, tile.name);
-                    double delta = SharesScale.Contains(path) ? 0.07 : 0.02;
+                    double delta = SharesScale.GetValueOrDefault(tile.name, 0.02);
                     Assert.AreEqual(Voxel.BiomeTintGreyMean, sum / count, delta, tile.name + ": linear mean");
                 }
             }

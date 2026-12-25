@@ -6,28 +6,28 @@
       "from": [0, 0, 8.06], "to": [16, 16, 8.06],
       "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
       "faces": {
-        "north": {"uv": [0, 8, 16, 16]}
+        "north": {"uv": [0, 0, 16, 8]}
       }
     },
     {
       "from": [0, 16, 8.06], "to": [16, 32, 8.06],
       "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
       "faces": {
-        "north": {"uv": [0, 0, 16, 8], "ao": false}
+        "north": {"uv": [0, 8, 16, 16], "ao": false}
       }
     },
     {
       "from": [0, 0, 8.06], "to": [16, 16, 8.06],
       "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
       "faces": {
-        "south": {"uv": [0, 8, 16, 16]}
+        "south": {"uv": [0, 0, 16, 8]}
       }
     },
     {
       "from": [0, 16, 8.06], "to": [16, 32, 8.06],
       "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
       "faces": {
-        "south": {"uv": [0, 0, 16, 8], "ao": false}
+        "south": {"uv": [0, 8, 16, 16], "ao": false}
       }
     }
   ]
