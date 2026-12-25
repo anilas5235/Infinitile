@@ -2114,6 +2114,10 @@ right after the skybox; the place in the frame and the depth rules (1.22, 1.29) 
   square around it in one step. The walk ends after 144 cells
   (`MAX_CELLS`), just enough for the diagonal up to the fade end: sqrt(2) · 1200 / 12 + 2. Smaller cells or a farther
   fade end need a higher limit, or the faint far clouds on the diagonal are cut off.
+- **Cost** (DEC-1061, accepted). GPU time of the pass per 1920 × 1080 view, `SkyCostReport` in one focused Editor, clouds
+  standing still, the flat clouds of 1.16 against these: overhead 0.124 → 0.426 ms, horizon 0.129 → 0.557, at cloud
+  height 0.117 → 0.428, from above 0.149 → 0.462. Equal runs of the new clouds spread by up to 0.1 ms. The corner
+  shading has no cost that shows in that spread. No player build measured.
 - **Tests.** `SkyTests`: the share of the sky, the size and the domes of the clouds, the fields of the veil, tiling, the
   clear distance checked against every cell around. `CloudDepthTests`: a cloud is as high as its steps on a flat
   underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, a high top is lighter than a low
