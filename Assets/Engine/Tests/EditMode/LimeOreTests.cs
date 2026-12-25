@@ -19,8 +19,10 @@ namespace Engine.Tests.EditMode{
     public class LimeOreTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 
-        /// <summary>A place rich in karst caves (<see cref="CaveBiomeTests" />) and one in ice caves, whose rock is not pale.</summary>
-        private static readonly int2 Karst = new(2880, -1152), Ice = new(-1728, 1728);
+        /// <summary>A place rich in karst caves (<see cref="CaveBiomeTests" />), and one in ice and one in mossy caves, whose rock is not pale.</summary>
+        private static readonly int2 Karst = new(2880, -1152), Ice = new(-1728, 1728), Mossy = new(1728, -3456);
+
+        public enum Caves{ Karst, Ice, Mossy }
 
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;
@@ -100,7 +102,7 @@ namespace Engine.Tests.EditMode{
         ///     rock (magma, clay) over limestone leaves its ore as it is.
         /// </summary>
         [Test]
-        public void Ores_TakeTheVersionOfTheirRock([Values(true, false)] bool karst, [Values(true, false)] bool veins){
+        public void Ores_TakeTheVersionOfTheirRock([Values] Caves caves, [Values(true, false)] bool veins){
             WorldGenConfig full = _config, bare = _config;
             full.Caves.LargeVeins = veins;
             bare.Caves.LargeVeins = false;
@@ -112,7 +114,7 @@ namespace Engine.Tests.EditMode{
             StringBuilder wrong = new();
             int failures = 0, pale = 0, deep = 0;
             try{
-                foreach (int2 at in Around(karst ? Karst : Ice, 5)){
+                foreach (int2 at in Around(caves switch{ Caves.Karst => Karst, Caves.Ice => Ice, _ => Mossy }, 5)){
                     using DensityProbeResult rock = DensityProbe.Run(_graph, bare, at);
                     using DensityProbeResult ores = DensityProbe.Run(_graph, full, at);
                     for (int i = 0; i < DensityLayout.Voxels; i++){
@@ -138,7 +140,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{pale} in pale rock, {deep} of them in the deep slate's heights\n" + string.Join("\n", into.OrderByDescending(e => e.Value).Take(40).Select(e => $"  {e.Key}: {e.Value}")));
             Assert.AreEqual(0, failures, wrong.ToString());
-            if (!karst) return;
+            if (caves != Caves.Karst) return;
             Assert.Greater(pale, 0);
             if (veins) return;
             Assert.Greater(deep, 0);
@@ -190,6 +192,52 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine(string.Join("\n", into.OrderByDescending(e => e.Value).Select(e => $"  {e.Key}: {e.Value}")));
             Assert.Greater(into.Count, 0);
             Assert.AreEqual(0, failures, wrong.ToString());
+        }
+
+        /// <summary>
+        ///     Against the same karst caves without their dressing, whose rock is grey and black: the lenses and the cave rows lose next
+        ///     to none of its ores. The calcite where a geode may lie takes none, which is the little that goes.
+        /// </summary>
+        [Test]
+        public void TheDressing_LosesNoOres(){
+            WorldGenConfig plain = _config, dressed = _config;
+            plain.Caves.LargeVeins = dressed.Caves.LargeVeins = false;
+            plain.Caves.Dressing = false;
+            HashSet<ushort> versions = _config.Caves.LimeOre.Where(v => v != 0).ToHashSet();
+            Dictionary<string, int> into = new();
+            int ores = 0, lost = 0;
+            foreach (int2 at in Around(Karst, 5)){
+                using DensityProbeResult a = DensityProbe.Run(_graph, plain, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, dressed, at);
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    if (Lime(a.Voxels[i]) == 0 && !versions.Contains(a.Voxels[i])) continue;
+                    ores++;
+                    ushort now = b.Voxels[i];
+                    if (Lime(now) != 0 || versions.Contains(now)) continue;
+                    lost++;
+                    string key = now == 0 ? "air" : _ids.Name(now);
+                    into[key] = into.TryGetValue(key, out int n) ? n + 1 : 1;
+                }
+            }
+
+            string text = $"{ores} ores, {lost} lost: " + string.Join(", ", into.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}"));
+            TestContext.WriteLine(text);
+            Assert.Greater(ores, 1000);
+            Assert.LessOrEqual(lost, .02f * ores, text);
+        }
+
+        /// <summary>A volcano's body takes a limestone version for foreign rock and makes it the deepslate kind of its ore.</summary>
+        [Test]
+        public void TheVolcanoes_KnowTheVersions(){
+            Assert.IsTrue(_config.VolcanoBody.On);
+            foreach (OreRuleDef rule in _config.Caves.Ores){
+                ushort lime = Lime(rule.Ore);
+                if (lime == 0) continue;
+                Assert.Less(lime, _config.VolcanoBody.Foreign.Length, _ids.Name(lime));
+                Assert.AreNotEqual(0, _config.VolcanoBody.Foreign[lime], _ids.Name(lime));
+                Assert.AreEqual(_config.VolcanoBody.Deep[rule.Ore], _config.VolcanoBody.Deep[lime], _ids.Name(lime));
+                if (rule.DeepOre != 0) Assert.AreEqual(rule.DeepOre, _config.VolcanoBody.Deep[lime], _ids.Name(lime));
+            }
         }
 
         /// <summary>The calcite shell of a geode takes no ore, also with a geode in every cell; the crystal and the hollow neither.</summary>

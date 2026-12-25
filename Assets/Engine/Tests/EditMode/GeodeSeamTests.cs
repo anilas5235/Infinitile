@@ -150,6 +150,44 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, differ, text);
         }
 
+        /// <summary>
+        ///     The same two worlds in the karst caves: the ores in limestone and in the lenses of calcite and flowstone, and the ores and raw
+        ///     blocks a large vein leaves there, are the same whichever chunk computes them, with geodes beside and in the lenses.
+        /// </summary>
+        [Test]
+        public void OresInPaleRock_AreTheSameWhicheverChunkComputesAVoxel([Values] Crowd crowd){
+            WorldGenConfig cfg = With(crowd);
+            HashSet<ushort> mine = cfg.Caves.LimeOre.Where(v => v != 0).ToHashSet();
+            int versions = mine.Count;
+            foreach (LargeVeinDef d in new[]{ cfg.Caves.VeinPositive, cfg.Caves.VeinNegative, cfg.Caves.VeinThird }) mine.Add(d.Raw);
+            Assert.AreEqual(11, versions);
+            const int half = N / 2;
+            int ores = 0, inLens = 0;
+            List<string> wrong = new();
+            for (int cx = 0; cx < 2; cx++)
+            for (int cz = 0; cz < 2; cz++){
+                int2 origin = (At(Place.Karst) + new int2(cx, cz)) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, origin);
+                foreach (int2 step in new[]{ new int2(half, 0), new int2(0, half), new int2(half, half) }){
+                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, origin + step);
+                    for (int x = step.x; x < N; x++)
+                    for (int z = step.y; z < N; z++)
+                    for (int y = 0; y < H; y++){
+                        ushort va = a.Voxels[Index(x, y, z)], vb = b.Voxels[Index(x - step.x, y, z - step.y)];
+                        if (!mine.Contains(va) && !mine.Contains(vb)) continue;
+                        ores++;
+                        if (y > 0 && a.Voxels[Index(x, y - 1, z)] == cfg.Caves.GeodeMiddle) inLens++;
+                        if (va != vb) wrong.Add($"{Name(va)} / {Name(vb)} at {new int3(origin.x + x, y, origin.y + z)}, step {step}");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{ores} ores compared, {inLens} of them on calcite, {wrong.Count} differ\n" + string.Join("\n", wrong.Take(12)));
+            Assert.Greater(ores, 0);
+            Assert.Greater(inLens, 0);
+            Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
+        }
+
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, 1, 0), new(0, -1, 0) };
 
         /// <summary>
