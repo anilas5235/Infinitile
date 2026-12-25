@@ -10,9 +10,9 @@ using static Engine.Scripts.Utils.VoxelConstants;
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
     ///     What lies on the rock of the lava tubes (§10.19, DEC-584, DEC-818), after the cone rock gave them their basalt rim:
-    ///     hollows of ash and patches of scoria on the floor, sulfur crusts on walls and ceiling toward the crater of a volcano
-    ///     that is not extinct, glowing cracks along the floor under an active one, and short basalt tips under the higher
-    ///     ceilings. Only basalt beside a tube's own air turns, so ores and the rock of a mountain spur stay.
+    ///     patches of dark scoria on the floor, red in the middle of the large ones, a few small sulfur crusts on walls and
+    ///     ceiling near the crater of a volcano that is not extinct, glowing cracks along the floor under an active one, and
+    ///     short basalt tips under the higher ceilings. Only basalt beside a tube's own air turns, so ores and the rock of a mountain spur stay.
     ///     <para>
     ///         Everything reads the world position, the tubes' pieces and its own column, so chunks agree at their borders.
     ///     </para>
@@ -20,8 +20,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     public static unsafe class TubeDress{
         private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
 
-        /// <summary>The floor's patches: their size, how far each block frays them, and the noise under which ash and over which scoria lies.</summary>
-        public const float PatchSpan = 6f, Fray = .22f, AshUnder = .33f, ScoriaOver = .7f;
+        /// <summary>The floor's patches: their size, how far each block frays them, and the noise over which dark and red scoria lies.</summary>
+        public const float PatchSpan = 6f, Fray = .22f, ScoriaOver = .56f, RedOver = .78f;
 
         /// <summary>The cracks: the noise's size and the half width of its middle line at the crater and at the foot.</summary>
         public const float CrackSpan = 9f, CrackNear = .07f, CrackFar = .025f;
@@ -30,7 +30,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float CrackMagma = .3f;
 
         /// <summary>The sulfur: out to this share of the volcano's radius, the size of its patches and the noise over which they lie.</summary>
-        public const float SulfurReach = .65f, SulfurSpan = 4f, SulfurOver = .68f;
+        public const float SulfurReach = .4f, SulfurSpan = 2.5f, SulfurOver = .8f;
 
         /// <summary>The chance of a tip per ceiling block, and the air under the ceiling a tip of one and of two pieces needs.</summary>
         public const float TipChance = .14f;
@@ -82,7 +82,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             ushort block = 0;
             if (floor){
                 float n = VolcanoDress.Value(x / PatchSpan, z / PatchSpan, cfg.Seed, salt + 26u) + Fray * (roll - .5f);
-                block = n < AshUnder ? body.Ash : n > ScoriaOver ? cfg.VolcanoDress.Scoria : (ushort)0;
+                block = n > RedOver ? cfg.VolcanoDress.Scoria : n > ScoriaOver ? cfg.VolcanoDress.DarkScoria : (ushort)0;
                 if (owner.Activity == VolcanoShapes.Active){
                     float crack = math.abs(VolcanoDress.Value(x / CrackSpan, z / CrackSpan, cfg.Seed, salt + 27u) - .5f);
                     if (crack < math.lerp(CrackNear, CrackFar, math.saturate(far))) block = roll < CrackMagma ? cfg.VolcanoDress.Magma : cfg.VolcanoDress.Glow;

@@ -534,9 +534,50 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The tubes' dress (DEC-584): ash and scoria on the floors of all, glowing cracks only on the floors of an active
-        ///     volcano's, sulfur only on walls and ceilings of one that is not extinct, and tips that hang from rock and leave
-        ///     three blocks of air under them. Without the cave dressing the tubes have their basalt alone.
+        ///     The tubes' dress is the same from overlapping chunks, over a stretch of a tube near the crater and one farther out
+        ///     of an active volcano: every block beside a tube's air, and every tip, voxel for voxel. The ores and pools, which are
+        ///     placed per chunk, are off.
+        /// </summary>
+        [Test]
+        public void TubeDress_IsTheSameFromOverlappingChunks(){
+            (uint seed, Feature f) = First(VolcanoShapes.Active);
+            WorldGenConfig cfg = _configs[seed];
+            cfg.Caves.FloorPools = false;
+            using NativeArray<OreRuleDef> noOres = new(0, Allocator.Persistent);
+            cfg.Caves.Ores = noOres;
+            LavaTubes.Segment[] tubes = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed)).Where(s => s.Kind == LavaTubes.Tube).ToArray();
+            VoxelIds4 down = cfg.Caves.Decor.Speleothems.First(r => r.Biome == (byte)CaveBiome.Volcanic).Down;
+            HashSet<ushort> dress = new(){ cfg.VolcanoDress.DarkScoria, cfg.VolcanoBody.Sulfur, cfg.VolcanoDress.Scoria, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Magma, down.Z, down.W };
+            int checkedBlocks = 0, dressed = 0;
+            foreach (int i in new[]{ 2, tubes.Length / 3 }){
+                int2 at = ((int2)math.floor((tubes[i].A.xz + tubes[i].B.xz) * .5f) & ~3) - 16;
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
+                foreach (int2 shift in new[]{ new int2(16, 0), new int2(-16, 0), new int2(0, 16), new int2(0, -16), new int2(16, 16) }){
+                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, at + shift);
+                    int2 from = math.max(0, shift), to = math.min(N, N + shift);
+                    for (int x = from.x; x < to.x; x++)
+                    for (int z = from.y; z < to.y; z++){
+                        int ca = x * N + z, cb = (x - shift.x) * N + z - shift.y;
+                        for (int y = 1; y < a.Heightmap[ca]; y++){
+                            if (!tubes.Any(s => s.Contains(at.x + x, y, at.y + z, a.Heightmap[ca], 1f))) continue;
+                            ushort va = a.Voxels[ca * H + y], vb = b.Voxels[cb * H + y];
+                            checkedBlocks++;
+                            if (dress.Contains(va)) dressed++;
+                            if (va != vb && (dress.Contains(va) || dress.Contains(vb)))
+                                Assert.Fail($"shift {shift}: ({at.x + x}, {y}, {at.y + z}) {_ids.Name(va)} from {at}, {_ids.Name(vb)} from {at + shift}");
+                        }
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{checkedBlocks} blocks compared, {dressed} of the dress");
+            Assert.Greater(dressed, 200, "the dress is in the compared blocks");
+        }
+
+        /// <summary>
+        ///     The tubes' dress (DEC-584): dark and red scoria on the floors of all, glowing cracks only on the floors of an active
+        ///     volcano's, sulfur only on walls and ceilings of one that is not extinct, and tips that hang from rock with
+        ///     three blocks of the tube under them. Without the cave dressing the tubes have their basalt alone.
         /// </summary>
         [Test]
         public void Tubes_AreDressedByTheirVolcano(){
@@ -547,9 +588,9 @@ namespace Engine.Tests.EditMode{
                 LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed)).Where(s => s.Kind == LavaTubes.Tube).ToArray();
                 Assert.IsNotEmpty(segs, Name(f));
                 using Block block = new(_graph, cfg, Along(segs));
-                ushort ash = cfg.VolcanoBody.Ash, sulfur = cfg.VolcanoBody.Sulfur, scoria = cfg.VolcanoDress.Scoria, glow = cfg.VolcanoDress.Glow, magma = cfg.VolcanoDress.Magma;
+                ushort dark = cfg.VolcanoDress.DarkScoria, sulfur = cfg.VolcanoBody.Sulfur, scoria = cfg.VolcanoDress.Scoria, glow = cfg.VolcanoDress.Glow, magma = cfg.VolcanoDress.Magma;
                 VoxelIds4 down = cfg.Caves.Decor.Speleothems.First(r => r.Biome == (byte)CaveBiome.Volcanic).Down;
-                Dictionary<string, int> floor = new(), wall = new();
+                Dictionary<string, int> floor = new(), wall = new(), inside = new();
                 int tips = 0;
                 HashSet<int3> seen = new();
                 foreach (LavaTubes.Segment s in segs){
@@ -563,25 +604,26 @@ namespace Engine.Tests.EditMode{
                                 int3 q = new int3(x, y, z) + d;
                                 if (!seen.Add(q) || block.SolidAt(q.x, q.y, q.z) != 1) continue;
                                 ushort v = block.VoxelAt(q.x, q.y, q.z);
-                                if (v != ash && v != sulfur && v != scoria && v != glow && v != magma) continue;
+                                if (v != dark && v != sulfur && v != scoria && v != glow && v != magma) continue;
                                 Dictionary<string, int> at = block.SolidAt(q.x, q.y + 1, q.z) == 2 ? floor : wall;
                                 at[_ids.Name(v)] = at.GetValueOrDefault(_ids.Name(v)) + 1;
                             }
 
                             ushort own = block.VoxelAt(x, y, z);
+                            if (own != 0 && own != down.W && own != down.Z && seen.Add(new int3(x, -y - H, z))) inside[_ids.Name(own)] = inside.GetValueOrDefault(_ids.Name(own)) + 1;
                             if (own != down.W || !seen.Add(new int3(x, -y, z))) continue;
                             tips++;
                             int top = block.VoxelAt(x, y + 1, z) == down.Z ? y + 2 : y + 1;
                             if (block.SolidAt(x, top, z) != 1) failures.Add($"{Name(f)}: a tip at ({x}, {y}, {z}) hangs from nothing");
                             for (int k = 1; k <= 3; k++)
-                                if (block.VoxelAt(x, y - k, z) != 0)
-                                    failures.Add($"{Name(f)}: under the tip at ({x}, {y}, {z}) stands {_ids.Name(block.VoxelAt(x, y - k, z))}");
+                                if (block.SolidAt(x, y - k, z) != 2)
+                                    failures.Add($"{Name(f)}: rock {k} under the tip at ({x}, {y}, {z})");
                         }
                     }
                 }
 
-                TestContext.WriteLine($"seed {seed} {Name(f)}: floor {string.Join(", ", floor)}; walls {string.Join(", ", wall)}; {tips} tips");
-                Assert.IsTrue(floor.ContainsKey(_ids.Name(ash)) && floor.ContainsKey(_ids.Name(scoria)) && tips > 0, $"{Name(f)}: ash, scoria and tips");
+                TestContext.WriteLine($"seed {seed} {Name(f)}: floor {string.Join(", ", floor)}; walls {string.Join(", ", wall)}; {tips} tips; in the air {string.Join(", ", inside)}");
+                Assert.IsTrue(floor.ContainsKey(_ids.Name(dark)) && floor.ContainsKey(_ids.Name(scoria)) && tips > 0, $"{Name(f)}: scoria and tips");
                 Assert.AreEqual(activity == VolcanoShapes.Active, floor.ContainsKey(_ids.Name(glow)), $"{Name(f)}: glowing cracks");
                 Assert.IsFalse(activity == VolcanoShapes.Extinct && wall.ContainsKey(_ids.Name(sulfur)), $"{Name(f)}: sulfur");
             }
