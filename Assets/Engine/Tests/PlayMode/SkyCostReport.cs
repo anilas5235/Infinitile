@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using Engine.Scripts.Render;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     GPU cost of the cloud pass: the same views rendered with the clouds on and off in interleaved rounds, the
-    ///     difference of the median GPU frame times per rendered view. Four views at noon: looking up into the clouds,
+    ///     GPU cost of the cloud pass: the GPU time of the pass itself, and as a control the median GPU frame time of the
+    ///     same views with the clouds on and off in interleaved rounds. The frame times drift by more than the pass
+    ///     costs, so their difference says little; compare the pass times. Four views at noon: looking up into the clouds,
     ///     at the horizon, from the height of the clouds and from above them. Prints only; a timing run, so it needs one focused Editor.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
@@ -62,16 +64,22 @@ namespace Engine.Tests.PlayMode{
                 cameras[i].targetTexture = target;
             }
 
+            // the pass of the game's own camera must not count: that camera draws nothing meanwhile
+            int gameMask = game.cullingMask;
+            game.cullingMask = 0;
+            Recorder pass = Recorder.Get("Voxel Clouds");
+            Assert.IsTrue(pass.isValid, "no sampler of the cloud pass");
+            pass.enabled = true;
             var lines = new List<string>();
             try{
                 foreach ((string name, Vector3 position, Vector3 euler) in Views){
                     root.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
                     for (int i = 0; i < 30; i++) yield return null; // chunks around the view
 
-                    List<double> on = new(), off = new();
+                    List<double> on = new(), off = new(), passTimes = new();
                     for (int round = 0; round < Rounds; round++){
                         renderer.DrawClouds = true;
-                        yield return Measure(on);
+                        yield return Measure(on, pass, passTimes);
                         renderer.DrawClouds = false;
                         yield return Measure(off);
                     }
@@ -82,14 +90,17 @@ namespace Engine.Tests.PlayMode{
                         continue;
                     }
 
-                    double mOn = Median(on), mOff = Median(off);
-                    lines.Add($"{name}: GPU median clouds on {mOn:0.000} ms, off {mOff:0.000} ms, " +
-                              $"pass {(mOn - mOff) / CameraCount:0.000} ms per {Width}x{Height} view " +
-                              $"({on.Count} + {off.Count} frames, {CameraCount} views per frame)");
+                    string own = passTimes.Count == 0
+                        ? "no GPU times"
+                        : $"{Median(passTimes) / CameraCount:0.0000} ms per {Width}x{Height} view";
+                    lines.Add($"{name}: GPU cloud pass {own} ({passTimes.Count} frames, {CameraCount} views each); " +
+                              $"whole frame with clouds {Median(on):0.000} ms, without {Median(off):0.000} ms");
                 }
             }
             finally{
                 renderer.DrawClouds = true;
+                pass.enabled = false;
+                game.cullingMask = gameMask;
                 Object.Destroy(root);
                 target.Release();
                 Object.Destroy(target);
@@ -101,7 +112,7 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        private static IEnumerator Measure(List<double> into){
+        private static IEnumerator Measure(List<double> into, Recorder pass = null, List<double> passTimes = null){
             var timing = new FrameTiming[1];
             for (int i = 0; i < WarmupFrames; i++) yield return null;
             for (int i = 0; i < FramesPerRound; i++){
@@ -109,6 +120,7 @@ namespace Engine.Tests.PlayMode{
                 FrameTimingManager.CaptureFrameTimings();
                 if (FrameTimingManager.GetLatestTimings(1, timing) == 1 && timing[0].gpuFrameTime > 0)
                     into.Add(timing[0].gpuFrameTime);
+                if (pass != null && pass.gpuElapsedNanoseconds > 0) passTimes.Add(pass.gpuElapsedNanoseconds / 1e6);
             }
         }
 
