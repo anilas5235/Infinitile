@@ -1,0 +1,70 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor; every face is one plane, its slanted edges cut out by the tile.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [6.131, 0, 9.904], "to": [11.023, 10.002, 9.904],
+      "rotation": [
+        {"origin": [8, 0, 9.904], "axis": "x", "angle": -1.034},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 20}
+      ],
+      "faces": {"south": {"uv": [4.856, 0.6, 0.6, 9.354], "texture": "#body"}}
+    },
+    {
+      "from": [6.131, 0, 5.704], "to": [11.023, 10.062, 5.704],
+      "rotation": [
+        {"origin": [8, 0, 5.704], "axis": "x", "angle": 6.388},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 20}
+      ],
+      "faces": {"north": {"uv": [0.6, 0.6, 4.856, 9.354], "texture": "#body"}}
+    },
+    {
+      "from": [6.131, 10, 9.723], "to": [9.031, 16.225, 9.723],
+      "rotation": [
+        {"origin": [8, 10, 9.723], "axis": "x", "angle": -15.452},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 20}
+      ],
+      "faces": {"south": {"uv": [15.356, 0.6, 12.833, 5.929], "texture": "#body"}}
+    },
+    {
+      "from": [6.131, 10, 6.823], "to": [9.031, 16.125, 6.823],
+      "rotation": [
+        {"origin": [8, 10, 6.823], "axis": "x", "angle": 11.599},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 20}
+      ],
+      "faces": {"north": {"uv": [12.833, 0.6, 15.356, 5.929], "texture": "#body"}}
+    },
+    {
+      "from": [6.096, 0, 11.023], "to": [10.296, 10.196, 11.023],
+      "rotation": [
+        {"origin": [8, 0, 11.023], "axis": "x", "angle": -11.263},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 110}
+      ],
+      "faces": {"south": {"uv": [9.11, 0.6, 5.456, 9.321], "texture": "#body"}}
+    },
+    {
+      "from": [6.096, 0, 6.823], "to": [10.296, 10.024, 6.823],
+      "rotation": [
+        {"origin": [8, 0, 6.823], "axis": "x", "angle": -3.956},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 110}
+      ],
+      "faces": {"north": {"uv": [5.456, 0.6, 9.11, 9.321], "texture": "#body"}}
+    },
+    {
+      "from": [6.277, 10, 9.031], "to": [9.177, 16.11, 9.031],
+      "rotation": [
+        {"origin": [8, 10, 9.031], "axis": "x", "angle": -10.891},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 110}
+      ],
+      "faces": {"south": {"uv": [12.233, 0.6, 9.71, 6.034], "texture": "#body"}}
+    },
+    {
+      "from": [6.277, 10, 6.131], "to": [9.177, 16.246, 6.131],
+      "rotation": [
+        {"origin": [8, 10, 6.131], "axis": "x", "angle": 16.133},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 110}
+      ],
+      "faces": {"north": {"uv": [9.71, 0.6, 12.233, 6.034], "texture": "#body"}}
+    }
+  ]
+}

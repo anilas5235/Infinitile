@@ -1369,7 +1369,8 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `CubeGlowingShaded` (added for V6c C5, 2026-12-23) | as `CubeGlowing` (a full self-lit block), but its faces light themselves unevenly: top and x sides 15, z sides 14, underside 13. The face shade works on sky light only, so evenly lit blocks merge into one flat shape; the voxel's own light must stay at or below 13 | gypsum crystal |
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
-| `CrossTurned` (added in V6c Cx, 2026-12-20) | as Cross, `random_rotation`: the two planes turn by a quarter turn picked per column, so neighbouring columns of one sprite show mirrored | pointed dripstone (base, middle, frustum, tip) |
+| `CrossTurned` (added in V6c Cx, 2026-12-20) | as Cross, `random_rotation`: the two planes turn by a quarter turn picked per column, so neighbouring columns of one sprite show mirrored | none since 2026-12-25 (the pointed rock columns before) |
+| `PointedDripstone`, `PointedBasalt`, `Icicle`, each with `…Base`, `…Frustum` and `…Tip` (added 2026-12-25, DEC-1115…1117) | a piece of a bent rock column: rings of leaning sides, open at both ends, in the outline the piece below ends in. Dripstone and basalt: two rings of four sides (8 quads a piece); ice: one ring of six sides and a thinner cone of four beside it (10 quads, the tip 6). The top/bottom variant hangs. Written by `Docs/Tools/solid_shapes.py`, texture slot `#body`, `random_rotation` | the voxels of the same names (`CrossTurned` before) |
 
 ### Removed
 

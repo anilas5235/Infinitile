@@ -385,6 +385,35 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(twigs, baked.Count(b => b.Quad.normal.y > 0.35f && IsSquare(b.Quad)), "one end face per twig");
         }
 
+        /// <summary>
+        ///     The pieces of the pointed rock columns of Docs/Tools/solid_shapes.py: rings of leaning sides, open at both
+        ///     ends, that fill the height of the block so the next piece continues them. All turn alike in a column.
+        /// </summary>
+        [TestCase("PointedDripstone", 8, 8, 8, 8)]
+        [TestCase("PointedBasalt", 8, 8, 8, 8)]
+        [TestCase("Icicle", 10, 10, 10, 6)]
+        public void RockColumns_BakeToPiecesOfOneHeight(string name, int foot, int middle, int neck, int tip){
+            const float tolerance = 1e-4f;
+            foreach ((string piece, int quads) in new[]{ ("Base", foot), ("", middle), ("Frustum", neck), ("Tip", tip) }){
+                List<BakedQuad> baked = BakeShipped(name + piece);
+                Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name + piece).text, name).RandomRotation);
+                Assert.AreEqual(quads, baked.Count, piece);
+                float low = 1f, high = 0f;
+                foreach (BakedQuad b in baked){
+                    Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                    Assert.AreEqual("body", b.Texture);
+                    foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                        Assert.IsTrue(math.all(p >= -tolerance) && math.all(p <= 1f + tolerance), $"{piece}: {p} in the block");
+                        low = math.min(low, p.y);
+                        high = math.max(high, p.y);
+                    }
+                }
+
+                Assert.AreEqual(0f, low, tolerance, piece);
+                Assert.AreEqual(1f, high, tolerance, piece);
+            }
+        }
+
         private static bool IsSquare(QuadDef q) =>
             math.abs(math.distance(q.position00, q.position01) - math.distance(q.position00, q.position02)) < 1e-3f;
 
@@ -401,6 +430,18 @@ namespace Engine.Tests.EditMode{
         [TestCase("CoralBranchDeadPink", "coral_branch_dead_pink")]
         [TestCase("CoralBranchDeadYellow", "coral_branch_dead_yellow")]
         [TestCase("CoralBranchDeadBlue", "coral_branch_dead_blue")]
+        [TestCase("PointedDripstoneBase", "pointed_dripstone_base")]
+        [TestCase("PointedDripstone", "pointed_dripstone")]
+        [TestCase("PointedDripstoneFrustum", "pointed_dripstone_frustum")]
+        [TestCase("PointedDripstoneTip", "pointed_dripstone_tip")]
+        [TestCase("PointedBasaltBase", "pointed_basalt_base")]
+        [TestCase("PointedBasalt", "pointed_basalt")]
+        [TestCase("PointedBasaltFrustum", "pointed_basalt_frustum")]
+        [TestCase("PointedBasaltTip", "pointed_basalt_tip")]
+        [TestCase("IcicleBase", "icicle_base")]
+        [TestCase("Icicle", "icicle")]
+        [TestCase("IcicleFrustum", "icicle_frustum")]
+        [TestCase("IcicleTip", "icicle_tip")]
         public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon){
             Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
             Assert.IsNotNull(voxel);

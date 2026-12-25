@@ -1,5 +1,5 @@
-"""Plants and stone pieces with a body (mushrooms, bracket fungus, standing corals): tapering and leaning boxes in place of
-a cross of two planes.
+"""Plants and stone pieces with a body (mushrooms, bracket fungus, standing corals, pointed rock
+columns): tapering and leaning boxes in place of a cross of two planes.
 
 A Solid is a stack of rectangular levels joined by four sides each, like a mushroom's cap: rim, slope, flat top. A model
 element is a box with rectangular faces only, so every side is a rectangle as wide as the solid at its widest, leaned
@@ -31,9 +31,10 @@ class Solid:
     face each, cut out along all levels. tight: the faces of a band are only as wide as that band (one that does not taper
     then needs nothing cut out of it)."""
 
-    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', plate=False, tight=False):
+    def __init__(self, kind, at, levels, first=False, last=True, lean=(0, 0), yaw=0, axis='y', plate=False, tight=False, skip=()):
         self.kind, self.at, self.levels, self.first, self.last = kind, at, levels, first, last
         self.lean, self.yaw, self.axis, self.plate, self.tight = lean, yaw, axis, plate, tight
+        self.skip = skip
         self.a0, self.a1 = min(l[1] for l in levels), max(l[2] for l in levels)
         self.b0, self.b1 = min(l[3] for l in levels), max(l[4] for l in levels)
 
@@ -61,6 +62,7 @@ def faces(s):
         for i, sides in ((4, ('south', 'A') if upright else ('up', 'U')), (3, ('north', 'A') if upright else ('down', 'D')),
                          (2, ('east', 'B')), (1, ('west', 'B'))):
             side, key = sides
+            if side in s.skip: continue
             if s.plate and key in 'UD':
                 if n: continue
                 rise = s.levels[-1][0] - l[0]
@@ -269,6 +271,57 @@ CORALS = {
         [_fork((7.8, y, 8), t, a, l, 2.6, [(8, a, u, 2.2), (54, a + s, 2.8, 1.9)])
          for y, t, a, l, u, s in ((1, 60, 85, 5.6, 6, 35), (.8, 62, 205, 5.8, 4.8, -40), (1.6, 56, 325, 5.4, 4, 35))], []),
 }
+def _ring(levels, sides, yaw=0, at=(8, 8), kind='ring'):
+    """A regular polygon of sides (4 or 6) faces whose size and middle change with the height: levels (h, width between two
+    opposite faces, dx, dz). Two opposite faces are one Solid each, turned about the point at."""
+    k = math.tan(math.pi / sides) / 2; out = []
+    for i in range(sides // 2):
+        y = i * 360 / sides + yaw; c, d = math.cos(math.radians(y)), math.sin(math.radians(y)); lv = []
+        for h, w, dx, dz in levels:
+            u, v = dx * c - dz * d, dx * d + dz * c; lv.append((h, u - w * k, u + w * k, v - w / 2, v + w / 2))
+        out.append(Solid(f'{kind}{i}/{sides // 2}', at, lv, last=False, yaw=y, tight=True, skip=('west', 'east')))
+    return out
+
+
+def _icicle(levels, second=None):
+    """An ice piece: a slim six-sided cone and, grown to its side, a thinner one of four sides."""
+    return _ring(levels, 6) + (_ring(second, 4, 30, (10, 6.6), 'side') if second else [])
+
+
+# Pointed rock columns: a column of n blocks is Tip | Frustum, Tip | Base, Frustum, Tip | Base, n - 3 middles, Frustum, Tip
+# (DEC-892), so a piece has to end in the size and place the next one starts with. Bent and uneven after real stalagmites and
+# lava drips; straight tapers read as obelisks, equal bulges at equal spacing as a turned table leg. The foot is widest on
+# the floor. The upside-down variant hangs.
+COLUMNS = {
+    'PointedDripstoneBase': _ring([(0, 11.4, 0, 0), (6, 8.2, -1.1, .7), (16, 7, 0, 0)], 4, 20),
+    'PointedDripstone': _ring([(0, 7, 0, 0), (6, 8.6, 1.7, -1.1), (16, 7, 0, 0)], 4, 20),
+    'PointedDripstoneFrustum': _ring([(0, 7, 0, 0), (7, 6.6, -1.3, .8), (16, 4.2, .8, -.5)], 4, 20),
+    'PointedDripstoneTip': _ring([(0, 4.2, .8, -.5), (10, 2.9, -.3, .4), (16, .01, -.1, .1)], 4, 20),
+    'PointedBasaltBase': _ring([(0, 11, 0, 0), (5, 9, 1, -.5), (16, 6.4, 0, 0)], 4, 15),
+    'PointedBasalt': _ring([(0, 6.4, 0, 0), (9, 7.2, -1.6, 1), (16, 6.4, 0, 0)], 4, 15),
+    'PointedBasaltFrustum': _ring([(0, 6.4, 0, 0), (6, 6.4, 1.2, -.7), (16, 3.8, .2, .5)], 4, 15),
+    'PointedBasaltTip': _ring([(0, 3.8, .2, .5), (11, 3, -.6, .1), (16, .01, -.4, 0)], 4, 15),
+    'IcicleBase': _icicle([(0, 7.4, 0, 0), (16, 5, 0, 0)], [(0, 4.6, .2, -.2), (16, 2.4, .3, -.3)]),
+    'Icicle': _icicle([(0, 5, 0, 0), (16, 5, 0, 0)], [(0, 2.4, .3, -.3), (16, 2.4, .3, -.3)]),
+    'IcicleFrustum': _icicle([(0, 5, 0, 0), (16, 3.2, .3, -.2)], [(0, 2.4, .3, -.3), (9, .01, .2, -.1)]),
+    'IcicleTip': _icicle([(0, 3.2, .3, -.2), (16, .01, -.2, .2)]),
+}
+
+
+def _check_joints():
+    """Every piece of a column starts with the outline the one under it ends in."""
+    for f in ('PointedDripstone', 'PointedBasalt', 'Icicle'):
+        for low, high in (('Base', ''), ('Base', 'Frustum'), ('', ''), ('', 'Frustum'), ('Frustum', 'Tip')):
+            a = {s.kind: s.levels[-1] for s in COLUMNS[f + low]}; b = {s.kind: s.levels[0] for s in COLUMNS[f + high]}
+            for kind, l in b.items(): assert all(abs(p - q) < 1e-6 for p, q in zip(a[kind][1:], l[1:])), (f, low, high, kind)
+
+
+_check_joints()
+# light, middle and dark side of a column, from the mean colours of the tiles dripstone, basalt and ice
+COLUMN_TONES = {'PointedDripstone': ((168, 138, 126), (151, 124, 113), (134, 110, 100)),
+                'PointedBasalt': ((90, 92, 102), (75, 77, 85), (60, 62, 68)), 'Icicle': ((210, 250, 255), (190, 248, 255), (165, 215, 231))}
+
+
 LAYOUTS = {
     'MushroomRed': [_stem((8, 8), 2.75, 6.6), _cap('red', (8, 8), (5.6, 10), (6.9, 10.6), (11.6, 6))],
     'MushroomBrown': [_stem((8, 8), 2.75, 5.4), _cap('brown', (8, 8), (4.6, 11.2), (5.8, 12), (8, 7))],
@@ -278,7 +331,8 @@ LAYOUTS = {
     'BracketFungus': [_shelf((6.8, 11.6), 7.6, 4.8), _shelf((9.6, 7.2), 9, 5.6), _shelf((5.6, 3), 6, 3.8)],
 }
 LAYOUTS.update(CORALS)
-TURNED = {'MushroomRed', 'MushroomBrown', 'MushroomTan', *CORALS}  # random_rotation: a quarter turn picked per column
+LAYOUTS.update(COLUMNS)
+TURNED = {'MushroomRed', 'MushroomBrown', 'MushroomTan', *CORALS, *COLUMNS}  # random_rotation: a quarter turn picked per column
 TILES = {'MushroomRed': 'mushroom_red_body', 'MushroomBrown': 'mushroom_brown_body', 'MushroomTan': 'mushroom_tan_body',
          'BracketFungus': 'bracket_fungus_body'}
 
@@ -289,7 +343,7 @@ def scale_of(solids):
           ('red', 'L'): .8, ('brown', 'L'): .5, ('tan', 'L'): .5, ('fungus', 'B'): (1, .4), ('fungus', 'L'): (.4, 1), ('fungus', 'D'): .8,
           ('coral_twig', 'L'): .4, ('coral_stem', 'A'): (.6, .8), ('coral_stem', 'B'): (.6, .8)}
     for s in solids:
-        if len(s.levels) == 3: sc[(s.kind, 'A', 0)] = sc[(s.kind, 'B', 0)] = (.35, .8)  # a cap's rim, the inner part of a shelf's edge
+        if len(s.levels) == 3 and '/' not in s.kind: sc[(s.kind, 'A', 0)] = sc[(s.kind, 'B', 0)] = (.35, .8)  # a cap's rim, the inner part of a shelf's edge
     return sc
 
 
@@ -367,6 +421,27 @@ def coral_colour(tones, paler=False):
     return paint_face
 
 
+def column_colour(name):
+    """The colour function of a piece of a rock column: plain sides whose tone turns with them; an icicle whitens at its point."""
+    family = next(f for f in COLUMN_TONES if name.startswith(f)); lit, mid, sh = COLUMN_TONES[family]
+
+    def paint_face(f, s, key, band):
+        i, m = s.kind[4:].split('/'); t = int(i) / (int(m) - 1)
+        c = _mix(lit, mid, t * 2) if t < .5 else _mix(mid, sh, t * 1.6 - .8)
+        if s.kind.startswith('side'): c = _mix(c, sh, .22)
+        l, h = s.levels[band], s.levels[band + 1]
+        if h[2] - h[1] > l[2] - l[1] + .3: c = _mix(c, sh, .15)  # the lower half of a bulge
+        f.fill(c)
+        if name == 'IcicleTip':
+            for k in range(8): f.poly([(0, .2 + k / 10), (1, .2 + k / 10), (1, 1), (0, 1)], _mix(c, (255, 255, 255), .07 * (k + 1)))
+    return paint_face
+
+
+def column_tile(name):
+    """PointedDripstoneBase -> pointed_dripstone_base_body, the flat sprite's name with _body."""
+    return ''.join('_' + c.lower() if c.isupper() else c for c in name)[1:] + '_body'
+
+
 def draw():
     """{tile name: RGBA image} of every layout, for make_tiles.py. A dead coral has the shape of the living one."""
     import coral_shapes
@@ -375,6 +450,7 @@ def draw():
         fam = name[len('CoralBranch'):].lower()
         out[f'coral_branch_{fam}_body'] = paint(solids, coral_colour(coral_shapes.TONES[fam], fam == 'pink'), scale_of(solids))
         out[f'coral_branch_dead_{fam}_body'] = paint(solids, coral_colour(coral_shapes.DEAD[fam]), scale_of(solids))
+    for name, solids in COLUMNS.items(): out[column_tile(name)] = paint(solids, column_colour(name), scale_of(solids))
     return out
 
 
@@ -396,8 +472,9 @@ def model(name):
     if name in CORALS:
         return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: a standing coral, its branches and twigs leaning boxes; every '
                 'face is one plane.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
-    return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: tapering boxes %s; every face is one plane, its slanted edges cut '
-            'out by the tile.",\n%s  "elements": [\n' % (where, '  "random_rotation": true,\n' if name in TURNED else '') + ',\n'.join(els) + '\n  ]\n}\n')
+    what = 'a piece of a rock column' if name in COLUMNS else 'tapering boxes'
+    return ('{\n  "comment": "Written by Docs/Tools/solid_shapes.py: %s %s; every face is one plane, its slanted edges cut '
+            'out by the tile.",\n%s  "elements": [\n' % (what, where, '  "random_rotation": true,\n' if name in TURNED else '') + ',\n'.join(els) + '\n  ]\n}\n')
 
 
 def assets():

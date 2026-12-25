@@ -1,0 +1,70 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor; every face is one plane, its slanted edges cut out by the tile.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [6.557, 0, 10.5], "to": [9.443, 16, 10.5],
+      "faces": {"south": {"uv": [9.768, 0.6, 7.112, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 5.5],
+      "faces": {"north": {"uv": [7.112, 0.6, 9.768, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [6.557, 0, 10.5], "to": [9.443, 16, 10.5],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {"south": {"uv": [6.512, 0.6, 3.856, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 5.5],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {"north": {"uv": [3.856, 0.6, 6.512, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [6.557, 0, 10.5], "to": [9.443, 16, 10.5],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 120}
+      ],
+      "faces": {"south": {"uv": [3.256, 0.6, 0.6, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 5.5],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 120}
+      ],
+      "faces": {"north": {"uv": [0.6, 0.6, 3.256, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [9.21, 0, 7.69], "to": [11.61, 16, 7.69],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 30}
+      ],
+      "faces": {"south": {"uv": [15.383, 0.6, 13.175, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [9.21, 0, 5.29], "to": [11.61, 16, 5.29],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 30}
+      ],
+      "faces": {"north": {"uv": [13.175, 0.6, 15.383, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [8.91, 0, 8.21], "to": [11.31, 16, 8.21],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 120}
+      ],
+      "faces": {"south": {"uv": [12.575, 0.6, 10.367, 15.32], "texture": "#body"}}
+    },
+    {
+      "from": [8.91, 0, 5.81], "to": [11.31, 16, 5.81],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 120}
+      ],
+      "faces": {"north": {"uv": [10.367, 0.6, 12.575, 15.32], "texture": "#body"}}
+    }
+  ]
+}
