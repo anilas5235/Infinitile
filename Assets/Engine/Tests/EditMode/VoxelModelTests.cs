@@ -365,6 +365,74 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(boxes, 0);
         }
 
+        /// <summary>A <c>top</c> that is the box's own footprint is no top: the box stays a plain box.</summary>
+        [Test]
+        public void Top_EqualToTheFootprint_CountsAsNone(){
+            const string box = "\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"faces\": {\"up\": {}, \"down\": {}, \"south\": {}, \"north\": {}, \"west\": {}, \"east\": {}}";
+            VoxelModel plain = VoxelModel.Parse("{\"elements\": [{" + box + "}]}", "test");
+            VoxelModel named = VoxelModel.Parse("{\"elements\": [{\"top\": [0, 0, 16, 16], " + box + "}]}", "test");
+            Assert.IsFalse(named.Elements[0].Top.HasValue);
+            Assert.AreEqual(8, plain.FloorHeight);
+            Assert.AreEqual(8, named.FloorHeight);
+            Assert.IsTrue(named.IsAxisAlignedBox(0));
+        }
+
+        /// <summary>A box that ends in a line or a point: its up face has no area and is left out, the sides stay.</summary>
+        [TestCase("[8, 0, 8, 16]")]
+        [TestCase("[8, 8, 8, 8]")]
+        public void Top_OfZeroWidth_LeavesOutTheUpFace(string top){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"top\": " + top + ", \"faces\": " +
+                                         "{\"up\": {}, \"south\": {}, \"north\": {}, \"west\": {}, \"east\": {}}}]}", warnings);
+            Assert.AreEqual(4, quads.Count);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("zero area", warnings[0]);
+            foreach (BakedQuad q in quads)
+                Assert.Greater(math.dot(q.Quad.normal, (float3)VoxelOrientation.Direction(q.Face)), 0.1f, $"{q.Face} looks outwards");
+        }
+
+        /// <summary>A box wider at its top: the UV rectangle spans the side at its widest, here the upper edge.</summary>
+        [Test]
+        public void Top_WiderThanTheBottom_SpreadsTheBox(){
+            VoxelModel model = VoxelModel.Parse("{\"elements\": [{\"from\": [4, 0, 4], \"to\": [12, 8, 12], \"top\": [0, 0, 16, 16], " +
+                                                "\"faces\": {\"north\": {\"uv\": [0, 0, 16, 8]}}}]}", "test");
+            QuadDef north = model.Bake().Single().Quad;
+            Assert.AreEqual(new float3(4f, 0f, 4f) / 16f, north.position00);
+            Assert.AreEqual(new float3(0f, 8f, 0f) / 16f, north.position01);
+            Assert.AreEqual(4f / 16f, north.uv00.x, Tolerance);
+            Assert.AreEqual(0f, north.uv01.x, Tolerance);
+            Assert.AreEqual(1f, north.uv03.x, Tolerance);
+            Assert.Less(north.normal.y, -0.1f, "it leans over");
+            Assert.IsTrue(model.TryGetElementBounds(0, out float3 min, out float3 max));
+            Assert.AreEqual(float3.zero, min);
+            Assert.AreEqual(new float3(1f, 0.5f, 1f), max);
+        }
+
+        /// <summary>A leaning side that starts behind the wall ends on it, its UV with it.</summary>
+        [Test]
+        public void Top_WithCutAtWall_EndsOnTheWall(){
+            List<string> warnings = new();
+            QuadDef east = Bake("{\"cut_at_wall\": true, \"elements\": [{\"from\": [4, 4, -4], \"to\": [12, 12, 4], \"top\": [6, -2, 10, 2], " +
+                                "\"faces\": {\"east\": {}}}]}", warnings).Single().Quad;
+            Assert.IsEmpty(warnings);
+            Assert.IsTrue(math.all(math.abs(east.position00 - new float3(12f, 4f, 0f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.position01 - new float3(10f, 12f, 0f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.uv00 - new float2(0f, 4f) / 16f) < Tolerance));
+            Assert.IsTrue(math.all(math.abs(east.uv01 - new float2(0f, 12f) / 16f) < Tolerance));
+        }
+
+        /// <summary>A leaning side does not lie on the block's side, so no neighbour may hide it; the flat top still can.</summary>
+        [Test]
+        public void Top_CullfaceOnALeaningSide_WarnsAndDrawsAlways(){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 16, 16], \"top\": [4, 4, 12, 12], " +
+                                         "\"faces\": {\"up\": {\"cullface\": \"up\"}, \"north\": {\"cullface\": \"north\"}}}]}", warnings);
+            Assert.AreEqual(QuadDrawCondition.Up, quads.Single(q => q.Face == QuadDrawCondition.Up).Condition);
+            Assert.AreEqual(QuadDrawCondition.Always, quads.Single(q => q.Face == QuadDrawCondition.Backward).Condition);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("cullface", warnings[0]);
+        }
+
         [TestCase("[4, 2, 12]", "[16, 8, 16]")]
         [TestCase("[12, 2, 4, 14]", "[16, 8, 16]")]
         [TestCase("[4, 2, 40, 14]", "[16, 8, 16]")]

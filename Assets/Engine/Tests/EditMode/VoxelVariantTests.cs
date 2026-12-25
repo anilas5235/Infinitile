@@ -412,6 +412,28 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The loose stones are one pick box around all three stones; their feet reach under the floor, but the box the
+        ///     ray hits and the outline frames starts at the floor.
+        /// </summary>
+        [TestCase("std:Rock")]
+        [TestCase("std:RockMossy")]
+        public void LooseStones_ArePickedFromTheFloorUp(string name){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort id = registry.GetIdOrThrow(name);
+            VoxelTarget target = registry.TargetOf(id);
+            Assert.Less(target.Min.y, 0f, "feet in the ground");
+            Assert.Greater(target.Max.y, 0.25f);
+            Assert.LessOrEqual(target.Max.y, 0.5f);
+            Assert.AreEqual(1, registry.TargetShapes.BoxCount(id));
+            int3 cell = new(0, 1, 0);
+            Assert.IsTrue(VoxelRaycast.Cast(new float3(0.5f, 3f, 0.5f), new float3(0, -1, 0), 5f,
+                p => p.Equals(cell) ? id : (ushort)0, registry.TargetShapes, out VoxelHit hit));
+            Assert.AreEqual(cell, hit.Cell);
+            Assert.AreEqual(1f, hit.BoxMin.y, 1e-6f);
+            Assert.AreEqual(1f + target.Max.y, hit.BoxMax.y, 1e-6f);
+        }
+
+        /// <summary>
         ///     What the player targets: a cube whole, a snow layer and a slab at their height, a plant at its own shape
         ///     without collision, an in-liquid plant as its dry voxel; air and liquids not at all.
         /// </summary>

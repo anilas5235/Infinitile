@@ -187,7 +187,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 if (math.any(rect.xy > rect.zw)) throw new FormatException($"{where}: 'top' must be [x1, z1, x2, z2] with x1 <= x2, z1 <= z2");
                 if (math.any(rect < -16f) || math.any(rect > 32f))
                     throw new FormatException($"{where}: coordinates must lie in -16 … 32");
-                top = rect;
+                // The box's own footprint: a plain box, which keeps its floor height, covered faces and pick box
+                if (math.any(math.abs(rect - new float4(from.xz, to.xz)) > Epsilon)) top = rect;
             }
 
             List<ModelRotation> rotations = new();

@@ -17,7 +17,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     public class VoxelRaycastTests{
         private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8,
-            SunkWide = 9, Pad = 10;
+            SunkWide = 9, Pad = 10, Footed = 11;
         private const float Reach = 5f;
 
         // The stair's boxes: the lower half, and the upper quarter at its back (-z), as Stairs.json
@@ -39,7 +39,8 @@ namespace Engine.Tests.EditMode{
             new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true, 0, 2),
             new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.Sideways, false),
             new VoxelTarget(float3.zero, new float3(1f, 0.5f, 1f), VoxelRandomOffset.SidewaysAndDown, false),
-            new VoxelTarget(new float3(0f, -1f / 16f, 0f), new float3(1f, -1f / 16f, 1f), VoxelRandomOffset.None, true)
+            new VoxelTarget(new float3(0f, -1f / 16f, 0f), new float3(1f, -1f / 16f, 1f), VoxelRandomOffset.None, true),
+            new VoxelTarget(new float3(0f, -1.4f / 16f, 0f), new float3(1f, 5f / 16f, 1f), VoxelRandomOffset.Sideways, false)
         }, StairBoxes);
 
         private Dictionary<int3, ushort> _world;
@@ -158,6 +159,33 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(cell, grass.Cell);
             Assert.AreEqual(shift.x, grass.Point.x, 1e-5f);
             Assert.AreEqual((float)cell.y, grass.BoxMin.y, 1e-6f, "the whole box starts at the floor too");
+        }
+
+        /// <summary>
+        ///     Loose stones reach a little under their cell's floor, so a tipped one shows no gap: that part is cut off for the
+        ///     ray and the outline, also where the stone hangs over a cliff edge.
+        /// </summary>
+        [Test]
+        public void StoneWithItsFootInTheGround_IsCutAtTheFloor(){
+            int3 cell = default;
+            float3 shift = float3.zero;
+            for (int z = 0; z < 256 && shift.x > -0.1f; z++){
+                cell = new int3(0, 1, z);
+                shift = VoxelRaycast.PlantOffset(cell.x, cell.z, VoxelRandomOffset.Sideways);
+            }
+
+            Assert.Less(shift.x, -0.1f, "a column leaning towards -x");
+            int3 ground = cell - new int3(0, 1, 0);
+            _world[ground] = Stone;
+            _world[cell] = Footed;
+            float z0 = cell.z + 0.5f;
+            Assert.IsTrue(Cast(new float3(-2f, cell.y - 0.7f / 16f, z0), new float3(1, 0, 0), out VoxelHit face));
+            Assert.AreEqual(ground, face.Cell, "the top of the cliff face belongs to the block");
+            Assert.IsTrue(Cast(new float3(-2f, cell.y + 1f / 16f, z0), new float3(1, 0, 0), out VoxelHit stone));
+            Assert.AreEqual(cell, stone.Cell);
+            Assert.AreEqual(shift.x, stone.Point.x, 1e-5f);
+            Assert.AreEqual((float)cell.y, stone.BoxMin.y, 1e-6f, "the outline starts at the floor");
+            Assert.AreEqual(cell.y + 5f / 16f, stone.BoxMax.y, 1e-6f);
         }
 
         [Test]
