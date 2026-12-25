@@ -9,8 +9,9 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     What the next chunk holds in the voxels right beside this one, for passes after the cave passes that open rock at the chunk's
     ///     border: every input is a pure function of the position, as in the flora's carved test (<see cref="FloraCarve" />).
-    ///     A voxel that a seal turned back to rock still counts as open, or as fluid where a fluid would lie in it. Floor pools and
-    ///     rimstone terraces never reach a border column, and the river stretches run far above the rock this is asked for (y 77 at least).
+    ///     Doubt goes to the fluid: a voxel that a seal turned back to rock still counts as open, or as fluid where a fluid would lie in it,
+    ///     lava that dried up counts as fluid, and so does a lava tube with nothing in it. Floor pools and rimstone terraces never reach a
+    ///     border column, and the river stretches run above the rock this is asked for (y 77 at least, the geodes end at y 76).
     /// </summary>
     internal static unsafe class SeamProbe{
         /// <summary>The states: rock no carver opens, air, and water or lava.</summary>

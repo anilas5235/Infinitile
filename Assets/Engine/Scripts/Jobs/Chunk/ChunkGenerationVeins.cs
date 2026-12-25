@@ -354,17 +354,26 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
         }
 
+        /// <summary>The origin of the geode of cell <paramref name="cell" />, its hash and the roll its chance is held against.</summary>
+        private static int3 GeodeOrigin(in CaveConfig c, int2 cell, uint seed, out uint h, out float roll){
+            h = Hash.Hash32(cell.x, cell.y, seed, HashSalts.Geode);
+            roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
+            int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
+            return new int3(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
+                cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
+        }
+
+        private static int GeodeKind(in CaveConfig c, uint h){
+            return (int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1));
+        }
+
         private static unsafe void PlaceGeode<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, int2 cell,
             in DensityTerrainGraph terrain, in GraphCode code, float* lattice, DensityChunkBuffers* buffers, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             ref readonly CaveConfig c = ref cfg.Caves;
-            uint h = Hash.Hash32(cell.x, cell.y, cfg.Seed, HashSalts.Geode);
-            float roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
+            int3 at = GeodeOrigin(c, cell, cfg.Seed, out uint h, out float roll);
             bool extra = roll >= c.GeodeChance;
             if (extra && (!c.Dressing || lattice == null || roll >= c.GeodeChance * c.VolcanicGeodeFactor)) return;
-            int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
-            int3 at = new(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
-                cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
             // A geode past the usual chance stands only in a volcanic cave cell (the cell its origin reads).
             if (extra && CaveBiomes.CellBiome(terrain, cfg.Seed, origin.xz, lattice, CaveBiomes.CellOf(at, cfg.Seed)) != CaveBiome.Volcanic) return;
             if (buffers != null && HighlightPass.Reaches(*buffers, at)) return;
@@ -373,7 +382,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (math.any(boxHi < boxLo)) return;
 
             Geode geode = Geode.Of(at, h, c.GeodeCrackChance, cfg.Seed);
-            int kind = (int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1));
+            int kind = GeodeKind(c, h);
             GeodeClusters clusters = new(){
                 Kind = kind, Crystal = c.GeodeCrystals[kind], Seed = GeodeRoll(h, 13),
                 On = c.GeodeClusterChance > 0f && c.Clusters.IsCreated && c.Clusters[kind * ClusterForms.Count] != 0
@@ -428,7 +437,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             if (edges.IsCreated){
-                GeodeEdges(programs, vox, origin, cfg, geode, clusters, edges, terrain, code, ref *buffers, ref counters);
+                GeodeEdges(programs, vox, origin, cfg, cell, geode, clusters, edges, terrain, code, ref *buffers, ref counters);
                 edges.Dispose();
             }
 
@@ -445,7 +454,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     fluid lies over the border; the others stay open and hold their clusters like the rest of the hollow, also on the
         ///     crystal of the next chunk.
         /// </summary>
-        private static unsafe void GeodeEdges<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, in Geode geode, in GeodeClusters clusters,
+        private static unsafe void GeodeEdges<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int2 cell, in Geode geode, in GeodeClusters clusters,
             UnsafeList<int3> edges, in DensityTerrainGraph terrain, in GraphCode code, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             // A corner column has two neighbours outside.
@@ -467,7 +476,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     if (!Outside(edges[e], side, out int3 q)) continue;
                     byte state = states[n++];
                     wet |= state == SeamProbe.Fluid;
-                    if (clusters.On && state == SeamProbe.Rock && geode.Layer(origin + q) == Geode.Crystal) on |= 1 << side;
+                    if (clusters.On && state == SeamProbe.Rock && geode.Layer(origin + q) == Geode.Crystal && KeepsCrystal(cfg, cell, clusters.Kind, origin + q)) on |= 1 << side;
                 }
 
                 if (wet) vox[ChunkSize.Flatten(edges[e].x, edges[e].y, edges[e].z)] = clusters.Crystal;
@@ -481,6 +490,31 @@ namespace Engine.Scripts.Jobs.Chunk{
             faces.Dispose();
             states.Dispose();
             outside.Dispose();
+        }
+
+        /// <summary>
+        ///     Whether the crystal the geode of <paramref name="cell" /> has at world voxel <paramref name="p" /> stands there, or a crystal of
+        ///     its <paramref name="kind" />: a geode of an earlier cell that reaches the voxel was there first, and may have hollowed it. Such a
+        ///     geode counts by its shape and the highest chance alone, so in doubt there is no crystal.
+        /// </summary>
+        private static bool KeepsCrystal(in WorldGenConfig cfg, int2 cell, int kind, int3 p){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            int size = c.GeodeCellSize;
+            float chance = c.GeodeChance * (c.Dressing ? math.max(c.VolcanicGeodeFactor, 1f) : 1f);
+            int2 first = FloorDiv(p.xz - GeodeReach, size), last = FloorDiv(p.xz + GeodeReach, size);
+            // The order of the cells in PlaceGeodes.
+            for (int gx = first.x; gx <= math.min(last.x, cell.x); gx++)
+            for (int gz = first.y; gz <= last.y; gz++){
+                if (gx == cell.x && gz >= cell.y) return true;
+                int3 at = GeodeOrigin(c, new int2(gx, gz), cfg.Seed, out uint h, out float roll);
+                if (roll >= chance || math.any(math.abs(p - at) > GeodeReach)) continue;
+                byte layer = Geode.Of(at, h, c.GeodeCrackChance, cfg.Seed).Layer(p);
+                // The outer shell is rock again to the next geode, where its voxel is a host.
+                if (layer == Geode.None || layer == Geode.OuterShell && c.GeodeOuter < c.HostClass.Length && c.HostClass[c.GeodeOuter] != 0) continue;
+                return layer == Geode.Crystal && GeodeKind(c, h) == kind;
+            }
+
+            return true;
         }
 
         /// <summary>The voxel beside <paramref name="l" /> on <paramref name="side" /> (−z, −x, +z, +x, the faces' order of <see cref="ClusterForms.Pick" />); false inside the chunk.</summary>
