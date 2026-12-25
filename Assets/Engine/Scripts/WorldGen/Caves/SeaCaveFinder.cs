@@ -110,24 +110,39 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         public static bool Locate(CompiledNoiseGraph graph, in WorldGenConfig worldGen, in SeaCaveRules rules, SeaCaveKind kind, int2 from, int count, List<LocatedColumn> places,
             int radius = MaxRadius){
+            if (!((kind == SeaCaveKind.Surf ? rules.SurfChance : rules.HoleChance) > 0f)) return false;
             List<(float distance, SeaCaveSite site)> found = new();
-            for (int r = Step;; r = math.min(radius, r + Step)){
+            List<int3> stands = new();
+            for (int r = math.min(radius, Step);; r = math.min(radius, r + Step)){
                 found.Clear();
+                stands.Clear();
                 foreach (SeaCaveSite site in Find(graph, worldGen, rules, from - r, from + r, out _)){
                     float distance = math.distance(site.At, from);
                     if (site.Kind == kind && site.Room != 0 && distance <= r) found.Add((distance, site));
                 }
 
-                if (found.Count >= count || r >= radius) break;
+                found.Sort((a, b) => a.distance.CompareTo(b.distance));
+                for (int i = 0; i < found.Count && stands.Count < count; i++)
+                    if (Stands(graph, worldGen, found[i].site, out int3 stand)) stands.Add(stand);
+                if (stands.Count >= count || r >= radius) break;
             }
 
-            found.Sort((a, b) => a.distance.CompareTo(b.distance));
-            for (int i = 0; i < found.Count && i < count; i++){
-                int3 stand = SeaCaveShapes.Stand(found[i].site);
-                places.Add(new LocatedColumn(stand.xz, stand.y - 1, kind != SeaCaveKind.Surf));
-            }
+            foreach (int3 stand in stands) places.Add(new LocatedColumn(stand.xz, stand.y - 1, kind != SeaCaveKind.Surf));
+            return stands.Count > 0;
+        }
 
-            return found.Count > 0;
+        /// <summary>The visitor's place in a cave; false where another feature's shape takes its columns (<see cref="SeaCavePass.Taken" />), there or at the cave's middle.</summary>
+        private static unsafe bool Stands(CompiledNoiseGraph graph, in WorldGenConfig worldGen, in SeaCaveSite site, out int3 stand){
+            stand = SeaCaveShapes.Stand(site);
+            if (worldGen.Features.Count == 0) return true;
+            int2 at = (int2)math.round(site.At);
+            return !Taken(FeatureList.Find(graph, worldGen, math.min(at, stand.xz), math.max(at, stand.xz)), (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr(), at, stand.xz);
+        }
+
+        /// <summary>Whether the shape of one of <paramref name="near" /> holds a cave's middle <paramref name="at" /> or the visitor's place <paramref name="stand" />.</summary>
+        internal static unsafe bool Taken(Feature[] near, FeatureTypeDef* types, int2 at, int2 stand){
+            fixed (Feature* list = near)
+                return FeatureField.InsideShape(list, near.Length, types, at.x, at.y) || FeatureField.InsideShape(list, near.Length, types, stand.x, stand.y);
         }
     }
 }

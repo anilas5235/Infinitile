@@ -395,6 +395,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P6v (§10.18): the volcanoes' surface dress on the cone rock; its column fields raise the islands' coasts.
             if (layout) airFrom = VolcanoDress.Run(voxels, worldGen, origin, ref b, airFrom);
 
+            // P6v (§10.19, DEC-584): what lies on the lava tubes' basalt.
+            if (layout && p6) TubeDress.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+
             // P6v (§10.18): the deep sea's vent fields, their basalt, magma and chimneys on the sea floor.
             if (layout) VentDress.Run(voxels, worldGen, origin, ref b);
 
