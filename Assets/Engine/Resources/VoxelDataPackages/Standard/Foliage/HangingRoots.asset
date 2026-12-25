@@ -45,3 +45,4 @@ MonoBehaviour:
   collision: 0
   support: 2
   holdsOn: 29
+  hangsOnItself: 1

@@ -327,6 +327,17 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void HangingRoots_HangOnRoots_AndFallWithThem(){
+            int3 ceiling = new(8, 72, 8), roots = ceiling + Down;
+            Set(ceiling, "Dirt");
+            Assert.IsTrue(Click("HangingRoots", ceiling, Down));
+            Assert.IsTrue(Click("HangingRoots", roots, new int3(1, 0, 0)), "a click on roots adds one below");
+            CollectionAssert.AreEqual(new[]{ "HangingRoots", "HangingRoots", "" }, Column(roots, Down, 3));
+            Break(ceiling);
+            CollectionAssert.AreEqual(new[]{ "", "" }, Column(roots, Down, 2));
+        }
+
+        [Test]
         public void ALilyPad_FloatsOnWaterOnly(){
             int3 surface = new(8, Ground + 3, 8);
             FillWater(surface + Down * 2, 3);
@@ -625,6 +636,7 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
             WorldGenConfig cfg = shipped.ToConfig((int)DensityFixture.Seed, _registry); // as the game builds it
             SortedDictionary<string, int> loose = new(), all = new();
+            SortedDictionary<string, string> examples = new();
             try{
                 // The scheduler adds the surface rules and the plant ground
                 using SurfaceRuleCompileResult rules = SurfaceRuleCompiler.CompileShipped(BiomeLayout.FromBiomeSet(shipped.Biomes), cfg.Layout.Defs.ToArray(), graph,
@@ -663,6 +675,9 @@ namespace Engine.Tests.EditMode{
                         Read(cell + _registry.Plants.ToHolder(id), out ushort at);
                         string key = $"{plant.name} at {(_registry.TryGet(at, out Voxel holder) ? holder.name : "air")}";
                         loose[key] = loose.GetValueOrDefault(key) + 1;
+                        if (loose[key] > 3) continue;
+                        IEnumerable<string> around = Enumerable.Range(-3, 9).Select(i => Read(cell + new int3(0, i, 0), out ushort near) && _registry.TryGet(near, out Voxel v) && near != 0 ? v.name : "-");
+                        examples[key] = examples.GetValueOrDefault(key) + $"\n    {new int3(chunk.x, 0, chunk.y) * ChunkWidth + cell}, from 3 below to 5 above: {string.Join(" ", around)}";
                     }
                 }
             }
@@ -671,7 +686,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine("Plants: " + string.Join(", ", all.Select(e => $"{e.Key} {e.Value}")));
-            TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}")));
+            TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}{examples.GetValueOrDefault(e.Key)}")));
         }
     }
 }

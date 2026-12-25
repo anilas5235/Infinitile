@@ -39,4 +39,4 @@ MonoBehaviour:
   all: {fileID: 2800000, guid: df046f3a41f64062aca170547a900741, type: 3}
   collision: 0
   support: 1
-  holdsOn: 1
+  holdsOn: 3
