@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -67,7 +68,8 @@ namespace Engine.Scripts.Commands{
 
     /// <summary>
     ///     setvoxel x y z voxel: puts a base voxel (by full id, e.g. std:Stone; std:air removes) into a cell of a
-    ///     loaded chunk, the way block placing does; <c>undo</c> takes it back.
+    ///     loaded chunk, the way block placing does: a plant needs a hold, and plants that lose theirs break off;
+    ///     <c>undo</c> takes it all back.
     /// </summary>
     public sealed class SetVoxelCommand : ConsoleCommand{
         public SetVoxelCommand() : base("setvoxel", "Puts a voxel at x y z, e.g. std:Stone.", null,
@@ -90,8 +92,24 @@ namespace Engine.Scripts.Commands{
             bool known = world.TryGetVoxel(cell, out ushort old);
             string name = VoxelEdits.Name(world, id);
             if (known && old == id) return CommandResult.Ok($"{name} is already at {at}.");
+            if (known && world is ICommandPlants plants) return SetWithPlants(context, world, plants, id, cell, name, at);
             if (!world.SetVoxel(id, cell)) return CommandResult.Fail($"Could not set the voxel at {at}.");
             if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelRun(cell, 1, old) });
+            return CommandResult.Ok($"Set {name} at {at}.");
+        }
+
+        /// <summary>Sets the voxel with what follows for the plants around it, as one undo step.</summary>
+        private static CommandResult SetWithPlants(CommandContext context, ICommandWorld world, ICommandPlants plants,
+            ushort id, Vector3Int cell, string name, string at){
+            List<VoxelWrite> writes = new();
+            if (!plants.PlanVoxel(id, cell, writes, out string error))
+                return CommandResult.Fail($"Could not set {name} at {at}. {error}");
+            if (writes.Count == 0) return CommandResult.Ok($"{name} is already at {at}.");
+            List<VoxelRun> before = new();
+            foreach (VoxelWrite write in writes)
+                if (world.TryGetVoxel(write.Position, out ushort held)) VoxelRuns.Add(before, write.Position, held);
+            if (world.SetVoxels(writes) == 0) return CommandResult.Fail($"Could not set the voxel at {at}.");
+            context.Console?.Undo.Record("setvoxel", before);
             return CommandResult.Ok($"Set {name} at {at}.");
         }
     }
