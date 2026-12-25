@@ -646,7 +646,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The clusters in the geodes: in voxels that are hollow without them, each with its back on crystal of its own geode's kind,
-        ///     none in the chunk's edge columns, in the chance's share of the free places, and with chance 0 none.
+        ///     in the chance's share of the free places, and with chance 0 none. In the chunk's edge columns the back may lie over the border
+        ///     (<see cref="GeodeSeamTests" /> looks there).
         /// </summary>
         [Test]
         public void GeodeClusters_SitOnTheCrystal(){
@@ -663,7 +664,7 @@ namespace Engine.Tests.EditMode{
             without.Caves.GeodeClusterChance = 0f;
             Dictionary<ushort, int> forms = Enumerable.Range(0, ClusterForms.Gypsum * ClusterForms.Count).ToDictionary(k => c.Clusters[k], k => k);
             int3[] back ={ new(0, 0, -1), new(-1, 0, 0), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0), new(0, 1, 0) };
-            int clusters = 0, free = 0;
+            int clusters = 0, free = 0, atEdge = 0;
             int[] kinds = new int[ClusterForms.Gypsum];
             foreach (int2 origin in AllChunks()){
                 using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
@@ -682,15 +683,21 @@ namespace Engine.Tests.EditMode{
                     // The cave decor may take a neighbour's place another way beside a cluster.
                     if (!forms.TryGetValue(after, out int form)) continue;
                     Assert.AreEqual(0, before, where);
-                    Assert.IsFalse(edge, where + " (at the chunk's edge)");
                     int3 q = p + back[form % ClusterForms.Count >> 1];
+                    if (edge){
+                        atEdge++;
+                        if (math.any(q.xz < 0) || math.any(q.xz >= Size)) continue;
+                    }
+
                     Assert.AreEqual(c.GeodeCrystals[form / ClusterForms.Count], dressed.Voxels[Index(q.x, q.y, q.z)], where + " (its back is off the crystal)");
+                    if (edge) continue;
                     kinds[form / ClusterForms.Count]++;
                     clusters++;
                 }
             }
 
-            TestContext.WriteLine($"{clusters} clusters in {free} free places at the crystal ({clusters / (double)free:P0}); by kind {string.Join(", ", kinds)}");
+            TestContext.WriteLine($"{clusters} clusters in {free} free places at the crystal ({clusters / (double)free:P0}); by kind {string.Join(", ", kinds)}; {atEdge} more in the edge columns");
+            Assert.Greater(atEdge, 0);
             foreach (int n in kinds) Assert.Greater(n, 0);
             Assert.That(clusters / (double)free, Is.InRange(.6 * c.GeodeClusterChance, 1.3 * c.GeodeClusterChance));
             own.Dispose();
