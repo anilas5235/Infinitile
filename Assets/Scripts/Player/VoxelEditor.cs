@@ -1,4 +1,5 @@
 ﻿using System;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -13,18 +14,14 @@ namespace Player{
     ///     in the world at the point they are looking at.
     /// </summary>
     public class VoxelEditor : MonoBehaviour{
-        /// <summary>
-        ///     If true, destruction mode is active and targeted voxels will be removed.
-        /// </summary>
-        public bool destruct;
-
         /// <summary>How far the player reaches to break, place and pick voxels, in metres.</summary>
         public const float Reach = 5f;
 
-        /// <summary>
-        ///     If true, placement mode is active and voxels will be placed instead of removed.
-        /// </summary>
-        public bool place;
+        /// <summary>Seconds from one broken voxel to the next while the break button is held.</summary>
+        public const float BreakInterval = 0.3f;
+
+        /// <summary>Seconds from one placed voxel to the next while the place button is held.</summary>
+        public const float PlaceInterval = 0.2f;
 
         /// <summary>
         ///     Currently selected voxel ID that will be placed in placement mode; always a base voxel, turned on
@@ -51,18 +48,10 @@ namespace Player{
         private Mesh _outlineMesh;
         private PlantEdit _edit;
 
-        // Something was placed since the place button went down
-        private bool _placedInPress;
+        private readonly HeldButton _break = new(BreakInterval), _place = new(PlaceInterval);
 
-        // Something was broken since the break button went down, and the time from which the held button breaks on
-        private bool _brokeInPress;
-        private float _nextBreak;
-
-        /// <summary>
-        ///     Seconds a held break button waits after its first voxel, so that a click breaks one voxel and not also what
-        ///     stands behind it (the vine on a wall).
-        /// </summary>
-        public const float HoldToBreakOn = 0.25f;
+        // The held break button took a plant (or another loose piece) first and leaves the blocks behind it alone
+        private bool _breaksPlants;
 
         // How far the frame stands off the targeted box, in blocks
         private const float OutlinePad = 0.002f;
@@ -70,31 +59,44 @@ namespace Player{
         private static readonly int OutlineColorId = Shader.PropertyToID("_Color");
         private static readonly int OutlineWidthId = Shader.PropertyToID("_Width");
 
-        private void FixedUpdate(){
-            if (destruct){
-                if (_brokeInPress && Time.fixedTime < _nextBreak) return;
-                if (!TryGetLookedAt(out VoxelHit hit) || IsUnbreakable(hit.Id)) return;
-                _edit ??= VoxelWorld.Instance.CreatePlantEdit();
-                _edit.Clear();
-                _edit.Break(hit.Cell);
-                if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0 || _brokeInPress) return;
-                _brokeInPress = true;
-                _nextBreak = Time.fixedTime + HoldToBreakOn;
-            }
-            else if (place){
-                if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return;
-                // Not into the player: every collider but the chunks' counts. What floats lies flat at the cell's floor
-                Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
-                if (Floats()){
-                    middle.y = cell.y;
-                    half.y = 0.05f;
-                }
+        /// <summary>The break button is held.</summary>
+        public bool Breaking => _break.Held;
 
-                if (Physics.CheckBox(middle, half, Quaternion.identity, ~voxelLayerMask,
-                        QueryTriggerInteraction.Ignore)) return;
-                // One press adds one piece to a plant, however long it is held
-                if (VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0) _placedInPress = true;
+        /// <summary>The place button is held.</summary>
+        public bool Placing => _place.Held;
+
+        private void Update(){
+            double now = Time.timeAsDouble;
+            if (_break.Due(now)) _break.Tried(TryBreak(), now, Time.deltaTime);
+            else if (_place.Due(now)) _place.Tried(TryPlace(), now, Time.deltaTime);
+        }
+
+        /// <summary>Breaks the voxel the player looks at; false when there is none this press may take.</summary>
+        private bool TryBreak(){
+            if (!TryGetLookedAt(out VoxelHit hit) || IsUnbreakable(hit.Id)) return false;
+            VoxelPlantTable plants = DataImporter.Instance.VoxelRegistry.Plants;
+            bool plant = plants != null && plants.SupportOf(hit.Id) != VoxelSupport.None;
+            if (_break.Acted && _breaksPlants && !plant) return false;
+            _edit ??= VoxelWorld.Instance.CreatePlantEdit();
+            _edit.Clear();
+            _edit.Break(hit.Cell);
+            if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0) return false;
+            if (!_break.Acted) _breaksPlants = plant;
+            return true;
+        }
+
+        /// <summary>Places the selected voxel where the player looks; false when it cannot go there.</summary>
+        private bool TryPlace(){
+            if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return false;
+            // Not into the player: every collider but the chunks' counts. What floats lies flat at the cell's floor
+            Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
+            if (Floats()){
+                middle.y = cell.y;
+                half.y = 0.05f;
             }
+
+            return !Physics.CheckBox(middle, half, Quaternion.identity, ~voxelLayerMask,
+                QueryTriggerInteraction.Ignore) && VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0;
         }
 
         /// <summary>Works out in <see cref="_edit" /> what placing the voxel changes; false when it cannot be placed.</summary>
@@ -104,8 +106,9 @@ namespace Player{
             if (TryGetSurface(out cell)) return _edit.PlaceAt(voxelId, cell);
             if (Floats()) return false;
             Transform view = _camera.transform;
+            // One press adds one piece to a plant, however long it is held
             return TryGetLookedAt(out VoxelHit hit) && _edit.Place(voxelId, hit.Id, hit.Cell, hit.Normal, hit.Point,
-                view.forward, !_placedInPress, out cell);
+                view.forward, !_place.Acted, out cell);
         }
 
         /// <summary>The selected voxel floats on a liquid (a lily pad).</summary>
@@ -236,16 +239,17 @@ namespace Player{
         }
 
         private void OnAttackCanceled(InputAction.CallbackContext context){
-            destruct = false;
+            _break.Release();
         }
 
         private void OnPlaceCanceled(InputAction.CallbackContext context){
-            place = false;
+            _place.Release();
         }
 
-        /// <summary>Lets go of break and place, as if both buttons were released.</summary>
+        /// <summary>Lets go of break and place; a press that has not acted yet is forgotten.</summary>
         public void ReleaseButtons(){
-            destruct = place = false;
+            _break.Cancel();
+            _place.Cancel();
         }
 
         /// <summary>
@@ -254,13 +258,17 @@ namespace Player{
         public event Action<ushort> OnVoxelIdChanged;
 
         /// <summary>
-        ///     Input System callback for the primary action (attack) used to toggle destruction mode.
+        ///     Input System callback for the primary action (attack), the break button. It goes before the place button:
+        ///     a held place button is let go of and has to be pressed again.
         /// </summary>
-        /// <param name="value">Button state indicating whether destroy should be active.</param>
+        /// <param name="value">Whether the button went down or up.</param>
         public void OnAttack(InputValue value){
             // SendMessage reaches a disabled editor too: a press only counts while it edits, a release always
-            destruct = value.isPressed && isActiveAndEnabled;
-            _brokeInPress = false;
+            if (!value.isPressed) _break.Release();
+            else if (isActiveAndEnabled){
+                _break.Press();
+                _place.Release();
+            }
         }
 
         /// <summary>
@@ -287,12 +295,12 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Input System callback to toggle voxel placement mode.
+        ///     Input System callback for the place button. A press while the break button is held does not count.
         /// </summary>
-        /// <param name="value">Button state indicating whether placement should be active.</param>
+        /// <param name="value">Whether the button went down or up.</param>
         public void OnPlaceVoxel(InputValue value){
-            place = value.isPressed && isActiveAndEnabled;
-            _placedInPress = false;
+            if (!value.isPressed) _place.Release();
+            else if (isActiveAndEnabled && !_break.Held) _place.Press();
         }
 
         /// <summary>
