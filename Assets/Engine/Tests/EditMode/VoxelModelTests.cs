@@ -362,8 +362,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The standing corals of Docs/Tools/solid_shapes.py: a branch has four sides, the twigs on it four sides and an
-        ///     end face. The feet of the branches reach a little into the floor, everything else lies in the block, so no
+        ///     The standing corals of Docs/Tools/solid_shapes.py: every branch and every twig on it has four
+        ///     sides and an end face. The feet of the branches reach a little into the floor, everything else lies in the block, so no
         ///     quarter turn takes a twig into a neighbour.
         /// </summary>
         [TestCase("CoralBranchPink", 4, 8)]
@@ -373,7 +373,7 @@ namespace Engine.Tests.EditMode{
             const float intoTheFloor = 1.25f / 16f;
             List<BakedQuad> baked = BakeShipped(name);
             Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
-            Assert.AreEqual(branches * 4 + twigs * 5, baked.Count);
+            Assert.AreEqual((branches + twigs) * 5, baked.Count);
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("body", b.Texture);
@@ -384,7 +384,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            Assert.AreEqual(twigs, baked.Count(b => b.Quad.normal.y > 0.35f && IsSquare(b.Quad)), "one end face per twig");
+            Assert.AreEqual(branches + twigs, baked.Count(b => b.Quad.normal.y > 0.35f && IsSquare(b.Quad)), "one end face each");
         }
 
         /// <summary>

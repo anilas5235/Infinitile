@@ -232,12 +232,11 @@ def _shelf(at, w, d, t=1.5):
 # painted one. Bracket fungus: three half-round shelves out of the trunk.
 def _branch(kind, p, tilt, az, length, w, back=0.0):
     """A straight box from p on, tipped by tilt from upright towards az (0 = +Z, 90 = +X): (solid, the point it ends in).
-    back: how far it starts behind p, inside the branch it grows from. Only twigs have an end face."""
+    back: how far it starts behind p, inside the branch it grows from."""
     t, a = math.radians(tilt), math.radians(az); d = (math.sin(t) * math.sin(a), math.cos(t), math.sin(t) * math.cos(a))
     p = tuple(q - e * back for q, e in zip(p, d)); length += back; h0 = p[1] / d[1]  # the length from the floor to p
     at = (round(p[0] - d[0] * h0, 3), round(p[2] - d[2] * h0, 3)); r = w / 2
-    return Solid(kind, at, [(round(h, 3), -r, r, -r, r) for h in (h0, h0 + length)], last=kind == 'coral_twig', lean=(tilt, 0),
-                 yaw=az), tuple(q + e * length for q, e in zip(p, d))
+    return Solid(kind, at, [(round(h, 3), -r, r, -r, r) for h in (h0, h0 + length)], lean=(tilt, 0), yaw=az), tuple(q + e * length for q, e in zip(p, d))
 
 
 def _fork(p, tilt, az, length, w, twigs):
@@ -246,6 +245,42 @@ def _fork(p, tilt, az, length, w, twigs):
     for t, a, l, tw, *at in twigs:
         q = tuple(x + (y - x) * (at[0] if at else 1) for x, y in zip(p, end)); out.append(_branch('coral_twig', q, t, a, l, tw, w * .5)[0])
     return out
+
+
+def _outside(solids, i, h):
+    """How far the corners of solid i lie outside every other branch if it starts at height h; the floor hides those of a
+    branch too."""
+    def frame(s):
+        x, q = s.at; turns = bands(s)[0][3]; o = turned((x, 0, q), turns)
+        return o, [tuple(b - a for a, b in zip(o, turned((x + e[0], e[1], q + e[2]), turns))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+
+    (o, axes), l = frame(solids[i]), solids[i].levels[0]; worst = 0
+    for a in l[1:3]:
+        for b in l[3:]:
+            c = tuple(o[k] + axes[0][k] * a + axes[1][k] * h + axes[2][k] * b for k in range(3)); out = c[1] if solids[i].kind == 'coral_stem' else 99
+            for j, s in enumerate(solids):
+                if j == i or out <= 0 or s.kind == 'coral_twig': continue
+                p, ax = frame(s); u, v, w = (sum((c[k] - p[k]) * e[k] for k in range(3)) for e in ax); l0, l1 = s.levels
+                out = min(out, max(l0[0] - v, v - l1[0], l0[1] - u, u - l0[2], l0[3] - w, w - l0[4]))
+            worst = max(worst, out)
+    return worst
+
+
+def _rooted(solids):
+    """Every branch starts where the corners of its open end are hidden, in another branch or the floor: a corner that
+    pokes out of the branch it grows from reads as a splinter. One that does so at any start gets a slimmer end."""
+    starts = []
+    for i, s in enumerate(solids):
+        full, best = s.levels[0], None
+        for slim in (1, .95, .9, .85, .8, .75, .7):
+            s.levels[0] = (full[0], *(v * slim for v in full[1:]))
+            out, _, h = min((round(_outside(solids, i, h), 2), abs(h - full[0]), h) for h in (full[0] + k / 20 for k in range(-50, 51))
+                            if h < s.levels[1][0] - 1)
+            if best is None or out < best[0] - .01: best = out, (round(h, 3), *(round(v * slim, 3) for v in full[1:]))
+            if out <= .04: break
+        s.levels[0] = full; starts.append(best[1])
+    for s, l in zip(solids, starts): s.levels[0] = l
+    return solids
 
 
 # Standing corals: every branch leaves one foot at a slant, forks, and turns pale at its tips. Upright posts and clubs, or
@@ -262,6 +297,7 @@ CORALS = {
         [_fork((7.8, y, 8), t, a, l, 2.6, [(8, a, u, 2.2), (54, a + s, 2.8, 1.9)])
          for y, t, a, l, u, s in ((1, 60, 85, 5.6, 6, 35), (.8, 62, 205, 5.8, 4.8, -40), (1.6, 56, 325, 5.4, 4, 35))], []),
 }
+for _s in CORALS.values(): _rooted(_s)
 
 
 def _ring(levels, sides, yaw=0, at=(8, 8), kind='ring'):
@@ -334,7 +370,7 @@ def scale_of(solids):
     """The rectangles of faces that are plain one way take less of the tile (rects())."""
     sc = {('red', 'F'): .4, ('brown', 'F'): .35, ('tan', 'F'): .4, ('stem', 'A'): (.6, .25), ('stem', 'B'): (.6, .25),
           ('red', 'L'): .8, ('brown', 'L'): .5, ('tan', 'L'): .5, ('fungus', 'B'): (1, .4), ('fungus', 'L'): (.4, 1), ('fungus', 'D'): .8,
-          ('coral_twig', 'L'): .4, ('coral_stem', 'A'): (.6, .8), ('coral_stem', 'B'): (.6, .8)}
+          ('coral_twig', 'L'): .4, ('coral_stem', 'L'): .3, ('coral_stem', 'A'): (.6, .8), ('coral_stem', 'B'): (.6, .8)}
     for s in solids:
         if len(s.levels) == 3 and '/' not in s.kind: sc[(s.kind, 'A', 0)] = sc[(s.kind, 'B', 0)] = (.35, .8)  # a cap's rim, the inner part of a shelf's edge
     return sc
@@ -407,7 +443,7 @@ def coral_colour(tones, paler=False):
 
     def paint_face(f, s, key, band):
         def g(c): return _mix(c, sh, 0 if key == 'A' else .14)
-        if key == 'L': f.fill(_mix(lit, mid, .3)); return
+        if key == 'L': f.fill(_mix(lit, mid, .3) if s.kind == 'coral_twig' else _mix(mid, sh, .05)); return
         if s.kind == 'coral_stem': ramp = ((0, _mix(mid, sh, .62)), (1, _mix(mid, sh, .05)))
         else: ramp = ((0, _mix(mid, sh, .4)), (.35, _mix(mid, lit, .1)), (.8, _mix(mid, lit, .8)), (1, lit))
         f.fill(g(ramp[0][1])); steps = 16
