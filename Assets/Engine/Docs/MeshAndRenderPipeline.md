@@ -1287,6 +1287,7 @@ voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
 | `ambientocclusion` | model | default `true`; the `ao` of faces without one |
 | `random_rotation` | model | default `false`; the always-drawn quads turn by a quarter turn about y, picked per column |
 | `cut_at_wall` | model | default `false`; what turned boxes put behind the back plane z = 0 is cut off there, the UVs with it. A leaning crystal can then start inside the wall it grows from: no gap at its foot, and no corner outside the block (page bounds end there). Works for quads whose one side lies behind the plane; any other one that reaches behind it is left out with a warning |
+| `pick_in_block` | model | default `false`; the player targets the voxel only up to its block's top although it draws higher, so the next part of a plant can be aimed at through its leaves |
 | `comment` | model, element | ignored |
 | `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
 | `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block. A list of such turns is applied in order (`"rotation": [ { … }, { … } ]`), for a box that leans in two directions or a slanted face on a leaning box (the tips of the geode crystal clusters) |
@@ -1368,6 +1369,11 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
 | `CrossTurned` (added in V6c Cx, 2026-12-20) | as Cross, `random_rotation`: the two planes turn by a quarter turn picked per column, so neighbouring columns of one sprite show mirrored | pointed dripstone (base, middle, frustum, tip) |
+| `ReedsStraps`, `ReedsStems` (added 2026-12-25) | the lower part of the tall reeds. Dry: as CrossTall with `pick_in_block`, its planes 0.06 texel off the diagonals, because its leaves reach into the block of the top part, whose planes stand on them; cut at the block's top, the upper halves with `ao` false, so the ground's ambient occlusion has faded out at the joint (4 quads; the lower ones show the tile's lower half, `uv` counts from the bottom). Two dry ones on each other, which only the console can place, share their planes. In water (`Voxel.inLiquidModel`): as Cross, with the texture slot `stems` | tall reeds |
+
+**In-liquid variants.** They draw the dry voxel's quads and take its target box, unless the voxel names an
+`inLiquidModel`: then every orientation is baked from that model, with its own quads, target box and random rotation. The flora rules' drawn height still comes from the dry model, so keep a rule's plant in water to a model of one block.
+Its faces take the voxel's textures or name one of its `textureSlots`.
 
 ### Removed
 
