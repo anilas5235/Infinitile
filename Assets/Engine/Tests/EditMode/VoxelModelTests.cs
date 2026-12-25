@@ -926,6 +926,46 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(allId, (ushort)(registry.QuadTexPairs[(int)def.Always.x + 1] >> 16), "south: by mode");
         }
 
+        /// <summary>
+        ///     A model for the liquid replaces the quads of every in-liquid variant, turned like its dry form, and leaves the
+        ///     dry form alone; the pick box follows each model and ends at the block's top where the model asks for it.
+        /// </summary>
+        [Test]
+        public void Registry_InLiquidModel_IsDrawnInsideTheLiquidOnly(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+            Texture2D stems = _fixtures.CreateTexture("Stems", new Color32(200, 220, 90, 255));
+            Voxel water = _fixtures.CreateVoxel("Water", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Transparent, false);
+            water.category = VoxelCategory.Liquids;
+            Voxel plant = _fixtures.CreateVoxel("Plant", package, _fixtures.CreateModel("Leaves", "{\"pick_in_block\": true, \"elements\": [" +
+                "{\"from\": [0,0,4], \"to\": [16,32,4], \"faces\": {\"north\": {}, \"south\": {}}}]}"), tex, MeshLayer.Foliage, false);
+            plant.facing = VoxelFacing.Horizontal;
+            plant.inLiquid = water;
+            plant.inLiquidModel = _fixtures.CreateModel("Stems", "{\"elements\": [{\"from\": [0,0,2], \"to\": [16,8,2], \"faces\": {\"south\": {\"texture\": \"#stems\"}}}]}");
+            plant.textureSlots = new[]{ new VoxelTextureSlot{ name = "stems", texture = stems } };
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(water, plant);
+            _disposables.Add(registry);
+
+            Assert.IsTrue(registry.TryGetTextureIndex(stems, MeshLayer.Foliage, out ushort stemsId));
+            ushort plantId = registry.GetIdOrThrow("std:Plant");
+            int count = 0;
+            foreach (byte orientation in Enumerable.Range(0, VoxelOrientation.Count(plant.facing, false)).Select(i => VoxelOrientation.AtIndex(false, i))){
+                ushort dry = registry.VariantOf(plantId, orientation), wet = registry.InLiquidOf(dry);
+                Voxel.VoxelDef dryDef = registry.GetVoxelGenData().GetRenderDef(dry), wetDef = registry.GetVoxelGenData().GetRenderDef(wet);
+                Assert.AreEqual(2u, dryDef.Always.y, $"dry, orientation {orientation}");
+                Assert.AreEqual(1u, wetDef.Always.y, $"in water, orientation {orientation}");
+                uint pair = registry.QuadTexPairs[(int)wetDef.Always.x];
+                Assert.AreEqual(stemsId, (ushort)(pair >> 16), "the slot the liquid's model names");
+                int3x3 rotation = VoxelOrientation.Rotation(plant.facing, orientation);
+                Assert.Less(math.distance(math.mul((float3x3)rotation, new float3(0, 0, 1)), registry.QuadArray[pair & 0xFFFF].normal), 1e-4f, "turned like the dry form");
+                Assert.AreEqual(1f, registry.TargetOf(dry).Max.y, 1e-4f, "two blocks drawn, one targeted");
+                Assert.AreEqual(0.5f, registry.TargetOf(wet).Max.y, 1e-4f, "the box of its own model");
+                count++;
+            }
+
+            Assert.AreEqual(4, count, "four facings");
+        }
+
         [Test]
         public void Registry_VoxelWithoutAModel_LogsAndDrawsNothing(){
             VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
@@ -943,6 +983,30 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(0u, def.Always.y + def.Up.y + def.Down.y + def.Front.y + def.Back.y + def.Left.y + def.Right.y, name);
                 Assert.IsFalse(def.HidesNeighbourFaces, name);
             }
+        }
+
+        /// <summary>A broken model for the liquid costs only the in-liquid form; one without a liquid is reported and not used.</summary>
+        [Test]
+        public void Registry_BrokenOrUnusedInLiquidModel_IsReportedAndLeavesTheDryFormAlone(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+            Voxel water = _fixtures.CreateVoxel("Water", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Transparent, false);
+            water.category = VoxelCategory.Liquids;
+            Voxel broken = _fixtures.CreateVoxel("Broken", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Foliage, false);
+            broken.inLiquid = water;
+            broken.inLiquidModel = _fixtures.CreateModel("BrokenModel", "{\"elements\": 3}");
+            Voxel dryOnly = _fixtures.CreateVoxel("DryOnly", package, _fixtures.CreateQuadModel(), tex, MeshLayer.Foliage, false);
+            dryOnly.inLiquidModel = _fixtures.CreateQuadModel("Unused");
+
+            LogAssert.Expect(LogType.Warning, new Regex("DryOnly.*names none; the model is not used"));
+            LogAssert.Expect(LogType.Error, new Regex("BrokenModel.*'Broken'.*its in-liquid form is not drawn"));
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(water, broken, dryOnly);
+            _disposables.Add(registry);
+
+            ushort dry = registry.GetIdOrThrow("std:Broken");
+            Assert.AreEqual(1u, registry.GetVoxelGenData().GetRenderDef(dry).Always.y, "the dry form");
+            Assert.AreEqual(0u, registry.GetVoxelGenData().GetRenderDef(registry.InLiquidOf(dry)).Always.y, "the in-liquid form");
+            Assert.AreEqual(1u, registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:DryOnly")).Always.y, "a voxel without a liquid");
         }
 
         #endregion

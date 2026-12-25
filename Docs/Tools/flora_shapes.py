@@ -260,6 +260,43 @@ _TALL_REED_LEAVES = ((40, 126, -1, 86, 21, 9.5, True), (88, 106, 1, 72, 21, 9.5,
                      (64, 88, 1, 48, 13, 9, False), (40, 95, -1, 37, 11, 8, False), (88, 126, 1, 62, 13, 9, False))
 
 
+# The strap leaves above the water, on a canvas two blocks high whose foot is the block below the top
+_TALL_REED_STRAPS = ((40, 254, -1, 186, 26, 10.5, True), (88, 250, 1, 162, 26, 10.5, True), (64, 254, -1, 166, 16, 10.5, False),
+                     (64, 230, 1, 158, 15, 10, False), (40, 212, -1, 92, 18, 10, False), (88, 198, 1, 88, 17, 10, False))
+
+
+def _reed_leaves(spec):
+    """{back: shapes}: leaves that part from their stem and lean out."""
+    leaves = {True: [], False: []}
+    for x, y, side, l, out, w, back in spec:
+        leaves[back] += leafy([(x, y), (x + side * out * .14, y - l * .16), (x + side * out * .56, y - l * .58),
+                               (x + side * out * .84, y - l * .87), (x + side * out, y - l)], [1, w * .8, w, w * .8, 0],
+                              G['d' if back else 'l'], G['b' if back else 'm'])
+    return leaves
+
+
+def _tall_reed_straps():
+    """The dry form of the lower part, on a cross two blocks high: the stems in the lower block and long strap leaves from its foot
+    over the joint into the top. The first 6 px above the joint repeat the top's own foot, stems and leaves: ending on the joint, the
+    stems left a hairline gap close up, and running on alone they cut the feet of the top's leaves. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
+    128 x 128, the quads stretch it back."""
+    leaves = _reed_leaves(_TALL_REED_STRAPS)
+    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N, 7, G['m'], G['d'])] + leaves[False], 2 * N)
+    foot = (0, N - 6, N, N); im.paste(sprite(leaves[True] + _tall_reed_top() + leaves[False], 2 * N).crop(foot), foot)
+    out = Image.new('RGBA', im.size)
+    out.paste(shade_base(im.crop((0, 0, N, N)), .93, .6), (0, 0)); out.paste(shade_base(im.crop((0, N, N, 2 * N)), .93, math.inf), (0, N))
+    return out.resize((N, N), Image.BOX)
+
+
+def _tall_reed_top():
+    """The shapes of the top part, on a canvas one block high."""
+    leaves = _reed_leaves(_TALL_REED_LEAVES)
+    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
+    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
+    for x, t in heads: s += _cattail(x, t)
+    return s + leaves[False]
+
+
 def _tall_reeds(top):
     """The short reed grown tall, on its three stems. The lower part repeats in y: bare stems, 7 px wide because the leaves still
     wrap them, as cattails look under water. In the top the leaves part from the stems one above the other and fan up
@@ -267,15 +304,7 @@ def _tall_reeds(top):
     to that tone at its foot."""
     if not top:
         return shade_base(sprite([q for x in (40, 64, 88) for q in facet_bar(x, N + 8, x, -8, 7, G['m'], G['d'])]), .93, math.inf)
-    leaves = {True: [], False: []}
-    for x, y, side, l, out, w, back in _TALL_REED_LEAVES:
-        leaves[back] += leafy([(x, y), (x + side * out * .14, y - l * .16), (x + side * out * .56, y - l * .58),
-                               (x + side * out * .84, y - l * .87), (x + side * out, y - l)], [1, w * .8, w, w * .8, 0],
-                              G['d' if back else 'l'], G['b' if back else 'm'])
-    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
-    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
-    for x, t in heads: s += _cattail(x, t)
-    return shade_base(sprite(s + leaves[False]), .93, .6)
+    return shade_base(sprite(_tall_reed_top()), .93, .6)
 
 
 def _dry_grass():  # thin strap blades and three seed stalks with small hexagon heads
@@ -593,7 +622,8 @@ def _hanging_roots():
 def draw():
     """Every cross-plant tile: {name: RGBA}; names ending in _tint are grey (biome tinted)."""
     t = {'grass4_tint': _grass(), 'grass3_tint': _tall_grass(), 'grass1_tint': _swamp_grass(),
-         'reeds_tint': _reeds(), 'reeds_tall_tint': _tall_reeds(False), 'reeds_tall_top_tint': _tall_reeds(True), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
+         'reeds_tint': _reeds(), 'reeds_tall_tint': _tall_reeds(False), 'reeds_tall_top_tint': _tall_reeds(True), 'reeds_tall_straps_tint': _tall_reed_straps(),
+         'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
          'grass_brown': _dead_grass(), 'dead_bush': _dead_bush(), 'rock': _rock(), 'rock_moss': _rock_moss(),
          'flowers_red': _poppy(), 'flowers_white': _daisy(), 'flowers_blue': _cornflower(), 'flowers_yellow': _sunflower(),
          'kelp': _kelp(False), 'kelp_top': _kelp(True)}
