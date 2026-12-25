@@ -214,10 +214,27 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void HigherStepsAreLighter_AndTheUndersideHasOneShade(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Alpha", 1f);
+            _cloudMaterial.SetFloat("_Light", 1f);
+            var over = new Vector3(3574.6f, Bottom + 100f, -2200.5f);
+            var under = new Vector3(3574.6f, Bottom - 100f, -2200.5f);
+            FillClouds(1);
+            float lowTop = MiddlePixel(over, 0f, 90f).g, lowBottom = MiddlePixel(under, 0f, -90f).g;
+            FillClouds(VoxelClouds.MaxLevel);
+            float highTop = MiddlePixel(over, 0f, 90f).g, highBottom = MiddlePixel(under, 0f, -90f).g;
+            Assert.Greater(highTop, lowTop + 0.03f, "the top of the highest step");
+            Assert.Greater(lowTop, lowBottom + 0.03f, "the underside is darker than every top");
+            Assert.AreEqual(lowBottom, highBottom, 0.005f, "no pattern of the cells on the underside");
+        }
+
+        [Test]
         public void ACloudIsThinnerFromInside(){
             _quad.gameObject.SetActive(false);
             _cloudMaterial.SetFloat("_Alpha", 1f);
             _cloudMaterial.SetFloat("_InsideAlpha", 0.5f);
+            _cloudMaterial.SetColor("_ShadeTint", Color.white);
             FillClouds(1);
             Color outside = MiddlePixel(new Vector3(3574.6f, 200f, -2200.5f), 0f, -80f);
             Color inside = MiddlePixel(new Vector3(3574.6f, Bottom + 0.5f * Step, -2200.5f), 0f, -80f);
