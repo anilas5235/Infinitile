@@ -205,6 +205,26 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(logs, 0, "template trunks grow");
         }
 
+        /// <summary>No strand of hanging moss has air above its top piece, in two chunks with willows (their set leaves out outer leaves).</summary>
+        [Test]
+        public void HangingMoss_HangsFromABlock(){
+            if (!_shipped) Assert.Ignore("the test set has no moss");
+            HashSet<ushort> moss = new[]{ "Base", "", "Tip" }.Select(p => _ids.ByName("std:HangingMoss" + p)).Select(id => (ushort)id).ToHashSet();
+            foreach (int2 chunk in new int2[]{ new(81, 77), new(-480, 400) }){
+                DensityProbeResult p = Probe(chunk);
+                List<string> loose = new();
+                int strands = 0;
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    if (!moss.Contains(p.Voxels[i]) || moss.Contains(p.Voxels[i + 1])) continue;
+                    strands++;
+                    if (p.Voxels[i + 1] == 0) loose.Add($"voxel {i}, {_ids.Name(p.Voxels[i])}");
+                }
+
+                Assert.Greater(strands, 0, $"chunk {chunk} holds hanging moss");
+                Assert.IsEmpty(loose, $"chunk {chunk}: {loose.Count} of {strands} strands hang under air:\n" + string.Join("\n", loose.Take(12)));
+            }
+        }
+
         /// <summary>A chunk generated twice gives the same voxels with templates too.</summary>
         [Test]
         public void Chunk_IsDeterministic(){
