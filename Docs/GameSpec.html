@@ -151,13 +151,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">38 items: 37 later, 1 done (GAME-37 sky)</span>
+  <span class="chip">39 items: 38 later, 1 done (GAME-37 sky)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.7</b> · 2026-12-25 · PR #248 — GAME-39 placing and breaking several blocks at once.</li>
   <li><b>v1.6</b> · 2026-12-25 · PR #245 — GAME-07: the support rule is built, the dropped item is left (DEC-1076…DEC-1085).</li>
   <li><b>v1.5</b> · 2026-12-22 · PR (V6v S6) — GAME-38 particle effects, first the smoke of the deep-sea vents (DEC-955).</li>
   <li><b>v1.4</b> · 2026-12-10 · PR #164 — fixes from the final docs review: a dated note on the light figure (§3.2), 625 drawn and 961 loaded chunks (GAME-04), flora padding 13 and no cave worms (§3.3, §3.7), the R8 summary under IDs, the WorldGen v2 §5.7 link.</li>
@@ -230,6 +231,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-36">GAME-36</a></td><td>Texture variants for blocks</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-37">GAME-37</a></td><td>Sky that fits the game</td><td>Feel</td><td>normal</td><td>—</td><td>done (PR #149)</td></tr>
 <tr><td><a href="#GAME-38">GAME-38</a></td><td>Particle effects in the world (vent smoke)</td><td>Feel</td><td>normal</td><td>&mdash;</td><td>later</td></tr>
+<tr><td><a href="#GAME-39">GAME-39</a></td><td>Placing and breaking several blocks at once</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-40">GAME-40</a></td><td>UI dark/light mode</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td><span class="nw">GAME-60</span></td><td>later</td></tr>
@@ -941,6 +943,17 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Origin</dt><dd><q>erst ohne Rauch, aber schreib das auf die polisch liste mit den anderen Sachen, die Effekte brachen (Partikel usw.)</q> &mdash; owner, 2026-12-22.</dd>
 <dt>Decisions</dt><dd>DEC-955: <a href="Decisions.html#dec-955">Decisions.html</a>.</dd>
 <dt>Depends on</dt><dd>&mdash;</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-39">
+<h3><span class="id">GAME-39</span>Placing and breaking several blocks at once <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>Mechanics that place or break more than one block with one action, for building and clearing at scale. A held button deliberately stays at Minecraft's calm pace, one block at a time; this item is the fast way.</dd>
+<dt>Origin</dt><dd><q>Wie Minecraft, ich werde später noch Mechaniken für multi placement / destruction einbauen- schreib das auf die polish / todo liste.</q> — owner, 2026-12-25.</dd>
+<dt>Depends on</dt><dd>—. Goes with GAME-32 (the preview would show every block the action changes).</dd>
+<dt>Open picks</dt><dd><ul class="tight"><li>Which shapes: a line, a face, a box between two corners.</li><li>How it is chosen: a key held while clicking, a mode, a tool.</li><li>The most blocks one action may change, and whether it can be undone (the console's <code>undo</code> does this for its own edits).</li></ul></dd>
+<dt>Cost</dt><dd>One action can touch several chunks: the edit has to be spread over frames, as the console's box commands do.</dd>
 </dl>
 </div>
 
