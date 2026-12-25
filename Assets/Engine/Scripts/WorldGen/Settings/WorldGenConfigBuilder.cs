@@ -552,7 +552,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.CrystalLining = Id(s.CrystalLining, voxelId);
                 d.Crystal = Id(s.Crystal, voxelId);
                 d.SeaCaves = SeaCaveDressConfig.Create(s.SeaCaves, voxelId, variantOf, inLiquidOf);
-                support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId));
+                support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId), Id(volcano?.Scoria, voxelId), Id(volcano?.DarkScoria, voxelId));
             }
 
             d.Speleothems = new NativeArray<CaveSpeleothemDef>(speleothems.ToArray(), allocator);
@@ -565,9 +565,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and
         ///     the ores. The rock of the volcanoes' cones (<paramref name="coneRock" />, <paramref name="coneFoot" />), which took
         ///     the dressing back, carries nothing of the mossy, karst and ice caves; the plants at a mouth and snow do lie on it.
+        ///     So it is on the scoria of their tubes' floors (<paramref name="scoria" />, <paramref name="darkScoria" />).
         ///     This goes by the voxel, not by the place, so the same basalt in a stratum or round a geode carries none either.
         /// </summary>
-        private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor, ushort coneRock, ushort coneFoot){
+        private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor, ushort coneRock, ushort coneFoot, ushort scoria, ushort darkScoria){
             Dictionary<ushort, byte> bits = new();
             void Add(ushort id, int b){
                 if (id == 0) return;
@@ -601,6 +602,8 @@ namespace Engine.Scripts.WorldGen.Settings{
             const int cool = 1 << (int)CaveBiome.Mossy | 1 << (int)CaveBiome.Karst | 1 << (int)CaveBiome.Ice;
             foreach (ushort cone in new[]{ coneRock, coneFoot })
                 if (bits.TryGetValue(cone, out byte carries)) bits[cone] = (byte)(carries & ~cool);
+            Add(scoria, CaveDecorConfig.Host);
+            Add(darkScoria, CaveDecorConfig.Host);
             int length = 1;
             foreach (ushort id in bits.Keys) length = math.max(length, id + 1);
             byte[] support = new byte[length];

@@ -82,6 +82,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The crystal voxels and clusters of the crystal caves.</summary>
         public long CrystalVoxels, CrystalClusters;
 
+        /// <summary>Voxels of the next chunks asked for at the border (<see cref="SeamProbe" />).</summary>
+        public long SeamQueries;
+
         /// <summary>The cave biomes (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />): patch noise samples, and the chunk's cells that are not stone.</summary>
         public long BiomePatches, BiomeCells;
 
@@ -222,6 +225,7 @@ namespace Engine.Scripts.WorldGen.Density{
             RiverHighlightColumns += o.RiverHighlightColumns;
             CrystalVoxels += o.CrystalVoxels;
             CrystalClusters += o.CrystalClusters;
+            SeamQueries += o.SeamQueries;
             VolcanoDeep += o.VolcanoDeep;
             ChamberVoxels += o.ChamberVoxels;
             PipeVoxels += o.PipeVoxels;

@@ -141,11 +141,11 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         public NativeArray<int> FeatureCounts;
 
-        /// <summary>When set, the flora pass's decisions and ring after the run (<see cref="FloraPass.Probe{TPrograms}" />).</summary>
+        /// <summary>When set, the flora pass's decisions and ring after the run (<see cref="FloraPass.Probe{TPrograms}" />), and what <see cref="SeamProbe.All{TPrograms}" /> says.</summary>
         public bool ProbeFlora;
 
         public NativeArray<int> FloraRule;
-        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
+        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved, Seam;
         public NativeArray<short> FloraTop, RingHeights;
 
         /// <summary>The cave biomes of the chunk's cells and the ring around it (<see cref="CaveBiomes.PaddedIndex" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
@@ -240,6 +240,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 FloraPass.Probe(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, ref b, ref probe, (int*)FloraRule.GetUnsafePtr(),
                     (byte*)FloraAnchor.GetUnsafePtr(), (short*)FloraTop.GetUnsafePtr(), (short*)RingHeights.GetUnsafePtr(), (byte*)RingRunBelow.GetUnsafePtr(),
                     (byte*)OwnRaw.GetUnsafePtr(), (byte*)RingCarved.GetUnsafePtr());
+                SeamProbe.All(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, (byte*)Seam.GetUnsafePtr(), ref b, ref probe);
             }
 
             b.Dispose();
@@ -378,7 +379,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
                     layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null, layout && terrain.Geology.IsCreated ? b.FaultDistance : null);
-                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1, terrain, b.Lattice, (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b));
+                ChunkJob.PlaceGeodes(programs, voxels, at, worldGen, airFrom - 1, terrain, code, b.Lattice, (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b), ref counters);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
                 Strata.RestoreOreFree(voxels, ref oreFree);
@@ -393,6 +394,9 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             // P6v (§10.18): the volcanoes' surface dress on the cone rock; its column fields raise the islands' coasts.
             if (layout) airFrom = VolcanoDress.Run(voxels, worldGen, origin, ref b, airFrom);
+
+            // P6v (§10.19, DEC-584): what lies on the lava tubes' basalt.
+            if (layout && p6) TubeDress.Run(voxels, worldGen, origin, ref b, airFrom - 1);
 
             // P6v (§10.18): the deep sea's vent fields, their basalt, magma and chimneys on the sea floor.
             if (layout) VentDress.Run(voxels, worldGen, origin, ref b);
