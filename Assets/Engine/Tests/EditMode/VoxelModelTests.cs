@@ -302,6 +302,67 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The models of Docs/Tools/solid_shapes.py: tapering boxes, each with its quads in a row (a mushroom's stem has
+        ///     four sides, its cap sides, underside and top; a shelf of the bracket fungus an upper and a lower side, two pairs
+        ///     of edges and a front). Every face looks away from its box, shows the slot "body" and lies in the block. The
+        ///     mushrooms stand on the floor and turn per column; the shelves start on the wall behind them, without a gap.
+        /// </summary>
+        [TestCase("MushroomRed", true, new[]{ 4, 10 })]
+        [TestCase("MushroomBrown", true, new[]{ 4, 10 })]
+        [TestCase("MushroomTan", true, new[]{ 4, 6, 4, 6, 4, 6 })]
+        [TestCase("BracketFungus", false, new[]{ 7, 7, 7 })]
+        public void SolidModels_BakeToTaperingBoxes(string name, bool standing, int[] perBox){
+            List<BakedQuad> baked = BakeShipped(name);
+            Assert.AreEqual(standing, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
+            Assert.AreEqual(perBox.Sum(), baked.Count);
+            int first = 0;
+            for (int box = 0; box < perBox.Length; box++){
+                QuadDef[] quads = baked.Skip(first).Take(perBox[box]).Select(b => b.Quad).ToArray();
+                float3[][] corners = quads.Select(q => new[]{ q.position00, q.position01, q.position02, q.position03 }).ToArray();
+                float3 middle = corners.SelectMany(p => p).Aggregate((a, b) => a + b) / (4 * quads.Length);
+                for (int i = 0; i < quads.Length; i++){
+                    BakedQuad b = baked[first + i];
+                    Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                    Assert.AreEqual("body", b.Texture);
+                    Assert.AreEqual(0u, b.Quad.flags);
+                    AssertInBlock(corners[i]);
+                    Assert.Greater(math.dot(b.Quad.normal, corners[i].Aggregate((p, q) => p + q) / 4f - middle), 0f, $"box {box}, face {i} looks outwards");
+                }
+
+                if (!standing){
+                    foreach (float3[] side in corners.Take(4)) Assert.AreEqual(2, side.Count(p => p.z == 0f), "the shelf starts on the wall");
+                    Assert.Greater(quads[^1].normal.z, 0.99f, "the front of the shelf");
+                }
+                else if (box % 2 == 0) Assert.AreEqual(8, corners.Sum(c => c.Count(p => p.y == 0f)), "the stem stands on the floor");
+                else{
+                    Assert.Less(quads[^2].normal.y, -0.99f, "the underside of the cap");
+                    Assert.Greater(quads[^1].normal.y, 0.99f, "the top of the cap");
+                    float stemTop = baked.Skip(first - 4).Take(4).Max(q => q.Quad.position01.y > q.Quad.position02.y ? q.Quad.position01.y : q.Quad.position02.y);
+                    Assert.Greater(stemTop, corners[^2][0].y, "the stem ends inside the cap");
+                }
+
+                first += perBox[box];
+            }
+        }
+
+        /// <summary>
+        ///     The voxels of these models draw a tile of their own and keep the flat sprite as their inventory icon.
+        /// </summary>
+        [TestCase("MushroomRed", "mushroom_red")]
+        [TestCase("MushroomBrown", "mushroom_brown")]
+        [TestCase("MushroomTan", "mushroom_tan")]
+        [TestCase("BracketFungus", "bracket_fungus")]
+        public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon){
+            Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
+            Assert.IsNotNull(voxel);
+            Assert.AreEqual(name, voxel.model.name);
+            Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
+            Assert.AreEqual(icon + "_body", voxel.TextureFor("body", QuadDrawCondition.Up).name);
+            Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
+            Assert.IsFalse(voxel.collision);
+        }
+
+        /// <summary>
         ///     The shaded self-lit cube of GypsumCrystal: six culled full faces, the underside dimmer than the sides and
         ///     the top. The light such a voxel gives must stay below what its dimmest face has of its own, or the light in
         ///     front of the face evens them out and tints them.
