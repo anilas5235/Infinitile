@@ -716,8 +716,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The plants of generated chunks that the rules would not let stand where they are, by plant and by the block at
         ///     their hold. Chunks of every fixture class, of the volcano, vent, highlight and sea cave fixtures, and a wide
-        ///     grid of the shipped world. Only plants known to stand on another ground at a biome's border, or a block below
-        ///     their leaves, may be among them: any other means that the asset of the plant and the generator disagree.
+        ///     grid of the shipped world. Only plants known to stand on another ground at a biome's border may be
+        ///     among them: any other means that the asset of the plant and the generator disagree.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -780,9 +780,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine("Plants: " + string.Join(", ", all.Select(e => $"{e.Key} {e.Value}")));
             TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}{examples.GetValueOrDefault(e.Key)}")));
-            string[] known ={
-                "Cactus at Grass", "HangingMoss at air", "HangingMossBase at air", "HangingMossTip at air", "LilyPad at Ice", "Reeds at Water"
-            };
+            string[] known ={ "Cactus at Grass", "LilyPad at Ice", "Reeds at Water" };
             CollectionAssert.IsEmpty(loose.Keys.Except(known), "plants the generator sets where nothing holds them");
         }
     }
