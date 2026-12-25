@@ -330,11 +330,11 @@ def _cup(foot, lean, l, w0, a, b, n, grow=0.0, uneven=1.0, t=1.1, wide=1.15):
     return out
 
 
-def _sea(foot, lean, yaw, arms, w, curve):
+def _sea(foot, lean, yaw, arms, w, curve, foot_w=None):
     """A sea fan: arms (roll, length, its forks (roll, length)) in one plane that bends with the roll."""
     out = []
     for roll, l, forks in arms:
-        f = _Plane(foot, lean, yaw + roll * curve); out.append(f.part('fan_arm', [(-.8, w * (1.1 if abs(roll) < 30 else .7)), (l, w * .9)], w * .85, roll, last=False))
+        f = _Plane(foot, lean, yaw + roll * curve); out.append(f.part('fan_arm', [(-.8, w * (foot_w or (1.1 if abs(roll) < 30 else .7))), (l, w * .9)], w * .85, roll, last=False))
         u, v = (l - .7) * math.sin(math.radians(roll)), (l - .7) * math.cos(math.radians(roll))
         for (r, l2), t, off in zip(forks, (w * .62, w * .54), (.12, -.12)): out.append(f.part('fan_twig', [(-.3, w * .8), (l2 + .7, w * .52)], t, r, u, v, off))
     return out
@@ -347,7 +347,7 @@ def _ribs(foot, lean, yaw, rows, curve, fold):
 
 def _lobe(foot, lean, yaw, roll, l, w, round_=False):
     """A rounded leaf of a sea fan."""
-    levels = [(-1, w * .24), (l * .52, w * .96), (l * .82, w * .86), (l, w * .46)] if round_ else [(-.5, w * .28), (l * .66, w), (l, w * .55)]
+    levels = [(-1, w * .15), (l * .52, w * .96), (l * .82, w * .86), (l, w * .46)] if round_ else [(-.5, w * .16), (l * .66, w), (l, w * .55)]
     return _Plane(foot, lean, yaw).part('fan_leaf' if round_ else 'fan_lobe', levels, 1.1, roll)
 
 
@@ -371,9 +371,9 @@ def _walled(solids):
 FANS = {
     'CoralFanPink': _rooted(_sea((8, 0, 10.2), 14, 20, [(-48, 4.6, ((-68, 4), (-30, 5))), (0, 5.6, ((-15, 5.8), (15, 6))), (48, 4.6, ((31, 5.2), (69, 3.8)))], 2.4, .8)),
     'CoralFanYellow': _cup((7.9, 0, 8.3), 53, 8.2, 2, 0, 220, 5, .06) + _cup((7.9, .8, 8.3), 26, 9.4, 1.8, 200, 400, 4, .18),
-    'CoralFanBlue': _ribs((8.2, 0, 10), 20, 20, [(-69, 7.2, 3.3), (-46, 8.9, 3.9), (-23, 10, 4.3), (0, 10.5, 4.5), (23, 10.1, 4.3), (46, 8.8, 3.9), (69, 7, 3.3)], .7, 2),
-    'CoralWallFanPink': _walled(_rooted(_sea((4.4, 3, .1), 34, 0, [(-16, 5.4, ((-38, 4.2), (4, 5.6))), (22, 7, ((6, 5), (38, 5.6))), (62, 6.2, ((46, 5), (84, 4.4)))], 2.1, -.3), True)),
-    'CoralWallFanYellow': _walled(_cup((8.5, 4.6, -.9), 44, 9.9, 1.6, -60, 60, 5, uneven=.93, t=1, wide=1.08) + _cup((5.2, 1.4, -.9), 52, 6.1, 1.2, -48, 32, 3, uneven=.93, t=1, wide=1.08)),
+    'CoralFanBlue': _ribs((8.5, 0, 10), 20, 20, [(-69, 7.2, 4.4), (-46, 8.9, 5.5), (-23, 10, 5.8), (0, 10.5, 6), (23, 10.1, 5.9), (46, 8.8, 5.4), (69, 7, 4.3)], .5, 1),
+    'CoralWallFanPink': _walled(_rooted(_sea((4.4, 3, .1), 34, 0, [(-16, 5.4, ((-38, 4.2), (4, 5.6))), (22, 7, ((6, 5), (38, 5.6))), (62, 6.2, ((46, 5), (84, 4.4)))], 2.1, -.3, .6), True)),
+    'CoralWallFanYellow': _walled(_cup((8.5, 4.6, -.9), 44, 9.9, 1, -60, 60, 5, uneven=.93, t=1, wide=1.08) + _cup((5.2, 1.4, -.9), 52, 6.1, .8, -48, 32, 3, uneven=.93, t=1, wide=1.08)),
     'CoralWallFanBlue': _walled([_lobe((8, 3, -.1), *o) for o in ((30, 0, 8, 12, 7.4, True), (27, -5, -29, 9.8, 6.4, True), (47, 3, 47, 8.4, 5.4), (56, 0, -53, 7.5, 4.8))]),
 }
 
