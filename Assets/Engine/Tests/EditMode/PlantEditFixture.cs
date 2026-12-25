@@ -34,9 +34,11 @@ namespace Engine.Tests.EditMode{
             Texture2D error = Resources.Load<Texture2D>("Artwork/TexErrorT");
             _registry = new VoxelRegistry();
             _registry.Initialize(Resources.Load<Texture2D>("Artwork/TexError"), error, error);
-            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages"))
-            foreach (Voxel voxel in package.voxel.Where(v => v))
-                _registry.Register(package.packagePrefix, voxel);
+            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages")){
+                foreach (Voxel voxel in package.voxel.Where(v => v)) _registry.Register(package.packagePrefix, voxel);
+                _registry.RegisterPlants(package.plants);
+            }
+
             _registry.FinalizeRegistry();
         }
 

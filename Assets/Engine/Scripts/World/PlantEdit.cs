@@ -93,9 +93,9 @@ namespace Engine.Scripts.World{
         ///     Places a voxel for a click, as <see cref="VoxelPlacement" /> turns it. A plant goes only where something holds
         ///     it: of the ways it can be turned the one for the click comes first, then the others. A click with a stacked
         ///     plant (or a vine) on a plant of its kind adds a piece at the free end instead; one with a plant of several
-        ///     stages turns it into the next larger one.
+        ///     sizes turns it into the next larger one.
         /// </summary>
-        /// <param name="voxel">The voxel to place, a base id or any piece or stage of a plant.</param>
+        /// <param name="voxel">The voxel to place, a base id or any piece or size of a plant.</param>
         /// <param name="clicked">The clicked voxel.</param>
         /// <param name="clickedCell">Its cell.</param>
         /// <param name="normal">Normal of the clicked face.</param>
@@ -110,7 +110,7 @@ namespace Engine.Scripts.World{
             ushort entry = _plants.EntryOf(voxel);
             if (_plants.EntryOf(clicked) == entry){
                 if (Grows(entry)) return mayGrow && Grow(clicked, ref placed);
-                if (_plants.HasStages(entry)) return mayGrow && NextStage(clicked, clickedCell);
+                if (_plants.HasSizes(entry)) return mayGrow && NextSize(clicked, clickedCell);
                 if (_plants.HoldsTogether(entry) && !mayGrow) return false;
             }
 
@@ -244,13 +244,13 @@ namespace Engine.Scripts.World{
             return Put(cell, _registry.DryOf(id), current);
         }
 
-        /// <summary>Turns the plant in <paramref name="cell" /> into its next larger stage, where that fits.</summary>
-        private bool NextStage(ushort clicked, int3 cell){
-            ushort next = _plants.NextStage(clicked);
+        /// <summary>Turns the plant in <paramref name="cell" /> into its next larger size, where that fits.</summary>
+        private bool NextSize(ushort clicked, int3 cell){
+            ushort next = _plants.NextSize(clicked);
             if (next == 0) return false;
             next = _registry.VariantOf(next, _registry.OrientationOf(clicked));
             if (!IsHeld(next, cell)) return false;
-            // A stage taller than its cell needs the one above: free, and in the water for a plant in it
+            // A size taller than its cell needs the one above: free, and in the water for a plant in it
             if (_registry.TargetOf(next).Max.y > 1f + 1e-3f &&
                 (!Read(cell + new int3(0, 1, 0), out ushort above) || !IsOpen(above) ||
                  VoxelPlacement.LiquidIn(_registry, above) != VoxelPlacement.LiquidIn(_registry, clicked))) return false;

@@ -1,9 +1,9 @@
 using System;
 
 namespace Engine.Scripts.VoxelConfig.Data.Voxel{
-    /// <summary>Which side a plant (or another loose piece such as a crystal) holds on to; <see cref="Voxel.support" />.</summary>
+    /// <summary>Which side a plant (or another loose piece such as a crystal) holds on to; <see cref="VoxelPlant.support" />.</summary>
     public enum VoxelSupport : byte{
-        /// <summary>Stands on its own, like every block.</summary>
+        /// <summary>Stands on its own, like every block; not for a plant.</summary>
         None,
 
         /// <summary>The block below: grass, flowers, kelp.</summary>
@@ -18,12 +18,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         /// <summary>The block behind its back, opposite the front it was turned to: vines, crystals.</summary>
         Wall,
 
-        /// <summary>The surface of the liquid below (<see cref="Voxel.floatsOn" />): lily pads.</summary>
+        /// <summary>The surface of the liquid below (<see cref="VoxelPlant.floatsOn" />): lily pads.</summary>
         Liquid
     }
 
     /// <summary>
-    ///     What a full block is to the voxels that hold on to it (<see cref="Voxel.holdsOn" />). Only a voxel with collision
+    ///     What a full block is to the voxels that hold on to it (<see cref="VoxelPlant.holdsOn" />). Only a voxel with collision
     ///     that fills its whole cell is one of these; slabs, stairs, snow layers and plants hold nothing.
     /// </summary>
     [Flags]

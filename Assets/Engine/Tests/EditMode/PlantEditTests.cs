@@ -546,11 +546,11 @@ namespace Engine.Tests.EditMode{
                 // The two blocks that need a hold as well
                 bool plant = voxel.meshLayer == MeshLayer.Foliage || voxel.name is "Cactus" or "MossCarpet";
                 Assert.AreEqual(plant, plants.SupportOf(id) != VoxelSupport.None,
-                    $"{voxel.name}: every voxel of the foliage layer names its hold (Voxel.support, or as a piece of a stacked plant), a block none");
+                    $"{voxel.name}: every voxel of the foliage layer belongs to a plant of its package (VoxelDataPackage.plants), a block to none");
                 if (!plant) continue;
                 Assert.AreEqual(VoxelHolder.None, plants.HolderOf(id), $"{voxel.name} holds nothing itself");
                 if (plants.SupportOf(id) == VoxelSupport.Liquid) Assert.AreNotEqual(0, plants.FloatsOn(id), voxel.name);
-                else Assert.AreNotEqual(VoxelHolder.None, plants.HoldsOn(id), $"{voxel.name}: Voxel.holdsOn");
+                else Assert.AreNotEqual(VoxelHolder.None, plants.HoldsOn(id), $"{voxel.name}: VoxelPlant.holdsOn");
             }
 
             string[] entries = Enumerable.Range(1, _registry.BaseCount - 1).Where(i => _registry.Plants.IsStacked((ushort)i))

@@ -44,6 +44,3 @@ MonoBehaviour:
   all: {fileID: 2800000, guid: f8214ba65f8e409daba3819b54e54bbd, type: 3}
   collision: 1
   collisionHeight: 1
-  support: 5
-  holdsOn: 0
-  floatsOn: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}

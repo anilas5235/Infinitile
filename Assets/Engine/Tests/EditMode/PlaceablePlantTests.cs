@@ -22,8 +22,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Entries, the faces of a block they go on, the blocks, and whether they live in water (never in air) or in air.</summary>
         private static readonly (string names, int3[] faces, VoxelHolder on, bool water)[] Rows = {
-            ("GrassF GrassFSwamp FlowersBlue FlowersRed FlowersYellow PinkPetals WheatStage1", Floor, Soil, false),
-            ("GrassFDead GrassFDry Flowers DeadBush", Floor, Soil | Sand, false),
+            ("GrassFSwamp FlowersBlue FlowersRed FlowersYellow PinkPetals WheatStage1", Floor, Soil, false),
+            ("GrassF GrassFDead GrassFDry Flowers DeadBush", Floor, Soil | Sand, false),
             ("Fern Reeds", Floor, Soil | Sand | Rock, false),
             ("MushroomBrown MushroomRed MushroomTan", Floor, Soil | Rock | Wood, false),
             ("Cactus", Floor, Sand, false),
@@ -50,7 +50,7 @@ namespace Engine.Tests.EditMode{
             ("StoneSlab", None), ("SinterStairs", None), ("SnowLayer", None), ("Cactus", None), ("MossCarpet", None), ("LilyPad", None)
         };
 
-        /// <summary>Plants of several stages, smallest first; each is one entry.</summary>
+        /// <summary>Plants of several sizes, smallest first; each is one entry.</summary>
         private static readonly string[] Stages = {
             "SeagrassSmall SeagrassMedium Seagrass SeagrassTall", "SeaPickle1 SeaPickle2 SeaPickle3 SeaPickle4",
             "WheatStage1 WheatStage2 WheatStage3 WheatStage4", "GrassF GrassFTall"

@@ -512,11 +512,18 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             PrepareRenderData();
             PrepareTargets();
             PrepareGeneratiionData();
-            Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count);
+            Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count, _plantAssets);
         }
 
-        /// <summary>What holds each voxel and which voxels make one stacked plant; null until the registry is finalised.</summary>
+        /// <summary>Adds the plants of a package; before <see cref="FinalizeRegistry" />, their voxels registered in any order.</summary>
+        public void RegisterPlants(IEnumerable<VoxelPlant> plants){
+            if (plants != null) _plantAssets.AddRange(plants);
+        }
+
+        /// <summary>What holds each voxel and which voxels make one plant; null until the registry is finalised.</summary>
         public VoxelPlantTable Plants{ get; private set; }
+
+        private readonly List<VoxelPlant> _plantAssets = new();
 
         /// <summary>The base id of a registered voxel asset.</summary>
         public bool TryGetIdOf(Voxel voxel, out ushort id){
@@ -526,7 +533,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         /// <summary>
         ///     The base voxel the inventory shows for <paramref name="id" /> (<see cref="VoxelPlantTable.EntryOf" />): one for
-        ///     all pieces of a stacked plant.
+        ///     all pieces or sizes of a plant.
         /// </summary>
         public ushort EntryOf(ushort id){
             return Plants != null ? Plants.EntryOf(id) : BaseOf(id);
