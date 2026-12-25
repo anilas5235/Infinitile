@@ -780,7 +780,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine("Plants: " + string.Join(", ", all.Select(e => $"{e.Key} {e.Value}")));
             TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}{examples.GetValueOrDefault(e.Key)}")));
-            string[] known ={ "Cactus at Grass", "LilyPad at Ice", "Reeds at Water" };
+            string[] known ={ "Cactus at Grass", "LilyPad at Ice" };
             CollectionAssert.IsEmpty(loose.Keys.Except(known), "plants the generator sets where nothing holds them");
         }
     }

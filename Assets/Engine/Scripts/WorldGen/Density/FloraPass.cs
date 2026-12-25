@@ -359,7 +359,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int c = x * N + z, g = grid.Index(x, z);
                 int top = ring.Heights[FloraRing.Index(x, z)];
                 grid.Top[g] = (short)top;
-                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg, ref b, x, z);
                 if (r >= 0 && b.FeatureNodes != 0)
                     r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, x, z), b.Surface[c]);
                 if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
@@ -456,7 +456,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 byte surface = BiomePasses.SurfaceOf(ids[i], weights[i], border >= 0 ? values[border * count + i] : .5f);
                 int top = HeightAt(ref ctx, ref ring, x, z, ref b, ref counters);
                 grid.Top[g] = (short)top;
-                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg);
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg, ref b, x, z);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
                 if (b.FeatureNodes != 0 && (r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r,
                         SurfacePass.TreeLineWobbleAt(cfg.SurfaceRules, ref b, new SurfacePass.ColumnInputs{ X = x, Z = z, Values = values, Stride = count, Index = i }), surface)) < 0)
@@ -529,8 +529,9 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     holds one biome, the flora biome and the surface biome are that biome; elsewhere the flora biome is the pick
         ///     from the blend, whose biomes and weights do not depend on the border threshold. That biome's own roll decides,
         ///     and a biome with density noise needs its noise only below the highest roll its multi-block rules can reach
-        ///     (<paramref name="reach" />[biome], filled on first use, −1 before). Gives the column's blend (P3's, for any
-        ///     border threshold).
+        ///     (<paramref name="reach" />[biome], filled on first use, −1 before). A rule that needs a bank or wide water is
+        ///     dropped here where the column has none, unless the chunk lists a shape that may turn the rule into another
+        ///     (<see cref="FeaturesRule" />). Gives the column's blend (P3's, for any border threshold).
         /// </summary>
         private static bool MayBeCandidate(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, bool distanceBlend, float* reach,
             out int4 ids, out float4 w){
@@ -551,22 +552,29 @@ namespace Engine.Scripts.WorldGen.Density{
             Biome.BiomeDef def = cfg.Biomes[biome];
             if (def.floraRuleCount == 0) return false;
             float u = Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraSpecies);
-            if (def.floraDensity != 0){
+            bool shore = def.floraShoreRules != 0 && AtShore(x, z, cfg, ref b);
+            if (def.floraDensity != 0 && !shore){
                 if (reach[biome] < 0f) reach[biome] = MultiBlockReach(def, cfg);
                 if (u >= reach[biome]) return false;
             }
 
-            return FloraPlacement.IsMultiBlock(FloraPlacement.PickRule(wx, wz, u, def, cfg), cfg);
+            int rule = FloraPlacement.PickRule(wx, wz, u, def, cfg, shore);
+            if (!FloraPlacement.IsMultiBlock(rule, cfg)) return false;
+            byte checks = cfg.FloraRules[rule].PositionChecks;
+            if (b.FeatureNodes != 0 || (checks & (FloraRuleDef.CheckBank | FloraRuleDef.CheckWideWater)) == 0) return true;
+            if ((checks & FloraRuleDef.CheckBank) != 0 && !shore && !AtShore(x, z, cfg, ref b)) return false;
+            return (checks & FloraRuleDef.CheckWideWater) == 0 || SurfacePass.WideWater(ref b, x, z, WideWaterReach, WideWaterProbes);
         }
 
         /// <summary>
         ///     A roll at or above this value picks no multi-block rule of a biome with density noise, whatever the noise: a
         ///     rule's interval ends at the scaled running sum of the column probabilities, and a probability p with influence
-        ///     k is at most p · (1 + k) for a noise factor in 0 … 2. Rounded up, so the bound never cuts a real interval.
+        ///     k is at most p · (1 + k) for a noise factor in 0 … 2. Rounded up, so the bound never cuts a real interval. The
+        ///     shore rules are left out: the bound holds away from the shore.
         /// </summary>
         private static float MultiBlockReach(in Biome.BiomeDef def, in WorldGenConfig cfg){
             float sum = 0f, reach = 0f;
-            for (int r = def.floraRuleStart; r < def.floraRuleStart + def.floraRuleCount; r++){
+            for (int r = def.floraRuleStart; r < def.floraRuleStart + def.floraRuleCount - def.floraShoreRules; r++){
                 FloraRuleDef d = cfg.FloraRules[r];
                 sum += math.abs(d.Probability) * (1f + math.abs(d.Influence));
                 if (d.MultiBlock != 0) reach = sum;
@@ -725,7 +733,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
             // Single-block plants and water-plant stacks: their own column only, on the final ground voxel, never on a
             // snow layer. A plant on land with water above sits on the water; a water plant stands in it, and a stack
-            // of one ends with a water voxel above it.
+            // of one ends with a water voxel above it. The tall forms wait for the multi-block plants, so no leaf, log or
+            // rock cuts one apart.
+            ushort* tall = stackalloc ushort[DensityLayout.Columns];
+            int tallCount = 0;
             bool fields = b.FeatureNodes != 0 && ListsField(ref b);
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
@@ -751,7 +762,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (t < 0 || t + 1 >= H) continue;
                 int level = Level(ctx, b, x, z);
                 int need = Need(d, b.Surface[c], cfg);
-                // The tall form roots in a sandy bed as well as in mud and clay.
+                // The tall form roots in a sandy bed as well as in soil and mud.
                 bool wades = d.TallWetVoxel != 0 && t + 1 < level;
                 if (wades && d.Soil == 0) need |= SandBit;
                 if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
@@ -761,13 +772,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     byte cls = dry ? cfg.VoxelClassOf(voxel) : d.VoxelClass;
                     if (wades || !dry && d.TallVoxel != 0 && Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraStackHeight) < TallShoreShare &&
                         SurfacePass.AtWaterEdge(ref b, x, z, 1)){
-                        int top = wades ? level + (Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraStackHeight) < TallerShare ? 1 : 0) : t + 2;
-                        if (PutTall(vox, x, z, t + 1, level, top, d, cfg, covers, coverCount, stampTop)){
-                            counters.Flora.Plants++;
-                            continue;
-                        }
-
-                        if (wades) continue;
+                        tall[tallCount++] = (ushort)c;
+                        continue;
                     }
 
                     if (Put(vox, x, math.max(t + 1, level), z, voxel, cls, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
@@ -788,6 +794,18 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (grid.Pad > 0) StampAnchors(ref ctx, cfg, ref grid, ref ring, vox, covers, coverCount, stampTop, ref b, ref counters);
+            for (int i = 0; i < tallCount; i++){
+                int c = tall[i], x = c / N, z = c % N, t = b.Heightmap[c], level = Level(ctx, b, x, z);
+                FloraRuleDef d = cfg.FloraRules[grid.Rule[grid.Index(x, z)]];
+                bool wades = t + 1 < level;
+                int need = Need(d, b.Surface[c], cfg);
+                if (wades && d.Soil == 0) need |= SandBit;
+                // A sunk rock may have taken the ground.
+                if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
+                int top = !wades ? t + 2 : level + (Hash.Hash01(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, HashSalts.FloraStackHeight) < TallerShare ? 1 : 0);
+                if (PutTall(vox, x, z, t + 1, level, top, d, cfg, covers, coverCount, stampTop) ||
+                    !wades && Put(vox, x, t + 1, z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+            }
 
             // The top leaves of a snowy column take one snow layer.
             int airFrom = 0;
@@ -959,14 +977,16 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The flora rule column (wx, wz) passes on the roll (step 1), or -1: the flora biome picked from its blend, the
         ///     species, then the same-biome, ground-biome and water-height conditions. <paramref name="top" /> is its top
-        ///     terrain voxel (−1 none), <paramref name="waterLevel" /> its water level (<see cref="RollLevel" />).
+        ///     terrain voxel (−1 none), <paramref name="waterLevel" /> its water level (<see cref="RollLevel" />), (x, z) the
+        ///     column relative to the chunk.
         /// </summary>
-        private static int Roll(int wx, int wz, int surface, int4 ids, float4 w, int top, int waterLevel, in WorldGenConfig cfg){
+        private static int Roll(int wx, int wz, int surface, int4 ids, float4 w, int top, int waterLevel, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z){
             if (top < 0 || waterLevel == int.MinValue || surface >= cfg.BiomeCount) return -1;
             int biome = Pick(wx, wz, cfg.Seed, ids, w);
             if (biome < 0 || biome >= cfg.BiomeCount) return -1;
             float u = Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraSpecies);
-            int rule = FloraPlacement.PickRule(wx, wz, u, cfg.Biomes[biome], cfg);
+            bool shore = cfg.Biomes[biome].floraShoreRules != 0 && AtShore(x, z, cfg, ref b);
+            int rule = FloraPlacement.PickRule(wx, wz, u, cfg.Biomes[biome], cfg, shore);
             if (rule < 0) return -1;
             FloraRuleDef d = cfg.FloraRules[rule];
             if (d.RequiresSurfaceFromSameBiome != 0 && surface != biome) return -1;
@@ -1087,9 +1107,15 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     continentalness is a lattice output, the same in every chunk.
         /// </summary>
         internal static bool OnBank(int x, int z, int top, in WorldGenConfig cfg, ref DensityChunkBuffers b){
+            return top - (cfg.WaterLevel - 1) < BankHeight && AtShore(x, z, cfg, ref b);
+        }
+
+        /// <summary><see cref="OnBank" /> without the height: the column lies within <see cref="BankReach" /> of water, inland of the coast band.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool AtShore(int x, int z, in WorldGenConfig cfg, ref DensityChunkBuffers b){
+            if (!SurfacePass.NearWater(ref b, x, z, BankReach)) return false;
             int c = cfg.SurfaceRules.ContinentalnessSlot;
-            if (c >= 0 && !(SurfacePass.Lattice(b.Lattice, c, x, z) >= BankMinContinentalness)) return false;
-            return top - (cfg.WaterLevel - 1) < BankHeight && SurfacePass.NearWater(ref b, x, z, BankReach);
+            return c < 0 || SurfacePass.Lattice(b.Lattice, c, x, z) >= BankMinContinentalness;
         }
 
         /// <summary>Whether chunk-relative column (x, z) of the chunk or its ring lies in the foot belt: the foot field, bilinear at the column, reaches <see cref="FootBeltRise" />.</summary>

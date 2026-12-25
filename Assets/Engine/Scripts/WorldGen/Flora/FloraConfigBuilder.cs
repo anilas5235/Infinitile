@@ -105,7 +105,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Biome biome = biomes[b];
                 Biome.BiomeDef def = cfg.Biomes[b];
                 def.floraRuleStart = rules.Count;
-                float cumulative = 0f;
+                float cumulative = 0f, groupSum = 0f;
+                int shoreRules = 0;
                 if (biome.FloraRules != null){
                     for (int r = 0; r < biome.FloraRules.Count; r++){
                         FloraRule rule = biome.FloraRules[r];
@@ -208,6 +209,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                                 classes[d.TopVoxel] = FloraVoxelClass.Of(rule.StackTopVoxel.meshLayer, rule.StackTopVoxel.collision);
                             }
 
+                            if ((rule.TallVoxel || rule.TallTopVoxel) && (!rule.TallVoxel || !rule.TallTopVoxel || rule.IsMultiBlock || rule.InWater))
+                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) grows no tall form; it needs both TallVoxel and TallTopVoxel, on a plant one block tall that grows on land.", owner);
                             if (rule.TallVoxel && rule.TallTopVoxel && !rule.IsMultiBlock && !rule.InWater){
                                 d.TallVoxel = voxelId?.Invoke(rule.TallVoxel) ?? 0;
                                 d.TallTopVoxel = voxelId?.Invoke(rule.TallTopVoxel) ?? 0;
@@ -223,12 +226,19 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if (d.MultiBlock != 0) anyMultiBlock = true;
                         if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0) cfg.FloraFootBelt = true;
                         if (d.Influence > 0f) def.floraDensity = 1;
+                        // The bank rules at the end of the list.
+                        shoreRules = (d.PositionChecks & FloraRuleDef.CheckBank) != 0 ? shoreRules + 1 : 0;
+                        if (d.GroupCell > 0) groupSum += d.Probability;
                         rules.Add(d);
                     }
                 }
 
-                if (cumulative > 1f)
-                    Debug.LogWarning($"{biome.name}: flora probabilities sum to {cumulative}; rules past 1 are partly or never rolled.", owner);
+                // Rules that sum above 1 are scaled down together: then the bank rules at the end of the list join the roll
+                // only at the shore. A group rule counts only in its few patches.
+                if (cumulative > 1f && templates && def.floraDensity != 0) def.floraShoreRules = shoreRules;
+                float rolled = cumulative - groupSum;
+                if (rolled > 1f)
+                    Debug.LogWarning($"{biome.name}: flora probabilities sum to {rolled}; rules past 1 are partly or never rolled.", owner);
                 def.floraRuleCount = rules.Count - def.floraRuleStart;
                 AddMultiBlockIntervals(rules, def, multiBlockIntervals);
                 if (def.floraDensity != 0 && HasMultiBlockRule(rules, def)) denseMultiBlockBiomes.Add(b);

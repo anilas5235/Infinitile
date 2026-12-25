@@ -35,7 +35,7 @@ namespace Engine.Tests.EditMode{
             _ids = new FixtureVoxelIds();
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, inLiquidOf: _ids.InLiquidOf);
             _worldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
             Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
@@ -303,6 +303,7 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 flora.Add(_worldGen.FloraRules[i].Voxel);
                 flora.Add(_worldGen.FloraRules[i].TopVoxel);
+                flora.UnionWith(new[]{ _worldGen.FloraRules[i].TallVoxel, _worldGen.FloraRules[i].TallWetVoxel, _worldGen.FloraRules[i].TallTopVoxel });
             }
             for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
             HashSet<ushort> trunks = new();

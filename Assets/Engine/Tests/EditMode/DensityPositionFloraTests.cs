@@ -33,7 +33,7 @@ namespace Engine.Tests.EditMode{
             _graph = r.Graph;
             FixtureVoxelIds ids = new();
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
-            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent, inLiquidOf: ids.InLiquidOf);
             _worldGen.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _worldGen, _graph);
         }

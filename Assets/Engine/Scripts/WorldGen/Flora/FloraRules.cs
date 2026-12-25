@@ -79,7 +79,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Density generator: the plant grows only near lakes and wide rivers, not near narrow ones. Use it together with bank ground.")]
         public bool OnlyAtWideWater;
 
-        [Tooltip("Density generator: keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one small patch per cell, at least 14 blocks from the next patch. 0 = everywhere. Values below 19 count as 19; larger = rarer.")]
+        [Tooltip("Density generator: keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one patch per cell, 5 blocks wide and at least 11 blocks from the next patch. 0 = everywhere. Values below 16 count as 16; larger = rarer.")]
         [Min(0)]
         public int GroupCell;
 

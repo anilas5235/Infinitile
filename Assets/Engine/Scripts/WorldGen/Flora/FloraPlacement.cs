@@ -83,11 +83,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>
         ///     The species roll of step 2 alone: the rule of <paramref name="def" /> whose interval holds
         ///     <paramref name="u" /> (Hash01 with <see cref="HashSalts.FloraSpecies" />), or -1. The same intervals as
-        ///     <see cref="RollRule" />, for generators that do their own condition checks.
+        ///     <see cref="RollRule" />, for generators that do their own condition checks. Away from the
+        ///     <paramref name="shore" /> the biome's shore rules (<c>BiomeDef.floraShoreRules</c>) stay out of the roll.
         /// </summary>
-        public static int PickRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg){
+        public static int PickRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg, bool shore = true){
             if (def.floraRuleCount == 0) return -1;
-            if (def.floraDensity != 0) return DenseRule(x, z, u, def, cfg);
+            if (def.floraDensity != 0) return DenseRule(x, z, u, def, cfg, shore);
             int end = def.floraRuleStart + def.floraRuleCount;
             for (int r = def.floraRuleStart; r < end; r++){
                 FloraRuleDef candidate = cfg.FloraRules[r];
@@ -103,22 +104,22 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     Each density noise is evaluated at most once. A separate method, so the even roll stays small.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int DenseRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg){
+        private static int DenseRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg, bool shore = true){
             float4 factor = 1f;
             int evaluated = 0;
-            return DenseRule(x, z, u, def, cfg, ref factor, ref evaluated);
+            return DenseRule(x, z, u, def, cfg, ref factor, ref evaluated, shore);
         }
 
         /// <summary>
-        ///     <see cref="DenseRule(int,int,float,in Biome.BiomeDef,in WorldGenConfig)" /> with the noise factors
+        ///     <see cref="DenseRule(int,int,float,in Biome.BiomeDef,in WorldGenConfig,bool)" /> with the noise factors
         ///     evaluated so far (bit i of <paramref name="evaluated" />: noise i is in <paramref name="factor" />), so
         ///     several biomes share them. Not inlined, so the roll and the pre-filter run the same code and get the
         ///     same floats.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int DenseRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg,
-            ref float4 factor, ref int evaluated){
-            int start = def.floraRuleStart, end = def.floraRuleStart + def.floraRuleCount;
+            ref float4 factor, ref int evaluated, bool shore = true){
+            int start = def.floraRuleStart, end = def.floraRuleStart + def.floraRuleCount - (shore ? 0 : def.floraShoreRules);
             float total = 0f;
             for (int r = start; r < end; r++){
                 FloraRuleDef d = cfg.FloraRules[r];
@@ -165,21 +166,26 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>
         ///     Group cells (<see cref="FloraRuleDef.GroupCell" />): side of the patch of a cell the plants stand in, and the
-        ///     least gap between the patches of two cells. The patch is barely wider than the largest template spacing, so it
-        ///     holds one group.
+        ///     least gap between the patches of two cells. The patch is a square without its corners, so no two of its columns
+        ///     lie further apart than the largest template spacing (5) and it holds one group.
         /// </summary>
-        internal const int GroupPatch = 6, GroupGap = 11;
+        internal const int GroupPatch = 5, GroupGap = 11;
 
         /// <summary>
-        ///     World column <paramref name="p" /> lies in the patch of its cell of <paramref name="cell" /> blocks: a square of
-        ///     <see cref="GroupPatch" /> columns at a hashed place, at least <see cref="GroupGap" /> from the next cell's.
+        ///     World column <paramref name="p" /> lies in the patch of its cell of <paramref name="cell" /> blocks:
+        ///     <see cref="GroupPatch" /> columns wide, at a hashed place at least <see cref="GroupGap" /> columns from the next
+        ///     cell's. Every row of cells is shifted by a hash of its own, so the patches form no grid.
         /// </summary>
         internal static bool InGroupPatch(int2 p, int cell, uint seed){
             cell = math.max(cell, GroupPatch + GroupGap);
-            int2 c = (int2)math.floor((float2)p / cell), o = p - c * cell;
+            int row = (int)math.floor((float)p.y / cell);
+            p.x += (int)(Hash.Hash32(row, cell, seed, HashSalts.FloraGroupCell) % (uint)cell);
+            int2 c = new((int)math.floor((float)p.x / cell), row), o = p - c * cell;
             uint h = Hash.Hash32(c.x, c.y, seed, HashSalts.FloraGroupCell), room = (uint)(cell - GroupPatch - GroupGap + 1);
             int2 from = new((int)((h & 0xFFFF) % room), (int)((h >> 16) % room));
-            return math.all(o >= from & o < from + GroupPatch);
+            o -= from;
+            if (!math.all(o >= 0 & o < GroupPatch)) return false;
+            return !math.all(o == 0 | o == GroupPatch - 1);
         }
 
         /// <summary>The rule's probability in column (x, z): 0 outside the patch of its group cell and below its density minimum.</summary>

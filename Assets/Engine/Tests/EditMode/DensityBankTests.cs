@@ -420,6 +420,187 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(palms.Count, 0, "palms at the lakes");
         }
 
+        /// <summary>The voxels of tall reeds that have lost their partner: a top with no lower part under it, a lower part with nothing on it or no ground.</summary>
+        private List<string> HalfReeds(DensityProbeResult p, int2 chunk, out int whole){
+            int tall = _ids.ByName("std:ReedsTall"), top = _ids.ByName("std:ReedsTallTop"), wet = _ids.InLiquidOf((ushort)tall), water = _ids.ByName("std:Water");
+            List<string> halves = new();
+            whole = 0;
+            for (int i = 1; i < DensityLayout.Voxels - 1; i++){
+                int id = p.Voxels[i];
+                if (id != tall && id != top && id != wet) continue;
+                int above = p.Voxels[i + 1], below = p.Voxels[i - 1];
+                bool lowerBelow = below == tall || below == wet;
+                if (id == top && lowerBelow) whole++;
+                if (id == top ? lowerBelow : (above == tall || above == wet || above == top) && below != 0 && below != water && below != top) continue;
+                halves.Add($"chunk {chunk}, column ({i / Height / Size}, {i / Height % Size}), y {i % Height}: {_ids.Name(id)} between {_ids.Name(below)} and {_ids.Name(above)}");
+            }
+
+            return halves;
+        }
+
+        /// <summary>
+        ///     No multi-block plant cuts a tall reed apart: each template set in turn on every tree, bush and rock rule, dense,
+        ///     over shores with reeds. The same chunks with those plants refused tell how many reeds the templates stood on.
+        /// </summary>
+        [Test]
+        public void TallReeds_StayWholeUnderEveryTemplate(){
+            int2[] chunks = SwampChunks.Concat(_rivers.Take(3)).ToArray();
+            using NativeArray<FloraRuleDef> dense = new(_worldGen.FloraRules, Allocator.Persistent), refused = new(_worldGen.FloraRules, Allocator.Persistent);
+            WorldGenConfig cfg = _worldGen;
+            NativeArray<FloraRuleDef> rules = dense, off = refused;
+            for (int i = 0; i < rules.Length; i++){
+                FloraRuleDef d = rules[i];
+                if (d.MultiBlock == 0 || d.WaterGround != 0 || d.TemplateSet < 0) continue;
+                d.Probability = 0.2f;
+                rules[i] = d;
+                d.MinHeightAboveWater = Height;
+                off[i] = d;
+            }
+
+            cfg.FloraRules = refused;
+            HashSet<(int2, int)> alone = new();
+            foreach (int2 chunk in chunks){
+                using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, chunk * Size);
+                alone.UnionWith(TallColumns(p).Select(c => (chunk, c)));
+            }
+
+            cfg.FloraRules = dense;
+            List<string> halves = new();
+            int displaced = 0, sets = 0;
+            for (int s = 0; s < cfg.Templates.Sets.Length; s++){
+                if (cfg.Templates.Sets[s].Water != 0) continue;
+                sets++;
+                for (int i = 0; i < rules.Length; i++){
+                    FloraRuleDef d = rules[i];
+                    if (d.MultiBlock == 0 || d.WaterGround != 0 || d.TemplateSet < 0) continue;
+                    d.TemplateSet = s;
+                    rules[i] = d;
+                }
+
+                foreach (int2 chunk in chunks){
+                    using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, chunk * Size);
+                    halves.AddRange(HalfReeds(p, chunk, out _).Select(h => $"set {s}, {h}"));
+                    HashSet<int> left = TallColumns(p).ToHashSet();
+                    displaced += alone.Count(a => a.Item1.Equals(chunk) && !left.Contains(a.Item2));
+                }
+            }
+
+            TestContext.WriteLine($"{alone.Count} tall reeds in {chunks.Length} chunks; {sets} sets stood on {displaced} of them, {halves.Count} half reeds");
+            Assert.IsEmpty(halves, $"{halves.Count} half reeds:\n" + string.Join("\n", halves.Take(12)));
+            Assert.Greater(alone.Count, 40, "the chunks hold tall reeds");
+            Assert.Greater(displaced, 100, "the templates stand on reeds");
+        }
+
+        /// <summary>The columns with the top of a tall reed.</summary>
+        private IEnumerable<int> TallColumns(DensityProbeResult p){
+            int top = _ids.ByName("std:ReedsTallTop");
+            List<int> columns = new();
+            for (int i = 0; i < DensityLayout.Voxels; i++)
+                if (p.Voxels[i] == top) columns.Add(i / Height);
+            return columns;
+        }
+
+        /// <summary>No half reed in 200 chunks along rivers and in swamps.</summary>
+        [Test]
+        public void TallReeds_AreWholeInTheWorld(){
+            const int half = 64;
+            List<int2> all = new();
+            for (int cx = -half; cx <= half; cx++)
+            for (int cz = -half; cz <= half; cz++)
+                all.Add(new int2(cx, cz));
+            float[] v = GraphEvaluator.SamplePoints(_graph, DensityFixture.Seed, all.Select(c => c * Size + Size / 2).ToArray(),
+                new[]{ GraphOutputs.River, GraphOutputs.Continentalness }, out _);
+            List<int2> rivers = Enumerable.Range(0, all.Count).Where(i => v[i * 2] >= 0.5f && v[i * 2 + 1] >= 0f).Select(i => all[i]).ToList();
+            List<int2> chunks = rivers.Where((_, i) => i % math.max(1, rivers.Count / 136) == 0).Take(136).ToList();
+            foreach (int2 swamp in SwampChunks)
+                for (int k = 0; k < 32; k++) chunks.Add(swamp + new int2(k % 8 - 4, k / 8 - 2));
+            List<string> halves = new();
+            int reeds = 0;
+            foreach (int2 chunk in chunks.Distinct()){
+                using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                halves.AddRange(HalfReeds(p, chunk, out int whole));
+                reeds += whole;
+            }
+
+            TestContext.WriteLine($"{reeds} tall reeds in {chunks.Count} chunks, {halves.Count} half reeds");
+            Assert.IsEmpty(halves, $"{halves.Count} half reeds:\n" + string.Join("\n", halves.Take(12)));
+            Assert.Greater(reeds, 500, "the chunks hold tall reeds");
+        }
+
+        /// <summary>
+        ///     Only the Desert has shore rules that stay out of the roll away from the water, and its chunks far from water grow
+        ///     exactly what they grow without those rules.
+        /// </summary>
+        [Test]
+        public void ShoreRules_TakeNothingFromTheInlandPlants(){
+            int desert = _layout.IdOf("Desert");
+            for (int i = 0; i < _worldGen.BiomeCount; i++)
+                Assert.AreEqual(i == desert ? 9 : 0, _worldGen.Biomes[i].floraShoreRules, $"{_layout.NameOf(i)}: shore rules");
+            using NativeArray<Biome.BiomeDef> biomes = new(_worldGen.Biomes, Allocator.Persistent);
+            NativeArray<Biome.BiomeDef> cut = biomes;
+            Biome.BiomeDef def = cut[desert];
+            def.floraRuleCount -= def.floraShoreRules;
+            def.floraShoreRules = 0;
+            cut[desert] = def;
+            WorldGenConfig without = _worldGen;
+            without.Biomes = biomes;
+            List<int2> inland = new();
+            long plants = 0;
+            for (int k = 0; k < 400 && inland.Count < 8; k++){
+                int2 chunk = (int2)math.floor((float2)DesertWaters[k % DesertWaters.Length] / Size) + new int2(k / 4 % 10 - 5, k / 40 - 5) * 4;
+                using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                if (p.Surface.Any(s => s != desert) || p.PaddedWet.Any(w => w != 0) || inland.Contains(chunk)) continue;
+                inland.Add(chunk);
+                using DensityProbeResult q = DensityProbe.RunFlora(_graph, without, chunk * Size);
+                for (int c = 0; c < Size * Size; c++) plants += p.Voxels[c * Height + p.Heightmap[c] + 1] != 0 ? 1 : 0;
+                Assert.IsTrue(p.Voxels.SequenceEqual(q.Voxels), $"chunk {chunk} changes with the shore rules");
+            }
+
+            TestContext.WriteLine($"desert chunks away from water: {string.Join(" ", inland)}; {plants} plants");
+            Assert.GreaterOrEqual(inland.Count, 4, "desert chunks away from water");
+            Assert.Greater(plants, 20, "they grow plants");
+        }
+
+        /// <summary>
+        ///     The patches of the group cells: one of 21 columns per cell, none wider than 5 (one template's spacing), at least
+        ///     11 columns free between two, and their places do not repeat from row to row.
+        /// </summary>
+        [Test]
+        public void GroupPatches_HoldOneGroupAndStandApart([Values(1, 17, 24)] int cell, [Values(1u, 1337u)] uint seed){
+            const int span = 480, off = 240;
+            int step = math.max(cell, FloraPlacement.GroupPatch + FloraPlacement.GroupGap);
+            bool[,] seen = new bool[span, span];
+            List<List<int2>> patches = new();
+            for (int x = 0; x < span; x++)
+            for (int z = 0; z < span; z++){
+                if (seen[x, z] || !FloraPlacement.InGroupPatch(new int2(x, z) - off, cell, seed)) continue;
+                List<int2> patch = new(){ new int2(x, z) };
+                seen[x, z] = true;
+                for (int i = 0; i < patch.Count; i++)
+                    foreach (int2 d in new int2[]{ new(1, 0), new(-1, 0), new(0, 1), new(0, -1) }){
+                        int2 n = patch[i] + d;
+                        if (math.any(n < 0 | n >= span) || seen[n.x, n.y] || !FloraPlacement.InGroupPatch(n - off, cell, seed)) continue;
+                        seen[n.x, n.y] = true;
+                        patch.Add(n);
+                    }
+
+                patches.Add(patch);
+            }
+
+            List<List<int2>> inside = patches.Where(p => p.All(q => math.all(q > 0 & q < span - 1))).ToList();
+            foreach (List<int2> p in inside){
+                Assert.AreEqual(21, p.Count, $"patch at {p[0]}");
+                Assert.LessOrEqual(p.SelectMany(a => p.Select(b => math.distancesq(a, b))).Max(), 25, $"patch at {p[0]}: room for two groups");
+            }
+
+            for (int i = 0; i < patches.Count; i++)
+            for (int j = i + 1; j < patches.Count; j++)
+                if (math.cmax(math.abs(patches[i][0] - patches[j][0])) < 24)
+                    Assert.Greater(patches[i].SelectMany(a => patches[j].Select(b => math.cmax(math.abs(a - b)))).Min(), FloraPlacement.GroupGap, $"patches at {patches[i][0]} and {patches[j][0]}");
+            Assert.AreEqual((double)span * span / (step * step), inside.Count, 0.12 * span * span / (step * step), "one patch per cell");
+            Assert.Greater(inside.Select(p => (p.Min(q => q.x) % step + step) % step).Distinct().Count(), step / 2, "the patches lie on a grid");
+        }
+
         /// <summary>
         ///     Tour spots: inland water (wet, continentalness ≥ 0) per land biome in an 8 × 8 km square of the shipped world,
         ///     up to four per biome at least 512 blocks apart, nearest to the origin first, with the river output.
