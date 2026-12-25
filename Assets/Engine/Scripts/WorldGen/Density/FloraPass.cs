@@ -127,6 +127,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         internal const int WideWaterProbes = 20, WideWaterReach = 16;
 
+        /// <summary>
+        ///     The tall form (<see cref="FloraRuleDef.TallVoxel" />): its share of the plants right at the water, and the share
+        ///     of the plants in water that reach two blocks above the surface instead of one (DEC-1066, DEC-1067).
+        /// </summary>
+        internal const float TallShoreShare = 1f / 3f, TallerShare = 0.25f;
+
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
         /// <summary>Chunk columns ± the padding: the rule each passes (-1 none), its spacing radius, anchor code and top terrain voxel.</summary>
@@ -741,12 +747,27 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (d.MultiBlock != 0) continue;
                 int t = b.Heightmap[c];
                 if (t < 0 || t + 1 >= H) continue;
-                if ((Need(d, b.Surface[c], cfg) & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 int level = Level(ctx, b, x, z);
+                int need = Need(d, b.Surface[c], cfg);
+                // The tall form roots in a sandy bed as well as in mud and clay.
+                bool wades = d.TallWetVoxel != 0 && t + 1 < level;
+                if (wades && d.Soil == 0) need |= SandBit;
+                if ((need & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 if (d.InWater == 0){
                     bool dry = o < 1f && ColourSprings.FringeDry(cfg.VolcanoBody, wx, wz, cfg.Seed, o);
                     ushort voxel = dry ? cfg.VolcanoBody.DryGrass : d.Voxel;
                     byte cls = dry ? cfg.VoxelClassOf(voxel) : d.VoxelClass;
+                    if (wades || !dry && d.TallVoxel != 0 && Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraStackHeight) < TallShoreShare &&
+                        SurfacePass.AtWaterEdge(ref b, x, z, 1)){
+                        int top = wades ? level + (Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraStackHeight) < TallerShare ? 1 : 0) : t + 2;
+                        if (PutTall(vox, x, z, t + 1, level, top, d, cfg, covers, coverCount, stampTop)){
+                            counters.Flora.Plants++;
+                            continue;
+                        }
+
+                        if (wades) continue;
+                    }
+
                     if (Put(vox, x, math.max(t + 1, level), z, voxel, cls, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
                     continue;
                 }
@@ -778,6 +799,22 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return airFrom;
+        }
+
+        /// <summary>
+        ///     Writes the tall form of a plant from y <paramref name="from" /> to <paramref name="top" />: in-water parts below
+        ///     <paramref name="level" />, the top part last. Nothing is written where a voxel of it does not lie in water below the
+        ///     level or in air above it (ice, a leaf, a rock).
+        /// </summary>
+        private static bool PutTall(ushort* vox, int x, int z, int from, int level, int top, in FloraRuleDef d, in WorldGenConfig cfg, ushort* covers, int coverCount,
+            short* stampTop){
+            if (top >= H) return false;
+            ushort* column = vox + (x * N + z) * H;
+            for (int y = from; y <= top; y++)
+                if (column[y] != (y < level ? cfg.WaterVoxel : 0)) return false;
+            for (int y = from; y <= top; y++)
+                Put(vox, x, y, z, y == top ? d.TallTopVoxel : y < level ? d.TallWetVoxel : d.TallVoxel, d.VoxelClass, cfg, covers, coverCount, stampTop, y < level);
+            return true;
         }
 
         /// <summary>Whether the <paramref name="count" /> voxels of column <paramref name="c" /> from <paramref name="y" /> up are all water.</summary>

@@ -81,7 +81,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
             bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null, TextAsset palmTrees = null,
-            uint palmBiomes = 0){
+            uint palmBiomes = 0, Func<ushort, ushort> inLiquidOf = null){
             List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
@@ -204,6 +204,15 @@ namespace Engine.Scripts.WorldGen.Flora{
                             if (rule.StackTopVoxel){
                                 d.TopVoxel = voxelId?.Invoke(rule.StackTopVoxel) ?? 0;
                                 classes[d.TopVoxel] = FloraVoxelClass.Of(rule.StackTopVoxel.meshLayer, rule.StackTopVoxel.collision);
+                            }
+
+                            if (rule.TallVoxel && rule.TallTopVoxel && !rule.IsMultiBlock && !rule.InWater){
+                                d.TallVoxel = voxelId?.Invoke(rule.TallVoxel) ?? 0;
+                                d.TallTopVoxel = voxelId?.Invoke(rule.TallTopVoxel) ?? 0;
+                                d.TallWetVoxel = inLiquidOf?.Invoke(d.TallVoxel) ?? 0;
+                                byte cls = FloraVoxelClass.Of(rule.TallVoxel.meshLayer, rule.TallVoxel.collision);
+                                classes[d.TallVoxel] = classes[d.TallTopVoxel] = cls;
+                                if (d.TallWetVoxel != 0) classes[d.TallWetVoxel] = cls;
                             }
 
                             if (rule.IsMultiBlock) spacing = math.max(spacing, treeSpacingRadius);

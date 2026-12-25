@@ -295,7 +295,8 @@ namespace Engine.Tests.EditMode{
             int[] logs ={ _ids.ByName("std:LogPalm") };
             List<string> failures = new();
             int[] shore = new int[2], damp = new int[2], planted = new int[2];
-            int single = 0, bed = 0, palms = 0;
+            int single = 0, bed = 0;
+            List<int2> palms = new();
             foreach (int2 at in DesertWaters)
             for (int cx = -2; cx < 2; cx++)
             for (int cz = -2; cz < 2; cz++){
@@ -312,7 +313,7 @@ namespace Engine.Tests.EditMode{
                         int id = p.Voxels[col * Height + y];
                         if (plants.Contains(id) && y != top + 1) failures.Add($"{where}: {_ids.Name(id)} not on the ground");
                         if (logs.Contains(id) && y == top + 1){
-                            palms++;
+                            palms.Add(chunk * Size + new int2(x, z));
                             if (top <= surfaceY) failures.Add($"{where}: a palm at the water line");
                         }
                     }
@@ -349,7 +350,10 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"shore columns narrow {shore[0]}, wide {shore[1]}; damp {Share(damp, 0):P0} / {Share(damp, 1):P0}; plants {Share(planted, 0):P0} / {Share(planted, 1):P0}; " +
-                                  $"single soil blocks {single}, bed soil {bed}, palms {palms}");
+                                  $"single soil blocks {single}, bed soil {bed}; palms {string.Join(" ", palms.Select(a => $"({a.x} {a.y}: {palms.Count(b => math.distancesq(a, b) <= 400) - 1})"))}");
+            foreach (int2 a in palms)
+                if (palms.Any(b => !a.Equals(b) && math.distancesq(a, b) <= 25)) failures.Add($"palm at {a}: another trunk within five blocks");
+
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(shore[0], 200, "narrow shores");
             Assert.Greater(shore[1], 500, "wide shores");
@@ -359,7 +363,7 @@ namespace Engine.Tests.EditMode{
             Assert.Less(Share(planted, 0), Share(planted, 1), "narrow shores carry fewer plants");
             Assert.Less(single, (damp[0] + damp[1]) * 0.03f, "single soil blocks");
             Assert.Greater(bed, 0, "the soil goes on under water");
-            Assert.Greater(palms, 0, "palms at the lakes");
+            Assert.Greater(palms.Count, 0, "palms at the lakes");
         }
 
         /// <summary>

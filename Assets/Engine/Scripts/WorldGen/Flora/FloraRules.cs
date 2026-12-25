@@ -101,6 +101,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("SpeciesVoxel stacks only: the voxel on top of the stack (kelp's top); empty: the species voxel all the way up.")]
         public VoxelConfig.Data.Voxel.Voxel StackTopVoxel;
 
+        [Tooltip("Density generator, SpeciesVoxel only: the lower part of the plant's tall form (tall reeds). In water the tall form stands on the floor and reaches 1 or 2 blocks above the surface; right at the water about a third of the plants are 2 blocks tall. Empty: the plant has no tall form.")]
+        public VoxelConfig.Data.Voxel.Voxel TallVoxel;
+
+        [Tooltip("The top part of the tall form.")]
+        public VoxelConfig.Data.Voxel.Voxel TallTopVoxel;
+
         /// <summary>
         ///     The species lives only in water (<c>Voxel.onlyInLiquid</c>): it stands on the floor under the water, as its
         ///     in-water form, and a stack ends at least one water voxel below the surface.
@@ -227,6 +233,12 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>Voxel id on top of a stack (0: <see cref="Voxel" /> all the way up).</summary>
         public ushort TopVoxel;
+
+        /// <summary>
+        ///     The tall form of a single-block plant: the lower part, its in-water form and the top (<see cref="FloraRule.TallVoxel" />);
+        ///     all 0 for a plant without one.
+        /// </summary>
+        public ushort TallVoxel, TallWetVoxel, TallTopVoxel;
 
         /// <summary>1 when the species lives only in water: placed on the floor under the water, never above it.</summary>
         public byte InWater;
