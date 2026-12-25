@@ -254,7 +254,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Swamp chunks with water two deep, found once by a scan of the shipped world.</summary>
-        private static readonly int2[] SwampChunks ={ new int2(0, 0) };
+        private static readonly int2[] SwampChunks ={ new int2(140, -20), new int2(100, -60) };
 
         /// <summary>
         ///     Reeds stand on the ground, never on the water: short on land, tall in water at most one deep (two in the Swamp) and
@@ -308,6 +308,42 @@ namespace Engine.Tests.EditMode{
             Assert.That((float)twoAbove / inWater, Is.InRange(0.1f, 0.4f), "about a quarter reaches two blocks above the water");
             Assert.That((float)onLand / math.max(1, onLand + edgeShort), Is.InRange(0.18f, 0.5f), "about a third at the edge is tall");
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
+        }
+
+        [Test]
+        [Explicit]
+        public void TmpPalms(){
+            int log = _ids.ByName("std:LogPalm");
+            foreach (int2 at in DesertWaters){
+                List<int2> palms = new();
+                int shore = 0, edge = 0, low = 0, far = 0;
+                for (int cx = -5; cx < 5; cx++)
+                for (int cz = -5; cz < 5; cz++){
+                    int2 chunk = (int2)math.floor((float2)at / Size) + new int2(cx, cz);
+                    using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int col = x * Size + z, top = p.Heightmap[col];
+                        if (top < 0 || !Named(p.Surface[col], "Desert")) continue;
+                        if (!p.PaddedWetAt(x, z) && AtEdge(p, x, z, 1) && Wide(p, x, z)) shore++;
+                        if (p.Voxels[col * Height + top + 1] != log) continue;
+                        palms.Add(chunk * Size + new int2(x, z));
+                        if (AtEdge(p, x, z, 1)) edge++;
+                        else if (top < _worldGen.WaterLevel) low++;
+                        if (!AtEdge(p, x, z, 4)) far++;
+                    }
+                }
+
+                List<List<int2>> groups = new();
+                foreach (int2 a in palms){
+                    List<List<int2>> near = groups.Where(q => q.Any(b => math.distancesq(a, b) <= 144)).ToList();
+                    List<int2> g = near.SelectMany(q => q).Append(a).ToList();
+                    foreach (List<int2> q in near) groups.Remove(q);
+                    groups.Add(g);
+                }
+
+                TestContext.WriteLine($"palms at {at}: wide shore {shore}, palms {palms.Count}, at the water {edge}, low {low}, over 4 off {far}, groups {string.Join(" ", groups.OrderByDescending(q => q.Count).Select(q => $"{q.Count}@({q[0].x} {q[0].y})"))}");
+            }
         }
 
         [Test]
@@ -394,7 +430,7 @@ namespace Engine.Tests.EditMode{
                         if (grass.Contains(id) && y != top + 1) failures.Add($"{where}: {_ids.Name(id)} not on the ground");
                         if (logs.Contains(id) && y == top + 1){
                             palms.Add(chunk * Size + new int2(x, z));
-                            if (top <= surfaceY) failures.Add($"{where}: a palm at the water line");
+                            if (AtEdge(p, x, z, 1)) failures.Add($"{where}: a palm at the water line");
                         }
                     }
 
@@ -432,7 +468,7 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"shore columns narrow {shore[0]}, wide {shore[1]}; damp {Share(damp, 0):P0} / {Share(damp, 1):P0}; plants {Share(planted, 0):P0} / {Share(planted, 1):P0}; " +
                                   $"single soil blocks {single}, bed soil {bed}; palms {string.Join(" ", palms.Select(a => $"({a.x} {a.y}: {palms.Count(b => math.distancesq(a, b) <= 400) - 1})"))}");
             foreach (int2 a in palms)
-                if (palms.Any(b => !a.Equals(b) && math.distancesq(a, b) <= 25)) failures.Add($"palm at {a}: another trunk within five blocks");
+                if (palms.Any(b => !a.Equals(b) && math.distancesq(a, b) < 16)) failures.Add($"palm at {a}: another trunk within four blocks");
 
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(shore[0], 200, "narrow shores");

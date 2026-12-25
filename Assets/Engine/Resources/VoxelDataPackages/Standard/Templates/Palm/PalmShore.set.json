@@ -4,36 +4,32 @@
   "name": "PalmShore",
   "templates": [
     {
-      "file": "Palm_sc02",
+      "file": "Palm_GroupPairA",
       "weight": 1.0
     },
     {
-      "file": "Palm_sl03",
+      "file": "Palm_GroupPairB",
       "weight": 1.0
     },
     {
-      "file": "Palm_sl02",
+      "file": "Palm_GroupPairC",
       "weight": 1.0
     },
     {
-      "file": "Palm_sc04",
+      "file": "Palm_GroupPairD",
       "weight": 1.0
     },
     {
-      "file": "Palm_su01",
+      "file": "Palm_GroupPairE",
       "weight": 1.0
     },
     {
-      "file": "Palm_LeanA",
-      "weight": 0.35
+      "file": "Palm_GroupTripleA",
+      "weight": 1.0
     },
     {
-      "file": "Palm_ShortA",
-      "weight": 0.35
-    },
-    {
-      "file": "Palm_su02",
-      "weight": 0.35
+      "file": "Palm_GroupTripleB",
+      "weight": 1.0
     }
   ],
   "holeChance": 0,

@@ -634,7 +634,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int maxTop = MaxTop(d, top, Level(ctx, b, x, z));
             int offset = TemplateShape.TopOffset(TemplateShape.Pick(wx, wz, cfg.Seed, set, cfg.Templates, maxTop), cfg.Templates);
             if (top + 1 + offset > GenerationTop || offset > maxTop) return 0;
-            return TemplateFits(ref ctx, cfg, ref ring, x, z, top, set, maxTop, ref b, ref counters);
+            return TemplateFits(ref ctx, cfg, ref ring, x, z, top, set, maxTop, (d.PositionChecks & FloraRuleDef.CheckWideWater) != 0, ref b, ref counters);
         }
 
         /// <summary>
@@ -648,16 +648,18 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Anchor code of a template plant: 1 when the uncut terrain under every contact column of its picked template
-        ///     lies within one block of the anchor's top (level sets: at it), 0 otherwise.
+        ///     lies within one block of the anchor's top (level sets: at it), 0 otherwise. <paramref name="offWater" />: none of
+        ///     them may touch the water (a shore rule's group of palms).
         /// </summary>
         private static byte TemplateFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
-            in TemplateSetDef set, int maxTop, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            in TemplateSetDef set, int maxTop, bool offWater, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, maxTop);
             TemplateDef t = cfg.Templates.Templates[pick.Template];
             if (set.Water != 0) return FloatFits(ref ctx, cfg, ref ring, x, z, top, pick, t, ref b, ref counters);
             int min = top, max = top;
             for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
                 int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], pick.Orientation);
+                if (offWater && SurfacePass.AtWaterEdge(ref b, c.x, c.y, 1)) return 0;
                 int h = HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters);
                 if (h < 0) return 0;
                 min = math.min(min, h);
