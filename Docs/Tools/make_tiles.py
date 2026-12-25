@@ -2235,27 +2235,31 @@ MOSS_EDGE = [(0, .63), (.22, .8), (.45, .52), (.72, .76), (1, .63)]  # along a s
 
 def loose_stones(stones, mossy):
     """Flat-coloured sides with one broken-off corner each, lighter bevels and tops. Moss hangs from the top over the bevel;
-    the smallest stone stays bare. Every side reaches a little over its leaning edges and its upper edge, or a slit shows
-    the ground where two cut-outs meet; the rim of the left and right sides has the colours of the front and back, so
-    the pixels of the two sides that alternate along an edge do not show as a dotted line."""
+    the smallest stone stays bare. The model's own edges bound every side, so the paint runs on past them and grey (moss
+    round the mossy tops) fills the rest: nothing is cut out and no smaller mip mixes in something clear. Only the
+    unused upper right corner is clear, which keeps the tile in the cut-out layer's format."""
     F = flora_shapes; mix = lambda a, b, k: tuple(round(i + (j - i) * k) for i, j in zip(a[:3], b[:3])) + (255,)
-    s = []; poly = lambda pts, c: s.append(('poly', [(u * 8, 128 - v * 8) for u, v in pts], c))
+    s = []; poly = lambda pts, c: s.append(('poly', [(u * 8, 128 - v * 8) for u, v in pts], c)); rim = .2
+    box = lambda u0, v0, u1, v1, c: poly([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], c)
+    box(0, 0, 16, 14, F.ROCK); box(0, 14, 12, 16, F.ROCK)
+    if mossy: box(0, 10.25, 7.35, 16, F.MOSS_L)
     lit, dark = (F.ROCK, mix(F.MOSS, F.MOSS_L, .35)), (F.ROCK_D, mix(F.MOSS, (40, 138, 76), .5))  # stone and moss of a side
     for n, b in enumerate(stones):
         lv = b.levels; moss = mossy and len(lv) > 2; edge = MOSS_EDGE if n % 2 == 0 else [(1 - p, d) for p, d in MOSS_EDGE[::-1]]
-        for (u0, v0), i, lo, (base, green), broken, e in ((b.a, 1, b.x0, lit, F.ROCK_D, .1), (b.b, 3, b.z0, lit, None, .08),
-                                                          (b.b, 3, b.z0, dark, (92, 100, 108), -.06)):
+        for (u0, v0), i, lo, wide, (base, green), broken in ((b.a, 1, b.x0, b.x1 - b.x0, lit, F.ROCK_D), (b.b, 3, b.z0, b.z1 - b.z0, dark, (92, 100, 108))):
             for k, (l, h) in enumerate(zip(lv, lv[1:])):
-                def at(p, t):  # p along the side (0 and 1: its cut edges), t up the band
+                def at(p, t):  # p along the side (0 and 1: its edges), t up the band
                     x = (l[i] + (l[i + 1] - l[i]) * p) * (1 - t) + (h[i] + (h[i + 1] - h[i]) * p) * t
-                    over = .15 if t == 1 and h is lv[-1] else 0
-                    return u0 + x - lo + (e if p == 1 else -e if p == 0 else 0), v0 + l[0] - lv[0][0] + (h[0] - l[0]) * t + over
-                poly([at(0, 0), at(1, 0), at(1, 1), at(0, 1)], base if k == 0 else mix(base, F.ROCK_L, .4))
-                if k == 0 and broken:
-                    right = (n + (i == 3)) % 2 == 0
-                    poly([at(1, 0), at(.45, 0), at(1, .85)] if right else [at(0, 0), at(.5, 0), at(0, .8)], mix(base, broken, .5))
-                elif k and moss: poly([at(0, 1)] + [at(p, 1 - d) for p, d in edge] + [at(1, 1)], green)
-        t = lv[-1]; w, h = t[2] - t[1], t[4] - t[3]; q = lambda p, r: (b.t[0] - .15 + (w + .3) * p, b.t[1] - .15 + (h + .3) * r)
+                    return u0 + x - lo, v0 + l[0] - lv[0][0] + (h[0] - l[0]) * t
+                past = lambda p, t: (u0 - rim if p == 0 else u0 + wide + rim, at(p, t)[1])  # past that edge, at the same height
+                over = [(u, v + rim) for u, v in (past(0, 1), past(1, 1))] if h is lv[-1] else [past(0, 1), past(1, 1)]
+                under = [(u, v - rim) for u, v in (past(1, 0), past(0, 0))] if k == 0 else [past(1, 0), past(0, 0)]
+                poly(over + under, base if k == 0 else mix(base, F.ROCK_L, .4))
+                if k == 0:
+                    e, m, up = (1, .45, .85) if (n + (i == 3)) % 2 == 0 else (0, .5, .8)
+                    poly([past(e, 0), at(m, 0), at(e, up), past(e, up)], mix(base, broken, .5))
+                elif moss: poly(over[::-1] + [past(0, 1 - edge[0][1])] + [at(p, 1 - d) for p, d in edge] + [past(1, 1 - edge[-1][1])], green)
+        t = lv[-1]; w, h = t[2] - t[1], t[4] - t[3]; q = lambda p, r: (b.t[0] - rim + (w + 2 * rim) * p, b.t[1] - rim + (h + 2 * rim) * r)
         light, dim = (F.MOSS_L, mix(F.MOSS_L, F.MOSS, .4)) if moss else (F.ROCK_L, mix(F.ROCK_L, F.ROCK, .4))
         poly([q(0, 0), q(1, 0), q(1, 1), q(0, 1)], light); poly([q(.5, 0), q(1, 0), q(1, 1), q(.75, 1)], dim)
     im = F.sprite(s); im.putalpha(im.getchannel('A').point(lambda a: 255 if a >= 128 else 0)); return im

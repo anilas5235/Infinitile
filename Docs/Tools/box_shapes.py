@@ -79,8 +79,8 @@ class Stone:
     """A loose stone lying on the block floor (LooseStones), in texels about its middle x, z: levels are (y, x0, x1, z0, z1)
     from its foot (a little under the floor, so a tipped stone shows no gap) to its flat top, joined by four leaning sides
     each. It is tipped by tx and tz degrees about x and z, then turned by yaw. a, b, t: the tile corners (u, v) of its x
-    sides (front and back), its z sides (left and right) and its top, one texel of stone per texel of tile. A side is a
-    rectangle as wide as the stone at its widest; the tile cuts the leaning edges out of it (make_tiles.py)."""
+    sides (front and back), its z sides (left and right) and its top, one texel of stone per texel of tile. A side has
+    a rectangle as wide as the stone at its widest; the model shows the part of it inside its leaning edges."""
 
     def __init__(self, x, z, levels, yaw, tx, tz, a, b, t):
         self.x, self.z, self.levels, self.yaw, self.tx, self.tz, self.a, self.b, self.t = x, z, levels, yaw, tx, tz, a, b, t
@@ -214,38 +214,39 @@ def _turn(q, rotations):
 
 
 def stone_parts(b):
-    """A Stone as (face, from, to, uv, rotations), like point_parts() but in the frame of the block: per pair of levels its
-    front, back, right and left side, each an upright plane leaned about its lower edge and then tipped and turned with
-    the stone, last its top. Opposite sides show the same rectangle, u along +x or +z on both."""
+    """A Stone as its bands (from, to, top, {face: uv}, rotations): between two levels a box whose upper rectangle is the
+    next level's, so its sides lean and meet in shared edges; the last band has the stone's top. Opposite sides show the
+    same rectangle, u along +x or +z on both."""
     n = lambda v: round(v, 3) + 0.0
     whole = [((b.x, 0, b.z), a, v) for a, v in (('x', b.tx), ('z', b.tz), ('y', b.yaw)) if v]; out = []
-    x0, x1, z0, z1, foot = n(b.x + b.x0), n(b.x + b.x1), n(b.z + b.z0), n(b.z + b.z1), b.levels[0][0]
     for l, h in zip(b.levels, b.levels[1:]):
-        up = h[0] - l[0]
-        for f, k in (('south', 4), ('north', 3), ('east', 2), ('west', 1)):
-            d = h[k] - l[k]; top = n(l[0] + math.hypot(up, d)); deg = math.degrees(math.atan2(d, up))
-            (u, v), w = (b.a, b.x1 - b.x0) if k > 2 else (b.b, b.z1 - b.z0)
-            lo, hi = n(v + l[0] - foot), n(v + h[0] - foot)
-            uv = (n(u + w), lo, u, hi) if f in ('south', 'west') else (u, lo, n(u + w), hi)
-            if k > 2: p = n(b.z + l[k]); box = ((x0, l[0], p), (x1, top, p)); lean = ((b.x, l[0], p), 'x', n(deg))
-            else: p = n(b.x + l[k]); box = ((p, l[0], z0), (p, top, z1)); lean = ((p, l[0], b.z), 'z', n(-deg))
-            out.append((f, *box, uv, ([lean] if abs(deg) > 1e-6 else []) + whole))
-    t = b.levels[-1]; (u, v) = b.t
-    out.append(('up', (n(b.x + t[1]), t[0], n(b.z + t[3])), (n(b.x + t[2]), t[0], n(b.z + t[4])), (u, v, n(u + t[2] - t[1]), n(v + t[4] - t[3])), whole))
+        rect = lambda e: (n(b.x + e[1]), n(b.z + e[3]), n(b.x + e[2]), n(b.z + e[4]))
+        (x0, z0, x1, z1), top, uv = rect(l), rect(h), {}
+        for faces, (u, v), i, first in ((('south', 'north'), b.a, 1, b.x0), (('east', 'west'), b.b, 3, b.z0)):
+            u0, u1 = n(u + min(l[i], h[i]) - first), n(u + max(l[i + 1], h[i + 1]) - first)
+            for f in faces: uv[f] = (*((u1, u0) if f in ('south', 'west') else (u0, u1)), n(v + l[0] - b.levels[0][0]), n(v + h[0] - b.levels[0][0]))
+        uv = {f: (r[0], r[2], r[1], r[3]) for f, r in uv.items()}
+        if h is b.levels[-1]: uv['up'] = (*b.t, n(b.t[0] + h[2] - h[1]), n(b.t[1] + h[4] - h[3]))
+        out.append(((x0, l[0], z0), (x1, h[0], z1), top, uv, whole))
     return out
 
 
 def stone_quads(b):
-    """The quads of a Stone like quads(), its feet lifted to the floor (the preview draws no ground over them)."""
+    """The quads of a Stone like quads(), its feet lifted to the floor (the preview draws no ground over them). A side's
+    corner shows the tile at its own place in the side's rectangle, as VoxelModel.Bake does it."""
     out = []
-    for f, (x0, y0, z0), (x1, y1, z1), (u0, v0, u1, v1), rotations in stone_parts(b):
-        if f == 'south': p, t = [(x0, y0, z0), (x1, y0, z0), (x0, y1, z0), (x1, y1, z0)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
-        elif f == 'north': p, t = [(x0, y0, z0), (x0, y1, z0), (x1, y0, z0), (x1, y1, z0)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
-        elif f == 'west': p, t = [(x0, y0, z0), (x0, y0, z1), (x0, y1, z0), (x0, y1, z1)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
-        elif f == 'east': p, t = [(x0, y0, z0), (x0, y1, z0), (x0, y0, z1), (x0, y1, z1)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
-        else: p, t = [(x0, y0, z0), (x0, y0, z1), (x1, y0, z0), (x1, y0, z1)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
-        p = [_turn(q, rotations) for q in p]
-        out.append((f, [(x / 16, max(y, 0) / 16, z / 16) for x, y, z in p], [(u / 16, v / 16) for u, v in t]))
+    for (x0, y0, z0), (x1, y1, z1), (tx0, tz0, tx1, tz1), uvs, rotations in stone_parts(b):
+        c = lambda x, y, z: ((tx1 if x else tx0, y1, tz1 if z else tz0) if y else (x1 if x else x0, y0, z1 if z else z0))
+        for f, uv in uvs.items():
+            p = {'south': [c(0, 0, 1), c(1, 0, 1), c(0, 1, 1), c(1, 1, 1)], 'north': [c(0, 0, 0), c(0, 1, 0), c(1, 0, 0), c(1, 1, 0)],
+                 'west': [c(0, 0, 0), c(0, 0, 1), c(0, 1, 0), c(0, 1, 1)], 'east': [c(1, 0, 0), c(1, 1, 0), c(1, 0, 1), c(1, 1, 1)],
+                 'up': [c(0, 1, 0), c(0, 1, 1), c(1, 1, 0), c(1, 1, 1)]}[f]
+            at = [(q[0], q[2]) if f == 'up' else (q[0] if f in ('south', 'north') else q[2], q[1]) for q in p]
+            lo, hi = [min(q[k] for q in at) for k in (0, 1)], [max(q[k] for q in at) for k in (0, 1)]
+            u0, v0, u1, v1 = min(uv[0], uv[2]), uv[1], max(uv[0], uv[2]), uv[3]  # u runs along +x or +z on every face
+            t = [(u0 + (q[0] - lo[0]) / (hi[0] - lo[0]) * (u1 - u0), v0 + (q[1] - lo[1]) / (hi[1] - lo[1]) * (v1 - v0)) for q in at]
+            p = [_turn(q, rotations) for q in p]
+            out.append((f, [(x / 16, max(y, 0) / 16, z / 16) for x, y, z in p], [(u / 16, v / 16) for u, v in t]))
     return out
 
 
@@ -428,16 +429,16 @@ def model(boxes, turned=False):
 
 
 def stone_model(stones):
-    """The JSON box model of a STONES layout: one plane per side and top, all showing the voxel's texture slot "stones"; the
+    """The JSON box model of a STONES layout: one box per band of a stone, all showing the voxel's texture slot "stones"; the
     voxel's own texture stays the flat sprite of the inventory icon."""
-    els = []
+    els = []; nums = lambda v: ', '.join(_n(x) for x in v)
     for b in stones:
-        for f, a, z, uv, rotations in stone_parts(b):
-            rots = ',\n'.join('        {"origin": [%s], "axis": "%s", "angle": %s}' % (', '.join(_n(v) for v in o), axis, _n(deg)) for o, axis, deg in rotations)
-            els.append('    {\n      "from": [%s], "to": [%s],\n      "rotation": [\n%s\n      ],\n      "faces": {"%s": {"uv": [%s], "texture": "#stones"}}\n    }' % (
-                ', '.join(_n(v) for v in a), ', '.join(_n(v) for v in z), rots, f, ', '.join(_n(v) for v in uv)))
+        for a, z, top, uvs, rotations in stone_parts(b):
+            rots = ',\n'.join('        {"origin": [%s], "axis": "%s", "angle": %s}' % (nums(o), axis, _n(deg)) for o, axis, deg in rotations)
+            faces = ',\n'.join('        "%s": {"uv": [%s], "texture": "#stones"}' % (f, nums(uv)) for f, uv in uvs.items())
+            els.append('    {\n      "from": [%s], "to": [%s], "top": [%s],\n      "rotation": [\n%s\n      ],\n      "faces": {\n%s\n      }\n    }' % (nums(a), nums(z), nums(top), rots, faces))
     return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: loose stones on the block floor, their feet a little under it; every '
-            'side is one plane, its leaning edges cut out by the tile.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
+            'box is one band of a stone, narrowed to its top.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
 
 
 def assets():

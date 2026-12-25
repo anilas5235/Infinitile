@@ -317,8 +317,42 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A box with a <c>top</c>: its sides lean to that rectangle, and a side shows the part of its UV rectangle
+        ///     inside its own leaning edges (nothing is squeezed into the narrow end).
+        /// </summary>
+        [Test]
+        public void Top_NarrowsTheBoxAndKeepsTheTileInPlace(){
+            const string json = "{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 8, 16], \"top\": [4, 2, 12, 14], \"faces\": " +
+                                "{\"up\": {}, \"north\": {\"uv\": [0, 0, 16, 8]}}}]}";
+            VoxelModel model = VoxelModel.Parse(json, "test");
+            List<BakedQuad> baked = model.Bake();
+            Assert.AreEqual(2, baked.Count);
+            float3[] up = Corners(baked[0].Quad), north = Corners(baked[1].Quad);
+            Assert.AreEqual(new float3(4f, 8f, 2f) / 16f, up.Aggregate(math.min));
+            Assert.AreEqual(new float3(12f, 8f, 14f) / 16f, up.Aggregate(math.max));
+            Assert.AreEqual(new float3(0f, 0f, 0f), north[0]);
+            Assert.AreEqual(new float3(4f, 8f, 2f) / 16f, north[1]);
+            Assert.AreEqual(new float3(16f, 0f, 0f) / 16f, north[2]);
+            Assert.AreEqual(new float3(12f, 8f, 2f) / 16f, north[3]);
+            Assert.AreEqual(new float2(4f, 8f) / 16f, baked[1].Quad.uv01);
+            Assert.AreEqual(new float2(12f, 8f) / 16f, baked[1].Quad.uv03);
+            Assert.IsFalse(model.IsAxisAlignedBox(0));
+            Assert.AreEqual(0, model.FloorHeight);
+            Assert.AreEqual(1f, Corners(model.Stretched(2).Bake()[0].Quad)[0].y);
+        }
+
+        [TestCase("[4, 2, 12]", "[16, 8, 16]")]
+        [TestCase("[12, 2, 4, 14]", "[16, 8, 16]")]
+        [TestCase("[4, 2, 40, 14]", "[16, 8, 16]")]
+        [TestCase("[4, 2, 12, 14]", "[16, 8, 0]")]
+        public void Top_RejectsBadValues(string top, string to){
+            Assert.Throws<FormatException>(() => VoxelModel.Parse(
+                $"{{\"elements\": [{{\"from\": [0, 0, 0], \"to\": {to}, \"top\": {top}, \"faces\": {{}}}}]}}", "test"));
+        }
+
+        /// <summary>
         ///     The loose stones: two with bevelled edges (nine quads) and a small one (five), all on the slot "stones" and
-        ///     turned by a quarter turn per column. Each stone is closed: neighbouring sides meet in one edge below its top. Its
+        ///     turned by a quarter turn per column. Each stone is closed: its sides and top meet in shared edges. Its
         ///     feet lie under the floor, no deeper than the page bounds reach, so a tipped stone shows no gap.
         /// </summary>
         [Test]
@@ -343,23 +377,23 @@ namespace Engine.Tests.EditMode{
                 first += count;
                 float3 middle = stone.SelectMany(Corners).Aggregate((a, b) => a + b) / (4 * count);
                 foreach (QuadDef q in stone) Assert.Greater(math.dot(q.normal, q.position00 - middle), 0f, "every face looks outwards");
-                Assert.Greater(stone[^1].normal.y, 0.9f, "the last quad is the top");
-                for (int band = 0; band < count - 1; band += 4)
-                    for (int side = 0; side < 4; side++){
-                        // the planes of the front or back and of the right or left side cross in the stone's edge: a point of it is
-                        // where both planes and the horizontal through the band's middle meet, and it must lie on both quads
-                        QuadDef a = stone[band + side / 2], b = stone[band + 2 + side % 2];
-                        float3 along = math.normalize(math.cross(a.normal, b.normal));
-                        Assert.Greater(math.abs(along.y), 0.3f, "an edge that runs up the stone, not round it");
-                        float3 point = math.mul(math.inverse(math.transpose(new float3x3(a.normal, b.normal, along))),
-                            new float3(math.dot(a.normal, a.position00), math.dot(b.normal, b.position00), math.dot(along, (Corners(a).Aggregate((p, q) => p + q) + Corners(b).Aggregate((p, q) => p + q)) / 8f)));
-                        foreach (QuadDef q in new[]{ a, b }){
-                            float3[] c = Corners(q);
-                            Assert.IsTrue(math.all(point >= c.Aggregate(math.min) - 1e-3f) && math.all(point <= c.Aggregate(math.max) + 1e-3f), $"band {band}, side {side}: the edge at {point} lies on both sides");
-                        }
-                    }
+                Assert.AreEqual(1, stone.Count(q => q.normal.y > 0.9f), "one top");
 
-                float[] feet = stone.Take(4).SelectMany(q => Corners(q)).Select(p => p.y).OrderBy(y => y).Take(8).ToArray();
+                // closed: every edge above the foot belongs to two quads, down to the same corners
+                Dictionary<(float3, float3), int> edges = new();
+                foreach (QuadDef q in stone){
+                    float3[] c = Corners(q);
+                    foreach ((int i, int j) in new[]{ (0, 1), (1, 3), (3, 2), (2, 0) }){
+                        float3 v = math.round(c[i] * 1e4f), w = math.round(c[j] * 1e4f);
+                        (float3, float3) key = v.x < w.x || (v.x == w.x && v.z < w.z) ? (v, w) : (w, v);
+                        edges[key] = edges.GetValueOrDefault(key) + 1;
+                    }
+                }
+
+                Assert.AreEqual(4, edges.Values.Count(n => n == 1), "only the four edges of the foot are open");
+                Assert.AreEqual((count * 4 - 4) / 2, edges.Values.Count(n => n == 2), "every other edge is shared by two quads");
+
+                float[] feet = stone.Where(q => q.normal.y < 0.9f).Take(4).SelectMany(q => Corners(q)).Select(p => p.y).OrderBy(y => y).Take(8).ToArray();
                 Assert.LessOrEqual(feet[^1], 0.05f / 16f, "no foot in the air (by more than a twentieth of a texel)");
             }
         }
