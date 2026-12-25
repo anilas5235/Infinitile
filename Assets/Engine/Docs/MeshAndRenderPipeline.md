@@ -1192,7 +1192,9 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   shows before light. A grass side has its grass band greyed and an overlay with alpha 255 on that band and 0 on the
   dirt (DXT5); the solid tiles are saved without alpha (DXT1). Tiles: `grass_top_tint` (Grass tops),
   `dirt_grass_tint` + overlay, `grass1_tint` (GrassFSwamp), `grass2_tint` (Fern),
-  `grass3_tint` (GrassFTall), `grass4_tint` (GrassF, Reeds), `grass_tan_tint` (GrassFDry).
+  `grass3_tint` (GrassFTall), `grass4_tint` (GrassF), `grass_tan_tint` (GrassFDry), `reeds_tint` (Reeds),
+  `reeds_tall_tint` and `reeds_tall_top_tint` (ReedsTall, ReedsTallTop). The two tall reed tiles take the scale of
+  `reeds_tint` instead of a mean of their own, so the parts join without a step and match the short reed.
 - **Folded blocks.** With the colour from the biome, the per-biome grass blocks were the same block: GrassDry,
   GrassJungle, GrassSwamp and GrassTaiga are now Grass; StoneGrassyTaiga is StoneGrassy (now tinted too);
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.
@@ -1227,16 +1229,17 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
   `VoxelDef.RandomOffset` and the GPU definition (`GPUVoxelDef.RandomOffset`, the last word; the struct grows from
   100 to 104 bytes).
 - **Point build** (`PointBuilder.compute`, `plant_offset`). For a voxel with an offset, the points of its always-drawn
-  quads (the Cross shape) move by a hash of the world column (x, z): 16 steps per axis from −0.25 to +0.25 blocks
+  quads (the Cross shape) move by a hash of the world column (x, z): 16 steps per axis from −1/6 to +1/6 of a block
   along x and z (`PLANT_OFFSET_MAX`, `VoxelRenderConstants.PlantOffsetMax`), and for `SidewaysAndDown` 16 steps
   from 0 down to −0.2 blocks (`PLANT_OFFSET_DOWN_MAX`, `PlantOffsetDownMax`). The hash has no y, so every block of a
   column shares the shift and stacked plant blocks stay on top of each other. Face quads, light and AO are
   unchanged (the light is still the voxel's own). The shift is part of the point position, so it is the same after a
   reload or a rebuild and costs nothing in the vertex shader.
 - **Which voxels** (owner's picks, 2026-12-06): `SidewaysAndDown` on GrassF, GrassFDry, GrassFSwamp, GrassFDead and
-  Fern; `Sideways` on the four Flowers, the three Mushrooms, DeadBush, GrassFTall, Rock and RockMossy. Wheat, Reeds,
-  the torch and every block shape keep none.
-- **Page bounds.** `PageBounds.FromPartition` grows by 0.25 along x and z on both sides and by 0.2 below, so a shifted
+  Fern; `Sideways` on the four Flowers, the three Mushrooms, DeadBush, GrassFTall, Rock and RockMossy. Wheat, the
+  torch and every block shape keep none. The sea plants (DEC-746) and the reeds, short and tall, are `Sideways` too.
+- **The limit** was a quarter of a block until the tall reeds; the owner then set 1/6 for every plant (DEC-1074).
+- **Page bounds.** `PageBounds.FromPartition` grows by 1/6 along x and z on both sides and by 0.2 below, so a shifted
   plant on a partition's edge is never culled with its page.
 - **Tests.** `PointBuildTests.BuildPoints_RandomOffsetShiftsPlants` (both modes: an 8 × 8 field and a stacked block,
   shifts within the limits, one shift per column, different shifts between columns, the drop only for
@@ -1446,6 +1449,9 @@ judges it in the game.
 - **Which faces** (`PointBuilder.compute`, `casts_caustics`). A point carries the caustics flag (`packed.x` bit 31)
   when it is a face whose front voxel is a liquid that lets the sky's light through and does not glow (water, not
   lava; an in-liquid plant counts as its water), or a quad inside a voxel that stands in such a liquid (sea plants).
+  Not the block of a plant that breaks the surface (`goes_on_above`: an in-liquid plant whose next part, with the same
+  random offset, stands dry above it, as a tall reed). It reaches 0.1 blocks over the surface, so it takes the light of
+  the part above and no caustics; else that strip showed as a band on the stem (AD-360).
   The liquid's own faces never carry it. The texture index keeps 14 bits (`get_tex_index` masks `0x3FFF`; a texture
   array holds at most 2048 layers). The flag is the cheap signal the shader needs: no world height test, so lakes and
   rivers above the sea get it and dry ground below the sea level does not.

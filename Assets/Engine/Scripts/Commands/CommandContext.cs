@@ -147,6 +147,29 @@ namespace Engine.Scripts.Commands{
     }
 
     /// <summary>
+    ///     A world whose plants need a hold: <c>setvoxel</c> places them like the player does, and after a box command the
+    ///     plants that lost their hold break off. Commands look for it on the world and write plain voxels without it.
+    /// </summary>
+    public interface ICommandPlants{
+        /// <summary>
+        ///     Works out what putting a voxel into a cell writes, the plants around it included. False with
+        ///     <paramref name="error" /> when the voxel cannot stand there.
+        /// </summary>
+        bool PlanVoxel(ushort id, Vector3Int cell, List<VoxelWrite> writes, out string error);
+
+        /// <summary>
+        ///     Works out what follows from runs an edit has changed (<paramref name="before" /> holds what was there),
+        ///     column by column from <paramref name="first" /> on until at least <paramref name="count" /> runs are taken;
+        ///     returns how many it took. <paramref name="keep" /> names the cells the edit wrote on purpose, which stay
+        ///     without a hold.
+        /// </summary>
+        int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes);
+
+        /// <summary>Whether both are the same plant, whatever piece, size or turn of it.</summary>
+        bool SamePlant(ushort a, ushort b);
+    }
+
+    /// <summary>
     ///     Finding places in the generated world without generating chunks: implemented by
     ///     worlds that can (the density generator); <see cref="LocateCommand" /> looks for it on the world.
     /// </summary>

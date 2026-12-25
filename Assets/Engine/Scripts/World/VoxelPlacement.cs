@@ -88,7 +88,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>The base id of the liquid that fills a cell holding <paramref name="current" />; 0 for none.</summary>
-        private static ushort LiquidIn(VoxelRegistry registry, ushort current){
+        internal static ushort LiquidIn(VoxelRegistry registry, ushort current){
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             if (!defs.IsCreated || current >= defs.Length) return 0;
             if (defs[current].InLiquid != 0) return registry.BaseOf(defs[current].InLiquid);

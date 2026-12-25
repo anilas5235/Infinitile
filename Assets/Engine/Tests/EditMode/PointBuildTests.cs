@@ -71,7 +71,9 @@ namespace Engine.Tests.EditMode{
         // a block above them (same point counts)
         // Partition 3 re-recorded: a liquid's side above a lower liquid surface carries the step flag (same point counts; with
         // the flag masked out the hash was the old one)
-        [TestCase(3, 12167, 1254, 398, 519653514789912176UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: plants shift by up to 1/6 of a block instead of 1/4, and the reeds shift too (same point
+        // counts; with 1/4 and steady reeds the hash was the old one)
+        [TestCase(3, 12167, 1254, 398, 2993219892291767696UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -441,32 +443,32 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The voxels with in-liquid variants: the seagrass stages, kelp, the living coral plants (standing, fan and
         ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
-        ///     MatYellow, MatOrange, SpringFloor), in water or dry; dead coral and every other voxel have none. Every
+        ///     MatYellow, MatOrange, SpringFloor) and the two parts of the tall reeds, in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
         ///     the dry id's base and orientation, and the two forms map to each other.
         /// </summary>
         [Test]
-        public void InLiquidVariants_AreTheSeaPlantsAndTheSpringSlabs(){
+        public void InLiquidVariants_AreTheSeaPlantsTheSpringSlabsAndTheTallReeds(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge|TubeWorm)(?!Dead)");
-            Regex springSlab = new("^std:(Travertine|MatYellow|MatOrange|SpringFloor)Slab$");
+            Regex wetOrDry = new("^std:((Travertine|MatYellow|MatOrange|SpringFloor)Slab|ReedsTall|ReedsTallTop)$");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
             int variants = 0;
             for (ushort id = 1; id < registry.BaseCount; id++){
                 Assert.IsTrue(registry.TryGetName(id, out FixedString32Bytes name));
                 Assert.IsTrue(registry.TryGet(id, out Voxel so));
-                bool slab = springSlab.IsMatch(name.ToString());
-                if (seaPlant.IsMatch(name.ToString()) || slab) expected.Add(name.ToString());
+                bool either = wetOrDry.IsMatch(name.ToString());
+                if (seaPlant.IsMatch(name.ToString()) || either) expected.Add(name.ToString());
                 if (!so.inLiquid) continue;
                 flagged.Add(name.ToString());
-                Assert.AreEqual(!slab, so.onlyInLiquid, slab ? $"{name} lies in water or dry" : $"{name} lives only in water");
+                Assert.AreEqual(!either, so.onlyInLiquid, either ? $"{name} stands in water or dry" : $"{name} lives only in water");
                 variants += VoxelOrientation.Count(so.facing, so.topBottom);
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
-            Assert.AreEqual(25, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 1 tube worm, 4 spring slabs");
+            Assert.AreEqual(27, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 1 tube worm, 4 spring slabs, 2 tall reeds");
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
@@ -497,6 +499,32 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"voxel ids: {defs.Length} ({registry.BaseCount} bases, {inLiquid.Length} in-liquid " +
                                   $"variants); headroom {ushort.MaxValue + 1 - defs.Length} ids");
+        }
+
+        /// <summary>
+        ///     A plant that goes on above its liquid: the block of its stem that breaks the surface has the light of the dry
+        ///     part above and no caustics, so no band shows between the surface and the block's top. The blocks below it, and a
+        ///     plant that ends in its liquid, stay lit under water.
+        /// </summary>
+        [Test]
+        public void BuildPoints_PlantsThatBreakTheSurface_TakeTheLightAbove(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort stem = registry.InLiquidOf(registry.GetIdOrThrow("std:ReedsTall")), top = registry.GetIdOrThrow("std:ReedsTallTop");
+            (int, int, int, ushort)[] light ={ (0, 0, 0, 0xB000), (0, 1, 0, 0xD000) };
+
+            RawPoint[] reed = BuildBlocks(registry, (int)MeshLayer.Foliage, light, (0, 0, 0, stem), (0, 1, 0, stem), (0, 2, 0, top));
+            float bed = reed.Min(p => p.Y);
+            Assert.AreEqual(3, reed.Select(p => p.Y).Distinct().Count(), "three parts");
+            foreach (RawPoint p in reed){
+                bool under = p.Y == bed;
+                Assert.AreEqual(under, p.Caustics, $"caustics {p.Y - bed} above the bed");
+                Assert.AreEqual(under ? 0xBBBBu : 0xFFFFu, p.E & 0xFFFF, $"sky light {p.Y - bed} above the bed");
+            }
+
+            foreach (RawPoint p in BuildBlocks(registry, (int)MeshLayer.Foliage, light, (0, 0, 0, stem), (0, 1, 0, stem))){
+                Assert.IsTrue(p.Caustics, "a plant that ends in its liquid");
+                Assert.AreEqual(p.Y == bed ? 0xBBBBu : 0xDDDDu, p.E & 0xFFFF, "its own light");
+            }
         }
 
         /// <summary>
