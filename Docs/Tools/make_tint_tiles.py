@@ -31,9 +31,8 @@ def luminance(r, g, b):
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 
 
-def grey(im, mask):
-    """The tile with every masked opaque pixel turned grey (relative luminance kept, mean scaled to TINT_GREY_MEAN)
-    and its overlay: the grey pixels with alpha 255, every other pixel the mean grey with alpha 0."""
+def selected(im, mask):
+    """The visible pixels of im the mask picks."""
     px = im.load(); sel = []
     for y in range(im.height):
         for x in range(im.width):
@@ -41,6 +40,12 @@ def grey(im, mask):
             if a == 0: continue
             h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
             if mask(h * 360, s, v): sel.append((x, y))
+    return sel
+
+
+def scale(im, sel):
+    """(k, mean) that bring the selected pixels' mean to TINT_GREY_MEAN: grey = k * luminance / mean * TINT_GREY_MEAN."""
+    px = im.load()
     mean = sum(luminance(*px[x, y][:3]) for x, y in sel) / len(sel)
     # Light pixels clip at white, which pulls the mean under TINT_GREY_MEAN; scale the rest up until it holds again
     # (k stays 1 for a tile without clipping).
@@ -53,6 +58,15 @@ def grey(im, mask):
             k = (lo + hi) / 2
             lo, hi = (k, hi) if clipped_mean(k) < TINT_GREY_MEAN else (lo, k)
         k = hi
+    return k, mean
+
+
+def grey(im, mask, like=None):
+    """The tile with every masked opaque pixel turned grey (relative luminance kept, mean scaled to TINT_GREY_MEAN)
+    and its overlay: the grey pixels with alpha 255, every other pixel the mean grey with alpha 0. like: take the scale of
+    this tile instead, so the parts of one plant join without a step."""
+    px = im.load(); sel = selected(im, mask)
+    k, mean = scale(im, sel) if like is None else scale(like, selected(like, mask))
     out = im.copy(); opx = out.load()
     g = srgb(TINT_GREY_MEAN)
     m = Image.new('RGBA', im.size, (g, g, g, 0)); mpx = m.load()
@@ -71,11 +85,13 @@ def tiles(root):
     t['grass_top_tint'], _ = grey(load('grass_top'), ANY)  # Grass tops
     t['dirt_grass_tint'], t['dirt_grass_tint_overlay'] = grey(load('dirt_grass'), GREEN)  # Grass sides
     # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall (grass3,
-    # one voxel on the tall cross), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds.
+    # one voxel on the tall cross), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds, ReedsTall, ReedsTallTop.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    # The two parts of the tall reeds take the short reed's scale.
     import flora_shapes
-    for name, im in flora_shapes.draw().items():
-        if name.endswith('_tint'): t[name], _ = grey(im, ANY)
+    plants = flora_shapes.draw(); like = {'reeds_tall_tint': 'reeds_tint', 'reeds_tall_top_tint': 'reeds_tint'}
+    for name, im in plants.items():
+        if name.endswith('_tint'): t[name], _ = grey(im, ANY, plants[like[name]] if name in like else None)
     return t
 
 
