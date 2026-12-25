@@ -552,8 +552,10 @@ def _hanging_moss(seed=4):
 # roots that cross each other as a net or a chain, straight stubs at the hold as icicles.)
 ROOT_BROWN = ((170, 124, 80, 255), (122, 86, 54, 255))  # tree-root brown, between the oak trunk and the dead bush
 # (x, width, sway ((amplitude, waves per block, phase), ...), end depth in the tip, side roots (piece b / m / t, y in the
-# piece, side, length), back); whole waves, so the body repeats. The fine roots end at a depth in the base instead.
-HR_ROOTS = ((62, 9, ((3, 1, 3.2), (1.4, 2, 2)), 122, (('t', 10, 1, 54), ('t', 40, -1, 40), ('m', 48, -1, 25), ('b', 70, -1, 36)), False),
+# piece, side, length), back); whole waves, so the body repeats. The strong root stands on the axis of the crossed quads
+# and sways less than half its width: seen from the front the two quads mirror each other, and a wider sway opens eyes
+# between them like a chain. The fine roots end at a depth in the base instead.
+HR_ROOTS = ((64, 9, ((1.9, 1, 3.2), (.9, 2, 2)), 122, (('t', 10, 1, 54), ('t', 40, -1, 40), ('m', 48, -1, 25), ('b', 70, -1, 36)), False),
             (30, 4.6, ((3, 1, .6), (1.2, 2, 1)), 88, (('t', 26, -1, 34), ('b', 40, -1, 28)), True),
             (97, 4.8, ((2.8, 1, 4.6), (1.2, 2, 0)), 100, (('t', 34, 1, 30), ('m', 92, 1, 26)), True))
 HR_FINE = ((46, 4.2, ((3, .8, 1.2),), 70, (), True), (80, 4.6, ((3, .7, 4),), 92, (('b', 40, 1, 22),), True))
