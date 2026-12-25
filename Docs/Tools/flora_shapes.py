@@ -277,14 +277,24 @@ def _reed_leaves(spec):
 
 def _tall_reed_straps():
     """The dry form of the lower part, on a cross two blocks high: the stems in the lower block and long strap leaves from its foot
-    over the joint into the top. The stems end 6 px above the joint, behind or before the same stems of the top: ending on it, they
-    left a hairline gap close up. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
+    over the joint into the top. The first 6 px above the joint repeat the top's own foot, stems and leaves: ending on the joint, the
+    stems left a hairline gap close up, and running on alone they cut the feet of the top's leaves. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
     128 x 128, the quads stretch it back."""
     leaves = _reed_leaves(_TALL_REED_STRAPS)
-    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N - 6, 7, G['m'], G['d'])] + leaves[False], 2 * N)
+    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N, 7, G['m'], G['d'])] + leaves[False], 2 * N)
+    foot = (0, N - 6, N, N); im.paste(sprite(leaves[True] + _tall_reed_top() + leaves[False], 2 * N).crop(foot), foot)
     out = Image.new('RGBA', im.size)
     out.paste(shade_base(im.crop((0, 0, N, N)), .93, .6), (0, 0)); out.paste(shade_base(im.crop((0, N, N, 2 * N)), .93, math.inf), (0, N))
     return out.resize((N, N), Image.BOX)
+
+
+def _tall_reed_top():
+    """The shapes of the top part, on a canvas one block high."""
+    leaves = _reed_leaves(_TALL_REED_LEAVES)
+    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
+    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
+    for x, t in heads: s += _cattail(x, t)
+    return s + leaves[False]
 
 
 def _tall_reeds(top):
@@ -294,11 +304,7 @@ def _tall_reeds(top):
     to that tone at its foot."""
     if not top:
         return shade_base(sprite([q for x in (40, 64, 88) for q in facet_bar(x, N + 8, x, -8, 7, G['m'], G['d'])]), .93, math.inf)
-    leaves = _reed_leaves(_TALL_REED_LEAVES)
-    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
-    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
-    for x, t in heads: s += _cattail(x, t)
-    return shade_base(sprite(s + leaves[False]), .93, .6)
+    return shade_base(sprite(_tall_reed_top()), .93, .6)
 
 
 def _dry_grass():  # thin strap blades and three seed stalks with small hexagon heads
