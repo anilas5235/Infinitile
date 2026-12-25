@@ -490,6 +490,15 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(fields.Contains(nameof(CaveSettings.DressRows)) || fields.Contains(nameof(CaveSettings.SwapRows)));
         }
 
+        [Test]
+        public void Validator_ReportsTooManySeaCaveVoxels(){
+            CaveSettings c = new();
+            for (int k = 0; k < SeaCaveDressSettings.MaxVoxels; k++) c.Decor.SeaCaves.CoralFans.Add(null);
+            Assert.IsFalse(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
+            c.Decor.SeaCaves.CoralFans.Add(null);
+            StringAssert.Contains(nameof(SeaCaveDressSettings.CoralFans), c.InvalidRanges().Single(e => e.field == nameof(CaveSettings.Decor)).problem);
+        }
+
         /// <summary>A speleothem row has all four pointed pieces or none.</summary>
         [Test]
         public void Validator_ReportsAnIncompletePieceSet(){

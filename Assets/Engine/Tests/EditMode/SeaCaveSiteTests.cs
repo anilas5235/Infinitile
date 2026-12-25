@@ -235,9 +235,59 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{boxes.Count} chunks, the fullest holds {found.Max(f => f.Length)} of {SeaCaveSites.Capacity}; per chunk {work.Cells / (float)boxes.Count:F2} cells, {work.Calls / (float)boxes.Count:F2} calls, {work.Points / (float)boxes.Count:F1} points");
             Assert.AreEqual(0, work.Overflow);
             Assert.Greater(found.Max(f => f.Length), 0);
+            // One search of the whole square knows every cave; each chunk lists those with a part in its box.
+            int2 low = int.MaxValue, high = int.MinValue;
+            foreach (int4 b in boxes){
+                low = math.min(low, b.xy);
+                high = math.max(high, b.zw);
+            }
+
+            SeaCaveSite[] all = SeaCaveFinder.Find(_graph, cfg, rules, new[]{ new int4(low, high) }, new[]{ Array.Empty<Feature>() }, 4096, out SeaCaveWork whole)[0];
+            Assert.AreEqual(0, whole.Overflow);
+            for (int i = 0; i < boxes.Count; i++){
+                int4 b = boxes[i];
+                CollectionAssert.AreEquivalent(all.Where(s => {
+                    SeaCaveShapes.Space.Of(s).Bounds(out int2 from, out int2 to);
+                    return math.all(from <= b.zw) && math.all(to >= b.xy);
+                }).Select(s => (s.Kind, (int2)s.At)), found[i].Select(s => (s.Kind, (int2)s.At)), $"box {b}");
+            }
+
             // A list too short says so instead of leaving a cave out in silence.
             SeaCaveFinder.Find(_graph, cfg, rules, new[]{ new int4(-Half, -Half, Half, Half) }, new[]{ Array.Empty<Feature>() }, 2, out SeaCaveWork full);
             Assert.Greater(full.Overflow, 0);
+        }
+
+        /// <summary>A room gives way to a cave highlight, so every chunk that lists the room must list the highlight too, wherever round the room it lies.</summary>
+        [Test]
+        public void HighlightList_ReachesOverEveryRoom(){
+            WorldGenConfig cfg = _configs[1337u];
+            FeatureTypeDef t = cfg.Features.Types[cfg.Features.TypeIndex("highlight")];
+            float gap = t.ShapeRadiusMax + SeaCaveShapes.HighlightGap, needed = 0f;
+            foreach ((uint _, SeaCaveSite site) in Nearest(12)){
+                if (site.Room == 0) continue;
+                SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
+                s.Bounds(out int2 lo, out int2 hi);
+                for (int x = lo.x; x <= hi.x; x++)
+                for (int z = lo.y; z <= hi.y; z++){
+                    if (!s.At(x, z, out SeaCaveShapes.Column c) || !c.Room) continue;
+                    for (int k = 0; k < 16; k++){
+                        // The farthest centre in this direction that takes the room.
+                        float2 d = SeaCaveSites.Direction(k / 16f);
+                        float near = 0f, far = 400f;
+                        while (far - near > .5f){
+                            float at = .5f * (near + far);
+                            if (s.Distance(new float2(x, z) + at * d, false) < gap) near = at;
+                            else far = at;
+                        }
+
+                        needed = math.max(needed, SeaCaveSites.Margin + near * math.cmax(math.abs(d)));
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"needed {needed:F0} blocks, listed {t.ListMargin}");
+            Assert.Greater(needed, 100f);
+            Assert.LessOrEqual(needed, t.ListMargin, "a chunk may keep a room that a highlight takes from its neighbour");
         }
 
         [Test]
@@ -299,6 +349,45 @@ namespace Engine.Tests.EditMode{
                 Assert.IsTrue(!s.TakesRoom(c, places[i].Top) && s.TakesRoom(c, places[i].Top + 1) && s.TakesRoom(c, places[i].Top + 2), "a visitor stands on the beach");
                 Assert.GreaterOrEqual(places[i].Top, 126, "on dry ground");
             }
+        }
+
+        /// <summary>A kind without a chance is not searched for, and a radius under the search's first square holds.</summary>
+        [Test]
+        public void Locate_KeepsToChanceAndRadius([Values] SeaCaveKind kind){
+            WorldGenConfig cfg = _configs[1u];
+            List<LocatedColumn> places = new();
+            SeaCaveRules none = Rules(1u);
+            if (kind == SeaCaveKind.Surf) none.SurfChance = 0f;
+            else none.HoleChance = 0f;
+            Assert.IsFalse(SeaCaveFinder.Locate(_graph, cfg, none, kind, int2.zero, 1, places));
+            SeaCaveSite nearest = _sites[1u].First(s => s.Kind == kind && s.Room != 0);
+            Assert.IsFalse(SeaCaveFinder.Locate(_graph, cfg, Rules(1u), kind, (int2)nearest.At + 300, 1, places, 64) && math.distance(places[0].At, nearest.At) < 64f);
+            places.Clear();
+            Assert.IsTrue(SeaCaveFinder.Locate(_graph, cfg, Rules(1u), kind, (int2)nearest.At, 1, places, 64));
+            Assert.AreEqual(1, places.Count);
+        }
+
+        /// <summary>
+        ///     <c>locate</c> passes a cave by when another feature's shape holds its middle or the visitor's place. No cave of the
+        ///     five seeds has one there, so a volcano is laid over real caves by hand.
+        /// </summary>
+        [Test]
+        public unsafe void Locate_PassesCavesAnotherFeatureTakes([Values] SeaCaveKind kind){
+            WorldGenConfig cfg = _configs[1u];
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            int volcano = cfg.Features.TypeIndex("volcano");
+            SeaCaveSite s = _sites[1u].First(s => s.Kind == kind && s.Room != 0);
+            int2 at = (int2)math.round(s.At), stand = SeaCaveShapes.Stand(s).xz;
+
+            bool Taken(int2 centre, int radius){
+                Feature[] near = FeatureList.Find(_graph, cfg, math.min(at, stand), math.max(at, stand));
+                Feature over = new(){ Type = volcano, Centre = centre, ShapeRadius = radius };
+                return SeaCaveFinder.Taken(near.Append(over).ToArray(), types, at, stand);
+            }
+
+            Assert.IsFalse(Taken(at + 400, 100), "a volcano far away");
+            Assert.IsTrue(Taken(at, 1), "over the cave's middle");
+            Assert.IsTrue(Taken(stand, 1), "over the visitor's place");
         }
 
         // ---- Shapes ------------------------------------------------------------------------------------------------------

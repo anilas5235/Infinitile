@@ -832,7 +832,8 @@ namespace Engine.Tests.EditMode{
         ///     The cone rock (DEC-558, DEC-559, AD-216, AD-217) on one volcano of each activity, along four lines from the
         ///     centre to R: from the body's start under the base up to the top no voxel is foreign rock (an ore, a rock host
         ///     other than the cone's, a strata rock) and none under the top voxel is soil or sand; nests of obsidian, sulfur or ash sit only under the top 3 voxels of
-        ///     their column (the dress wears the same blocks on top), sulfur never in an extinct cone.
+        ///     their column (the dress wears the same blocks on top), sulfur never in an extinct cone. The floors of the
+        ///     lava tubes wear the dress too.
         /// </summary>
         [Test]
         public void Cone_IsVolcanicRock_WithNestsInside(){
@@ -842,7 +843,8 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in kinds){
                 WorldGenConfig cfg = _configs[seed];
                 Assert.IsTrue(cfg.VolcanoBody.On, "the shipped settings carry the cone rock");
-                HashSet<ushort> nests = Nests(cfg);
+                HashSet<ushort> nests = Nests(cfg), dress = new(){ cfg.VolcanoDress.Magma, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Scoria, cfg.VolcanoDress.DarkScoria };
+                LavaTubes.Segment[] tubes = LavaTubes.OfVolcano(_graph, f, seed, cfg.WaterLevel);
                 VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
                 string at = $"seed {seed} {Name(f)}";
                 float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
@@ -866,7 +868,9 @@ namespace Engine.Tests.EditMode{
                             bool own = v == cfg.VolcanoBody.Rock || v == cfg.VolcanoBody.FootRock || nests.Contains(v) || ConeOre(cfg, v) || SnowOrIce(v);
                             // The crust round the lava pipe has its own test (Chamber_LiesInItsCrust).
                             bool crust = VolcanoUnderground.HasLavaPipe(f) && math.distance((float2)column, pipe.Axis(y)) <= pipe.RadiusAt(y) + VolcanoDress.CrustMax;
-                            if (!own && !crust && p.Solid[c * H + y] == 1 && y <= top - DressDepth)
+                            // The dress on a tube's floor (Tubes_AreDressedByTheirVolcano).
+                            bool tubeFloor = dress.Contains(v) && tubes.Any(s => s.Contains(column.x, y + 1, column.y, top));
+                            if (!own && !crust && !tubeFloor && p.Solid[c * H + y] == 1 && y <= top - DressDepth)
                                 Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
                             byte ground = cfg.PlantGroundOf(v);
                             if (y < top && p.Solid[c * H + y] != 0 && (ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Soil

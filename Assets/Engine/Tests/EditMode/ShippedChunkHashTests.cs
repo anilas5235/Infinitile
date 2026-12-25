@@ -49,8 +49,8 @@ namespace Engine.Tests.EditMode{
         ///     mapped out the hashes were the old pins 0x466CB5611C86BC87, grove 0xA11A28F23DDEA8A4, volcano
         ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007), then for the ids of ReedsTall and ReedsTallTop
         ///     (with both ids mapped out every hash was the old pin: 0xD3909B3AD2F70BAF, grove 0x9A01403E2EEBB8BC, volcano
-        ///     0x3D1577EADA79E714, vents 0x4708171DCC087F1D, highlights 0x86B5D1E9D10191C0, crystals 0xFCEAFE6804228624, cave
-        ///     rivers 0x97D4A20D1CAA1820, sea caves 0xAC3DD6C2EE7BC910).
+        ///     0x3D1577EADA79E714, vents 0x4EE7D3F3C7133D63, highlights 0x86B5D1E9D10191C0, crystals 0xFCEAFE6804228624, cave
+        ///     rivers 0x97D4A20D1CAA1820, sea caves 0x1D877070F92C4231, tubes 0x8138A2CCB322B309).
         /// </summary>
         private const ulong ExpectedVoxels = 0xAE3720EFC37DAB21UL;
 
@@ -103,9 +103,9 @@ namespace Engine.Tests.EditMode{
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
         ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them),
         ///     then for the tube worm's id in water: the sea caves' plants ask for theirs first (without them in the settings the hash was the
-        ///     old pin 0xD9490C55D59BEC67), then for the tall reeds.
+        ///     old pin 0xD9490C55D59BEC67), and again where those plants ask for the form in water before the turned one: only the worm's id moved. Then for the tall reeds.
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x5E44972E1F37B641UL;
+        private const ulong ExpectedVentVoxels = 0x4EE7D3F3C7133D63UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -120,8 +120,12 @@ namespace Engine.Tests.EditMode{
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water. Then for the tall reeds.</remarks>
         private const ulong ExpectedCrystalVoxels = 0x5A77D97B80BC3DDCUL, ExpectedCaveRiverVoxels = 0x97D11AF738000414UL;
 
-        /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto. Re-recorded for the tall reeds.</summary>
-        private const ulong ExpectedSeaCaveVoxels = 0xB05E72D675320E3AUL;
+        /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
+        /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id. Then for the tall reeds.</remarks>
+        private const ulong ExpectedSeaCaveVoxels = 0x1D877070F92C4231UL;
+
+        /// <summary>The same over the chunks of <see cref="DensityFixture.Tubes" />: no other fixture chunk lies on a dressed lava tube. Re-recorded for the tall reeds.</summary>
+        private const ulong ExpectedTubeVoxels = 0x8138A2CCB322B309UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
@@ -194,6 +198,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("Crystal")]
         [TestCase("CaveRiver")]
         [TestCase("SeaCave")]
+        [TestCase("Tube")]
         public void ShippedCaveRowChunks_KeepTheirHash(string row){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
@@ -205,18 +210,18 @@ namespace Engine.Tests.EditMode{
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
                 ulong voxels = Offset;
-                foreach (int2 chunk in row switch{ "Crystal" => DensityFixture.Crystals, "CaveRiver" => DensityFixture.CaveRivers, _ => DensityFixture.SeaCaves }){
+                foreach (int2 chunk in row switch{ "Crystal" => DensityFixture.Crystals, "CaveRiver" => DensityFixture.CaveRivers, "Tube" => DensityFixture.Tubes, _ => DensityFixture.SeaCaves }){
                     using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
                     ulong own = Offset;
                     for (int i = 0; i < DensityLayout.Voxels; i++) own = (own ^ p.Voxels[i]) * Prime;
                     voxels = (voxels ^ own) * Prime;
                     CaveWorkCounters c = p.Counters.Caves;
-                    TestContext.WriteLine($"{chunk}: voxels 0x{own:X16}, {c.CrystalVoxels} crystal and lining, {c.CrystalClusters} clusters, {c.RiverColumns} river columns, {c.SeaRoomVoxels} of a sea cave");
-                    Assert.Greater(row switch{ "Crystal" => c.CrystalVoxels, "CaveRiver" => c.RiverColumns, _ => c.SeaRoomVoxels }, 0, $"chunk {chunk}");
+                    TestContext.WriteLine($"{chunk}: voxels 0x{own:X16}, {c.CrystalVoxels} crystal and lining, {c.CrystalClusters} clusters, {c.RiverColumns} river columns, {c.SeaRoomVoxels} of a sea cave, {c.TubeVoxels} of a lava tube");
+                    Assert.Greater(row switch{ "Crystal" => c.CrystalVoxels, "CaveRiver" => c.RiverColumns, "Tube" => c.TubeVoxels, _ => c.SeaRoomVoxels }, 0, $"chunk {chunk}");
                 }
 
                 TestContext.WriteLine($"{row} chunks: voxel hash 0x{voxels:X16}");
-                Assert.AreEqual(row switch{ "Crystal" => ExpectedCrystalVoxels, "CaveRiver" => ExpectedCaveRiverVoxels, _ => ExpectedSeaCaveVoxels }, voxels, $"the shipped {row} voxels moved: 0x{voxels:X16}");
+                Assert.AreEqual(row switch{ "Crystal" => ExpectedCrystalVoxels, "CaveRiver" => ExpectedCaveRiverVoxels, "Tube" => ExpectedTubeVoxels, _ => ExpectedSeaCaveVoxels }, voxels, $"the shipped {row} voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

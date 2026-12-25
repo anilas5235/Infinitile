@@ -656,6 +656,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                 yield return (nameof(SwapRows), $"holds at most {CaveDressing.MaxSwapRows} rows, got {SwapRows.Count}");
             if (Decor?.Plants != null && Decor.Plants.Count > CaveDecor.MaxPlants)
                 yield return (nameof(Decor), $"holds at most {CaveDecor.MaxPlants} plants, got {Decor.Plants.Count}");
+            if (Decor?.SeaCaves != null)
+                foreach ((string list, List<Voxel> voxels) in Decor.SeaCaves.Lists())
+                    if (voxels != null && voxels.Count > SeaCaveDressSettings.MaxVoxels)
+                        yield return (nameof(Decor), $"holds at most {SeaCaveDressSettings.MaxVoxels} voxels in {nameof(CaveDecorSettings.SeaCaves)}.{list}, got {voxels.Count}");
             if (Decor?.Speleothems != null)
                 foreach (CaveSpeleothemRow row in Decor.Speleothems){
                     if (row == null) continue;
