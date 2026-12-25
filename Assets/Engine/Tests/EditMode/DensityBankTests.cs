@@ -261,6 +261,107 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
         }
 
+        /// <summary>A desert lake, a wide river, a narrow river and a small lake: the 4 × 4 chunks around each.</summary>
+        private static readonly int2[] DesertWaters ={ new(-5504, 32), new(-2112, -2944), new(-5152, -160), new(-2364, 4044) };
+
+        /// <summary>A column of the other kind within <paramref name="r" /> columns (the rules' water_edge), across the chunk border.</summary>
+        private static bool AtEdge(DensityProbeResult p, int x, int z, int r){
+            bool self = p.PaddedWetAt(x, z);
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++)
+                if (dx * dx + dz * dz <= r * r + 1 && p.PaddedWetAt(x + dx, z + dz) != self) return true;
+            return false;
+        }
+
+        private static bool Wide(DensityProbeResult p, int x, int z){
+            const int pad = DensityLayout.BiomePadding, r = FloraPass.WideWaterReach;
+            int n = 0;
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++)
+                if (((x + dx + pad) & 3) == 0 && ((z + dz + pad) & 3) == 0 && dx * dx + dz * dz <= r * r && x + dx + pad < DensityLayout.BiomeSpan &&
+                    z + dz + pad < DensityLayout.BiomeSpan && p.PaddedWetAt(x + dx, z + dz)) n++;
+            return n >= FloraPass.WideWaterProbes;
+        }
+
+        /// <summary>
+        ///     Desert lakes and rivers (DEC-1069…1071): the damp soil lies only within three columns of the water's edge (one at
+        ///     narrow water) and two under it, on about half of a wide shore and less of a narrow one, hardly ever as a single
+        ///     block. Reeds and grass stand on the ground, in groups, more on wide shores.
+        /// </summary>
+        [Test]
+        public void DesertShores_HaveDampRunsAndPlantGroups(){
+            int loess = _ids.ByName("std:Loess"), surfaceY = _worldGen.WaterLevel - 1;
+            int[] plants ={ _ids.ByName("std:Reeds"), _ids.ByName("std:GrassFTall"), _ids.ByName("std:GrassF") };
+            int[] logs ={ _ids.ByName("std:LogPalm") };
+            List<string> failures = new();
+            int[] shore = new int[2], damp = new int[2], planted = new int[2];
+            int single = 0, bed = 0, palms = 0;
+            foreach (int2 at in DesertWaters)
+            for (int cx = -2; cx < 2; cx++)
+            for (int cz = -2; cz < 2; cz++){
+                int2 chunk = (int2)math.floor((float2)at / Size) + new int2(cx, cz);
+                DensityProbeResult p = Probe(chunk);
+                float[] c = Continentalness(chunk);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int col = x * Size + z, top = p.Heightmap[col];
+                    if (top < 0 || top > surfaceY + 8 || !Named(p.Surface[col], "Desert") || c[col] < CoastEdge + Margin) continue;
+                    string where = $"chunk {chunk}, column ({x}, {z}), top {top}";
+                    bool soil = p.Voxels[col * Height + top] == loess, wet = p.PaddedWetAt(x, z), wide = Wide(p, x, z);
+                    for (int y = top + 1; y < top + 3; y++){
+                        int id = p.Voxels[col * Height + y];
+                        if (plants.Contains(id) && y != top + 1) failures.Add($"{where}: {_ids.Name(id)} not on the ground");
+                        if (logs.Contains(id) && y == top + 1){
+                            palms++;
+                            if (top <= surfaceY) failures.Add($"{where}: a palm at the water line");
+                        }
+                    }
+
+                    if (wet){
+                        if (!soil) continue;
+                        bed++;
+                        if (!AtEdge(p, x, z, 2)) failures.Add($"{where}: damp soil deep in the water");
+                        continue;
+                    }
+
+                    if (top > surfaceY + 1) continue;
+                    if (soil && !AtEdge(p, x, z, wide ? 3 : 1)) failures.Add($"{where}: damp soil away from the water, wide {wide}");
+                    if (p.Rise[col] >= CliffRise || !AtEdge(p, x, z, 1)) continue;
+                    int k = wide ? 1 : 0;
+                    shore[k]++;
+                    if (plants.Contains(p.Voxels[col * Height + top + 1])) planted[k]++;
+                    if (!soil) continue;
+                    damp[k]++;
+                    if (x is 0 or Size - 1 || z is 0 or Size - 1) continue;
+                    bool alone = true;
+                    for (int dx = -1; dx <= 1 && alone; dx++)
+                    for (int dz = -1; dz <= 1; dz++){
+                        int n = (x + dx) * Size + z + dz;
+                        if ((dx != 0 || dz != 0) && p.Voxels[n * Height + p.Heightmap[n]] == loess) alone = false;
+                    }
+
+                    if (alone) single++;
+                }
+            }
+
+            float Share(int[] part, int k){
+                return part[k] / math.max(1f, shore[k]);
+            }
+
+            TestContext.WriteLine($"shore columns narrow {shore[0]}, wide {shore[1]}; damp {Share(damp, 0):P0} / {Share(damp, 1):P0}; plants {Share(planted, 0):P0} / {Share(planted, 1):P0}; " +
+                                  $"single soil blocks {single}, bed soil {bed}, palms {palms}");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(shore[0], 200, "narrow shores");
+            Assert.Greater(shore[1], 500, "wide shores");
+            Assert.That(Share(damp, 1), Is.InRange(0.35f, 0.65f), "damp share of wide shores");
+            Assert.That(Share(damp, 0), Is.InRange(0.15f, 0.45f), "damp share of narrow shores");
+            Assert.That(Share(planted, 1), Is.InRange(0.12f, 0.35f), "planted share of wide shores");
+            Assert.Less(Share(planted, 0), Share(planted, 1), "narrow shores carry fewer plants");
+            Assert.Less(single, (damp[0] + damp[1]) * 0.03f, "single soil blocks");
+            Assert.Greater(bed, 0, "the soil goes on under water");
+            Assert.Greater(palms, 0, "palms at the lakes");
+        }
+
         /// <summary>
         ///     Tour spots: inland water (wet, continentalness ≥ 0) per land biome in an 8 × 8 km square of the shipped world,
         ///     up to four per biome at least 512 blocks apart, nearest to the origin first, with the river output.

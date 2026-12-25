@@ -120,6 +120,13 @@ namespace Engine.Scripts.WorldGen.Density{
 
         internal const float BankMinContinentalness = -0.11f;
 
+        /// <summary>
+        ///     Wide water (<see cref="FloraRuleDef.CheckWideWater" />, the surface rules' wide_water): at least this many wet
+        ///     probes within the reach, about a strip of water 8 blocks wide. The flora ring (16) plus the reach stays inside
+        ///     the biome padding (32).
+        /// </summary>
+        internal const int WideWaterProbes = 15, WideWaterReach = 16;
+
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
         /// <summary>Chunk columns ± the padding: the rule each passes (-1 none), its spacing radius, anchor code and top terrain voxel.</summary>
@@ -972,7 +979,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
         ///     blocks under it (kept where a column hash lies below (line − top) / fade), the line no higher than the rule's
         ///     <see cref="FloraRuleDef.TreeLineCeiling" /> plus the tree-line wobble; the column temperature (the one the
-        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />). Each input is a pure function
+        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />); at wide water (<see cref="SurfacePass.WideWater" />). Each input is a pure function
         ///     of the position, so the ring decides a column as its own chunk does.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -986,6 +993,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0 && (foot == null || !InFootBelt(foot, at.X, at.Z))) return false;
             if ((d.PositionChecks & FloraRuleDef.CheckBank) != 0 && !OnBank(at.X, at.Z, top, cfg, ref b)) return false;
+            if ((d.PositionChecks & FloraRuleDef.CheckWideWater) != 0 && !SurfacePass.WideWater(ref b, at.X, at.Z, WideWaterReach, WideWaterProbes)) return false;
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
             int line = SurfacePass.TreeLineAt(rules, ref b, at);
