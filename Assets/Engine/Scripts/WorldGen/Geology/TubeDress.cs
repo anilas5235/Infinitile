@@ -12,7 +12,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     What lies on the rock of the lava tubes (§10.19, DEC-584, DEC-818), after the cone rock gave them their basalt rim:
     ///     patches of dark scoria on the floor, red in the middle of the largest, glowing cracks along the floor under an active
     ///     volcano with a few sulfur crusts beside them near its crater, and short basalt tips under the higher ceilings. Snow and the
-    ///     plants of a mouth lie on the scoria as on the basalt. Only basalt beside a tube's own air turns, so ores and the rock of a mountain spur stay.
+    ///     plants of a mouth lie on the scoria as on the basalt; no crack runs under snow that fell in through an opening. Only basalt, or the cone's foot rock, beside a tube's own air turns, so ores and the rock of a mountain spur stay.
     ///     <para>
     ///         Everything reads the world position, the tubes' pieces and its own column, so chunks agree at their borders.
     ///     </para>
@@ -61,7 +61,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(2, lo.y - 1); y <= math.min(math.min(upTo, surface - 1), hi.y + 1); y++){
                         // A block another piece has dressed is no basalt any more, and only floors and ceilings get a dress.
-                        if (column[y] != body.Rock || solid[y] != 1 || solid[y + 1] != 2 && solid[y - 1] != 2 || !seg.Contains(wx, y, wz, surface, 1f)) continue;
+                        if (column[y] != body.Rock && column[y] != body.FootRock || solid[y] != 1 || solid[y + 1] != 2 && solid[y - 1] != 2 || !seg.Contains(wx, y, wz, surface, 1f)) continue;
                         if (Air(ref b, wx, y, wz, surface)) continue;
                         Block(cfg, body, owner, tips, ref b, column, solid, wx, y, wz, surface);
                     }
@@ -83,7 +83,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (floor){
                 float patch = VolcanoDress.Value(x / PatchSpan, z / PatchSpan, cfg.Seed, salt + 26u);
                 block = patch > RedOver ? cfg.VolcanoDress.Scoria : patch + Fray * (roll - .5f) > ScoriaOver ? cfg.VolcanoDress.DarkScoria : (ushort)0;
-                if (owner.Activity == VolcanoShapes.Active){
+                if (owner.Activity == VolcanoShapes.Active && column[y + 1] == 0){
                     float crack = math.abs(VolcanoDress.Value(x / CrackSpan, z / CrackSpan, cfg.Seed, salt + 27u) - .5f), half = math.lerp(CrackNear, CrackFar, math.saturate(far));
                     if (crack < half) block = roll < CrackMagma ? cfg.VolcanoDress.Magma : cfg.VolcanoDress.Glow;
                     else if (far < SulfurReach && crack < SulfurWide * half && roll < SulfurShare) block = body.Sulfur;

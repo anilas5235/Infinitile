@@ -136,10 +136,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             stand = SeaCaveShapes.Stand(site);
             if (worldGen.Features.Count == 0) return true;
             int2 at = (int2)math.round(site.At);
-            Feature[] near = FeatureList.Find(graph, worldGen, math.min(at, stand.xz), math.max(at, stand.xz));
-            FeatureTypeDef* types = (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr();
+            return !Taken(FeatureList.Find(graph, worldGen, math.min(at, stand.xz), math.max(at, stand.xz)), (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr(), at, stand.xz);
+        }
+
+        /// <summary>Whether the shape of one of <paramref name="near" /> holds a cave's middle <paramref name="at" /> or the visitor's place <paramref name="stand" />.</summary>
+        internal static unsafe bool Taken(Feature[] near, FeatureTypeDef* types, int2 at, int2 stand){
             fixed (Feature* list = near)
-                return !FeatureField.InsideShape(list, near.Length, types, at.x, at.y) && !FeatureField.InsideShape(list, near.Length, types, stand.x, stand.z);
+                return FeatureField.InsideShape(list, near.Length, types, at.x, at.y) || FeatureField.InsideShape(list, near.Length, types, stand.x, stand.y);
         }
     }
 }

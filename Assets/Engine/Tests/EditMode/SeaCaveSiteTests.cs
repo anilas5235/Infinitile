@@ -367,6 +367,29 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1, places.Count);
         }
 
+        /// <summary>
+        ///     <c>locate</c> passes a cave by when another feature's shape holds its middle or the visitor's place. No cave of the
+        ///     five seeds has one there, so a volcano is laid over real caves by hand.
+        /// </summary>
+        [Test]
+        public unsafe void Locate_PassesCavesAnotherFeatureTakes([Values] SeaCaveKind kind){
+            WorldGenConfig cfg = _configs[1u];
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            int volcano = cfg.Features.TypeIndex("volcano");
+            SeaCaveSite s = _sites[1u].First(s => s.Kind == kind && s.Room != 0);
+            int2 at = (int2)math.round(s.At), stand = SeaCaveShapes.Stand(s).xz;
+
+            bool Taken(int2 centre, int radius){
+                Feature[] near = FeatureList.Find(_graph, cfg, math.min(at, stand), math.max(at, stand));
+                Feature over = new(){ Type = volcano, Centre = centre, ShapeRadius = radius };
+                return SeaCaveFinder.Taken(near.Append(over).ToArray(), types, at, stand);
+            }
+
+            Assert.IsFalse(Taken(at + 400, 100), "a volcano far away");
+            Assert.IsTrue(Taken(at, 1), "over the cave's middle");
+            Assert.IsTrue(Taken(stand, 1), "over the visitor's place");
+        }
+
         // ---- Shapes ------------------------------------------------------------------------------------------------------
 
         [Test]
