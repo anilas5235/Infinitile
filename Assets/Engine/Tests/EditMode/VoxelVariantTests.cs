@@ -499,23 +499,27 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The lower part of the tall reeds draws its long leaves up into the next block when dry and bare stems of one
-        ///     block in water, with as many quads; both are targeted in their own block only, so the top part above can be
-        ///     aimed at.
+        ///     block in water; both are targeted in their own block only, so the top part above can be aimed at. The leaves
+        ///     above the block take no ambient occlusion: the ground's fades out at the block's top, as in the top part.
         /// </summary>
         [Test]
         public void StandardPackage_TallReeds_HaveLeavesAboveTheWaterAndBareStemsInIt(){
             VoxelRegistry registry = StandardRegistry(out Voxel[] voxels);
             Voxel reeds = voxels.Single(v => v.name == "ReedsTall");
             ushort dry = Id(registry, reeds), wet = registry.InLiquidOf(dry);
-            foreach ((ushort id, Texture2D tile, float top) in new[]{ (dry, reeds.all, 2f), (wet, reeds.SlotTexture("stems"), 1f) }){
+            foreach ((ushort id, Texture2D tile, int blocks) in new[]{ (dry, reeds.all, 2), (wet, reeds.SlotTexture("stems"), 1) }){
                 Assert.IsTrue(registry.TryGetTextureIndex(tile, MeshLayer.Foliage, out ushort texture));
                 List<(QuadDef quad, ushort tex)> quads = Quads(registry, registry.GetVoxelGenData().GetRenderDef(id).Always);
-                Assert.AreEqual(2, quads.Count, "crossed planes");
+                Assert.AreEqual(2 * blocks, quads.Count, "crossed planes, one pair per block");
                 foreach ((QuadDef quad, ushort tex) in quads){
                     Assert.AreEqual(texture, tex, tile.name);
-                    Assert.AreEqual(top, math.max(quad.position00.y, math.max(quad.position01.y, math.max(quad.position02.y, quad.position03.y))), 1e-4f, tile.name);
+                    float low = math.min(math.min(quad.position00.y, quad.position01.y), math.min(quad.position02.y, quad.position03.y));
+                    float high = math.max(math.max(quad.position00.y, quad.position01.y), math.max(quad.position02.y, quad.position03.y));
+                    Assert.AreEqual(1f, high - low, 1e-4f, $"{tile.name}: one block high");
+                    Assert.AreEqual(low < 0.5f, QuadFlags.AmbientOcclusion(quad.flags), $"{tile.name}: ambient occlusion in its own block only");
                 }
 
+                Assert.AreEqual(blocks, quads.Max(q => math.max(q.quad.position00.y, q.quad.position03.y)), 1e-4f, tile.name);
                 Assert.AreEqual(1f, registry.TargetOf(id).Max.y, 1e-4f, $"{tile.name}: targeted in its own block");
             }
         }
