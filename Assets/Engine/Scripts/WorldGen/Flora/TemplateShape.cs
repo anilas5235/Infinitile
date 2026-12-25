@@ -66,7 +66,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         public int Palette;
         public byte Class;
 
-        /// <summary>1 for a leaf with air on at least one of its six sides: the hole chance applies.</summary>
+        /// <summary>1 for a leaf with air on at least one of its six sides and no plant hanging under it: the hole chance applies.</summary>
         public byte Outer;
     }
 

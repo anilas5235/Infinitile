@@ -449,16 +449,17 @@ namespace Engine.Scripts.WorldGen.Flora{
                     classes[i] = FloraVoxelClass.InWater;
             }
 
-            // The voxels; leaves with air on a side are outer leaves.
+            // The voxels; leaves with air on a side are outer leaves, but one that a plant hangs from never becomes a hole.
             for (int y = 0; y < t.SizeY; y++)
             for (int z = 0; z < t.SizeZ; z++)
             for (int x = 0; x < t.SizeX; x++){
                 int c = t.CellAt(x, y, z);
                 if (c == 0) continue;
                 byte cls = classes[c - 1];
-                bool outer = cls == FloraVoxelClass.Leaves && (Air(t, classes, x - 1, y, z) || Air(t, classes, x + 1, y, z) ||
-                                                               Air(t, classes, x, y - 1, z) || Air(t, classes, x, y + 1, z) ||
-                                                               Air(t, classes, x, y, z - 1) || Air(t, classes, x, y, z + 1));
+                bool outer = cls == FloraVoxelClass.Leaves && !Plant(t, classes, x, y - 1, z) &&
+                             (Air(t, classes, x - 1, y, z) || Air(t, classes, x + 1, y, z) ||
+                              Air(t, classes, x, y - 1, z) || Air(t, classes, x, y + 1, z) ||
+                              Air(t, classes, x, y, z - 1) || Air(t, classes, x, y, z + 1));
                 int3 offset = new(x - t.AnchorX, y - t.Ground, z - t.AnchorZ);
                 _voxels.Add(new TemplateVoxel{ Offset = offset, Palette = palette[c - 1], Class = cls, Outer = outer ? (byte)1 : (byte)0 });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
@@ -532,6 +533,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         private static bool Air(PlantTemplate t, byte[] classes, int x, int y, int z){
             int c = t.CellAt(x, y, z);
             return c == 0 || classes[c - 1] == FloraVoxelClass.Air;
+        }
+
+        /// <summary>Whether the cell holds a plant (hanging moss), not leaves or a solid block.</summary>
+        private static bool Plant(PlantTemplate t, byte[] classes, int x, int y, int z){
+            int c = t.CellAt(x, y, z);
+            return c != 0 && classes[c - 1] == FloraVoxelClass.Foliage;
         }
 
         /// <summary>The cell's palette index + 1 when it holds leaves, else 0.</summary>
