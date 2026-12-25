@@ -85,9 +85,9 @@ Shader "Engine/VoxelClouds"
             // linear cloud colour of the time of day (SkyPalette)
             float4 _VoxelCloudColor;
 
-            // Cells walked at most per pixel: the longest way inside the layer up to the fade end, for a camera at the
-            // height of the clouds. Most rays leave the layer or hit after a few.
-            static const int MAX_CELLS = 128;
+            // Cells walked at most per pixel: the longest way up to the fade end, along the diagonal of the cells and at
+            // the height of the clouds. Most rays leave the layer or hit after a few, and clear sky is jumped over.
+            static const int MAX_CELLS = 144;
 
             // Steps of the highest cloud (VoxelClouds.MaxLevel)
             static const int MAX_LEVEL = 7;
