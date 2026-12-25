@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
@@ -235,21 +237,19 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     Geodes (§10.6, Minecraft's GeodeFeature): a cell of GeodeCellSize² columns holds one with GeodeChance, its
-        ///     origin hashed in the cell and in [GeodeMinY, GeodeMaxY]. Three or four distribution points 4…6 blocks
-        ///     from the origin, each with a point offset of 1…2, give u = Σ 1 / √(d² + offset) plus a ±0.05 shell noise
-        ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal
-        ///     shell and the hollow. Most geodes are cracked: three crack points on one side open the shells where their
-        ///     own sum is high. A geode replaces only rock (a host class); a hollow voxel next to water or lava stays crystal,
-        ///     so no fluid wall opens (lava fills carved voxels up to y 10, DEC-288, and the geodes reach down there). The
-        ///     pass sees inside the chunk only, so a hollow voxel in a chunk-edge column at or below the lava level stays
-        ///     crystal too: the lava across the border may touch it (AD-58). Runs after the large veins, before the deposits
+        ///     origin hashed in the cell and in [GeodeMinY, GeodeMaxY], its layers by <see cref="Geode" />. A geode replaces only
+        ///     rock (a host class); a hollow voxel next to water or lava stays crystal, so no fluid wall opens (lava fills carved
+        ///     voxels up to y 10, DEC-288, and the geodes reach down there). What lies beside a hollow voxel in the chunk's edge
+        ///     columns comes from <see cref="SeamProbe" />, so the hollow runs on over the border and only a fluid there closes it.
+        ///     Runs after the large veins, before the deposits
         ///     and ores. With the chunk's padded lattice (<paramref name="lattice" />), a geode whose origin lies in a volcanic
         ///     cave cell (<see cref="CaveBiomes.CellBiome" />, a pure function of the origin) is kept
-        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often while the cave dressing is on. With the chunk's <paramref name="buffers" />, none reaches a cave highlight.
+        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often while the cave dressing is on. With the chunk's <paramref name="buffers" />, none reaches a cave highlight;
+        ///     without them the voxels over the border are not known, and a hollow voxel at the edge stays crystal where a fluid may lie there.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static unsafe void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, in DensityTerrainGraph terrain = default,
-            float* lattice = null, DensityChunkBuffers* buffers = null){
+        internal static unsafe void PlaceGeodes<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, in DensityTerrainGraph terrain,
+            in GraphCode code, float* lattice, DensityChunkBuffers* buffers, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             ref readonly CaveConfig c = ref cfg.Caves;
             if (!c.Geodes || !c.HostClass.IsCreated) return;
             int size = c.GeodeCellSize;
@@ -257,7 +257,13 @@ namespace Engine.Scripts.Jobs.Chunk{
             int2 first = FloorDiv(lo - GeodeReach - size + 1, size), last = FloorDiv(hi + GeodeReach, size);
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++)
-                PlaceGeode(vox, origin, cfg, topY, new int2(gx, gz), terrain, lattice, buffers);
+                PlaceGeode(programs, vox, origin, cfg, topY, new int2(gx, gz), terrain, code, lattice, buffers, ref counters);
+        }
+
+        /// <summary>The geodes of the voxels alone, without what the chunk's other passes know.</summary>
+        internal static unsafe void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+            DensityWorkCounters counters = default;
+            PlaceGeodes(default(InterpretedPrograms), vox, origin, cfg, topY, default, default, null, null, ref counters);
         }
 
         /// <summary>How far below the outer shell a geode column's bound must stay to be skipped: far more than the rounding of the sums.</summary>
@@ -271,16 +277,103 @@ namespace Engine.Scripts.Jobs.Chunk{
             return Hash.Hash32(roll, 0, hash, HashSalts.Geode);
         }
 
-        private static unsafe void PlaceGeode(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, int2 cell, in DensityTerrainGraph terrain,
-            float* lattice, DensityChunkBuffers* buffers){
+        /// <summary>
+        ///     The shape of a geode, a pure function of the position: three or four distribution points 4…6 blocks
+        ///     from the origin, each with a point offset of 1…2, give u = Σ 1 / √(d² + offset) plus a ±0.05 shell noise
+        ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal
+        ///     shell and the hollow. Most geodes are cracked: three crack points on one side open the shells where their
+        ///     own sum is high.
+        /// </summary>
+        private struct Geode{
+            public const byte None = 0, OuterShell = 1, MiddleShell = 2, Crystal = 3, Hollow = 4;
+
+            private float3 _p0, _p1, _p2, _p3, _k0, _k1, _k2;
+            private float4 _offset;
+            private float _fill, _inner, _middle, _outer, _crackSize, _wobbleMax;
+            private int _points;
+            private bool _cracked;
+            private uint _seed;
+
+            public static Geode Of(int3 at, uint h, float crackChance, uint seed){
+                int points = 3 + (int)(GeodeRoll(h, 4) % 2u);
+                float d = points / 6f;
+                Geode g = new(){
+                    _points = points, _seed = seed, _wobbleMax = points * .05f,
+                    _fill = math.rsqrt(1.7f), _inner = math.rsqrt(2.2f + d), _middle = math.rsqrt(3.2f + d), _outer = math.rsqrt(4.2f + d),
+                    _crackSize = math.rsqrt(2f + (GeodeRoll(h, 5) & 0xFFFFFF) / 16777216f * .5f + (points > 3 ? d : 0f)),
+                    _cracked = (GeodeRoll(h, 6) & 0xFFFFFF) / 16777216f < crackChance
+                };
+                for (int k = 0; k < points; k++){
+                    uint r = GeodeRoll(h, 8 + k);
+                    float3 point = at + new float3(4 + (int)(r % 3u), 4 + (int)(r / 3u % 3u), 4 + (int)(r / 9u % 3u));
+                    g._offset[k] = 1 + (int)(r / 27u % 2u);
+                    switch (k){
+                        case 0: g._p0 = point; break;
+                        case 1: g._p1 = point; break;
+                        case 2: g._p2 = point; break;
+                        default: g._p3 = point; break;
+                    }
+                }
+
+                // Minecraft's crack: three points on one side of the geode, 2n + 1 blocks out.
+                int side = (int)(GeodeRoll(h, 12) % 4u), reach = points * 2 + 1;
+                float3 crackAxis = side switch{ 0 => new float3(reach, 0, 0), 1 => new float3(0, 0, reach), 2 => new float3(reach, 0, reach), _ => float3.zero };
+                g._k0 = at + crackAxis + new float3(0, 7, 0);
+                g._k1 = at + crackAxis + new float3(0, 5, 0);
+                g._k2 = at + crackAxis + new float3(0, 1, 0);
+                return g;
+            }
+
+            /// <summary>
+            ///     Whether column <paramref name="q" /> may hold a voxel of the geode. Every voxel of the column lies at least as far
+            ///     from each point as the column does, so its u is at most the column's: a column whose u stays below the outer shell
+            ///     by a margin places nothing.
+            /// </summary>
+            public readonly bool Reaches(float2 q){
+                float most = math.rsqrt(math.distancesq(q, _p0.xz) + _offset.x) + math.rsqrt(math.distancesq(q, _p1.xz) + _offset.y) +
+                             math.rsqrt(math.distancesq(q, _p2.xz) + _offset.z) + (_points > 3 ? math.rsqrt(math.distancesq(q, _p3.xz) + _offset.w) : 0f);
+                return !(most + _wobbleMax + GeodeColumnMargin < _outer);
+            }
+
+            /// <summary>The layer the voxel at world position <paramref name="p" /> lies in.</summary>
+            public readonly byte Layer(float3 p){
+                float u = math.rsqrt(math.distancesq(p, _p0) + _offset.x) + math.rsqrt(math.distancesq(p, _p1) + _offset.y) +
+                          math.rsqrt(math.distancesq(p, _p2) + _offset.z) + (_points > 3 ? math.rsqrt(math.distancesq(p, _p3) + _offset.w) : 0f);
+                if (u + _wobbleMax < _outer) return None;
+                float wobble = SeededSimplex.Noise(p * (1f / 16f), _seed, HashSalts.GeodeShell) * .05f;
+                u += _points * wobble;
+                if (u < _outer) return None;
+                if (u >= _fill) return Hollow;
+                if (_cracked){
+                    float crack = math.rsqrt(math.distancesq(p, _k0) + 2f) + math.rsqrt(math.distancesq(p, _k1) + 2f) +
+                                  math.rsqrt(math.distancesq(p, _k2) + 2f) + 3f * wobble;
+                    if (crack >= _crackSize) return Hollow;
+                }
+
+                return u >= _inner ? Crystal : u >= _middle ? MiddleShell : OuterShell;
+            }
+        }
+
+        /// <summary>The origin of the geode of cell <paramref name="cell" />, its hash and the roll its chance is held against.</summary>
+        private static int3 GeodeOrigin(in CaveConfig c, int2 cell, uint seed, out uint h, out float roll){
+            h = Hash.Hash32(cell.x, cell.y, seed, HashSalts.Geode);
+            roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
+            int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
+            return new int3(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
+                cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
+        }
+
+        private static int GeodeKind(in CaveConfig c, uint h){
+            return (int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1));
+        }
+
+        private static unsafe void PlaceGeode<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, int2 cell,
+            in DensityTerrainGraph terrain, in GraphCode code, float* lattice, DensityChunkBuffers* buffers, ref DensityWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
             ref readonly CaveConfig c = ref cfg.Caves;
-            uint h = Hash.Hash32(cell.x, cell.y, cfg.Seed, HashSalts.Geode);
-            float roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
+            int3 at = GeodeOrigin(c, cell, cfg.Seed, out uint h, out float roll);
             bool extra = roll >= c.GeodeChance;
             if (extra && (!c.Dressing || lattice == null || roll >= c.GeodeChance * c.VolcanicGeodeFactor)) return;
-            int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
-            int3 at = new(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
-                cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
             // A geode past the usual chance stands only in a volcanic cave cell (the cell its origin reads).
             if (extra && CaveBiomes.CellBiome(terrain, cfg.Seed, origin.xz, lattice, CaveBiomes.CellOf(at, cfg.Seed)) != CaveBiome.Volcanic) return;
             if (buffers != null && HighlightPass.Reaches(*buffers, at)) return;
@@ -288,80 +381,54 @@ namespace Engine.Scripts.Jobs.Chunk{
             int3 boxHi = math.min(at + GeodeReach, new int3(origin.x + ChunkWidth - 1, math.min(topY, ChunkHeight - 1), origin.z + ChunkDepth - 1));
             if (math.any(boxHi < boxLo)) return;
 
-            int points = 3 + (int)(GeodeRoll(h, 4) % 2u);
-            float d = points / 6f;
-            float fill = math.rsqrt(1.7f), inner = math.rsqrt(2.2f + d), middle = math.rsqrt(3.2f + d), outer = math.rsqrt(4.2f + d);
-            float crackSize = math.rsqrt(2f + (GeodeRoll(h, 5) & 0xFFFFFF) / 16777216f * .5f + (points > 3 ? d : 0f));
-            bool cracked = (GeodeRoll(h, 6) & 0xFFFFFF) / 16777216f < c.GeodeCrackChance;
-            int kind = (int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1));
-            ushort crystal = c.GeodeCrystals[kind];
-
-            float3 p0 = default, p1 = default, p2 = default, p3 = default;
-            float4 offset = default;
-            for (int k = 0; k < points; k++){
-                uint r = GeodeRoll(h, 8 + k);
-                float3 point = at + new float3(4 + (int)(r % 3u), 4 + (int)(r / 3u % 3u), 4 + (int)(r / 9u % 3u));
-                offset[k] = 1 + (int)(r / 27u % 2u);
-                switch (k){
-                    case 0: p0 = point; break;
-                    case 1: p1 = point; break;
-                    case 2: p2 = point; break;
-                    default: p3 = point; break;
-                }
-            }
-
-            // Minecraft's crack: three points on one side of the geode, 2n + 1 blocks out.
-            int side = (int)(GeodeRoll(h, 12) % 4u), reach = points * 2 + 1;
-            float3 crackAxis = side switch{ 0 => new float3(reach, 0, 0), 1 => new float3(0, 0, reach), 2 => new float3(reach, 0, reach), _ => float3.zero };
-            float3 k0 = at + crackAxis + new float3(0, 7, 0), k1 = at + crackAxis + new float3(0, 5, 0), k2 = at + crackAxis + new float3(0, 1, 0);
-
-            bool clusters = c.GeodeClusterChance > 0f && c.Clusters.IsCreated && c.Clusters[kind * ClusterForms.Count] != 0, any = false;
+            Geode geode = Geode.Of(at, h, c.GeodeCrackChance, cfg.Seed);
+            int kind = GeodeKind(c, h);
+            GeodeClusters clusters = new(){
+                Kind = kind, Crystal = c.GeodeCrystals[kind], Seed = GeodeRoll(h, 13),
+                On = c.GeodeClusterChance > 0f && c.Clusters.IsCreated && c.Clusters[kind * ClusterForms.Count] != 0
+            };
+            bool any = false;
             const int span3 = 2 * GeodeReach + 1, words = (span3 * span3 * span3 + 63) / 64;
-            ulong* hollows = stackalloc ulong[clusters ? words : 1];
-            if (clusters) UnsafeUtility.MemClear(hollows, words * sizeof(ulong));
-            float wobbleMax = points * .05f;
+            ulong* hollows = stackalloc ulong[clusters.On ? words : 1];
+            if (clusters.On) UnsafeUtility.MemClear(hollows, words * sizeof(ulong));
+            UnsafeList<int3> edges = default;
             int sy = ChunkSize.Flatten(0, 1, 0);
             for (int wx = boxLo.x; wx <= boxHi.x; wx++)
             for (int wz = boxLo.z; wz <= boxHi.z; wz++){
-                // Every voxel of the column lies at least as far from each point as the column does, so its u is at most
-                // the column's: a column whose u stays below the outer shell by a margin places nothing.
-                float2 q = new(wx, wz);
-                float most = math.rsqrt(math.distancesq(q, p0.xz) + offset.x) + math.rsqrt(math.distancesq(q, p1.xz) + offset.y) +
-                             math.rsqrt(math.distancesq(q, p2.xz) + offset.z) + (points > 3 ? math.rsqrt(math.distancesq(q, p3.xz) + offset.w) : 0f);
-                if (most + wobbleMax + GeodeColumnMargin < outer) continue;
+                if (!geode.Reaches(new float2(wx, wz))) continue;
                 int column = ChunkSize.Flatten(wx - origin.x, 0, wz - origin.z);
                 for (int y = boxLo.y; y <= boxHi.y; y++){
                     int i = column + y * sy;
                     ushort v = vox[i];
                     if (v >= c.HostClass.Length || c.HostClass[v] == 0) continue;
-                    float3 p = new(wx, y, wz);
-                    float u = math.rsqrt(math.distancesq(p, p0) + offset.x) + math.rsqrt(math.distancesq(p, p1) + offset.y) +
-                              math.rsqrt(math.distancesq(p, p2) + offset.z) + (points > 3 ? math.rsqrt(math.distancesq(p, p3) + offset.w) : 0f);
-                    if (u + wobbleMax < outer) continue;
-                    float wobble = SeededSimplex.Noise(p * (1f / 16f), cfg.Seed, HashSalts.GeodeShell) * .05f;
-                    u += points * wobble;
-                    if (u < outer) continue;
-                    ushort put;
-                    bool hollow = u >= fill;
-                    if (!hollow && cracked && u < fill){
-                        float crack = math.rsqrt(math.distancesq(p, k0) + 2f) + math.rsqrt(math.distancesq(p, k1) + 2f) +
-                                      math.rsqrt(math.distancesq(p, k2) + 2f) + 3f * wobble;
-                        hollow = crack >= crackSize;
+                    byte layer = geode.Layer(new float3(wx, y, wz));
+                    if (layer == Geode.None) continue;
+                    if (layer != Geode.Hollow){
+                        vox[i] = layer == Geode.Crystal ? clusters.Crystal : layer == Geode.MiddleShell ? c.GeodeMiddle : c.GeodeOuter;
+                        continue;
                     }
 
-                    if (hollow){
-                        // On the chunk's edge the fluid next door is unknown (the lava floor, or the neighbour's
-                        // aquifer water or lava), so the hollow stays crystal there.
-                        int3 l = new(wx - origin.x, y, wz - origin.z);
-                        bool edge = l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1;
-                        bool seam = edge && (c.Aquifers || c.LavaVoxel != 0 && y <= c.LavaLevel);
-                        put = seam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
+                    int3 l = new(wx - origin.x, y, wz - origin.z);
+                    if (NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel)){
+                        vox[i] = clusters.Crystal;
+                        continue;
                     }
-                    else if (u >= inner) put = crystal;
-                    else if (u >= middle) put = c.GeodeMiddle;
-                    else put = c.GeodeOuter;
-                    vox[i] = put;
-                    if (put != 0 || !clusters) continue;
+
+                    if (l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1){
+                        if (buffers == null){
+                            // The fluid next door is not known (the lava floor, or the neighbour's aquifer lava).
+                            vox[i] = c.Aquifers || c.LavaVoxel != 0 && y <= c.LavaLevel ? clusters.Crystal : (ushort)0;
+                            continue;
+                        }
+
+                        vox[i] = 0;
+                        if (!edges.IsCreated) edges = new UnsafeList<int3>(256, Allocator.Temp);
+                        edges.Add(l);
+                        continue;
+                    }
+
+                    vox[i] = 0;
+                    if (!clusters.On) continue;
                     int3 o = new int3(wx, y, wz) - at + GeodeReach;
                     int bit = (o.x * span3 + o.z) * span3 + o.y;
                     hollows[bit >> 6] |= 1ul << (bit & 63);
@@ -369,34 +436,119 @@ namespace Engine.Scripts.Jobs.Chunk{
                 }
             }
 
-            if (any) GeodeClusters(vox, origin, cfg, at, h, kind, crystal, hollows, words, span3);
-        }
+            if (edges.IsCreated){
+                GeodeEdges(programs, vox, origin, cfg, cell, geode, clusters, edges, terrain, code, ref *buffers, ref counters);
+                edges.Dispose();
+            }
 
-        /// <summary>
-        ///     The clusters in a geode: in a share of the voxels it hollowed out itself that touch its crystal lining. Those in the
-        ///     chunk's edge columns stay free, for what they touch may lie in the next chunk; with aquifers they are crystal anyway.
-        /// </summary>
-        private static unsafe void GeodeClusters(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int3 at, uint hash, int kind, ushort crystal, ulong* hollows, int words,
-            int side){
-            ref readonly CaveConfig c = ref cfg.Caves;
-            int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
-            uint seed = GeodeRoll(hash, 13);
+            if (!any) return;
             for (int w = 0; w < words; w++)
                 for (ulong bits = hollows[w]; bits != 0; bits &= bits - 1){
                     int bit = (w << 6) + math.tzcnt(bits);
-                    int3 p = new int3(bit / (side * side), bit % side, bit / side % side) + at - GeodeReach, l = p - origin;
-                    uint roll = Hash.Hash32(p.x, p.y, p.z, seed, HashSalts.Geode);
-                    if ((roll & 0xFFFF) >= 65536f * c.GeodeClusterChance || l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1 || p.y + 1 >= ChunkHeight) continue;
-                    int i = ChunkSize.Flatten(l.x, p.y, l.z), faces = 0;
-                    if (vox[i - sz] == crystal) faces |= 1;
-                    if (vox[i - sx] == crystal) faces |= 2;
-                    if (vox[i + sz] == crystal) faces |= 4;
-                    if (vox[i + sx] == crystal) faces |= 8;
-                    if (vox[i - sy] == crystal) faces |= 16;
-                    if (vox[i + sy] == crystal) faces |= 32;
-                    if (faces == 0) continue;
-                    vox[i] = c.Clusters[kind * ClusterForms.Count + ClusterForms.Pick(faces, roll >> 16)];
+                    clusters.Put(vox, origin, c, new int3(bit / (span3 * span3), bit % span3, bit / span3 % span3) + at - GeodeReach - origin, 0);
                 }
+        }
+
+        /// <summary>
+        ///     The hollow voxels of a geode in the chunk's edge columns (<paramref name="edges" />, chunk-relative): crystal where a
+        ///     fluid lies over the border; the others stay open and hold their clusters like the rest of the hollow, also on the
+        ///     crystal of the next chunk.
+        /// </summary>
+        private static unsafe void GeodeEdges<TPrograms>(TPrograms programs, NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int2 cell, in Geode geode, in GeodeClusters clusters,
+            UnsafeList<int3> edges, in DensityTerrainGraph terrain, in GraphCode code, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
+            // A corner column has two neighbours outside.
+            UnsafeList<int3> outside = new(2 * edges.Length, Allocator.Temp);
+            for (int e = 0; e < edges.Length; e++)
+            for (int side = 0; side < 4; side++)
+                if (Outside(edges[e], side, out int3 q))
+                    outside.Add(q);
+            UnsafeList<byte> states = new(outside.Length, Allocator.Temp);
+            states.Resize(outside.Length);
+            SeamProbe.Answer(programs, terrain, code, cfg, origin.xz, outside.Ptr, states.Ptr, outside.Length, ref b, ref counters);
+
+            // Every closed voxel is crystal before a cluster looks for one.
+            UnsafeList<int> faces = new(edges.Length, Allocator.Temp);
+            for (int e = 0, n = 0; e < edges.Length; e++){
+                bool wet = false;
+                int on = 0;
+                for (int side = 0; side < 4; side++){
+                    if (!Outside(edges[e], side, out int3 q)) continue;
+                    byte state = states[n++];
+                    wet |= state == SeamProbe.Fluid;
+                    if (clusters.On && state == SeamProbe.Rock && geode.Layer(origin + q) == Geode.Crystal && KeepsCrystal(cfg, cell, clusters.Kind, origin + q)) on |= 1 << side;
+                }
+
+                if (wet) vox[ChunkSize.Flatten(edges[e].x, edges[e].y, edges[e].z)] = clusters.Crystal;
+                faces.Add(wet ? -1 : on);
+            }
+
+            if (clusters.On)
+                for (int e = 0; e < edges.Length; e++)
+                    if (faces[e] >= 0)
+                        clusters.Put(vox, origin, cfg.Caves, edges[e], faces[e]);
+            faces.Dispose();
+            states.Dispose();
+            outside.Dispose();
+        }
+
+        /// <summary>
+        ///     Whether the crystal the geode of <paramref name="cell" /> has at world voxel <paramref name="p" /> stands there, or a crystal of
+        ///     its <paramref name="kind" />: a geode of an earlier cell that reaches the voxel was there first, and may have hollowed it. Such a
+        ///     geode counts by its shape and the highest chance alone, so in doubt there is no crystal.
+        /// </summary>
+        private static bool KeepsCrystal(in WorldGenConfig cfg, int2 cell, int kind, int3 p){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            int size = c.GeodeCellSize;
+            float chance = c.GeodeChance * (c.Dressing ? math.max(c.VolcanicGeodeFactor, 1f) : 1f);
+            int2 first = FloorDiv(p.xz - GeodeReach, size), last = FloorDiv(p.xz + GeodeReach, size);
+            // The order of the cells in PlaceGeodes.
+            for (int gx = first.x; gx <= math.min(last.x, cell.x); gx++)
+            for (int gz = first.y; gz <= last.y; gz++){
+                if (gx == cell.x && gz >= cell.y) return true;
+                int3 at = GeodeOrigin(c, new int2(gx, gz), cfg.Seed, out uint h, out float roll);
+                if (roll >= chance || math.any(math.abs(p - at) > GeodeReach)) continue;
+                byte layer = Geode.Of(at, h, c.GeodeCrackChance, cfg.Seed).Layer(p);
+                // The outer shell is rock again to the next geode, where its voxel is a host.
+                if (layer == Geode.None || layer == Geode.OuterShell && c.GeodeOuter < c.HostClass.Length && c.HostClass[c.GeodeOuter] != 0) continue;
+                return layer == Geode.Crystal && GeodeKind(c, h) == kind;
+            }
+
+            return true;
+        }
+
+        /// <summary>The voxel beside <paramref name="l" /> on <paramref name="side" /> (−z, −x, +z, +x, the faces' order of <see cref="ClusterForms.Pick" />); false inside the chunk.</summary>
+        private static bool Outside(int3 l, int side, out int3 q){
+            q = l + side switch{ 0 => new int3(0, 0, -1), 1 => new int3(-1, 0, 0), 2 => new int3(0, 0, 1), _ => new int3(1, 0, 0) };
+            return q.x < 0 || q.x >= ChunkWidth || q.z < 0 || q.z >= ChunkDepth;
+        }
+
+        /// <summary>The clusters in a geode: in a share of the voxels it hollowed out itself that touch its crystal lining.</summary>
+        private struct GeodeClusters{
+            public int Kind;
+            public ushort Crystal;
+            public uint Seed;
+            [MarshalAs(UnmanagedType.U1)] public bool On;
+
+            /// <summary>
+            ///     Rolls the cluster of the hollow voxel at chunk-relative <paramref name="l" />; <paramref name="faces" /> has the bits of
+            ///     its sides with crystal over the chunk's border.
+            /// </summary>
+            public readonly void Put(NativeArray<ushort> vox, int3 origin, in CaveConfig c, int3 l, int faces){
+                int3 p = origin + l;
+                uint roll = Hash.Hash32(p.x, p.y, p.z, Seed, HashSalts.Geode);
+                if ((roll & 0xFFFF) >= 65536f * c.GeodeClusterChance || l.y + 1 >= ChunkHeight) return;
+                int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
+                int i = ChunkSize.Flatten(l.x, l.y, l.z);
+                if (l.z > 0 && vox[i - sz] == Crystal) faces |= 1;
+                if (l.x > 0 && vox[i - sx] == Crystal) faces |= 2;
+                if (l.z < ChunkDepth - 1 && vox[i + sz] == Crystal) faces |= 4;
+                if (l.x < ChunkWidth - 1 && vox[i + sx] == Crystal) faces |= 8;
+                if (vox[i - sy] == Crystal) faces |= 16;
+                if (vox[i + sy] == Crystal) faces |= 32;
+                if (faces == 0) return;
+                vox[i] = c.Clusters[Kind * ClusterForms.Count + ClusterForms.Pick(faces, roll >> 16)];
+            }
         }
 
         /// <summary>
