@@ -28,11 +28,14 @@ namespace UI{
             return true;
         }
 
-        /// <summary>The base voxel id of a full name ("std:Grass"); 0 when there is no such voxel.</summary>
+        /// <summary>
+        ///     The voxel the inventory shows for a full name ("std:Grass"): its base, for a piece of a stacked plant the
+        ///     plant; 0 when there is no such voxel.
+        /// </summary>
         public static ushort IdOf(VoxelRegistry registry, string fullName){
             if (string.IsNullOrEmpty(fullName) ||
                 Encoding.UTF8.GetByteCount(fullName) > FixedString32Bytes.UTF8MaxLengthInBytes) return 0;
-            return registry.TryGetId(new FixedString32Bytes(fullName), out ushort id) ? registry.BaseOf(id) : (ushort)0;
+            return registry.TryGetId(new FixedString32Bytes(fullName), out ushort id) ? registry.EntryOf(id) : (ushort)0;
         }
 
         /// <summary>The full name of a voxel id; "" when unknown.</summary>

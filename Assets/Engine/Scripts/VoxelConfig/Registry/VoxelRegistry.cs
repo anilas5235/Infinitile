@@ -512,6 +512,24 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             PrepareRenderData();
             PrepareTargets();
             PrepareGeneratiionData();
+            Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count);
+        }
+
+        /// <summary>What holds each voxel and which voxels make one stacked plant; null until the registry is finalised.</summary>
+        public VoxelPlantTable Plants{ get; private set; }
+
+        /// <summary>The base id of a registered voxel asset.</summary>
+        public bool TryGetIdOf(Voxel voxel, out ushort id){
+            id = 0;
+            return voxel && SoRegistry.TryGetId(voxel, out id);
+        }
+
+        /// <summary>
+        ///     The base voxel the inventory shows for <paramref name="id" /> (<see cref="VoxelPlantTable.EntryOf" />): one for
+        ///     all pieces of a stacked plant.
+        /// </summary>
+        public ushort EntryOf(ushort id){
+            return Plants != null ? Plants.EntryOf(id) : BaseOf(id);
         }
 
         /// <summary>

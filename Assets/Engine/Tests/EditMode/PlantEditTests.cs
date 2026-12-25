@@ -1,0 +1,676 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.Commands;
+using Engine.Scripts.Data;
+using Engine.Scripts.Settings;
+using Engine.Scripts.VoxelConfig.Data.Mesh;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World;
+using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using Engine.Scripts.WorldGen.Surface;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using static Engine.Scripts.Utils.VoxelConstants;
+using Object = UnityEngine.Object;
+using O = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelOrientation;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     Placing and breaking plants with the shipped voxels in real chunks: which pieces a stacked plant gets, what
+    ///     breaks off, what may be placed where, across partition and chunk borders and in water. The ground is stone up to
+    ///     y 15, so a column on it starts right at a partition border.
+    /// </summary>
+    public class PlantEditTests{
+        private const int Ground = PartitionHeight - 1; // the top stone
+        private static readonly int3 Up = new(0, 1, 0), Down = new(0, -1, 0);
+        private static readonly float3 Look = math.normalize(new float3(0.2f, -0.3f, 1f));
+
+        private static readonly string[] Standing = { "Kelp", "PointedDripstone", "PointedBasalt", "Icicle" };
+        private static readonly string[] Hanging = { "HangingMoss", "PointedDripstone", "PointedBasalt", "Icicle" };
+
+        private VoxelRegistry _registry;
+        private ChunkManager _manager;
+        private NativeParallelHashMap<int2, ChunkVoxelData> _chunks;
+        private VoxelEngineSettings _settings;
+        private PlantEdit _edit;
+
+        [OneTimeSetUp]
+        public void LoadVoxels(){
+            Texture2D error = Resources.Load<Texture2D>("Artwork/TexErrorT");
+            _registry = new VoxelRegistry();
+            _registry.Initialize(Resources.Load<Texture2D>("Artwork/TexError"), error, error);
+            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages"))
+            foreach (Voxel voxel in package.voxel.Where(v => v))
+                _registry.Register(package.packagePrefix, voxel);
+            _registry.FinalizeRegistry();
+        }
+
+        [OneTimeTearDown]
+        public void DisposeVoxels(){
+            _registry?.Dispose();
+        }
+
+        [SetUp]
+        public void SetUp(){
+            _settings = TestFixtures.CreateSettings(2);
+            _manager = new ChunkManager(_settings);
+            _chunks = new NativeParallelHashMap<int2, ChunkVoxelData>(4, Allocator.Persistent);
+            for (int x = 0; x <= 1; x++)
+            for (int z = 0; z <= 1; z++){
+                ChunkVoxelData data = new(2 * ChunkWidth * ChunkDepth);
+                for (int column = 0; column < ChunkWidth * ChunkDepth; column++){
+                    data.AddVoxels(Id("Stone"), Ground + 1);
+                    data.AddVoxels(0, ChunkHeight - Ground - 1);
+                }
+
+                _chunks.Add(new int2(x, z), data);
+            }
+
+            _manager.AddChunks(_chunks); // the manager owns the chunk data from here on
+            _edit = new PlantEdit(_registry, _manager.TryGetVoxel, _manager.ReadColumn);
+        }
+
+        [TearDown]
+        public void TearDown(){
+            _manager?.Dispose();
+            if (_chunks.IsCreated) _chunks.Dispose();
+            if (_settings) Object.DestroyImmediate(_settings);
+        }
+
+        // ── Helpers ──────────────────────────────────────────────────────────
+
+        private ushort Id(string name){
+            return _registry.GetIdOrThrow("std:" + name);
+        }
+
+        private void Set(int3 cell, string name){
+            _manager.SetVoxel(name == null ? (ushort)0 : Id(name), cell);
+        }
+
+        /// <summary>The asset name of the voxel in a cell, with ~ in a liquid and ^ upside down; "" for air.</summary>
+        private string At(int3 cell){
+            ushort id = _manager.GetVoxel(cell);
+            if (id == 0) return "";
+            Assert.IsTrue(_registry.TryGet(id, out Voxel voxel));
+            return voxel.name + ((_registry.OrientationOf(id) & O.UpsideDown) != 0 ? "^" : "") + (_registry.DryOf(id) != id ? "~" : "");
+        }
+
+        private string[] Column(int3 from, int3 step, int count){
+            return Enumerable.Range(0, count).Select(i => At(from + step * i)).ToArray();
+        }
+
+        private void Commit(){
+            _manager.SetVoxels(_edit.Writes);
+        }
+
+        /// <summary>A click with <paramref name="name" /> on the face of a cell.</summary>
+        private bool Click(string name, int3 cell, int3 normal, bool mayGrow = true){
+            _edit.Clear();
+            float3 point = (float3)cell + 0.5f + 0.5f * (float3)normal;
+            bool placed = _edit.Place(Id(name), _manager.GetVoxel(cell), cell, normal, point, Look, mayGrow, out int3 _);
+            if (placed) Commit();
+            return placed;
+        }
+
+        private void Break(int3 cell){
+            _edit.Clear();
+            _edit.Break(cell);
+            Commit();
+        }
+
+        private void FillWater(int3 from, int height){
+            for (int y = 0; y < height; y++) Set(from + new int3(0, y, 0), "Water");
+        }
+
+        /// <summary>The pieces of a plant from its hold to its tip, written out by hand.</summary>
+        private static string[] Pieces(string plant, int length, string mark){
+            string[] names = plant switch{
+                "Kelp" => Enumerable.Repeat("Kelp", length - 1).Append("KelpTop").ToArray(),
+                "HangingMoss" => length switch{
+                    1 => new[]{ "HangingMossTip" },
+                    _ => Enumerable.Repeat("HangingMoss", length - 2).Prepend("HangingMossBase").Append("HangingMossTip").ToArray()
+                },
+                _ => length switch{
+                    1 => new[]{ plant + "Tip" },
+                    2 => new[]{ plant + "Frustum", plant + "Tip" },
+                    _ => Enumerable.Repeat(plant, length - 3).Prepend(plant + "Base").Append(plant + "Frustum").Append(plant + "Tip").ToArray()
+                }
+            };
+            return names.Select(n => n + mark).ToArray();
+        }
+
+        /// <summary>A plant of <paramref name="length" /> grown by clicks from <paramref name="root" /> on.</summary>
+        private (int3 root, int3 grow, string mark) Build(string plant, bool hanging, int length){
+            int3 grow = hanging ? Down : Up, root = hanging ? new int3(8, 40, 8) : new int3(8, Ground + 1, 8);
+            if (hanging) Set(root + Up, "Stone");
+            if (plant == "Kelp") FillWater(root, 12);
+            Assert.IsTrue(Click(plant, root - grow, grow), $"{plant} on its hold");
+            for (int i = 1; i < length; i++)
+                Assert.IsTrue(Click(plant, root + grow * (i / 2), new int3(1, 0, 0)), $"{plant} grows from a click on any piece");
+            string mark = plant == "Kelp" ? "~" : hanging && plant != "HangingMoss" ? "^" : "";
+            return (root, grow, mark);
+        }
+
+        private static IEnumerable<TestCaseData> Stacks(){
+            foreach (string plant in Standing) yield return new TestCaseData(plant, false).SetName($"{{m}}({plant}, standing)");
+            foreach (string plant in Hanging) yield return new TestCaseData(plant, true).SetName($"{{m}}({plant}, hanging)");
+        }
+
+        // ── Stacked plants ───────────────────────────────────────────────────
+
+        [TestCaseSource(nameof(Stacks))]
+        public void Growing_GivesEveryLengthItsPieces(string plant, bool hanging){
+            // Hanging from y 40 and standing from y 16 the columns cross the partition borders at 32 and 16
+            (int3 root, int3 grow, string mark) = Build(plant, hanging, 1);
+            for (int length = 1; length <= 10; length++){
+                if (length > 1) Assert.IsTrue(Click(plant, root, new int3(0, 0, 1)));
+                CollectionAssert.AreEqual(Pieces(plant, length, mark), Column(root, grow, length), $"length {length}");
+                Assert.AreEqual(plant == "Kelp" ? "Water" : "", At(root + grow * length));
+            }
+        }
+
+        [TestCaseSource(nameof(Stacks))]
+        public void BreakingAPiece_DropsTheFarSide_AndGivesTheRestATip(string plant, bool hanging){
+            for (int at = 0; at < 6; at++){
+                (int3 root, int3 grow, string mark) = Build(plant, hanging, 6);
+                Break(root + grow * at);
+                string empty = plant == "Kelp" ? "Water" : "";
+                string[] expected = (at > 0 ? Pieces(plant, at, mark) : new string[0]).Concat(Enumerable.Repeat(empty, 6 - at)).ToArray();
+                CollectionAssert.AreEqual(expected, Column(root, grow, 6), $"piece {at} broken");
+                if (at > 0) Break(root);
+            }
+        }
+
+        [TestCaseSource(nameof(Stacks))]
+        public void BreakingTheHold_DropsTheWholePlant(string plant, bool hanging){
+            (int3 root, int3 grow, string _) = Build(plant, hanging, 5);
+            Break(root - grow);
+            Assert.AreEqual("", At(root - grow), "the hold");
+            CollectionAssert.AreEqual(Enumerable.Repeat(plant == "Kelp" ? "Water" : "", 5).ToArray(), Column(root, grow, 5));
+        }
+
+        [Test]
+        public void ABlockPutIntoAStack_DropsTheFarSideToo(){
+            (int3 root, int3 grow, string mark) = Build("PointedDripstone", false, 6);
+            Assert.IsTrue(Click("Stone", root + grow * 2, new int3(1, 0, 0)), "a plant gives way to a block");
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 2, mark).Concat(new[]{ "Stone", "", "", "" }).ToArray(), Column(root, grow, 6));
+        }
+
+        [Test]
+        public void AHeldButton_AddsNoSecondPiece(){
+            (int3 root, int3 grow, string mark) = Build("Icicle", true, 2);
+            Assert.IsFalse(Click("Icicle", root, new int3(1, 0, 0), false));
+            CollectionAssert.AreEqual(Pieces("Icicle", 2, mark), Column(root, grow, 2));
+        }
+
+        [Test]
+        public void StandingAndHanging_GrowUntilTheyTouch_AndStayTwo(){
+            int3 floor = new(8, Ground + 1, 8);
+            Set(floor + Up * 5, "Stone");
+            Assert.IsTrue(Click("PointedDripstone", floor + Down, Up));
+            Assert.IsTrue(Click("PointedDripstone", floor + Up * 5, Down));
+            Assert.IsTrue(Click("PointedDripstone", floor, new int3(1, 0, 0)));
+            Assert.IsTrue(Click("PointedDripstone", floor, new int3(1, 0, 0)));
+            Assert.IsTrue(Click("PointedDripstone", floor + Up * 4, new int3(1, 0, 0)));
+            string[] both = { "PointedDripstoneBase", "PointedDripstoneFrustum", "PointedDripstoneTip", "PointedDripstoneTip^", "PointedDripstoneFrustum^" };
+            CollectionAssert.AreEqual(both, Column(floor, Up, 5));
+            Assert.IsFalse(Click("PointedDripstone", floor, new int3(1, 0, 0)), "no room for the lower one");
+            Assert.IsFalse(Click("PointedDripstone", floor + Up * 4, new int3(1, 0, 0)), "no room for the upper one");
+            Break(floor + Up * 2);
+            CollectionAssert.AreEqual(new[]{ "PointedDripstoneFrustum", "PointedDripstoneTip", "", "PointedDripstoneTip^", "PointedDripstoneFrustum^" },
+                Column(floor, Up, 5), "the upper one keeps its pieces");
+        }
+
+        [Test]
+        public void Kelp_StaysInTheWater(){
+            int3 root = new(8, Ground + 1, 8);
+            Assert.IsFalse(Click("Kelp", root + Down, Up), "not in air");
+            FillWater(root, 3);
+            Assert.IsTrue(Click("Kelp", root + Down, Up));
+            Assert.IsTrue(Click("Kelp", root, Up));
+            Assert.IsTrue(Click("Kelp", root, Up));
+            Assert.IsFalse(Click("Kelp", root, Up), "not above the surface");
+            CollectionAssert.AreEqual(new[]{ "Kelp~", "Kelp~", "KelpTop~", "" }, Column(root, Up, 4));
+        }
+
+        [Test]
+        public void APickedPieceOrAnOldEntry_PlacesThePlant(){
+            foreach (string piece in new[]{ "PointedBasalt", "PointedBasaltTip", "PointedBasaltFrustum", "PointedBasaltBase" })
+                Assert.AreEqual(Id("PointedBasalt"), _registry.EntryOf(Id(piece)), piece);
+            Assert.AreEqual(Id("Kelp"), _registry.EntryOf(_registry.InLiquidOf(Id("KelpTop"))), "a piece in water");
+            Assert.AreEqual(Id("Icicle"), _registry.EntryOf(_registry.VariantOf(Id("IcicleTip"), O.UpsideDown)), "a hanging piece");
+            Assert.IsTrue(Click("PointedBasaltBase", new int3(8, Ground, 8), Up));
+            Assert.AreEqual("PointedBasaltTip", At(new int3(8, Ground + 1, 8)));
+        }
+
+        // ── Simple plants ────────────────────────────────────────────────────
+
+        [TestCase("GrassF", "Grass", "Stone")]
+        [TestCase("FlowersRed", "Dirt", "BrickRed")]
+        [TestCase("DeadBush", "Sand", "Stone")]
+        [TestCase("MushroomRed", "LogOak", "BrickRed")]
+        [TestCase("Reeds", "Sand", "Planks")]
+        [TestCase("Torch", "BrickRed", "StoneSlab")]
+        [TestCase("Rock", "Ice", "Leaves")]
+        public void AStandingPlant_NeedsItsGround(string plant, string good, string bad){
+            int3 ground = new(8, Ground, 8), cell = ground + Up;
+            Set(ground, bad);
+            Assert.IsFalse(Click(plant, ground, Up), $"{plant} on {bad}");
+            Assert.AreEqual("", At(cell));
+            Set(ground, good);
+            Assert.IsTrue(Click(plant, ground, Up), $"{plant} on {good}");
+            Assert.AreEqual(plant, At(cell));
+            Break(ground);
+            Assert.AreEqual("", At(cell), "gone with its ground");
+        }
+
+        [TestCase("HangingRoots")]
+        [TestCase("GlowWormThreads")]
+        public void AHangingPlant_NeedsItsCeiling(string plant){
+            int3 ceiling = new(8, 40, 8);
+            Assert.IsFalse(Click(plant, new int3(8, Ground, 8), Up), "not on the ground");
+            Set(ceiling, "Dirt");
+            Assert.IsTrue(Click(plant, ceiling, Down));
+            Assert.AreEqual(plant, At(ceiling + Down));
+            Break(ceiling);
+            Assert.AreEqual("", At(ceiling + Down));
+        }
+
+        [Test]
+        public void AWaterPlant_LeavesItsWater(){
+            int3 cell = new(8, Ground + 1, 8);
+            FillWater(cell, 2);
+            Assert.IsTrue(Click("Seagrass", cell + Down, Up));
+            Assert.AreEqual("Seagrass~", At(cell));
+            Break(cell + Down);
+            Assert.AreEqual("Water", At(cell));
+        }
+
+        // ── Walls, vines, lily pads ──────────────────────────────────────────
+
+        [Test]
+        public void AWallPlant_SticksToTheClickedFace_AcrossTheChunkBorder(){
+            // The wall is the last column of chunk 0, the plant the first of chunk 1
+            int3 wall = new(ChunkWidth - 1, 20, 8);
+            foreach (string plant in new[]{ "Vines", "WallMoss", "Lichen", "BracketFungus", "AmethystCluster" })
+                foreach (int3 side in new[]{ new int3(1, 0, 0), new int3(0, 0, 1), new int3(0, 0, -1), new int3(-1, 0, 0) }){
+                    Set(wall, "Stone");
+                    Assert.IsTrue(Click(plant, wall, side), $"{plant} on {side}");
+                    ushort id = _manager.GetVoxel(wall + side);
+                    Assert.AreEqual(Id(plant), _registry.BaseOf(id));
+                    Assert.AreEqual(-side, _registry.Plants.ToHolder(id), $"{plant}: its back is at the clicked face");
+                    Break(wall);
+                    Assert.AreEqual("", At(wall + side), $"{plant} falls with its wall");
+                }
+        }
+
+        [Test]
+        public void Vines_HangOnAVine_AndFallWithIt(){
+            int3 wall = new(8, 40, 8), vine = wall + new int3(1, 0, 0);
+            Set(wall, "Stone");
+            Assert.IsTrue(Click("Vines", wall, new int3(1, 0, 0)));
+            for (int i = 0; i < 9; i++) Assert.IsTrue(Click("Vines", vine, new int3(1, 0, 0)), "a click on a vine adds one below");
+            CollectionAssert.AreEqual(Enumerable.Repeat("Vines", 10).ToArray(), Column(vine, Down, 10));
+            Break(vine + Down * 4);
+            CollectionAssert.AreEqual(Enumerable.Repeat("Vines", 4).Concat(Enumerable.Repeat("", 6)).ToArray(), Column(vine, Down, 10));
+            Break(wall);
+            CollectionAssert.AreEqual(Enumerable.Repeat("", 4).ToArray(), Column(vine, Down, 4));
+        }
+
+        [Test]
+        public void ALilyPad_FloatsOnWaterOnly(){
+            int3 surface = new(8, Ground + 3, 8);
+            FillWater(surface + Down * 2, 3);
+            float3 eye = new(8.5f, Ground + 6.5f, 8.5f);
+            _edit.Clear();
+            Assert.IsTrue(_edit.TryFindSurface(Id("LilyPad"), eye, new float3(0f, -1f, 0f), 5f, out int3 cell));
+            Assert.AreEqual(surface + Up, cell);
+            Assert.IsTrue(_edit.PlaceAt(Id("LilyPad"), cell));
+            Commit();
+            Assert.AreEqual("LilyPad", At(cell));
+            _edit.Clear();
+            Assert.IsFalse(_edit.PlaceAt(Id("LilyPad"), new int3(20, Ground + 1, 8)), "not on stone");
+            Assert.IsFalse(_edit.TryFindSurface(Id("LilyPad"), eye + new float3(12f, 0f, 0f), new float3(0f, -1f, 0f), 20f, out int3 _), "no water");
+            Assert.IsTrue(Click("Stone", surface + Down * 3, Up), "a block at the bottom");
+            Assert.AreEqual("LilyPad", At(cell), "the surface is still there");
+            _edit.Clear();
+            Assert.IsTrue(_edit.PlaceAt(0, surface));
+            Commit();
+            Assert.AreEqual("", At(cell), "gone with the water");
+        }
+
+        [Test]
+        public void AnEdit_LeavesUntouchedFloatingPlantsAlone(){
+            int3 floating = new(8, 40, 8);
+            Set(floating, "GrassF");
+            Set(floating + new int3(1, 0, 0), "Stone");
+            Break(floating + new int3(1, 0, 0));
+            Assert.AreEqual("", At(floating), "an edit next to it takes it");
+            Set(floating, "GrassF");
+            Set(floating + new int3(3, 0, 0), "Stone");
+            Break(floating + new int3(3, 0, 0));
+            Assert.AreEqual("GrassF", At(floating), "an edit elsewhere does not");
+        }
+
+        // ── Bulk edits ───────────────────────────────────────────────────────
+
+        [Test]
+        public void ABulkEdit_IsFollowedColumnByColumn(){
+            int3 a = new(4, Ground, 4);
+            for (int x = 0; x < 3; x++) Set(a + new int3(x, 0, 0), "Grass");
+            Assert.IsTrue(Click("GrassF", a, Up));
+            Assert.IsTrue(Click("PointedDripstone", a + new int3(1, 0, 0), Up));
+            for (int i = 0; i < 4; i++) Assert.IsTrue(Click("PointedDripstone", a + new int3(1, 1, 0), new int3(1, 0, 0)));
+            Assert.IsFalse(Click("Vines", a + new int3(2, 0, 0), new int3(0, 0, 1)), "no room for a vine in the ground");
+            Assert.IsTrue(Click("FlowersRed", a + new int3(2, 0, 0), Up));
+
+            // The ground of all three goes, four blocks deep; the flower's cell counts as written on purpose
+            List<(int3 bottom, int height, ushort id)> runs = new(), before = new();
+            for (int x = 0; x < 3; x++) runs.Add((a + new int3(x, -3, 0), 4, 0));
+            _manager.WriteColumns(runs, before, out int _);
+            _edit.Clear();
+            int3 kept = a + new int3(2, 1, 0);
+            _edit.Keep = (cell, _) => cell.Equals(kept);
+            for (int i = 0; i < before.Count;) i += _edit.Follow(before, i);
+            Commit();
+            _edit.Keep = null;
+            Assert.AreEqual("", At(a + Up), "the grass");
+            CollectionAssert.AreEqual(Enumerable.Repeat("", 5).ToArray(), Column(a + new int3(1, 1, 0), Up, 5), "the dripstone");
+            Assert.AreEqual("FlowersRed", At(kept));
+
+            // A column filled with one piece gets its pieces, and a wall taken away takes its vines
+            int3 b = new(ChunkWidth - 1, Ground + 1, 12);
+            runs.Clear();
+            before.Clear();
+            runs.Add((b, 20, Id("Stone")));
+            runs.Add((b + new int3(0, 0, 4), 5, Id("PointedDripstone")));
+            _manager.WriteColumns(runs, before, out int _);
+            Assert.IsTrue(Click("Vines", b + Up * 18, new int3(1, 0, 0)));
+            _edit.Clear();
+            for (int i = 0; i < before.Count;) i += _edit.Follow(before, i);
+            Commit();
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 5, ""), Column(b + new int3(0, 0, 4), Up, 5));
+            runs.Clear();
+            before.Clear();
+            runs.Add((b, 20, 0));
+            _manager.WriteColumns(runs, before, out int _);
+            _edit.Clear();
+            for (int i = 0; i < before.Count;) i += _edit.Follow(before, i);
+            Commit();
+            Assert.AreEqual("", At(b + Up * 18 + new int3(1, 0, 0)), "the vine in the next chunk");
+        }
+
+        // ── Console ──────────────────────────────────────────────────────────
+
+        private static Vector3Int ToVector(int3 v){
+            return new Vector3Int(v.x, v.y, v.z);
+        }
+
+        private static int3 ToInt3(Vector3Int v){
+            return new int3(v.x, v.y, v.z);
+        }
+
+        /// <summary>The console's view of the test's chunks, as <see cref="VoxelWorldCommands" /> is of the running world.</summary>
+        private sealed class ConsoleWorld : ICommandWorld, ICommandPlants{
+            private readonly PlantEditTests _test;
+            private ChunkManager Manager => _test._manager;
+
+            public ConsoleWorld(PlantEditTests test){
+                _test = test;
+                Voxels = new VoxelNameIndex(test._registry.GetAllEntries().Where(e => e.Key < test._registry.BaseCount).Select(e => (e.Key, e.Value.ToString())).ToArray());
+            }
+
+            public VoxelNameIndex Voxels{ get; }
+            public int Height => ChunkHeight;
+
+            public bool IsLoaded(Vector3Int position){
+                return TryGetVoxel(position, out _);
+            }
+
+            public bool SetVoxel(ushort id, Vector3Int position){
+                return Manager.SetVoxel(id, ToInt3(position));
+            }
+
+            public bool TryGetVoxel(Vector3Int position, out ushort id){
+                return Manager.TryGetVoxel(ToInt3(position), out id);
+            }
+
+            public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
+                return Manager.SetVoxels(writes.Select(w => (ToInt3(w.Position), w.Id)).ToList());
+            }
+
+            public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+                List<(int3 bottom, int height, ushort id)> runs = new();
+                if (!Manager.ReadColumn(ToInt3(bottom), height, runs)) return false;
+                into.AddRange(runs.Select(r => new VoxelRun(ToVector(r.bottom), r.height, r.id)));
+                return true;
+            }
+
+            public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
+                List<(int3 bottom, int height, ushort id)> before = new();
+                int set = Manager.WriteColumns(runs.Select(r => (ToInt3(r.Bottom), r.Height, r.Id)).ToList(), before, out missed);
+                changed.AddRange(before.Select(r => new VoxelRun(ToVector(r.bottom), r.height, r.id)));
+                return set;
+            }
+
+            public void RefreshVoxels(Vector3Int min, Vector3Int max){ }
+
+            public bool PlanVoxel(ushort id, Vector3Int cell, List<VoxelWrite> writes, out string error){
+                _test._edit.Clear();
+                _test._edit.Keep = null;
+                error = "no hold";
+                if (!_test._edit.PlaceAt(id, ToInt3(cell))) return false;
+                writes.AddRange(_test._edit.Writes.Select(w => new VoxelWrite(ToVector(w.position), w.id)));
+                return true;
+            }
+
+            public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
+                _test._edit.Clear();
+                _test._edit.Keep = (cell, id) => keep(ToVector(cell), id);
+                int taken = _test._edit.Follow(before.Select(r => (ToInt3(r.Bottom), r.Height, r.Id)).ToList(), first);
+                writes.AddRange(_test._edit.Writes.Select(w => new VoxelWrite(ToVector(w.position), w.id)));
+                return taken;
+            }
+        }
+
+        private static void Run(CommandConsole console, string line){
+            Assert.IsTrue(console.Submit(line), console.Lines.Count > 0 ? console.Lines[^1].Text : line);
+            for (int i = 0; console.Tick(0); i++) Assert.Less(i, 100_000, "the edit does not end");
+        }
+
+        private ushort[] Snapshot(){
+            List<ushort> cells = new();
+            for (int x = 0; x < 2 * ChunkWidth; x++)
+            for (int z = 0; z < 2 * ChunkDepth; z++)
+            for (int y = 0; y < 64; y++)
+                cells.Add(_manager.GetVoxel(new int3(x, y, z)));
+            return cells.ToArray();
+        }
+
+        [Test]
+        public void SetVoxel_PlacesLikeThePlayer_AndUndoPutsAllBack(){
+            CommandConsole console = new(CommandRegistry.CreateWithBuiltins()){ World = new ConsoleWorld(this) };
+            int3 root = new(8, Ground + 1, 8);
+            Assert.IsFalse(console.Submit($"setvoxel 8 {Ground + 3} 8 std:PointedDripstone"), "in the air");
+            Assert.IsFalse(console.Submit($"setvoxel 8 {Ground + 1} 8 std:GrassF"), "on stone");
+            for (int i = 0; i < 4; i++) Run(console, $"setvoxel 8 {Ground + 1 + i} 8 std:PointedDripstone");
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 4, ""), Column(root, Up, 4));
+            ushort[] before = Snapshot();
+            Run(console, $"setvoxel 8 {Ground} 8 std:air");
+            CollectionAssert.AreEqual(new[]{ "", "", "", "" }, Column(root, Up, 4));
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+            Run(console, "undo");
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 3, "").Append("").ToArray(), Column(root, Up, 4), "the pieces before the last one");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BoxCommands_CleanUpTheirEdge_AndUndoPutsAllBack(bool staged){
+            // A chunk of ground with plants on it, at its wall in the next chunk, and under its top
+            CommandConsole console = new(CommandRegistry.CreateWithBuiltins()){ World = new ConsoleWorld(this) };
+            int3 wall = new(ChunkWidth - 1, 30, 8), hanging = new(8, 50, 8), standing = new(20, Ground + 1, 20);
+            Set(wall, "Stone");
+            Assert.IsTrue(Click("Vines", wall, new int3(1, 0, 0)));
+            Assert.IsTrue(Click("Vines", wall + new int3(1, 0, 0), new int3(1, 0, 0)));
+            Set(hanging + Up, "Stone");
+            for (int i = 0; i < 6; i++) Assert.IsTrue(Click("Icicle", i == 0 ? hanging + Up : hanging, Down));
+            for (int i = 0; i < 4; i++) Assert.IsTrue(Click("PointedBasalt", i == 0 ? standing + Down : standing, Up));
+            ushort[] before = Snapshot();
+
+            // Up to y 46: the last two icicle cells (45, 46) go, the first four stay
+            string box = staged ? "0 10 0 31 46 31" : "0 14 0 31 46 9";
+            Run(console, $"fill {box} std:air");
+            Assert.IsNull(console.RunningEdit);
+            CollectionAssert.AreEqual(Pieces("Icicle", 4, "^").Concat(new[]{ "", "" }).ToArray(), Column(hanging, Down, 6), "the hanging column gets a new tip");
+            CollectionAssert.AreEqual(new[]{ "", "" }, Column(wall + new int3(1, 0, 0), Down, 2), "the vines in the next chunk");
+            CollectionAssert.AreEqual(staged ? new[]{ "", "", "", "" } : Pieces("PointedBasalt", 4, ""), Column(standing, Up, 4));
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+
+            // The ground of the standing column turns to ash, which holds it, then to leaves, which do not
+            Run(console, $"replace 0 0 0 31 {Ground} 31 std:Stone std:Ash");
+            CollectionAssert.AreEqual(Pieces("PointedBasalt", 4, ""), Column(standing, Up, 4));
+            Run(console, $"replace 0 0 0 31 {Ground} 31 std:Ash std:Leaves");
+            CollectionAssert.AreEqual(new[]{ "", "", "", "" }, Column(standing, Up, 4));
+            Run(console, "undo; undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+
+            // What the command writes stays, a filled column gets its pieces
+            Run(console, "fill 2 40 2 2 44 2 std:PointedDripstone");
+            CollectionAssert.AreEqual(Pieces("PointedDripstone", 5, ""), Column(new int3(2, 40, 2), Up, 5));
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+        }
+
+        [Test]
+        public void AWideEditRunAtOnce_FollowsItsPlantsOverTheNextFrames(){
+            CommandConsole console = new(CommandRegistry.CreateWithBuiltins()){ World = new ConsoleWorld(this) };
+            for (int x = 0; x < ChunkWidth; x += 2) Set(new int3(x, Ground, 30), "Grass");
+            for (int x = 0; x < ChunkWidth; x += 2) Assert.IsTrue(Click("GrassF", new int3(x, Ground, 30), Up));
+            ushort[] before = Snapshot();
+            string fill = $"fill 0 {Ground} 0 31 {Ground} 31 std:Gravel";
+
+            Assert.IsTrue(console.Submit(fill));
+            StringAssert.StartsWith("Filled 1024 blocks", console.Lines[^1].Text, "the edit itself is done and printed");
+            Assert.IsNotNull(console.RunningEdit, "the plants are still to come");
+            int lines = console.Lines.Count;
+            while (console.Tick(0)){ }
+            for (int x = 0; x < ChunkWidth; x += 2) Assert.AreEqual("", At(new int3(x, Ground + 1, 30)));
+            Assert.AreEqual(lines, console.Lines.Count, "no second result line");
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+
+            // The next command finishes the plants first
+            Assert.IsTrue(console.Submit(fill + "; undo"), console.Lines[^1].Text);
+            while (console.Tick(0)){ }
+            CollectionAssert.AreEqual(before, Snapshot());
+        }
+
+        // ── The shipped voxels ───────────────────────────────────────────────
+
+        [Test]
+        [Category(TestTiers.Smoke)]
+        public void ShippedPlants_SayWhatHoldsThem(){
+            VoxelPlantTable plants = _registry.Plants;
+            for (ushort id = 1; id < _registry.BaseCount; id++){
+                Assert.IsTrue(_registry.TryGet(id, out Voxel voxel));
+                bool plant = voxel.meshLayer == MeshLayer.Foliage;
+                Assert.AreEqual(plant, plants.SupportOf(id) != VoxelSupport.None,
+                    $"{voxel.name}: every voxel of the foliage layer names its hold (Voxel.support, or as a piece of a stacked plant), a block none");
+                if (!plant) continue;
+                Assert.AreEqual(VoxelHolder.None, plants.HolderOf(id), $"{voxel.name} holds nothing itself");
+                if (plants.SupportOf(id) == VoxelSupport.Liquid) Assert.AreNotEqual(0, plants.FloatsOn(id), voxel.name);
+                else Assert.AreNotEqual(VoxelHolder.None, plants.HoldsOn(id), $"{voxel.name}: Voxel.holdsOn");
+            }
+
+            string[] entries = Enumerable.Range(1, _registry.BaseCount - 1).Where(i => _registry.Plants.IsStacked((ushort)i))
+                .Select(i => _registry.EntryOf((ushort)i)).Distinct().Select(i => _registry.TryGet(i, out Voxel v) ? v.name : "").ToArray();
+            CollectionAssert.IsSupersetOf(entries, new[]{ "HangingMoss", "Icicle", "Kelp", "PointedBasalt", "PointedDripstone" });
+        }
+
+        [Test]
+        public void HolderKinds_OfTheShippedBlocks(){
+            foreach ((string name, VoxelHolder kind) in new[]{
+                         ("Grass", VoxelHolder.Soil), ("Sand", VoxelHolder.Sand), ("Stone", VoxelHolder.Rock), ("Ice", VoxelHolder.Rock),
+                         ("CoralBlockBlue", VoxelHolder.Rock), ("Ash", VoxelHolder.Rock), ("LogOak", VoxelHolder.Wood), ("Leaves", VoxelHolder.Leaves),
+                         ("Glass", VoxelHolder.Built), ("BrickRed", VoxelHolder.Built), ("StoneSlab", VoxelHolder.None), ("SinterStairs", VoxelHolder.None),
+                         ("SnowLayer", VoxelHolder.None), ("Water", VoxelHolder.None), ("LilyPad", VoxelHolder.None)
+                     })
+                Assert.AreEqual(kind, _registry.Plants.HolderOf(Id(name)), name);
+        }
+
+        /// <summary>
+        ///     The plants of generated chunks that the rules would not let stand where they are, by plant and by the block at
+        ///     their hold. Chunks of every fixture class, of the volcano, vent, highlight and sea cave fixtures, and a wide
+        ///     grid of the shipped world.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void GeneratedPlants_WithoutAHold_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
+            WorldGenConfig cfg = shipped.ToConfig((int)DensityFixture.Seed, _registry); // as the game builds it
+            SortedDictionary<string, int> loose = new(), all = new();
+            try{
+                // The scheduler adds the surface rules and the plant ground
+                using SurfaceRuleCompileResult rules = SurfaceRuleCompiler.CompileShipped(BiomeLayout.FromBiomeSet(shipped.Biomes), cfg.Layout.Defs.ToArray(), graph,
+                    name => _registry.TryGetId(name, out ushort id) ? id : -1, Allocator.Persistent);
+                Assert.IsTrue(rules.Succeeded, rules.ErrorText());
+                cfg.SurfaceRules.Dispose();
+                cfg.SurfaceRules = rules.TakeRules();
+                if (cfg.PlantGround.IsCreated) cfg.PlantGround.Dispose();
+                cfg.PlantGround = PlantGroundTable.Create(_registry.GetAllEntries().Max(e => e.Key) + 1, id => _registry.TryGet((ushort)id, out Voxel v) ? v : null,
+                    Allocator.Persistent);
+                List<int2> chunks = DensityFixture.AllChunks().Select(c => c.Chunk).Concat(DensityFixture.Highlights).Concat(DensityFixture.Geodes)
+                    .Concat(DensityFixture.VolcanoChunks(graph, cfg).Select(c => c.Chunk)).Concat(DensityFixture.IslandChunks(graph, cfg).Select(c => c.Chunk))
+                    .Concat(DensityFixture.VentChunks(graph, cfg).Select(c => c.Chunk)).ToList();
+                for (int x = -480; x <= 480; x += 40)
+                for (int z = -480; z <= 480; z += 40)
+                    chunks.Add(new int2(x, z));
+                foreach (int2 chunk in chunks){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * ChunkWidth);
+                    bool Read(int3 cell, out ushort id){
+                        id = 0;
+                        if (math.any(cell < 0) || math.any(cell >= new int3(ChunkWidth, ChunkHeight, ChunkDepth))) return false;
+                        id = p.Voxels[(cell.x * ChunkWidth + cell.z) * ChunkHeight + cell.y];
+                        return true;
+                    }
+
+                    PlantEdit edit = new(_registry, Read);
+                    for (int x = 0; x < ChunkWidth; x++)
+                    for (int z = 0; z < ChunkDepth; z++)
+                    for (int y = 1; y < ChunkHeight; y++){
+                        int3 cell = new(x, y, z);
+                        Read(cell, out ushort id);
+                        if (_registry.Plants.SupportOf(id) == VoxelSupport.None) continue;
+                        _registry.TryGet(id, out Voxel plant);
+                        all[plant.name] = all.GetValueOrDefault(plant.name) + 1;
+                        if (edit.IsHeld(id, cell)) continue;
+                        Read(cell + _registry.Plants.ToHolder(id), out ushort at);
+                        string key = $"{plant.name} at {(_registry.TryGet(at, out Voxel holder) ? holder.name : "air")}";
+                        loose[key] = loose.GetValueOrDefault(key) + 1;
+                    }
+                }
+            }
+            finally{
+                cfg.Dispose();
+            }
+
+            TestContext.WriteLine("Plants: " + string.Join(", ", all.Select(e => $"{e.Key} {e.Value}")));
+            TestContext.WriteLine("Not held:\n" + string.Join("\n", loose.Select(e => $"{e.Key}: {e.Value}")));
+        }
+    }
+}

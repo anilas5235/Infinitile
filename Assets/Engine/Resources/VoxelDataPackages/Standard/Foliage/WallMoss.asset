@@ -43,3 +43,5 @@ MonoBehaviour:
   side: {fileID: 0}
   all: {fileID: 2800000, guid: 1dbed9292d7a4e6ab4f95d20ac276e78, type: 3}
   collision: 0
+  support: 4
+  holdsOn: 61

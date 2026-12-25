@@ -43,3 +43,7 @@ MonoBehaviour:
   side: {fileID: 0}
   all: {fileID: 2800000, guid: 23f64e854c544d3287c4c9285f5ef6cf, type: 3}
   collision: 0
+  support: 2
+  holdsOn: 29
+  stackTip: {fileID: 11400000, guid: d2eeabc1fe164b6ebb8ed99a6404f001, type: 2}
+  stackRoot: {fileID: 11400000, guid: 8bc0a245c3864d998e0062770d058cc3, type: 2}

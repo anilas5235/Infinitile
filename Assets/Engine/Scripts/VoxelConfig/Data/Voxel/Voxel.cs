@@ -199,6 +199,49 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("What one more layer on the highest height turns into (snow layers: Snow); empty for none")]
         public Voxel layersFull;
 
+        /// <summary>
+        ///     The side it holds on to. When the player or a console command takes that block away, the voxel goes too,
+        ///     and it is only placed where something holds it. <see cref="VoxelSupport.None" /> for every block. The
+        ///     generator does not read it.
+        /// </summary>
+        [Tooltip("Which side it holds on to; without that block it breaks off and cannot be placed")]
+        public VoxelSupport support;
+
+        /// <summary>The full blocks that hold it (see <see cref="VoxelHolder" />); not read for <see cref="VoxelSupport.Liquid" />.</summary>
+        [Tooltip("The full blocks that hold it")]
+        public VoxelHolder holdsOn;
+
+        /// <summary>The liquid it floats on, for <see cref="VoxelSupport.Liquid" /> (lily pads: Water).</summary>
+        [Tooltip("The liquid it floats on (support Liquid)")]
+        public Voxel floatsOn;
+
+        /// <summary>
+        ///     The same voxel turned the same way, right above, holds it as well (vines hanging free under a vine). A click on
+        ///     it with the same voxel adds one at the lower end.
+        /// </summary>
+        [Tooltip("Also held by the same voxel right above it (vines)")]
+        public bool hangsOnItself;
+
+        /// <summary>
+        ///     Makes this voxel the repeating middle of a stacked plant: the piece at the free end. The plant is one
+        ///     inventory entry under this voxel's name, and the game picks the piece for each cell from the plant's length
+        ///     (<see cref="Registry.VoxelPlantTable.PieceAt" />). The pieces take <see cref="support" /> and
+        ///     <see cref="holdsOn" /> from this voxel; they need the same facing, top/bottom toggle and liquid.
+        /// </summary>
+        [Tooltip("Stacked plant: the piece at the free end; this voxel is the repeating middle. Empty = not stacked")]
+        public Voxel stackTip;
+
+        /// <summary>The piece right behind the tip of a stacked plant, from a length of two; empty for none.</summary>
+        [Tooltip("Stacked plant: the piece right behind the tip (from length 2); empty for none")]
+        public Voxel stackNeck;
+
+        /// <summary>
+        ///     The piece at the holding end of a stacked plant, once tip and neck have their cells (a length of three with a
+        ///     neck, two without); empty for none.
+        /// </summary>
+        [Tooltip("Stacked plant: the piece at the holding end, once tip and neck are there; empty for none")]
+        public Voxel stackRoot;
+
         /// <summary>The most heights a layered voxel can have (eight layers of 2/16 fill a block).</summary>
         public const int MaxLayers = 8;
 
