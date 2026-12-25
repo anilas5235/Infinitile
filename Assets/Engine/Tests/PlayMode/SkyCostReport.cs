@@ -106,7 +106,8 @@ namespace Engine.Tests.PlayMode{
                         ? "no GPU times"
                         : $"{Median(passTimes) / CameraCount:0.0000} ms per {Width}x{Height} view";
                     lines.Add($"{name}: GPU cloud pass {own} ({passTimes.Count} frames, {CameraCount} views each); " +
-                              $"whole frame with clouds {Median(on):0.000} ms, without {Median(off):0.000} ms");
+                              $"whole frame with clouds {Median(on):0.000} ms, without {Median(off):0.000} ms; " +
+                              $"p95 with {Percentile(on, 0.95):0.000} ms, without {Percentile(off, 0.95):0.000} ms");
                 }
             }
             finally{
@@ -139,10 +140,16 @@ namespace Engine.Tests.PlayMode{
         }
 
         private static double Median(List<double> values){
+            return Percentile(values, 0.5);
+        }
+
+        /// <summary>The value below which the share <paramref name="p" /> of the values lies, between two of them.</summary>
+        private static double Percentile(List<double> values, double p){
             var sorted = new List<double>(values);
             sorted.Sort();
-            int mid = sorted.Count / 2;
-            return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            double at = p * (sorted.Count - 1);
+            int low = (int)at, high = System.Math.Min(low + 1, sorted.Count - 1);
+            return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
         }
     }
 }
