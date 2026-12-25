@@ -151,6 +151,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         ///     NestedSpline MonotoneCubic): values that are splines themselves give their tangents per lane.
         /// </summary>
         public const int Monotone = 2;
+
+        /// <summary>
+        ///     <see cref="Monotone" /> with constant values only: the compiler works the tangents out once and the points
+        ///     hold them as derivatives. The same values bit for bit; like a monotone segment, one never leaves the hull of its two values.
+        /// </summary>
+        public const int MonotoneFixed = 3;
     }
 
     /// <summary>
@@ -361,6 +367,17 @@ namespace Engine.Scripts.WorldGen.Graph{
                 // The surface lies in −64…350, so neither difference passes 414.
                 Slope => new GraphBounds(0f, 104f),
                 _ => new GraphBounds(0f, 0f)
+            };
+        }
+
+        /// <summary>
+        ///     True for a channel only the features fill, so it holds its <see cref="Neutral" /> value in a chunk without a
+        ///     feature's shape. A channel not listed here counts as filled everywhere: the surface rules keep testing it.
+        /// </summary>
+        public static bool IsFeature(int channel){
+            return channel switch{
+                Cone or Crater or Add or Weight or Distance or Activity or Land or Ribbon or Lava or Kind or Field => true,
+                _ => false
             };
         }
 

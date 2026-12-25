@@ -247,7 +247,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Y = top, RunTop = top, DepthAbove = 0, DepthBelow = runBelow, WaterDepth = math.max(0, waterLevel - (top + 1)), Sky = true
             };
             SurfaceWorkCounters counters = default;
-            return rules.Actions[Walk(rules, worldGen, rules.Biomes[at.Biome].Root, ref col, ref b, v, waterLevel, ref counters)];
+            return rules.Actions[Walk(rules, worldGen, Root(rules, rules.Biomes[at.Biome], b.FeatureNodes, v.Sky, v.WaterDepth), ref col, ref b, v, waterLevel, ref counters)];
         }
 
         /// <summary>
@@ -309,7 +309,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int below = 0;
             while (below <= br.RBelow && floor - below - 1 >= 0 && solid[floor - below - 1] == 1) below++;
             Voxel v = new(){ Y = floor, RunTop = floor, DepthAbove = 0, DepthBelow = below, WaterDepth = depth, Sky = true };
-            SurfaceAction a = rules.Actions[Walk(rules, worldGen, br.Root, ref col, ref b, v, waterLevel, ref counters)];
+            SurfaceAction a = rules.Actions[Walk(rules, worldGen, Root(rules, br, b.FeatureNodes, v.Sky, v.WaterDepth), ref col, ref b, v, waterLevel, ref counters)];
             if (a.Kind != RuleActionKind.Block) return;
             column[floor] = a.Block;
             if (a.Cover != 0 && column[floor + 1] == 0) column[floor + 1] = CoverFor(rules, a, ref col, ref b, floor);
@@ -416,20 +416,36 @@ namespace Engine.Scripts.WorldGen.Density{
             return false;
         }
 
+        /// <summary>
+        ///     The full graph's root for a run: the plain root of its sky and water where the chunk has no feature's shape
+        ///     (<paramref name="featureNodes" /> 0, AD-345), else the root with every test. All give the same action.
+        /// </summary>
+        internal static int Root(in SurfaceRules rules, in BiomeRules br, int featureNodes, bool sky, int waterDepth){
+            if (featureNodes != 0 || rules.FullEvaluation) return br.Root;
+            if (!sky) return br.PlainCovered;
+            return waterDepth > 0 ? br.PlainWet : br.PlainDry;
+        }
+
+        /// <summary>The interior graph's root: the plain one where the chunk has no feature's shape.</summary>
+        internal static int InteriorRoot(in BiomeRules br, int featureNodes){
+            return featureNodes != 0 ? br.Interior : br.PlainInterior;
+        }
+
         /// <summary>The voxels of one solid run: full graph near its top and bottom, the interior plan between.</summary>
         private static void Fill(in SurfaceRules rules, in WorldGenConfig worldGen, in BiomeRules br, ref Column col, ref DensityChunkBuffers b, Voxel v,
             int top, int bottom, ushort* column, ushort keep, int waterLevel, ref SurfaceWorkCounters counters){
             int fullTop = rules.FullEvaluation ? bottom : math.max(bottom, top - br.RAbove);
             int fullBottom = rules.FullEvaluation ? bottom - 1 : math.min(fullTop - 1, bottom + br.RBelow);
+            int root = Root(rules, br, b.FeatureNodes, v.Sky, v.WaterDepth);
             for (int y = top; y >= fullTop; y--){
-                SurfaceAction a = rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)];
+                SurfaceAction a = rules.Actions[Full(rules, worldGen, root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)];
                 column[y] = Emit(a, keep);
                 // The top's cover (a snow layer) goes on the open voxel above it when that is air.
                 if (y == top && a.Cover != 0 && top + 1 < H && column[top + 1] == 0) column[top + 1] = CoverFor(rules, a, ref col, ref b, top);
             }
 
             for (int y = bottom; y <= fullBottom; y++)
-                column[y] = Emit(rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)], keep);
+                column[y] = Emit(rules.Actions[Full(rules, worldGen, root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)], keep);
 
             int lo = fullBottom + 1, hi = fullTop - 1;
             if (lo > hi) return;
@@ -437,12 +453,13 @@ namespace Engine.Scripts.WorldGen.Density{
             if (col.RangeCount < 0) PlanRanges(rules, br, ref col, ref b);
             v.DepthAbove = int.MaxValue / 2;
             v.DepthBelow = int.MaxValue / 2;
+            int interior = InteriorRoot(br, b.FeatureNodes);
             for (int r = 0; r < col.RangeCount; r++){
                 int from = math.max(lo, col.RangeLow[r]), until = math.min(hi, col.RangeLow[r + 1] - 1);
                 if (from > until) continue;
                 if (col.RangeAction[r] < 0){
                     v.Y = from;
-                    col.RangeAction[r] = Walk(rules, worldGen, br.Interior, ref col, ref b, v, waterLevel, ref counters);
+                    col.RangeAction[r] = Walk(rules, worldGen, interior, ref col, ref b, v, waterLevel, ref counters);
                     counters.InteriorRanges++;
                 }
 

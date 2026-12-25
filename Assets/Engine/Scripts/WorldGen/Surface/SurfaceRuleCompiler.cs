@@ -53,6 +53,11 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///             <see cref="SurfaceRules.MaxInteriorThresholds" /> thresholds, is an error.
     ///         </item>
     ///         <item>
+    ///             The plain roots (AD-345): in a chunk without a feature's shape every feature channel is neutral, and a run
+    ///             knows whether it is the top one and whether water lies on it. The same rules compile once more for each of
+    ///             these cases with the known tests folded, so a voxel skips the rules that cannot apply.
+    ///         </item>
+    ///         <item>
     ///             Errors: unknown biomes, blocks, slots and graph outputs, duplicate rule names, stone depth bounds
     ///             above <see cref="SurfaceRules.MaxDepthBound" />, Warnings: a rule after an
     ///             unconditional rule, a never-snow biome whose box reaches snow temperatures, ice warmer than snow
@@ -112,6 +117,13 @@ namespace Engine.Scripts.WorldGen.Surface{
             /// <summary>R_above of the biome being compiled: the delta_down margin reaches that much further (§7.4, §7.6).</summary>
             private int _reach;
             private bool _interior;
+
+            /// <summary>Compiling for a chunk without a feature's shape: tests on a feature channel fold to its neutral value.</summary>
+            private bool _plain;
+
+            /// <summary>What is known of the run: whether it is the top one, and whether water lies on it; null when only the voxel knows.</summary>
+            private bool? _sky, _wet;
+
             private bool _needsTemperature;
             private SurfaceAction _iceSnowCover;
 
@@ -142,12 +154,16 @@ namespace Engine.Scripts.WorldGen.Surface{
                     int root = CompileList(list, -1);
                     _interior = true;
                     int interior = CompileList(list, -1);
+                    _plain = true;
+                    int plainInterior = CompileList(list, -1);
                     _interior = false;
+                    int dry = CompileRun(list, true, false), wet = CompileRun(list, true, true), covered = CompileRun(list, false, null);
+                    _plain = false;
                     int start = _thresholds.Count;
                     CheckInterior(interior, start);
                     _biomes[id] = new BiomeRules{
                         Root = root, Interior = interior, RAbove = above, RBelow = below, ThresholdStart = start, ThresholdCount = _thresholds.Count - start,
-                        HasRules = 1
+                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1
                     };
                     FullNodes[id] = Reachable(root).Count;
                 }
@@ -189,6 +205,16 @@ namespace Engine.Scripts.WorldGen.Surface{
             }
 
             // --- Compilation --------------------------------------------------------------------------------------------
+
+            /// <summary>The full graph of <paramref name="rules" /> for runs whose sky and water are known.</summary>
+            private int CompileRun(List<SurfaceRule> rules, bool? sky, bool? wet){
+                _sky = sky;
+                _wet = wet;
+                int root = CompileList(rules, -1);
+                _sky = null;
+                _wet = null;
+                return root;
+            }
 
             private int CompileList(List<SurfaceRule> rules, int fail){
                 int next = fail;
@@ -249,6 +275,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.YAtLeast,
                             Int(new ColumnIntDef{ Kind = ColumnIntKind.AbovePreliminary, A = p.DeltaDown ? _reach : p.Margin, B = p.DeltaDown ? 1f : 0f, Output = -1 }), 0, t, f, rule);
                     case WaterDepthCondition w:
+                        if (_wet == false) return w.Min <= 0 && w.Max >= 0 ? t : f;
+                        if (_wet == true && w.Max <= 0) return f;
                         return Leaf(RuleNodeKind.WaterDepth, w.Min, w.Max, t, f, rule);
                     case TemperatureCondition temperature: {
                         _needsTemperature = true;
@@ -270,6 +298,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                             Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.NearWater, A = near.Distance > 0 ? near.Distance : _set.Climate.NearWaterDistance }), 0, t, f,
                             rule);
                     case SkyOpenCondition:
+                        if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);
                     case FrozenRiverCondition:
                         // Without river ice (riverIceTemperature unset) no column is in a frozen river.
@@ -279,6 +308,11 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.FrozenRiver }), 0, t, f, rule);
                     case NoiseCondition n: {
                         int density = Array.IndexOf(DensityNames, n.Name);
+                        if (_plain && density < 0 && n.Wobble == null && FeatureChannel(n.Name) is var channel and >= 0){
+                            float neutral = GraphInputs.Neutral(channel);
+                            return neutral >= n.Min && neutral < n.Max ? t : f;
+                        }
+
                         ColumnFlagDef def = density >= 0
                             ? new ColumnFlagDef{ Kind = ColumnFlagKind.Density, A = n.Min, B = n.Max, Output = density }
                             : n.Wobble != null
@@ -456,6 +490,17 @@ namespace Engine.Scripts.WorldGen.Surface{
                 _outputs.Add(new RuleOutput{ Column = o.PerColumn ? o.ColumnOutput : -1, Lattice = o.LatticeValue });
                 _outputIndex[name] = _outputs.Count - 1;
                 return _outputs.Count - 1;
+            }
+
+            /// <summary>
+            ///     The feature channel an output is, exactly and without any operation on it; −1 for every other output. The
+            ///     slope channel is none: P1 fills it in every chunk.
+            /// </summary>
+            private int FeatureChannel(string name){
+                GraphOutputInfo o = _graph?.Output(name);
+                if (o == null || o.ReferenceNode < 0) return -1;
+                GraphNode node = _graph.ReferenceNodes[o.ReferenceNode];
+                return node.Op == GraphOp.Input && GraphInputs.IsFeature(node.Aux) ? node.Aux : -1;
             }
 
             private float WobbleBound(string name){

@@ -97,8 +97,9 @@ namespace Engine.Scripts.WorldGen.Graph{
         ///     A spline at coordinate <paramref name="c" />: the first value below the first location, the last value
         ///     at or above the last one, and in between the cubic segment
         ///     v = lerp(v0, v1, t) + t (1 − t) lerp(g, h, t) with g = d0·span − Δ and h = Δ − d1·span (linear: the
-        ///     plain lerp). The derivatives d are the points' fixed ones, or for <see cref="SplineMode.Monotone" />
-        ///     the Fritsch–Carlson tangents of each lane's values. <paramref name="values" /> holds each point's value
+        ///     plain lerp). The derivatives d are the points' fixed ones (<see cref="SplineMode.Cubic" />,
+        ///     <see cref="SplineMode.MonotoneFixed" />), or for <see cref="SplineMode.Monotone" /> the Fritsch–Carlson tangents
+        ///     of each lane's values. <paramref name="values" /> holds each point's value
         ///     on the four lanes and has <see cref="SplineScratch" /> rows.
         /// </summary>
         public static float4 Spline(float4 c, SplinePoint* points, float4* values, int count, int mode){
@@ -128,11 +129,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         }
 
         /// <summary>
-        ///     Fritsch–Carlson tangents per lane, the same steps as NestedSpline (v1) and the compile-time derivation
-        ///     for constant values: secants, averaged where they agree in sign, then the limiter over every segment in
-        ///     order (limiting segment k changes the tangent segment k + 1 starts with).
+        ///     Fritsch–Carlson tangents per lane, the same steps as NestedSpline (v1): secants, averaged where they agree in
+        ///     sign, then the limiter over every segment in order (limiting segment k changes the tangent segment k + 1 starts
+        ///     with). The compile-time derivation for constant values runs this method too, so stored tangents equal run-time
+        ///     ones bit for bit.
         /// </summary>
-        private static void MonotoneTangents(SplinePoint* points, float4* values, int count, float4* secants, float4* m){
+        internal static void MonotoneTangents(SplinePoint* points, float4* values, int count, float4* secants, float4* m){
             for (int k = 0; k < count - 1; k++) secants[k] = (values[k + 1] - values[k]) / points[k].Span;
             m[0] = secants[0];
             for (int k = 1; k < count - 1; k++)

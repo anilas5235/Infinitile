@@ -271,15 +271,19 @@ namespace Engine.Scripts.WorldGen.Graph{
 
                         if (n.Op == GraphOp.Spline){
                             SplineInfo s = _ir.Splines[n.Aux];
-                            int start = _points.Count;
+                            List<SplinePoint> points = new();
+                            bool fixedValues = true;
                             for (int k = 0; k < s.PointCount; k++){
                                 SplinePoint p = preparedPoints[s.PointStart + k];
-                                if (p.Value >= 0) p.Value = map[p.Value];
-                                _points.Add(p);
+                                if (p.Value >= 0){
+                                    fixedValues &= constant[p.Value] != 0;
+                                    p.Value = map[p.Value];
+                                }
+
+                                points.Add(p);
                             }
 
-                            n.Aux = _splines.Count;
-                            _splines.Add(new SplineInfo{ PointStart = start, PointCount = s.PointCount, Mode = s.Mode });
+                            n.Aux = SplineIndex(points, s.Mode == SplineMode.Monotone && fixedValues ? SplineMode.MonotoneFixed : s.Mode);
                         }
 
                         if (n.Op is GraphOp.Add or GraphOp.Mul && n.A > n.B) (n.A, n.B) = (n.B, n.A);
@@ -303,6 +307,26 @@ namespace Engine.Scripts.WorldGen.Graph{
                     ResolvedOutput output = _ir.Outputs[o];
                     _foldedOutputs.Add(map[output.Node]);
                 }
+            }
+
+            /// <summary>The folded spline with these points and this mode, added when there is none: equal curves share one, so equal spline nodes merge.</summary>
+            private int SplineIndex(List<SplinePoint> points, int mode){
+                for (int i = 0; i < _splines.Count; i++){
+                    SplineInfo s = _splines[i];
+                    if (s.Mode != mode || s.PointCount != points.Count) continue;
+                    bool same = true;
+                    for (int k = 0; k < points.Count && same; k++) same = SamePoint(_points[s.PointStart + k], points[k]);
+                    if (same) return i;
+                }
+
+                _splines.Add(new SplineInfo{ PointStart = _points.Count, PointCount = points.Count, Mode = mode });
+                _points.AddRange(points);
+                return _splines.Count - 1;
+            }
+
+            private static bool SamePoint(in SplinePoint a, in SplinePoint b){
+                return a.Value == b.Value && a.HasDerivative == b.HasDerivative && Bits(a.Location) == Bits(b.Location) && Bits(a.Derivative) == Bits(b.Derivative) &&
+                       Bits(a.Constant) == Bits(b.Constant) && Bits(a.Span) == Bits(b.Span) && Bits(a.InverseSpan) == Bits(b.InverseSpan);
             }
 
             private readonly List<int> _foldedOutputs = new();
