@@ -20,11 +20,12 @@ namespace Engine.Tests.EditMode{
         private static readonly int3[] Walls = { new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1) }, Nowhere = { };
         private static readonly int3[] Faces = Walls.Concat(FloorAndCeiling).ToArray();
 
-        /// <summary>Entries, the faces of a block they go on, the blocks, and whether they live in water (never in air) or in air.</summary>
-        private static readonly (string names, int3[] faces, VoxelHolder on, bool water)[] Rows = {
+        /// <summary>Entries, the faces of a block they go on, the blocks, and whether they live in water, in air, or in both (null).</summary>
+        private static readonly (string names, int3[] faces, VoxelHolder on, bool? water)[] Rows = {
             ("GrassFSwamp FlowersBlue FlowersRed FlowersYellow PinkPetals WheatStage1", Floor, Soil, false),
             ("GrassF GrassFDead GrassFDry Flowers DeadBush", Floor, Soil | Sand, false),
             ("Fern Reeds", Floor, Soil | Sand | Rock, false),
+            ("ReedsTall", Floor, Seabed, null),
             ("MushroomBrown MushroomRed MushroomTan", Floor, Soil | Rock | Wood, false),
             ("Cactus", Floor, Sand, false),
             ("MossCarpet", Floor, AnyBlock | Leaves, false),
@@ -62,6 +63,7 @@ namespace Engine.Tests.EditMode{
         private static string FirstPiece(string plant){
             return plant switch{
                 "Kelp" => "KelpTop",
+                "ReedsTall" => "ReedsTallTop",
                 "PointedDripstone" or "PointedBasalt" or "Icicle" or "HangingMoss" => plant + "Tip",
                 _ => plant
             };
@@ -92,7 +94,7 @@ namespace Engine.Tests.EditMode{
 
         [TestCaseSource(nameof(Names))]
         public void Placed_OnEveryBlock_OnEveryFace_InAirAndInWater(string plant){
-            (string _, int3[] faces, VoxelHolder on, bool inWater) = Rows.First(r => r.names.Split(' ').Contains(plant));
+            (string _, int3[] faces, VoxelHolder on, bool? inWater) = Rows.First(r => r.names.Split(' ').Contains(plant));
             int3 block = new(8, 72, 8);
             List<string> wrong = new();
             foreach ((string ground, VoxelHolder kind) in Blocks)
@@ -102,7 +104,7 @@ namespace Engine.Tests.EditMode{
                 string empty = water ? "Water" : "", at = $"{plant} on {ground}, face {face}, in {(water ? "water" : "air")}: ";
                 Set(block, ground);
                 Set(cell, water ? "Water" : null);
-                bool expected = (on & kind) != 0 && water == inWater && faces.Any(f => f.Equals(face));
+                bool expected = (on & kind) != 0 && water == (inWater ?? water) && faces.Any(f => f.Equals(face));
                 if (Click(plant, block, face) != expected){
                     wrong.Add(at + (expected ? "refused" : $"placed {At(cell)}"));
                 }
@@ -158,7 +160,7 @@ namespace Engine.Tests.EditMode{
         [TestCaseSource(nameof(Stages))]
         public void ClicksOnAPlantOfStages_MakeItLarger_UntilItIsGrown(string chain){
             string[] stages = chain.Split(' ');
-            bool water = Rows.First(r => r.names.Split(' ').Contains(stages[0])).water;
+            bool water = Rows.First(r => r.names.Split(' ').Contains(stages[0])).water == true;
             string mark = water ? "~" : "", empty = water ? "Water" : "";
             int3 block = new(8, 72, 8), cell = block + Up;
             Set(block, "Dirt");

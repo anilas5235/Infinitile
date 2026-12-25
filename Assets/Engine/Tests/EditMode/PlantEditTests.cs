@@ -156,6 +156,21 @@ namespace Engine.Tests.EditMode{
 
         // ── Simple plants ────────────────────────────────────────────────────
 
+        [Test]
+        public void TallReeds_GrowOutOfTheWater_AndLeaveItWhenCut(){
+            int3 bed = new(8, 72, 8), root = bed + Up;
+            Set(bed, "Dirt");
+            FillWater(root, 2);
+            Assert.IsTrue(Click("ReedsTall", bed, Up));
+            Assert.AreEqual("ReedsTallTop~", At(root));
+            for (int i = 0; i < 3; i++) Assert.IsTrue(Click("ReedsTall", root, Up), "a click on it adds a piece at the top");
+            CollectionAssert.AreEqual(new[]{ "ReedsTall~", "ReedsTall~", "ReedsTall", "ReedsTallTop" }, Column(root, Up, 4));
+            Break(root + Up * 2);
+            CollectionAssert.AreEqual(new[]{ "ReedsTall~", "ReedsTallTop~", "", "" }, Column(root, Up, 4));
+            Break(bed);
+            CollectionAssert.AreEqual(new[]{ "Water", "Water", "", "" }, Column(root, Up, 4));
+        }
+
         [TestCase("GrassF", "Grass", "Stone")]
         [TestCase("FlowersRed", "Dirt", "BrickRed")]
         [TestCase("DeadBush", "Sand", "Stone")]
