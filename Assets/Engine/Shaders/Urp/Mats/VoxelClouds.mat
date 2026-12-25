@@ -29,10 +29,17 @@ Material:
     - _CellSize: 12
     - _FadeEnd: 1200
     - _FadeStart: 600
+    - _FootShade: 0.88
     - _Height: 300
     - _Speed: 0.6
-    - _Thickness: 4
+    - _Step: 6
+    - _VeilAlpha: 0.17
+    - _VeilCellSize: 16
+    - _VeilFadeEnd: 2200
+    - _VeilFadeStart: 900
+    - _VeilHeight: 460
+    - _VeilSpeed: 0.3
     m_Colors:
-    - _FaceShade: {r: 1, g: 0.72, b: 0.9, a: 0.82}
+    - _FaceShade: {r: 1, g: 0.64, b: 0.92, a: 0.87}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

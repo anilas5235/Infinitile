@@ -1,23 +1,32 @@
 Shader "Engine/VoxelClouds"
 {
-    // Blocky clouds: a layer of square cells `_CellSize` blocks wide and `_Thickness` blocks thick at `_Height`, the
-    // cells from a tiling cloud map (VoxelClouds.CreateMap, one texel per cell). A full-screen pass right after the
-    // skybox (VoxelGlassFeature, LightMode VoxelClouds) marches each pixel's ray through the layer cell by cell (2D
-    // DDA) and shades the face it hits like a voxel face. Where a cloud is at least half opaque and in front of the
-    // terrain it writes its depth, so every transparent drawn later (water, glass) sorts against it: one behind the
-    // cloud is hidden, one in front blends over it. Terrain in front hides a cloud only as far as the terrain is not fogged, so fully fogged
-    // terrain shows the clouds behind it like the sky. The colour comes from the sky material
-    // (_VoxelCloudColor, SkyPalette); the clouds fade out between _FadeStart and _FadeEnd blocks away.
+    // Blocky clouds in two layers. The heap clouds stand on `_Height` with a flat underside and rise in steps of
+    // `_Step` blocks, each square cell `_CellSize` blocks wide with its own number of steps. The veil is a thin sheet at
+    // `_VeilHeight`. Both come from a tiling cloud map (VoxelClouds.CreateMap, one texel per cell). A full-screen pass
+    // right after the skybox (VoxelGlassFeature, LightMode VoxelClouds) marches each pixel's ray through the heap clouds
+    // cell by cell (2D DDA), shades the face it hits like a voxel face, and looks the veil up where the ray meets its
+    // height. Where a heap cloud is at least half opaque and in front of the terrain it writes its depth, so every
+    // transparent drawn later (water, glass) sorts against it: one behind the cloud is hidden, one in front blends over
+    // it. Terrain in front hides a cloud only as far as the terrain is not fogged, so fully fogged terrain shows the
+    // clouds behind it like the sky. The colour comes from the sky material (_VoxelCloudColor, SkyPalette); the clouds
+    // fade out between _FadeStart and _FadeEnd blocks away, the veil between _VeilFadeStart and _VeilFadeEnd.
     Properties
     {
-        _Height ("Bottom height (y)", Float) = 300
-        _Thickness ("Thickness (blocks)", Range(1, 16)) = 4
+        _Height ("Underside height (y)", Float) = 300
+        _Step ("Height of one step (blocks)", Range(1, 16)) = 6
         _CellSize ("Cell size (blocks)", Range(2, 32)) = 12
         _Speed ("Drift (blocks per second, +x)", Range(0, 8)) = 0.6
         _Alpha ("Opacity", Range(0, 1)) = 0.8
         _FadeStart ("Fade start (horizontal blocks)", Float) = 600
         _FadeEnd ("Fade end (horizontal blocks)", Float) = 1200
-        _FaceShade ("Face shade: top, bottom, x sides, z sides", Vector) = (1, 0.72, 0.9, 0.82)
+        _FaceShade ("Face shade: top, underside, x sides, z sides", Vector) = (1, 0.64, 0.92, 0.87)
+        _FootShade ("Shade of the sides at the underside", Range(0, 1)) = 0.88
+        _VeilHeight ("Veil: height (y)", Float) = 460
+        _VeilCellSize ("Veil: cell size (blocks)", Range(2, 64)) = 16
+        _VeilSpeed ("Veil: drift (blocks per second, +x)", Range(0, 8)) = 0.3
+        _VeilAlpha ("Veil: opacity, 0 = no veil", Range(0, 1)) = 0.17
+        _VeilFadeStart ("Veil: fade start (horizontal blocks)", Float) = 900
+        _VeilFadeEnd ("Veil: fade end (horizontal blocks)", Float) = 2200
     }
 
     SubShader
@@ -51,24 +60,38 @@ Shader "Engine/VoxelClouds"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Height;
-                float _Thickness;
+                float _Step;
                 float _CellSize;
                 float _Speed;
                 float _Alpha;
                 float _FadeStart;
                 float _FadeEnd;
                 float4 _FaceShade;
+                float _FootShade;
+                float _VeilHeight;
+                float _VeilCellSize;
+                float _VeilSpeed;
+                float _VeilAlpha;
+                float _VeilFadeStart;
+                float _VeilFadeEnd;
             CBUFFER_END
 
-            // one texel per cell, > 0.5 = cloud, a power-of-two square (VoxelClouds.CreateMap, a global)
+            // One texel per cell, a power-of-two square (VoxelClouds.CreateMap, a global): red = steps of the heap cloud,
+            // 0 = clear, green > 0.5 = veil
             TEXTURE2D(_VoxelCloudMap);
 
             // linear cloud colour of the time of day (SkyPalette)
             float4 _VoxelCloudColor;
 
-            // Cells walked at most per pixel. A ray crosses the 4-block layer in a few cells unless the camera is near
-            // its height, and those long grazing rays are faded out anyway.
-            static const int MAX_CELLS = 64;
+            // Cells walked at most per pixel: the longest way inside the layer up to the fade end, for a camera at the
+            // height of the clouds. Most rays leave the layer or hit after a few.
+            static const int MAX_CELLS = 128;
+
+            // Steps of the highest cloud (VoxelClouds.MaxLevel)
+            static const int MAX_LEVEL = 7;
+
+            // Shade of the veil, between the top and the sides of a heap cloud
+            static const float VEIL_SHADE = 0.95f;
 
             struct Varyings
             {
@@ -84,11 +107,12 @@ Shader "Engine/VoxelClouds"
                 return o;
             }
 
-            bool cloud_cell(int2 cell)
+            // Texel of a map cell; the map repeats
+            float2 cloud_texel(int2 cell)
             {
                 uint w, h;
                 _VoxelCloudMap.GetDimensions(w, h);
-                return LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & int2(w - 1, h - 1))).r > 0.5f;
+                return LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & int2(w - 1, h - 1))).rg;
             }
 
             // Opacity from which a cloud writes its depth
@@ -110,61 +134,101 @@ Shader "Engine/VoxelClouds"
                 #endif
             }
 
+            // First heap cloud on a ray: its distance, < 0 = none, and the shade of the face hit
+            struct CloudHit
+            {
+                float t;
+                float shade;
+            };
+
+            CloudHit heap_cloud(float3 origin, float3 dir, float h)
+            {
+                CloudHit hit;
+                hit.t = -1.0f;
+                hit.shade = 1.0f;
+
+                // --- the ray's span inside the layer ---
+                const float layer = _Step * MAX_LEVEL;
+                float t_enter = 0.0f, t_exit = 1e7f;
+                if (abs(dir.y) < 1e-5f)
+                {
+                    if (origin.y < _Height || origin.y > _Height + layer) return hit;
+                }
+                else
+                {
+                    const float ta = (_Height - origin.y) / dir.y;
+                    const float tb = (_Height + layer - origin.y) / dir.y;
+                    t_enter = max(min(ta, tb), 0.0f);
+                    t_exit = max(ta, tb);
+                }
+                t_exit = min(t_exit, _FadeEnd / h);
+                if (t_exit <= t_enter) return hit;
+
+                // --- walk the cells (2D DDA in cell units, the map drifting along +x) ---
+                const float2 p = (origin.xz + dir.xz * t_enter - float2(_Time.y * _Speed, 0.0f)) / _CellSize;
+                int2 cell = (int2)floor(p);
+                const int2 step_dir = int2(dir.x >= 0.0f ? 1 : -1, dir.z >= 0.0f ? 1 : -1);
+                const float2 t_delta = _CellSize / max(abs(dir.xz), 1e-6f);
+                float2 t_max = t_enter + abs(float2(cell + max(step_dir, 0)) - p) * t_delta;
+                float t = t_enter;
+                float side = -1.0f; // shade of the side the ray came in through, < 0 in the first cell
+                [loop]
+                for (int i = 0; i < MAX_CELLS; i++)
+                {
+                    const float t_next = min(t_max.x, t_max.y);
+                    const float top = floor(cloud_texel(cell).r * 255.0f + 0.5f) * _Step;
+                    if (top > 0.0f)
+                    {
+                        const float y = origin.y + dir.y * t - _Height;
+                        if (y < top)
+                        {
+                            hit.t = t;
+                            // first cell: through the underside, or the camera is inside; from the shade of the underside
+                            // to that of the top with the height
+                            hit.shade = side < 0.0f ? lerp(_FaceShade.y, _FaceShade.x, saturate(y / top))
+                                : side * lerp(_FootShade, 1.0f, saturate(1.6f * y / layer));
+                            return hit;
+                        }
+                        // over the cloud: down onto its top before the ray leaves the cell
+                        const float t_top = dir.y < 0.0f ? (_Height + top - origin.y) / dir.y : 1e8f;
+                        if (t_top <= min(t_next, t_exit))
+                        {
+                            hit.t = max(t_top, t);
+                            hit.shade = _FaceShade.x;
+                            return hit;
+                        }
+                    }
+                    t = t_next;
+                    if (t > t_exit) return hit;
+                    if (t_max.x < t_max.y) { t_max.x += t_delta.x; cell.x += step_dir.x; side = _FaceShade.z; }
+                    else { t_max.y += t_delta.y; cell.y += step_dir.y; side = _FaceShade.w; }
+                }
+                return hit;
+            }
+
+            // Distance to the veil on a ray, < 0 = none
+            float veil(float3 origin, float3 dir, float h)
+            {
+                const float t = abs(dir.y) < 1e-5f ? -1.0f : (_VeilHeight - origin.y) / dir.y;
+                if (_VeilAlpha <= 0.0f || t <= 0.0f || t * h >= _VeilFadeEnd) return -1.0f;
+                const float2 p = origin.xz + dir.xz * t - float2(_Time.y * _VeilSpeed, 0.0f);
+                return cloud_texel((int2)floor(p / _VeilCellSize)).g > 0.5f ? t : -1.0f;
+            }
+
             half4 frag(Varyings IN, out float depth : SV_Depth) : SV_Target
             {
                 const float2 uv = GetNormalizedScreenSpaceUV(IN.positionCS);
                 const float3 origin = _WorldSpaceCameraPos;
                 const float3 far_point = ComputeWorldSpacePosition(uv, UNITY_RAW_FAR_CLIP_VALUE, UNITY_MATRIX_I_VP);
                 const float3 dir = normalize(far_point - origin);
+                const float h = max(length(dir.xz), 1e-5f); // horizontal distance per unit of t
 
-                // --- the ray's span inside the layer ---
-                const float y0 = _Height, y1 = _Height + _Thickness;
-                float t_enter, t_exit;
-                if (abs(dir.y) < 1e-5f)
-                {
-                    if (origin.y < y0 || origin.y > y1) discard;
-                    t_enter = 0.0f;
-                    t_exit = 1e7f;
-                }
-                else
-                {
-                    const float ta = (y0 - origin.y) / dir.y;
-                    const float tb = (y1 - origin.y) / dir.y;
-                    t_enter = max(min(ta, tb), 0.0f);
-                    t_exit = max(ta, tb);
-                }
-                // horizontal distance per unit of t
-                const float h = max(length(dir.xz), 1e-5f);
-                t_exit = min(t_exit, _FadeEnd / h);
-                if (t_exit <= t_enter) discard;
+                const CloudHit cloud = heap_cloud(origin, dir, h);
+                const float veil_t = veil(origin, dir, h);
+                if (cloud.t < 0.0f && veil_t < 0.0f) discard;
 
-                // --- walk the cells (2D DDA in cell units, the map drifting along +x) ---
-                const float2 drift = float2(_Time.y * _Speed, 0.0f);
-                const float2 p = (origin.xz + dir.xz * t_enter - drift) / _CellSize;
-                int2 cell = (int2)floor(p);
-                const float2 rd = dir.xz;
-                const int2 step_dir = int2(rd.x >= 0.0f ? 1 : -1, rd.y >= 0.0f ? 1 : -1);
-                const float2 inv = 1.0f / max(abs(rd), 1e-6f);
-                const float2 t_delta = _CellSize * inv;
-                const float2 next_edge = float2(cell + max(step_dir, 0)) - p;
-                float2 t_max = t_enter + abs(next_edge) * _CellSize * inv;
-
-                float t = t_enter;
-                int axis = -1; // -1 entered through the top or bottom (or the camera is inside the cell)
-                bool hit = false;
-                [loop]
-                for (int i = 0; i < MAX_CELLS; i++)
-                {
-                    if (cloud_cell(cell)) { hit = true; break; }
-                    if (t_max.x < t_max.y) { t = t_max.x; t_max.x += t_delta.x; cell.x += step_dir.x; axis = 0; }
-                    else { t = t_max.y; t_max.y += t_delta.y; cell.y += step_dir.y; axis = 1; }
-                    if (t > t_exit) break;
-                }
-                if (!hit) discard;
-
-                // --- terrain in front hides the cloud as far as it is not fogged ---
-                float visible = 1.0f;
-                bool in_front = true;
+                // --- the terrain on this pixel ---
+                float scene_t = 1e8f, scene_fog = 1.0f;
                 const float buffer_depth = SampleSceneDepth(uv);
                 #if UNITY_REVERSED_Z
                 const float raw = buffer_depth;
@@ -174,24 +238,30 @@ Shader "Engine/VoxelClouds"
                 if (raw != UNITY_RAW_FAR_CLIP_VALUE)
                 {
                     const float3 scene = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
-                    if (dot(scene - origin, dir) < t)
-                    {
-                        visible = horizon_fog_amount(scene);
-                        in_front = false;
-                    }
+                    scene_t = dot(scene - origin, dir);
+                    scene_fog = horizon_fog_amount(scene);
                 }
 
-                // --- shade the face like a voxel face, fade with the horizontal distance ---
-                float shade;
-                if (axis < 0) shade = origin.y < y0 + 0.5f * _Thickness ? _FaceShade.y : _FaceShade.x;
-                else shade = axis == 0 ? _FaceShade.z : _FaceShade.w;
-                const float fade = 1.0f - smoothstep(_FadeStart, _FadeEnd, t * h);
-                const float alpha = _Alpha * fade * visible;
-                if (alpha <= 0.0f) discard;
+                // --- opacity: fades with the horizontal distance; terrain in front hides it as far as it is not fogged ---
+                float cloud_shown = 0.0f, veil_alpha = 0.0f;
+                if (cloud.t >= 0.0f)
+                    cloud_shown = (1.0f - smoothstep(_FadeStart, _FadeEnd, cloud.t * h)) * (scene_t < cloud.t ? scene_fog : 1.0f);
+                if (veil_t >= 0.0f)
+                    veil_alpha = _VeilAlpha * (1.0f - smoothstep(_VeilFadeStart, _VeilFadeEnd, veil_t * h)) *
+                        (scene_t < veil_t ? scene_fog : 1.0f);
+                float cloud_alpha = _Alpha * cloud_shown;
 
-                // --- depth: the cloud's where it is opaque enough and in front, else the terrain's unchanged ---
+                // --- depth: the heap cloud's where it is opaque enough and in front, else the terrain's unchanged ---
                 depth = buffer_depth;
-                if (in_front && alpha >= DEPTH_ALPHA) depth = cloud_depth(dir * t);
+                if (cloud_alpha >= DEPTH_ALPHA && cloud.t <= scene_t) depth = cloud_depth(dir * cloud.t);
+
+                // --- blend: a veil in front lies over the cloud, one behind does not shine through it ---
+                if (cloud.t < 0.0f || veil_t < cloud.t) cloud_alpha *= 1.0f - veil_alpha;
+                else veil_alpha *= 1.0f - cloud_shown;
+                const float alpha = cloud_alpha + veil_alpha;
+                if (alpha <= 0.0f) discard;
+                const float shade = (cloud.shade * cloud_alpha + VEIL_SHADE * veil_alpha) / alpha;
+
                 // the biome fog veils the clouds as it veils the sky behind them (AD-186)
                 return half4(lerp(_VoxelCloudColor.rgb * shade, biome_fog_color(), biome_fog_sky_veil(dir)), alpha);
             }
