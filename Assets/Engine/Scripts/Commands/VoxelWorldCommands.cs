@@ -15,7 +15,7 @@ namespace Engine.Scripts.Commands{
     ///     id (turned variants are placed from their base), reading and setting voxels, locating places, what the
     ///     generator put in a column, and building the world again.
     /// </summary>
-    public sealed class VoxelWorldCommands : ICommandWorld, ICommandLocator, ICommandWorldInfo, ICommandWorldControl{
+    public sealed class VoxelWorldCommands : ICommandWorld, ICommandPlants, ICommandLocator, ICommandWorldInfo, ICommandWorldControl{
         private int _indexedCount = -1;
         private VoxelNameIndex _voxels = new(System.Array.Empty<(ushort, string)>());
 
@@ -94,6 +94,72 @@ namespace Engine.Scripts.Commands{
         public void RefreshVoxels(Vector3Int min, Vector3Int max){
             VoxelWorld world = VoxelWorld.Instance;
             if (world) world.RefreshVoxels(new int3(min.x, min.y, min.z), new int3(max.x, max.y, max.z));
+        }
+
+        // ── Plants ───────────────────────────────────────────────────────────
+
+        private PlantEdit _plants;
+        private VoxelWorld _plantsOf;
+        private readonly List<(int3 bottom, int height, ushort id)> _beforeRuns = new();
+
+        private PlantEdit Plants(){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world || !DataImporter.Instance) return null;
+            if (_plants == null || _plantsOf != world){
+                _plants = world.CreatePlantEdit();
+                _plantsOf = world;
+            }
+
+            _plants.Clear();
+            _plants.Keep = null;
+            return _plants;
+        }
+
+        private static void CopyWrites(PlantEdit plants, List<VoxelWrite> writes){
+            foreach ((int3 cell, ushort id) in plants.Writes)
+                writes.Add(new VoxelWrite(new Vector3Int(cell.x, cell.y, cell.z), id));
+        }
+
+        public bool PlanVoxel(ushort id, Vector3Int cell, List<VoxelWrite> writes, out string error){
+            PlantEdit plants = Plants();
+            error = "There is no world.";
+            if (plants == null) return false;
+            error = "It needs something to hold on to there, and a water plant needs water.";
+            if (!plants.PlaceAt(id, ToInt3(cell))) return false;
+            CopyWrites(plants, writes);
+            error = null;
+            return true;
+        }
+
+        public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
+            PlantEdit plants = Plants();
+            return plants == null ? before.Count - first : PlanAfter(plants, before, first, count, keep, writes, _beforeRuns);
+        }
+
+        /// <summary>
+        ///     <see cref="ICommandPlants.PlanAfter" /> with a cleared <paramref name="plants" />; <paramref name="column" />
+        ///     is reused for the runs of a column.
+        /// </summary>
+        internal static int PlanAfter(PlantEdit plants, IReadOnlyList<VoxelRun> before, int first, int count,
+            System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes, List<(int3 bottom, int height, ushort id)> column){
+            if (keep != null) plants.Keep = (cell, id) => keep(new Vector3Int(cell.x, cell.y, cell.z), id);
+            int taken = 0;
+            while (taken < count && first + taken < before.Count){
+                // Only the runs of this column are needed
+                column.Clear();
+                Vector3Int bottom = before[first + taken].Bottom;
+                for (int i = first + taken; i < before.Count && before[i].Bottom.x == bottom.x && before[i].Bottom.z == bottom.z; i++)
+                    column.Add((ToInt3(before[i].Bottom), before[i].Height, before[i].Id));
+                taken += plants.Follow(column, 0);
+            }
+
+            CopyWrites(plants, writes);
+            return taken;
+        }
+
+        public bool SamePlant(ushort a, ushort b){
+            VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
+            return a == b || (registry != null && registry.EntryOf(a) == registry.EntryOf(b));
         }
 
         // ── Locate ───────────────────────────────────────────────────────────

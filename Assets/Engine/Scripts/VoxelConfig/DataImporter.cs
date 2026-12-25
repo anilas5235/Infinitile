@@ -123,6 +123,8 @@ namespace Engine.Scripts.VoxelConfig{
 
                     VoxelRegistry.Register(prefix, definition);
                 }
+
+                VoxelRegistry.RegisterPlants(package.plants);
             }
         }
 
