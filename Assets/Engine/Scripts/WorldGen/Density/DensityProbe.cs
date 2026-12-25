@@ -89,6 +89,9 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
         public NativeArray<short> FloraTop, RingHeights;
 
+        /// <summary>With <see cref="DensityProbe.RunFlora" />: the states of the columns beside the chunk (<see cref="SeamProbe.All{TPrograms}" />).</summary>
+        public NativeArray<byte> Seam;
+
         /// <summary>The cave biomes of the chunk's cells and the ring around it (from <see cref="DensityChunk.PassTerrain" />).</summary>
         public NativeArray<byte> CaveBiomeCells;
 
@@ -154,6 +157,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (RingRunBelow.IsCreated) RingRunBelow.Dispose();
             if (OwnRaw.IsCreated) OwnRaw.Dispose();
             if (RingCarved.IsCreated) RingCarved.Dispose();
+            if (Seam.IsCreated) Seam.Dispose();
             if (AirFromStore.IsCreated) AirFromStore.Dispose();
             if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
         }
@@ -259,7 +263,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 RingRunBelow = new NativeArray<byte>(FloraRing.Side * FloraRing.Side, Allocator.TempJob),
                 OwnRaw = new NativeArray<byte>(DensityLayout.Columns * FloraPass.ProbeDepth, Allocator.TempJob),
                 RingCarved = new NativeArray<byte>((DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) * (DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) *
-                                                   FloraPass.ProbeDepth, Allocator.TempJob)
+                                                   FloraPass.ProbeDepth, Allocator.TempJob),
+                Seam = new NativeArray<byte>(4 * DensityLayout.ChunkSize * SeamProbe.ProbeHeight, Allocator.TempJob)
             };
             return new DensityProbeJob<TPrograms>{
                 Terrain = terrain,
@@ -305,6 +310,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 RingRunBelow = result.RingRunBelow,
                 OwnRaw = result.OwnRaw,
                 RingCarved = result.RingCarved,
+                Seam = result.Seam,
                 Counters = new NativeArray<DensityWorkCounters>(1, Allocator.TempJob)
             };
         }
