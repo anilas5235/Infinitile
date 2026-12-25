@@ -576,7 +576,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The tubes' dress (DEC-584): dark and red scoria on the floors of all, glowing cracks only on the floors of an active
-        ///     volcano's, sulfur only on walls and ceilings of one that is not extinct, and tips that hang from rock with
+        ///     volcano's, with sulfur beside them, and tips that hang from rock with
         ///     three blocks of the tube under them. Without the cave dressing the tubes have their basalt alone.
         /// </summary>
         [Test]
@@ -625,7 +625,7 @@ namespace Engine.Tests.EditMode{
                 TestContext.WriteLine($"seed {seed} {Name(f)}: floor {string.Join(", ", floor)}; walls {string.Join(", ", wall)}; {tips} tips; in the air {string.Join(", ", inside)}");
                 Assert.IsTrue(floor.ContainsKey(_ids.Name(dark)) && floor.ContainsKey(_ids.Name(scoria)) && tips > 0, $"{Name(f)}: scoria and tips");
                 Assert.AreEqual(activity == VolcanoShapes.Active, floor.ContainsKey(_ids.Name(glow)), $"{Name(f)}: glowing cracks");
-                Assert.IsFalse(activity == VolcanoShapes.Extinct && wall.ContainsKey(_ids.Name(sulfur)), $"{Name(f)}: sulfur");
+                Assert.AreEqual(activity == VolcanoShapes.Active, floor.ContainsKey(_ids.Name(sulfur)), $"{Name(f)}: sulfur");
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures.Take(20)));
