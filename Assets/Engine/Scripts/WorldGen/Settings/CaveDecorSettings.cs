@@ -166,5 +166,17 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The sea pickles in the dark of the halls, few to many (at most 4).")]
         public List<Voxel> Pickles = new();
+
+        /// <summary>The most voxels one of the lists can hold; the job reads no more.</summary>
+        internal const int MaxVoxels = 4;
+
+        internal IEnumerable<(string name, List<Voxel> voxels)> Lists(){
+            yield return (nameof(CoralBlocks), CoralBlocks);
+            yield return (nameof(CoralBranches), CoralBranches);
+            yield return (nameof(CoralFans), CoralFans);
+            yield return (nameof(CoralWallFans), CoralWallFans);
+            yield return (nameof(Seagrass), Seagrass);
+            yield return (nameof(Pickles), Pickles);
+        }
     }
 }
