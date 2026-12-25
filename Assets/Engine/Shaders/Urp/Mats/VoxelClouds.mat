@@ -27,14 +27,14 @@ Material:
     m_Floats:
     - _Alpha: 0.95
     - _CellSize: 12
-    - _CornerShade: 0.35
+    - _CornerShade: 0.4
     - _FadeEnd: 1200
     - _FadeStart: 600
     - _FootShade: 0.92
     - _Height: 300
     - _InsideAlpha: 0.8
     - _Light: 1.12
-    - _LowShade: 0.82
+    - _LowShade: 0.77
     - _Speed: 0.6
     - _Step: 6
     - _VeilAlpha: 0.17
@@ -44,7 +44,7 @@ Material:
     - _VeilHeight: 460
     - _VeilSpeed: 0.3
     m_Colors:
-    - _FaceShade: {r: 1, g: 0.66, b: 0.86, a: 0.74}
-    - _ShadeTint: {r: 0.9, g: 0.96, b: 1.06, a: 1}
+    - _FaceShade: {r: 1, g: 0.47, b: 0.87, a: 0.71}
+    - _ShadeTint: {r: 0.88, g: 0.95, b: 1.08, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

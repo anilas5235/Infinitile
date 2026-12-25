@@ -22,11 +22,11 @@ Shader "Engine/VoxelClouds"
         _FadeStart ("Fade start (horizontal blocks)", Float) = 600
         _FadeEnd ("Fade end (horizontal blocks)", Float) = 1200
         _Light ("Brightness of the heap clouds", Range(0.5, 2)) = 1.12
-        _FaceShade ("Face shade: top, underside, x sides, z sides", Vector) = (1, 0.66, 0.86, 0.74)
+        _FaceShade ("Face shade: top, underside, x sides, z sides", Vector) = (1, 0.47, 0.87, 0.71)
         _FootShade ("Shade of the sides at the underside", Range(0, 1)) = 0.92
-        _LowShade ("Shade of the lowest step", Range(0, 1)) = 0.82
-        _CornerShade ("Darkening in the corners between two steps", Range(0, 1)) = 0.35
-        _ShadeTint ("Tint of the shaded parts", Color) = (0.9, 0.96, 1.06, 1)
+        _LowShade ("Shade of the lowest step", Range(0, 1)) = 0.77
+        _CornerShade ("Darkening in the corners between two steps", Range(0, 1)) = 0.4
+        _ShadeTint ("Tint of the shaded parts", Color) = (0.88, 0.95, 1.08, 1)
         _VeilHeight ("Veil: height (y)", Float) = 460
         _VeilCellSize ("Veil: cell size (blocks)", Range(2, 64)) = 16
         _VeilSpeed ("Veil: drift (blocks per second, +x)", Range(0, 8)) = 0.3
