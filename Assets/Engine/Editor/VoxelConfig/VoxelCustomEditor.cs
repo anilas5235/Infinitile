@@ -53,6 +53,7 @@ namespace Engine.Editor.VoxelConfig{
             }
 
             EditorGUILayout.PropertyField(serializedObject.FindProperty("model"));
+            if (voxelDef.inLiquid) EditorGUILayout.PropertyField(serializedObject.FindProperty("inLiquidModel"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("facing"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("topBottom"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("textureMode"));

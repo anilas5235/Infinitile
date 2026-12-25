@@ -498,6 +498,29 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The lower part of the tall reeds draws its long leaves up into the next block when dry and bare stems of one
+        ///     block in water, with as many quads; both are targeted in their own block only, so the top part above can be
+        ///     aimed at.
+        /// </summary>
+        [Test]
+        public void StandardPackage_TallReeds_HaveLeavesAboveTheWaterAndBareStemsInIt(){
+            VoxelRegistry registry = StandardRegistry(out Voxel[] voxels);
+            Voxel reeds = voxels.Single(v => v.name == "ReedsTall");
+            ushort dry = Id(registry, reeds), wet = registry.InLiquidOf(dry);
+            foreach ((ushort id, Texture2D tile, float top) in new[]{ (dry, reeds.all, 2f), (wet, reeds.SlotTexture("stems"), 1f) }){
+                Assert.IsTrue(registry.TryGetTextureIndex(tile, MeshLayer.Foliage, out ushort texture));
+                List<(QuadDef quad, ushort tex)> quads = Quads(registry, registry.GetVoxelGenData().GetRenderDef(id).Always);
+                Assert.AreEqual(2, quads.Count, "crossed planes");
+                foreach ((QuadDef quad, ushort tex) in quads){
+                    Assert.AreEqual(texture, tex, tile.name);
+                    Assert.AreEqual(top, math.max(quad.position00.y, math.max(quad.position01.y, math.max(quad.position02.y, quad.position03.y))), 1e-4f, tile.name);
+                }
+
+                Assert.AreEqual(1f, registry.TargetOf(id).Max.y, 1e-4f, $"{tile.name}: targeted in its own block");
+            }
+        }
+
+        /// <summary>
         ///     The shipped snow layer comes in seven heights, #2 … #7 after every other id, each its model
         ///     stretched (top at n/8, floor height 2n, open to its neighbours); eight layers are the Snow block.
         /// </summary>

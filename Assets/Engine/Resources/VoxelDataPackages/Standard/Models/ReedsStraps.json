@@ -1,0 +1,20 @@
+{
+  "comment": "CrossTall for the tall reed above the water: its leaves reach into the plant's top. The planes stand a hair off the diagonals, so they do not fight with the top's for the same depth.",
+  "pick_in_block": true,
+  "elements": [
+    {
+      "from": [0, 0, 8.06], "to": [16, 32, 8.06],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16]}
+      }
+    },
+    {
+      "from": [0, 0, 8.06], "to": [16, 32, 8.06],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
+      "faces": {
+        "south": {"uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

@@ -445,7 +445,8 @@ namespace Engine.Tests.EditMode{
         ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
         ///     MatYellow, MatOrange, SpringFloor) and the two parts of the tall reeds, in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
-        ///     the dry id's base and orientation, and the two forms map to each other.
+        ///     the dry id's base and orientation, and the two forms map to each other; it draws the dry quads unless the
+        ///     voxel has a model for its liquid (the lower part of the tall reeds).
         /// </summary>
         [Test]
         public void InLiquidVariants_AreTheSeaPlantsTheSpringSlabsAndTheTallReeds(){
@@ -493,7 +494,9 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(id, registry.InLiquidOf(id), $"in-liquid id {id} is its own in-liquid form");
                 Assert.AreEqual(registry.BaseOf(dry), registry.BaseOf(id), $"in-liquid id {id}");
                 Assert.AreEqual(registry.OrientationOf(dry), registry.OrientationOf(id), $"in-liquid id {id}");
-                Assert.AreEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws the dry quads");
+                Assert.IsTrue(registry.TryGet(id, out Voxel wetSo));
+                if (wetSo.inLiquidModel) Assert.AreNotEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws quads of its own");
+                else Assert.AreEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws the dry quads");
                 Assert.GreaterOrEqual(defs[id].LightAttenuation, defs[water].LightAttenuation, $"in-liquid id {id}");
             }
 

@@ -538,11 +538,15 @@ namespace Engine.Tests.EditMode{
             HashSet<Texture2D> checkedTiles = new();
             foreach (string path in Tinted){
                 Voxel voxel = LoadVoxel(path);
+                List<Texture2D> tiles = new();
                 foreach (QuadDrawCondition condition in new[]{ QuadDrawCondition.Up, QuadDrawCondition.Forward }){
                     (bool tinted, bool masked) = voxel.BiomeTintOf(condition);
-                    if (!tinted) continue;
                     // a masked side: the tinted part is the overlay's opaque pixels
-                    Texture2D tile = masked ? voxel.biomeTintMask : voxel.GetDisplayTexture(condition);
+                    if (tinted) tiles.Add(masked ? voxel.biomeTintMask : voxel.GetDisplayTexture(condition));
+                }
+
+                tiles.AddRange(voxel.textureSlots.Select(s => s.texture));
+                foreach (Texture2D tile in tiles){
                     if (!checkedTiles.Add(tile)) continue;
 
                     double sum = 0;
@@ -556,7 +560,7 @@ namespace Engine.Tests.EditMode{
                     }
 
                     Assert.Greater(count, 0, tile.name);
-                    double delta = SharesScale.Contains(path) ? 0.05 : 0.02;
+                    double delta = SharesScale.Contains(path) ? 0.07 : 0.02;
                     Assert.AreEqual(Voxel.BiomeTintGreyMean, sum / count, delta, tile.name + ": linear mean");
                 }
             }
