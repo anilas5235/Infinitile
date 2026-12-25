@@ -350,6 +350,8 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Steps 1 and 2 for the chunk's columns, on the ring's heights: the ground before the volcanoes' dress raised its
         ///     column fields, as the neighbours' rings know it. Single-block rules pass on the roll, multi-block ones also on the ground.
+        ///     A group rule passes only where its plant fits (<see cref="Fit{TPrograms}" />), here and in the ring: its patch has
+        ///     one winner, and a winner that does not fit would leave the patch empty.
         /// </summary>
         private static void DecideChunk<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -374,6 +376,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 grid.Rule[g] = r;
+                if (r >= 0 && cfg.FloraRules[r].GroupCell > 0 && Fit(ref ctx, cfg, grid, ref ring, x, z, ref b, ref counters) == 0) grid.Rule[g] = -1;
             }
 
             counters.Flora.Columns += DensityLayout.Columns;
@@ -468,7 +471,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 SurfacePass.ColumnInputs at = new(){
                     X = x, Z = z, Biome = surface, Heights = view, Values = values, Stride = count, Index = i, BlendIds = ids[i], BlendWeights = weights[i]
                 };
-                if (GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, ctx.Foot, cfg, ref b)) grid.Rule[g] = r;
+                if (!GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, ctx.Foot, cfg, ref b)) continue;
+                grid.Rule[g] = r;
+                if (cfg.FloraRules[r].GroupCell > 0 && Fit(ref ctx, cfg, grid, ref ring, x, z, ref b, ref counters) == 0) grid.Rule[g] = -1;
             }
 
             UnsafeUtility.Free(values, Allocator.Persistent);
