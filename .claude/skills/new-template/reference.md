@@ -30,7 +30,7 @@ and the anchor stays taken. The plant is also left out when the raw carve took t
 |---|---|---|
 | `formatVersion`, `kind` `"set"`, `name` | | `name` = file name without `.set.json` |
 | `templates` | | `[{"file": "<template name>", "weight": 1.0}]`; templates resolve in the set's package first; weights ≥ 0, not all 0 |
-| `holeChance`, `bumpChance`, `hangChance` | 0.2, 0.1, 0.05 | leaves only: hole = an outer leaf left out, bump = a leaf added beside/above a leaf, hang = under one |
+| `holeChance`, `bumpChance`, `hangChance` | 0.2, 0.1, 0.05 | leaves only: hole = an outer leaf left out (never one with a plant under it), bump = a leaf added beside/above a leaf, hang = under one |
 | `altLeaf`, `altLeafChance` | `""`, 0 | a full voxel name per leaf voxel with that chance |
 | `band` | [0, 0] | layers the trunk band may drop (negative) or add; the band keeps at least one layer |
 | `ground` | `"near"` | or `"level"` |
