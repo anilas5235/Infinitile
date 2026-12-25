@@ -16,7 +16,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     public class VoxelRaycastTests{
         private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8,
-            SunkWide = 9;
+            SunkWide = 9, Pad = 10;
         private const float Reach = 5f;
 
         // The stair's boxes: the lower half, and the upper quarter at its back (-z), as Stairs.json
@@ -37,7 +37,8 @@ namespace Engine.Tests.EditMode{
             new VoxelTarget(float3.zero, new float3(1f, 2f, 1f), VoxelRandomOffset.None, false),
             new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true, 0, 2),
             new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.Sideways, false),
-            new VoxelTarget(float3.zero, new float3(1f, 0.5f, 1f), VoxelRandomOffset.SidewaysAndDown, false)
+            new VoxelTarget(float3.zero, new float3(1f, 0.5f, 1f), VoxelRandomOffset.SidewaysAndDown, false),
+            new VoxelTarget(new float3(0f, -1f / 16f, 0f), new float3(1f, -1f / 16f, 1f), VoxelRandomOffset.None, true)
         }, StairBoxes);
 
         private Dictionary<int3, ushort> _world;
@@ -156,6 +157,23 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(cell, grass.Cell);
             Assert.AreEqual(shift.x, grass.Point.x, 1e-5f);
             Assert.AreEqual((float)cell.y, grass.BoxMin.y, 1e-6f, "the whole box starts at the floor too");
+        }
+
+        [Test]
+        public void FlatPlantBelowItsCell_IsHitWhereItLies(){
+            // A lily pad: a plane a texel below its cell's floor, over the water
+            int3 cell = new(2, 1, 0);
+            _world[cell] = Pad;
+            _world[cell - new int3(0, 1, 0)] = Water;
+            Assert.IsTrue(Cast(new float3(2.5f, 3f, 0.5f), new float3(0, -1, 0), out VoxelHit above));
+            Assert.AreEqual(cell, above.Cell);
+            Assert.AreEqual(new int3(0, 1, 0), above.Normal);
+            Assert.AreEqual(1f - 1f / 16f, above.Point.y, 1e-5f);
+            Assert.AreEqual(1f - 1f / 16f, above.BoxMin.y, 1e-6f, "its frame lies there too");
+            Assert.IsTrue(Cast(new float3(0.3f, 2.2f, 0.4f), new float3(2.3f, -1.2625f, 0.13f), out VoxelHit slanted));
+            Assert.AreEqual(cell, slanted.Cell, "a slanted view");
+            Assert.IsTrue(Cast(new float3(2.5f, 0f, 0.5f), new float3(0, 1, 0), out VoxelHit below));
+            Assert.AreEqual(cell, below.Cell, "from under the water");
         }
 
         [Test]

@@ -327,6 +327,21 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Vines_StayWithoutTheirWall_WhileAVineAboveHoldsThem(){
+            int3 wall = new(8, 72, 8), side = new(1, 0, 0);
+            for (int i = 0; i < 4; i++) Set(wall + Down * i, "Stone");
+            for (int i = 0; i < 4; i++) Assert.IsTrue(Click("Vines", wall + Down * i, side));
+            string[] all = Enumerable.Repeat("Vines", 4).ToArray();
+            Break(wall + Down);
+            CollectionAssert.AreEqual(all, Column(wall + side, Down, 4), "a hole in the wall");
+            Break(wall + Down * 2);
+            Break(wall + Down * 3);
+            CollectionAssert.AreEqual(all, Column(wall + side, Down, 4), "only the top one still has its wall");
+            Break(wall);
+            CollectionAssert.AreEqual(Enumerable.Repeat("", 4).ToArray(), Column(wall + side, Down, 4), "no wall left");
+        }
+
+        [Test]
         public void HangingRoots_HangOnRoots_AndFallWithThem(){
             int3 ceiling = new(8, 72, 8), roots = ceiling + Down;
             Set(ceiling, "Dirt");
@@ -357,6 +372,36 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(_edit.PlaceAt(0, surface));
             Commit();
             Assert.AreEqual("", At(cell), "gone with the water");
+        }
+
+        [Test]
+        public void ALilyPad_IsPlacedPastOtherPads_AndIsPickedAndBroken(){
+            int3 near = new(8, Ground + 1, 8);
+            for (int z = 0; z < 4; z++) Set(near + new int3(0, 0, z), "Water");
+            int3 pad = near + Up;
+            for (int z = 0; z < 2; z++) Set(pad + new int3(0, 0, z), "LilyPad");
+            // Over the first two pads down to the water of the third cell: through the cells of the pads
+            float3 eye = new(8.5f, pad.y + 1.6f, 8.1f), aim = new(8.5f, pad.y - 0.1f, 10.4f);
+            _edit.Clear();
+            Assert.IsTrue(_edit.TryFindSurface(Id("LilyPad"), eye, aim - eye, 5f, out int3 cell));
+            Assert.AreEqual(pad + new int3(0, 0, 2), cell);
+            // Every aim at open water finds the cell under the crosshair
+            for (float z = 10.05f; z < 11.99f; z += 0.1f){
+                _edit.Clear();
+                aim.z = z;
+                Assert.IsTrue(_edit.TryFindSurface(Id("LilyPad"), eye, aim - eye, 5f, out cell), $"aim at z {z}");
+                Assert.AreEqual((int)math.floor(z), cell.z, $"aim at z {z}");
+            }
+
+            // On a pad there is nothing to place, but the pad is picked and goes
+            aim = new float3(8.5f, pad.y - 1f / 16f, 9.5f);
+            _edit.Clear();
+            Assert.IsFalse(_edit.TryFindSurface(Id("LilyPad"), eye, aim - eye, 5f, out cell), "there is a pad already");
+            Assert.IsTrue(VoxelRaycast.Cast(eye, aim - eye, 5f, _manager.GetVoxel, _registry.TargetShapes, out VoxelHit hit));
+            Assert.AreEqual(pad + new int3(0, 0, 1), hit.Cell);
+            Break(hit.Cell);
+            Assert.AreEqual("", At(hit.Cell));
+            Assert.AreEqual("LilyPad", At(pad), "its neighbour stays");
         }
 
         [Test]

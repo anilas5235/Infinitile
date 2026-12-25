@@ -54,6 +54,16 @@ namespace Player{
         // Something was placed since the place button went down
         private bool _placedInPress;
 
+        // Something was broken since the break button went down, and the time from which the held button breaks on
+        private bool _brokeInPress;
+        private float _nextBreak;
+
+        /// <summary>
+        ///     Seconds a held break button waits after its first voxel, so that a click breaks one voxel and not also what
+        ///     stands behind it (the vine on a wall).
+        /// </summary>
+        public const float HoldToBreakOn = 0.25f;
+
         // How far the frame stands off the targeted box, in blocks
         private const float OutlinePad = 0.002f;
 
@@ -62,16 +72,25 @@ namespace Player{
 
         private void FixedUpdate(){
             if (destruct){
+                if (_brokeInPress && Time.fixedTime < _nextBreak) return;
                 if (!TryGetLookedAt(out VoxelHit hit) || IsUnbreakable(hit.Id)) return;
                 _edit ??= VoxelWorld.Instance.CreatePlantEdit();
                 _edit.Clear();
                 _edit.Break(hit.Cell);
-                VoxelWorld.Instance.SetVoxels(_edit.Writes);
+                if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0 || _brokeInPress) return;
+                _brokeInPress = true;
+                _nextBreak = Time.fixedTime + HoldToBreakOn;
             }
             else if (place){
                 if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return;
-                // Not into the player: every collider but the chunks' counts
-                if (Physics.CheckBox((float3)cell + 0.5f, Vector3.one * 0.45f, Quaternion.identity, ~voxelLayerMask,
+                // Not into the player: every collider but the chunks' counts. What floats lies flat at the cell's floor
+                Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
+                if (Floats()){
+                    middle.y = cell.y;
+                    half.y = 0.05f;
+                }
+
+                if (Physics.CheckBox(middle, half, Quaternion.identity, ~voxelLayerMask,
                         QueryTriggerInteraction.Ignore)) return;
                 // One press adds one piece to a plant, however long it is held
                 if (VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0) _placedInPress = true;
@@ -82,17 +101,33 @@ namespace Player{
         private bool PlanPlace(out int3 cell){
             _edit ??= VoxelWorld.Instance.CreatePlantEdit();
             _edit.Clear();
+            if (TryGetSurface(out cell)) return _edit.PlaceAt(voxelId, cell);
+            if (Floats()) return false;
             Transform view = _camera.transform;
-            if (DataImporter.Instance.VoxelRegistry.Plants.SupportOf(voxelId) == VoxelSupport.Liquid)
-                return _edit.TryFindSurface(voxelId, view.position, view.forward, Reach, out cell) &&
-                       _edit.PlaceAt(voxelId, cell);
-            cell = default;
             return TryGetLookedAt(out VoxelHit hit) && _edit.Place(voxelId, hit.Id, hit.Cell, hit.Normal, hit.Point,
                 view.forward, !_placedInPress, out cell);
         }
 
+        /// <summary>The selected voxel floats on a liquid (a lily pad).</summary>
+        private bool Floats(){
+            return voxelId != 0 && DataImporter.Instance &&
+                   DataImporter.Instance.VoxelRegistry?.Plants?.SupportOf(voxelId) == VoxelSupport.Liquid;
+        }
+
+        /// <summary>The cell on the water where the selected voxel would go; false when it does not float or sees no water.</summary>
+        private bool TryGetSurface(out int3 cell){
+            cell = default;
+            if (!_camera || !VoxelWorld.Instance || !Floats()) return false;
+            if (_edit == null) _edit = VoxelWorld.Instance.CreatePlantEdit();
+            else _edit.Clear();
+            Transform view = _camera.transform;
+            return _edit.TryFindSurface(voxelId, view.position, view.forward, Reach, out cell);
+        }
+
         private void LateUpdate(){
-            if (!TryGetLookedAt(out VoxelHit hit)) return;
+            bool floats = TryGetSurface(out int3 surface);
+            VoxelHit hit = default;
+            if (!floats && !TryGetLookedAt(out hit)) return;
             if (!_outlineMaterial){
                 if (!outlineShader) outlineShader = Shader.Find("Hidden/Engine/TargetOutline");
                 if (!outlineShader) return;
@@ -106,10 +141,18 @@ namespace Player{
                 camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false
             };
+            // What floats goes onto the water, where no voxel is framed: its own place there gets the frame
+            if (floats){
+                VoxelTarget pad = DataImporter.Instance.VoxelRegistry.TargetOf(voxelId);
+                Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS((float3)surface + pad.Min - OutlinePad,
+                    Quaternion.identity, pad.Max - pad.Min + 2f * OutlinePad));
+                return;
+            }
+
             // One frame per box of the pick shape: one for most voxels, a stair's two parts
             VoxelTargetShapes shapes = DataImporter.Instance.VoxelRegistry.TargetShapes;
             int boxes = shapes.BoxCount(hit.Id);
-            float floor = hit.Cell.y - OutlinePad;
+            float floor = hit.BoxMin.y - OutlinePad;
             for (int i = 0; i < boxes; i++){
                 shapes.GetBox(hit.Id, i, out float3 boxMin, out float3 boxMax);
                 Vector3 min = hit.Origin + boxMin - OutlinePad, size = boxMax - boxMin + 2f * OutlinePad;
@@ -216,6 +259,7 @@ namespace Player{
         public void OnAttack(InputValue value){
             // SendMessage reaches a disabled editor too: a press only counts while it edits, a release always
             destruct = value.isPressed && isActiveAndEnabled;
+            _brokeInPress = false;
         }
 
         /// <summary>

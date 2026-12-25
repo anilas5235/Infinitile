@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Unity.Collections;
@@ -33,6 +34,7 @@ namespace Engine.Scripts.World{
         private readonly ColumnReader _readColumn;
         private readonly VoxelRegistry _registry;
         private readonly HashSet<int3> _refitted = new();
+        private readonly Func<int3, ushort> _solidAt;
         private readonly List<(int3 position, ushort id)> _writes = new();
 
         public PlantEdit(VoxelRegistry registry, CellReader read, ColumnReader readColumn = null){
@@ -40,6 +42,7 @@ namespace Engine.Scripts.World{
             _plants = registry.Plants;
             _read = read;
             _readColumn = readColumn;
+            _solidAt = cell => Read(cell, out ushort id) && _registry.TargetOf(id).Collision ? id : (ushort)0;
         }
 
         /// <summary>Cells a bulk edit wrote on purpose (cell, voxel): they stay even without a hold. Null for none.</summary>
@@ -106,27 +109,40 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     The cell on the liquid surface the player looks at, for a voxel that floats: the first open cell above
-        ///     a liquid cell along the view, up to <paramref name="reach" />; false when a block is in the way.
+        ///     The cell on the liquid surface the player looks at, for a voxel that floats: the open cell above the liquid
+        ///     where the view meets its drawn surface, up to <paramref name="reach" />; false when a voxel with collision is in
+        ///     the way. The view passes plants, and over a lily pad to the water behind it.
         /// </summary>
         public bool TryFindSurface(ushort voxel, float3 eye, float3 look, float reach, out int3 cell){
-            const float step = 0.05f;
+            const float step = 0.02f;
             cell = default;
             ushort liquid = _plants.FloatsOn(voxel);
             if (liquid == 0) return false;
+            if (VoxelRaycast.Cast(eye, look, reach, _solidAt, _registry.TargetShapes, out VoxelHit wall)) reach = wall.Distance;
+            float3 dir = math.normalizesafe(look);
             int3 last = new(int.MinValue);
+            bool top = false, open = false;
             for (float t = 0f; t <= reach; t += step){
-                int3 at = (int3)math.floor(eye + look * t);
-                if (at.Equals(last)) continue;
-                last = at;
-                if (!Read(at, out ushort id)) return false;
-                if (VoxelPlacement.LiquidIn(_registry, id) == liquid){
+                float3 point = eye + dir * t;
+                int3 at = (int3)math.floor(point);
+                if (!at.Equals(last)){
+                    last = at;
+                    if (!Read(at, out ushort id)) return false;
+                    if (VoxelPlacement.LiquidIn(_registry, id) != liquid){
+                        top = false;
+                        continue;
+                    }
+
                     cell = at + new int3(0, 1, 0);
                     // Seen from inside the liquid there is no surface to put it on
-                    return t > 0f && Read(cell, out ushort above) && VoxelPlacement.LiquidIn(_registry, above) == 0 && IsOpen(above);
+                    if (t == 0f || !Read(cell, out ushort above) || VoxelPlacement.LiquidIn(_registry, above) != 0) return false;
+                    top = true;
+                    open = IsOpen(above);
                 }
 
-                if (_registry.TargetOf(id).Collision) return false;
+                // The surface is drawn a little below the top of its cell: until there the view may still leave a cell
+                // that holds a pad for the open water next to it
+                if (top && point.y <= cell.y - VoxelRenderConstants.LiquidSurfaceDrop) return open;
             }
 
             return false;
