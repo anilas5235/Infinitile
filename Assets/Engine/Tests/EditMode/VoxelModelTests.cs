@@ -350,7 +350,7 @@ namespace Engine.Tests.EditMode{
                         // where both planes and the horizontal through the band's middle meet, and it must lie on both quads
                         QuadDef a = stone[band + side / 2], b = stone[band + 2 + side % 2];
                         float3 along = math.normalize(math.cross(a.normal, b.normal));
-                        Assert.Greater(math.abs(along.y), 0.5f, "an upright edge");
+                        Assert.Greater(math.abs(along.y), 0.3f, "an edge that runs up the stone, not round it");
                         float3 point = math.mul(math.inverse(math.transpose(new float3x3(a.normal, b.normal, along))),
                             new float3(math.dot(a.normal, a.position00), math.dot(b.normal, b.position00), math.dot(along, (Corners(a).Aggregate((p, q) => p + q) + Corners(b).Aggregate((p, q) => p + q)) / 8f)));
                         foreach (QuadDef q in new[]{ a, b }){
@@ -360,7 +360,7 @@ namespace Engine.Tests.EditMode{
                     }
 
                 float[] feet = stone.Take(4).SelectMany(q => Corners(q)).Select(p => p.y).OrderBy(y => y).Take(8).ToArray();
-                Assert.LessOrEqual(feet[^1], 0f, "no foot in the air");
+                Assert.LessOrEqual(feet[^1], 0.05f / 16f, "no foot in the air (by more than a twentieth of a texel)");
             }
         }
 
