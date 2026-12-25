@@ -120,6 +120,14 @@ namespace Engine.Scripts.Commands{
 
     /// <summary>Shared steps of the commands that edit voxels and can be undone.</summary>
     internal static class VoxelEdits{
+        /// <summary>
+        ///     Whether a cell still holds what a command wrote: the voxel, or the piece of its plant the column's length asks
+        ///     for since.
+        /// </summary>
+        public static bool SamePlant(ICommandWorld world, ushort held, ushort written){
+            return held == written || (world is ICommandPlants plants && plants.SamePlant(held, written));
+        }
+
         /// <summary>Null when no edit is running; else why a new one has to wait.</summary>
         public static string Busy(CommandContext context){
             VoxelEditTask running = context.Console?.RunningEdit;
@@ -293,7 +301,7 @@ namespace Engine.Scripts.Commands{
             string name = VoxelEdits.Name(world, id), text = body.Describe(hollow);
             VoxelEditTask task = new(context, "fill", body.Runs(hollow, id), count, body.Bounds.Columns, true,
                 t => $"Filled {VoxelEdits.Blocks(t.Set)} with {name} ({text}).{VoxelEdits.NotLoaded(t)}",
-                (cell, held) => held == id && body.Bounds.Contains(cell));
+                (cell, held) => VoxelEdits.SamePlant(world, held, id) && body.Bounds.Contains(cell));
             return VoxelEdits.Run(context, task, $"Filling {VoxelEdits.Blocks((int)count)} with {name} ({text})");
         }
 
@@ -502,7 +510,7 @@ namespace Engine.Scripts.Commands{
             string fromName = VoxelEdits.Name(world, from), toName = VoxelEdits.Name(world, to);
             VoxelEditTask task = new(context, "replace", Steps(world, box, from, to), box.Cells, box.Columns, true,
                 t => $"Replaced {VoxelEdits.Blocks(t.Set)} of {fromName} with {toName} ({box}).{VoxelEdits.NotLoaded(t)}",
-                (cell, held) => held == to && box.Contains(cell));
+                (cell, held) => VoxelEdits.SamePlant(world, held, to) && box.Contains(cell));
             return VoxelEdits.Run(context, task, $"Replacing {fromName} with {toName} in {VoxelEdits.Blocks((int)box.Cells)} ({box})");
         }
 

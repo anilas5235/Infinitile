@@ -137,7 +137,7 @@ namespace Engine.Scripts.Commands{
                     _toFollow = _before.Count;
                 }
 
-                if (FollowPlants()){
+                if (FollowPlants(1)){
                     foreach (VoxelWrite write in _plantWrites) _batch.Add(new VoxelRun(write.Position, 1, write.Id));
                     int set = Set, writes = Writes;
                     Flush();
@@ -211,7 +211,8 @@ namespace Engine.Scripts.Commands{
                 return;
             }
 
-            while (FollowPlants()){
+            // All of them in one write, so the light around them is worked out once
+            if (FollowPlants(_toFollow)){
                 foreach (VoxelWrite write in _plantWrites)
                     if (world.TryGetVoxel(write.Position, out ushort old)) VoxelRuns.Add(_before, write.Position, old);
                 world.SetVoxels(_plantWrites);
@@ -221,13 +222,13 @@ namespace Engine.Scripts.Commands{
         }
 
         /// <summary>
-        ///     Works out what the next changed column does to the plants, into <see cref="_plantWrites" />; false when every
-        ///     column is done or the edit does not ask for it.
+        ///     Works out what the next changed columns, at least <paramref name="runs" /> runs, do to the plants, into
+        ///     <see cref="_plantWrites" />; false when every column is done or the edit does not ask for it.
         /// </summary>
-        private bool FollowPlants(){
+        private bool FollowPlants(int runs){
             _plantWrites.Clear();
             if (_keep == null || _followed >= _toFollow || _context.World is not ICommandPlants plants) return false;
-            _followed += Math.Max(1, plants.PlanAfter(_before, _followed, _keep, _plantWrites));
+            _followed += Math.Max(1, plants.PlanAfter(_before, _followed, runs, _keep, _plantWrites));
             return true;
         }
 

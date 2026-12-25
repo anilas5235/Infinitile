@@ -138,6 +138,17 @@ namespace Engine.Tests.PlayMode{
                     Set(cell, 0);
                     Set(block, 0);
                 }
+
+                // A click takes the first of a row, a held button goes on after its pause
+                for (int z = 0; z < 4; z++) Set(block + new int3(0, 0, z), Id("Stone"));
+                Look((float3)block + new float3(0.5f, 0.5f, -1f), (float3)block + 0.5f);
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                yield return Press("destruct", 5);
+                if (NameAt(block) == "Stone" || NameAt(block + new int3(0, 0, 1)) != "Stone") wrong.Add("a click does not break exactly one block");
+                yield return Press("destruct", 30);
+                if (NameAt(block + new int3(0, 0, 2)) == "Stone") wrong.Add("a held button does not go on");
+                for (int z = 0; z < 4; z++) Set(block + new int3(0, 0, z), 0);
             }
             finally{
                 Put("place", false);

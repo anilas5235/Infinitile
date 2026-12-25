@@ -87,7 +87,8 @@ unity cmd eval --result-only -- "$(cat test_wall.cs)"
   reopen the Editor before any recompile after using it.
 - A freshly opened Editor may show an empty scene: open `Assets/Scenes/SampleScene.unity` before Play
   (`playtest-screenshots`).
-- The owner can also build walls from the in-game console (T or /): `setvoxel x y z std:Name`.
+- The owner can also build walls from the in-game console (T or /): `fill x y z x y z std:Name`
+  writes any voxel anywhere. `setvoxel` follows the plant rules: it refuses a plant that nothing holds there.
 - Shots: use the `playtest-screenshots` capture command and write them straight to the notes folder, outside
   `Temp/`. Closing Unity wiped `Temp/` and PR #102's first set of shots.
 

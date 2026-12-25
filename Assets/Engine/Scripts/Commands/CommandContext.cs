@@ -159,10 +159,14 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>
         ///     Works out what follows from runs an edit has changed (<paramref name="before" /> holds what was there),
-        ///     from <paramref name="first" /> on as many as lie together in one column; returns how many it took.
-        ///     <paramref name="keep" /> names the cells the edit wrote on purpose, which stay without a hold.
+        ///     column by column from <paramref name="first" /> on until at least <paramref name="count" /> runs are taken;
+        ///     returns how many it took. <paramref name="keep" /> names the cells the edit wrote on purpose, which stay
+        ///     without a hold.
         /// </summary>
-        int PlanAfter(IReadOnlyList<VoxelRun> before, int first, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes);
+        int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes);
+
+        /// <summary>Whether both are the same plant, whatever piece, size or turn of it.</summary>
+        bool SamePlant(ushort a, ushort b);
     }
 
     /// <summary>

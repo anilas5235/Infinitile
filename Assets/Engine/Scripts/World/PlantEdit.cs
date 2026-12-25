@@ -34,6 +34,7 @@ namespace Engine.Scripts.World{
 
         private readonly Queue<(int3 cell, ushort old)> _changed = new();
         private readonly List<int3> _group = new();
+        private readonly HashSet<int3> _inGroup = new();
         private readonly List<(int3 bottom, int height, ushort id)> _column = new();
         private readonly Dictionary<int3, ushort> _planned = new();
         private readonly List<int3> _order = new(), _touched = new();
@@ -202,14 +203,14 @@ namespace Engine.Scripts.World{
             }
 
             int3 foot = new(bottom.x, low, bottom.z);
-            Check(foot - new int3(0, 1, 0));
-            Check(new int3(bottom.x, high + 1, bottom.z));
+            Check(foot - new int3(0, 1, 0), foot, 0);
+            Check(new int3(bottom.x, high + 1, bottom.z), new int3(bottom.x, high, bottom.z), 0);
             // Only blocks hold something at their sides
             if (held)
                 foreach (int3 side in Sides)
                     foreach ((int3 b, int h) in PlantRuns(foot + side, high - low + 1, false))
                         for (int y = 0; y < h; y++)
-                            Check(b + new int3(0, y, 0));
+                            Check(b + new int3(0, y, 0), b - side + new int3(0, y, 0), 0);
             // The written stacked plants get their pieces
             foreach ((int3 b, int _) in PlantRuns(foot, high - low + 1, true)) _touched.Add(b);
             Settle();
@@ -249,7 +250,6 @@ namespace Engine.Scripts.World{
             ushort next = _plants.NextSize(clicked);
             if (next == 0) return false;
             next = _registry.VariantOf(next, _registry.OrientationOf(clicked));
-            if (!IsHeld(next, cell)) return false;
             // A size taller than its cell needs the one above: free, and in the water for a plant in it
             if (_registry.TargetOf(next).Max.y > 1f + 1e-3f &&
                 (!Read(cell + new int3(0, 1, 0), out ushort above) || !IsOpen(above) ||
@@ -360,9 +360,9 @@ namespace Engine.Scripts.World{
                 }
 
                 if (_plants.IsStacked(now)) _touched.Add(cell);
-                Check(cell + new int3(0, 1, 0));
-                Check(cell - new int3(0, 1, 0));
-                foreach (int3 side in Sides) Check(cell + side);
+                Check(cell + new int3(0, 1, 0), cell, old);
+                Check(cell - new int3(0, 1, 0), cell, old);
+                foreach (int3 side in Sides) Check(cell + side, cell, old);
             }
 
             _refitted.Clear();
@@ -370,16 +370,34 @@ namespace Engine.Scripts.World{
             _touched.Clear();
         }
 
-        /// <summary>Breaks the plant in a cell off when nothing holds it.</summary>
-        private void Check(int3 cell){
-            if (Read(cell, out ushort id) && _plants.SupportOf(id) != VoxelSupport.None && !IsHeld(id, cell)) BreakOff(cell, id);
+        /// <summary>
+        ///     Breaks the plant in a cell off when the change beside it took its hold. A change of any other cell leaves it
+        ///     alone: the generator sets plants where the player cannot (reeds on shallow water, a cactus on the grass at a
+        ///     desert's border), and those stay until their own hold goes.
+        /// </summary>
+        /// <param name="cell">The plant's cell.</param>
+        /// <param name="changed">The changed cell next to it.</param>
+        /// <param name="old">What was in there; 0 when it was no plant.</param>
+        private void Check(int3 cell, int3 changed, ushort old){
+            if (!Read(cell, out ushort id) || _plants.SupportOf(id) == VoxelSupport.None) return;
+            int3 hold = cell + _plants.ToHolder(id);
+            bool held = true;
+            if (hold.Equals(changed)) held = IsHeld(id, cell);
+            else if (old != 0 && _registry.DryOf(old) == _registry.DryOf(id)){
+                // It may have been held by the one that went, and then any full block of its own is enough
+                if (_plants.HoldsTogether(id)) held = GroupIsHeld(id, cell, false);
+                else if (_plants.HangsOnItself(id) && changed.Equals(cell + new int3(0, 1, 0)))
+                    held = IsHeld(id, cell) || !Read(hold, out ushort holder) || _plants.HolderOf(holder) != VoxelHolder.None;
+            }
+
+            if (!held) BreakOff(cell, id);
         }
 
         private void BreakOff(int3 cell, ushort id){
             if (Keep == null || !Keep(cell, id)) Write(cell, VoxelPlacement.AfterBreak(_registry, id));
         }
 
-        /// <summary>Whether something holds the plant <paramref name="id" /> in <paramref name="cell" />.</summary>
+        /// <summary>Whether something holds the plant <paramref name="id" /> in <paramref name="cell" /> as the player may place it.</summary>
         public bool IsHeld(ushort id, int3 cell){
             if (!Read(cell + _plants.ToHolder(id), out ushort holder)) return true;
             if (_plants.SupportOf(id) == VoxelSupport.Liquid){
@@ -388,25 +406,30 @@ namespace Engine.Scripts.World{
             }
 
             if ((_plants.HoldsOn(id) & _plants.HolderOf(holder)) != 0 || _plants.SameStack(id, holder)) return true;
-            if (_plants.HoldsTogether(id)) return GroupIsHeld(id, cell);
+            if (_plants.HoldsTogether(id)) return GroupIsHeld(id, cell, true);
             return _plants.HangsOnItself(id) &&
                    (!Read(cell + new int3(0, 1, 0), out ushort above) || _registry.DryOf(above) == _registry.DryOf(id));
         }
 
         /// <summary>
-        ///     Whether any of the voxels <paramref name="id" /> connected to <paramref name="cell" /> stands on its ground; a
-        ///     group larger than <see cref="MaxGroup" /> counts as held.
+        ///     Whether any of the voxels <paramref name="id" /> connected to <paramref name="cell" /> stands on a full block; a
+        ///     group larger than <see cref="MaxGroup" /> counts as held. With <paramref name="ownGround" /> the block under
+        ///     the cell itself has to be one of its grounds.
         /// </summary>
-        private bool GroupIsHeld(ushort id, int3 cell){
+        private bool GroupIsHeld(ushort id, int3 cell, bool ownGround){
             _group.Clear();
+            _inGroup.Clear();
             _group.Add(cell);
+            _inGroup.Add(cell);
             for (int i = 0; i < _group.Count; i++){
                 if (i >= MaxGroup) return true;
-                if (!Read(_group[i] + _plants.ToHolder(id), out ushort ground) || (_plants.HoldsOn(id) & _plants.HolderOf(ground)) != 0) return true;
+                if (!Read(_group[i] + _plants.ToHolder(id), out ushort ground)) return true;
+                VoxelHolder kind = _plants.HolderOf(ground);
+                if ((i == 0 && ownGround ? _plants.HoldsOn(id) & kind : kind) != VoxelHolder.None) return true;
                 foreach (int3 step in Around){
                     int3 next = _group[i] + step;
                     if (!Read(next, out ushort voxel)) return true;
-                    if (voxel == id && !_group.Contains(next)) _group.Add(next);
+                    if (voxel == id && _inGroup.Add(next)) _group.Add(next);
                 }
             }
 

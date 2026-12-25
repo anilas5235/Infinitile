@@ -125,9 +125,10 @@ namespace Player{
         }
 
         private void LateUpdate(){
-            bool floats = TryGetSurface(out int3 surface);
-            VoxelHit hit = default;
-            if (!floats && !TryGetLookedAt(out hit)) return;
+            bool floats = TryGetSurface(out int3 surface), sees = TryGetLookedAt(out VoxelHit hit);
+            // A plant in front of the water is what a break or a pick takes
+            if (floats && sees) floats = hit.Distance * _camera.transform.forward.y < surface.y - _camera.transform.position.y;
+            if (!floats && !sees) return;
             if (!_outlineMaterial){
                 if (!outlineShader) outlineShader = Shader.Find("Hidden/Engine/TargetOutline");
                 if (!outlineShader) return;

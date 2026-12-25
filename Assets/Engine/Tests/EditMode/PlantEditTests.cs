@@ -333,16 +333,72 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void AnEdit_LeavesUntouchedFloatingPlantsAlone(){
+        public void APlantWithoutAHold_StaysUntilItsOwnHoldChanges(){
             int3 floating = new(8, 72, 8);
             Set(floating, "GrassF");
-            Set(floating + new int3(1, 0, 0), "Stone");
-            Break(floating + new int3(1, 0, 0));
-            Assert.AreEqual("", At(floating), "an edit next to it takes it");
-            Set(floating, "GrassF");
-            Set(floating + new int3(3, 0, 0), "Stone");
-            Break(floating + new int3(3, 0, 0));
-            Assert.AreEqual("GrassF", At(floating), "an edit elsewhere does not");
+            foreach (int3 side in new[]{ new int3(1, 0, 0), new int3(0, 0, -1), Up }){
+                Set(floating + side, "Stone");
+                Break(floating + side);
+                Assert.AreEqual("GrassF", At(floating), $"an edit at {side} leaves it");
+            }
+
+            Set(floating + Down, "Dirt");
+            Break(floating + Down);
+            Assert.AreEqual("", At(floating), "an edit under it takes it");
+        }
+
+        /// <summary>What the generator sets where the player cannot: it stays through edits beside it.</summary>
+        [TestCase("Reeds", "Water")]
+        [TestCase("FlowersRed", "Sand")]
+        [TestCase("PinkPetals", "Sand")]
+        [TestCase("GrassFSwamp", "Sand")]
+        [TestCase("MushroomBrown", "Sand")]
+        [TestCase("LilyPad", "Ice")]
+        public void GeneratedPlants_OnAnotherGround_StayThroughEditsBesideThem(string plant, string ground){
+            int3 bed = new(8, 72, 8);
+            for (int x = 0; x < 4; x++){
+                Set(bed + new int3(x, -1, 0), "Dirt");
+                Set(bed + new int3(x, 0, 0), ground);
+                Set(bed + new int3(x, 1, 0), plant);
+            }
+
+            Break(bed + new int3(1, 1, 0));
+            CollectionAssert.AreEqual(new[]{ plant, "", plant, plant }, Column(bed + Up, new int3(1, 0, 0), 4), "only the one that was hit");
+            Assert.IsFalse(Click(plant, bed + new int3(1, 0, 0), Up), "the player cannot put it back");
+            Break(bed);
+            Assert.AreEqual(plant, At(bed + new int3(2, 1, 0)), "its neighbour's ground");
+            Break(bed + new int3(3, 0, 0));
+            if (ground != "Water") Assert.AreEqual("", At(bed + new int3(3, 1, 0)), "it goes with its own");
+        }
+
+        [Test]
+        public void AGeneratedCactusOnGrass_KeepsStanding(){
+            int3 grass = new(8, 72, 8), root = grass + Up, side = new(1, 0, 0);
+            Set(grass, "Grass");
+            for (int i = 0; i < 4; i++) Set(root + Up * i, "Cactus");
+            Set(root + Up * 2 + side, "Cactus");
+            Set(root + side, "Stone");
+            Break(root + side);
+            CollectionAssert.AreEqual(Enumerable.Repeat("Cactus", 4).ToArray(), Column(root, Up, 4), "an edit beside it");
+            Break(root + Up * 3);
+            CollectionAssert.AreEqual(new[]{ "Cactus", "Cactus", "Cactus", "" }, Column(root, Up, 4), "a cut takes only what is above");
+            Assert.AreEqual("Cactus", At(root + Up * 2 + side), "the arm");
+            Break(root + Up);
+            CollectionAssert.AreEqual(new[]{ "Cactus", "", "", "" }, Column(root, Up, 4));
+            Assert.AreEqual("", At(root + Up * 2 + side), "the arm above the cut");
+            Break(grass);
+            Assert.AreEqual("", At(root));
+            Set(grass, "Grass");
+            Assert.IsFalse(Click("Cactus", grass, Up), "the player needs sand");
+        }
+
+        [Test]
+        public void AGeneratedVine_StaysOnItsWall_WhenTheOneAboveGoes(){
+            int3 wall = new(8, 72, 8), side = new(1, 0, 0);
+            for (int i = 0; i < 3; i++) Set(wall + Up * i, "Stone");
+            for (int i = 2; i >= 0; i--) Assert.IsTrue(Click("Vines", wall + Up * i, side));
+            Break(wall + side + Up * 2);
+            CollectionAssert.AreEqual(new[]{ "Vines", "Vines", "" }, Column(wall + side, Up, 3).Select(v => v.TrimEnd('^')).ToArray());
         }
 
         // ── Bulk edits ───────────────────────────────────────────────────────
@@ -457,12 +513,21 @@ namespace Engine.Tests.EditMode{
                 return true;
             }
 
-            public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
+            public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
                 _test._edit.Clear();
                 _test._edit.Keep = (cell, id) => keep(ToVector(cell), id);
-                int taken = _test._edit.Follow(before.Select(r => (ToInt3(r.Bottom), r.Height, r.Id)).ToList(), first);
+                List<(int3 bottom, int height, ushort id)> runs = before.Select(r => (ToInt3(r.Bottom), r.Height, r.Id)).ToList();
+                int taken = 0;
+                while (taken < count && first + taken < runs.Count) taken += _test._edit.Follow(runs, first + taken);
+                Plans++;
                 writes.AddRange(_test._edit.Writes.Select(w => new VoxelWrite(ToVector(w.position), w.id)));
                 return taken;
+            }
+
+            public int Plans;
+
+            public bool SamePlant(ushort a, ushort b){
+                return _test._registry.EntryOf(a) == _test._registry.EntryOf(b);
             }
         }
 
@@ -533,6 +598,33 @@ namespace Engine.Tests.EditMode{
             // What the command writes stays, a filled column gets its pieces
             Run(console, "fill 2 56 2 2 60 2 std:PointedDripstone");
             CollectionAssert.AreEqual(Pieces("PointedDripstone", 5, ""), Column(new int3(2, 56, 2), Up, 5));
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+        }
+
+        [TestCase("PointedDripstone", "Stone")]
+        [TestCase("Icicle", "Stone")]
+        [TestCase("ReedsTall", "Dirt")]
+        public void AFilledBoxOfColumns_KeepsThemAll(string plant, string ground){
+            // In the air, so only the command itself keeps them, and beside each other
+            ConsoleWorld world = new(this);
+            CommandConsole console = new(CommandRegistry.CreateWithBuiltins()){ World = world };
+            ushort[] before = Snapshot();
+            string[] pieces = plant == "ReedsTall" ? new[]{ "ReedsTall", "ReedsTall", "ReedsTall", "ReedsTallTop" } : Pieces(plant, 4, "");
+            Run(console, $"fill 4 70 4 6 73 6 std:{plant}");
+            Assert.AreEqual(1, world.Plans, "one plan and one write for the whole box");
+            for (int x = 4; x <= 6; x++)
+            for (int z = 4; z <= 6; z++)
+                CollectionAssert.AreEqual(pieces, Column(new int3(x, 70, z), Up, 4), $"{x} {z}");
+            Run(console, "undo");
+            CollectionAssert.AreEqual(before, Snapshot());
+
+            Run(console, $"fill 4 70 4 6 73 6 std:{ground}");
+            Run(console, $"replace 4 70 4 6 73 6 std:{ground} std:{plant}");
+            for (int x = 4; x <= 6; x++)
+            for (int z = 4; z <= 6; z++)
+                CollectionAssert.AreEqual(pieces, Column(new int3(x, 70, z), Up, 4), $"replaced, {x} {z}");
+            Run(console, "undo");
             Run(console, "undo");
             CollectionAssert.AreEqual(before, Snapshot());
         }

@@ -131,18 +131,27 @@ namespace Engine.Scripts.Commands{
             return true;
         }
 
-        public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
+        public int PlanAfter(IReadOnlyList<VoxelRun> before, int first, int count, System.Func<Vector3Int, ushort, bool> keep, List<VoxelWrite> writes){
             PlantEdit plants = Plants();
             if (plants == null) return before.Count - first;
             if (keep != null) plants.Keep = (cell, id) => keep(new Vector3Int(cell.x, cell.y, cell.z), id);
-            // Only the runs of this column are needed
-            _beforeRuns.Clear();
-            Vector3Int bottom = before[first].Bottom;
-            for (int i = first; i < before.Count && before[i].Bottom.x == bottom.x && before[i].Bottom.z == bottom.z; i++)
-                _beforeRuns.Add((ToInt3(before[i].Bottom), before[i].Height, before[i].Id));
-            int taken = plants.Follow(_beforeRuns, 0);
+            int taken = 0;
+            while (taken < count && first + taken < before.Count){
+                // Only the runs of this column are needed
+                _beforeRuns.Clear();
+                Vector3Int bottom = before[first + taken].Bottom;
+                for (int i = first + taken; i < before.Count && before[i].Bottom.x == bottom.x && before[i].Bottom.z == bottom.z; i++)
+                    _beforeRuns.Add((ToInt3(before[i].Bottom), before[i].Height, before[i].Id));
+                taken += plants.Follow(_beforeRuns, 0);
+            }
+
             CopyWrites(plants, writes);
             return taken;
+        }
+
+        public bool SamePlant(ushort a, ushort b){
+            VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
+            return a == b || (registry != null && registry.EntryOf(a) == registry.EntryOf(b));
         }
 
         // ── Locate ───────────────────────────────────────────────────────────
