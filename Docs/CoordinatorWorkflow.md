@@ -168,7 +168,7 @@ before the step, do not work from this summary.
 | Driving the Editor | `unity cmd …` (pipeline 1.0.0 names, look them up, never guess); never file-based evals, plain `unity recompile` or `unity pipeline upgrade`; Unity Hub must run; agents may restart a broken Editor themselves and tell the owner; every long run starts the `watch-editor.ps1` watchdog; Burst traps; `dotnet build` syntax check without an Editor | `unity-cli` |
 | Tests | the tier per kind of PR (docs, spec and skills: no Unity run; assets: Smoke; code: PR tier; Full before a release or big merge); long runs async; read the worktree's own `Temp/TestResults.xml`; known noise such as "Found N leak(s)" | `unity-tests` |
 | Play mode and shots | spectator mode, console `tp` / `locate`, HUD off, frozen daylight, `unity cmd capture game_view`; UI and in-game behaviour are the owner's to verify | `playtest-screenshots` |
-| Voxels | own sub session and PR; Kenney tile style; review sheets and the in-game test wall; the owner judges every look | `new-voxel` |
+| Voxels | own sub session and PR; Kenney tile style; review sheets and the in-game test wall; the owner judges every look | `new-voxel`; a 3D shape: also `new-voxel-model` |
 | Templates | own sub session and PR; candidates, review sheets, checks, wiring, garden | `new-template` |
 
 Rules that sit in no skill:
