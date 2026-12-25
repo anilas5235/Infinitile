@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
 using NUnit.Framework;
@@ -245,9 +246,9 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Shapes_KnowHowFarAShapeReachesOutOfItsCell(){
             Assert.AreEqual(2f, Shapes.ReachMax.y, 1e-6f, "the tall plant");
-            Assert.AreEqual(1.25f, Shapes.ReachMax.x, 1e-6f, "the wide plant shifted sideways");
-            Assert.AreEqual(-0.25f, Shapes.ReachMin.x, 1e-6f, "the wide plant shifted sideways");
-            Assert.AreEqual(-0.2f, Shapes.ReachMin.y, 1e-6f, "the plant shifted down");
+            Assert.AreEqual(1f + VoxelRenderConstants.PlantOffsetMax, Shapes.ReachMax.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-VoxelRenderConstants.PlantOffsetMax, Shapes.ReachMin.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-VoxelRenderConstants.PlantOffsetDownMax, Shapes.ReachMin.y, 1e-6f, "the plant shifted down");
             Assert.AreEqual(0, Shapes.BoxCount(Water));
             Assert.AreEqual(1, Shapes.BoxCount(Plant));
             Assert.IsFalse(Shapes.TargetOf(1000).Targetable);
@@ -346,8 +347,8 @@ namespace Engine.Tests.EditMode{
             for (int x = -20; x < 20; x++)
             for (int z = -20; z < 20; z++){
                 float3 o = VoxelRaycast.PlantOffset(x, z, VoxelRandomOffset.SidewaysAndDown);
-                Assert.IsTrue(math.all(math.abs(o.xz) <= 0.25f + 1e-6f), $"{x} {z}");
-                Assert.IsTrue(o.y <= 0f && o.y >= -0.2f - 1e-6f, $"{x} {z}");
+                Assert.IsTrue(math.all(math.abs(o.xz) <= VoxelRenderConstants.PlantOffsetMax + 1e-6f), $"{x} {z}");
+                Assert.IsTrue(o.y <= 0f && o.y >= -VoxelRenderConstants.PlantOffsetDownMax - 1e-6f, $"{x} {z}");
                 Assert.AreEqual(o.xz, VoxelRaycast.PlantOffset(x, z, VoxelRandomOffset.Sideways).xz);
                 Assert.AreEqual(0f, VoxelRaycast.PlantOffset(x, z, VoxelRandomOffset.Sideways).y);
             }
