@@ -58,7 +58,7 @@ namespace Engine.Editor.VoxelConfig{
             SerializedProperty support = serializedObject.FindProperty("support");
             EditorGUILayout.PropertyField(support);
             if (support.hasMultipleDifferentValues || support.enumValueIndex != (int)VoxelSupport.None)
-                foreach (string field in new[]{ "holdsOn", "floatsOn", "hangsOnItself", "stackTip", "stackNeck", "stackRoot" })
+                foreach (string field in new[]{ "holdsOn", "floatsOn", "hangsOnItself", "holdsTogether", "nextStage", "stackTip", "stackNeck", "stackRoot" })
                     EditorGUILayout.PropertyField(serializedObject.FindProperty(field));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("textureMode"));
             switch (voxelDef.TextureMode){

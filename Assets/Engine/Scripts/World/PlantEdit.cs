@@ -25,7 +25,15 @@ namespace Engine.Scripts.World{
             new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1)
         };
 
+        private static readonly int3[] Around = {
+            new(0, 1, 0), new(0, -1, 0), new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1)
+        };
+
+        /// <summary>The most voxels of one connected group (a cactus) looked at for its hold.</summary>
+        public const int MaxGroup = 256;
+
         private readonly Queue<(int3 cell, ushort old)> _changed = new();
+        private readonly List<int3> _group = new();
         private readonly List<(int3 bottom, int height, ushort id)> _column = new();
         private readonly Dictionary<int3, ushort> _planned = new();
         private readonly List<int3> _order = new(), _touched = new();
@@ -84,9 +92,10 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Places a voxel for a click, as <see cref="VoxelPlacement" /> turns it. A plant goes only where something holds
         ///     it: of the ways it can be turned the one for the click comes first, then the others. A click with a stacked
-        ///     plant (or a vine) on a plant of its kind adds a piece at the free end instead.
+        ///     plant (or a vine) on a plant of its kind adds a piece at the free end instead; one with a plant of several
+        ///     stages turns it into the next larger one.
         /// </summary>
-        /// <param name="voxel">The voxel to place, a base id or any piece of a plant.</param>
+        /// <param name="voxel">The voxel to place, a base id or any piece or stage of a plant.</param>
         /// <param name="clicked">The clicked voxel.</param>
         /// <param name="clickedCell">Its cell.</param>
         /// <param name="normal">Normal of the clicked face.</param>
@@ -99,7 +108,11 @@ namespace Engine.Scripts.World{
             bool mayGrow, out int3 placed){
             placed = clickedCell;
             ushort entry = _plants.EntryOf(voxel);
-            if (Grows(entry) && _plants.EntryOf(clicked) == entry) return mayGrow && Grow(clicked, ref placed);
+            if (_plants.EntryOf(clicked) == entry){
+                if (Grows(entry)) return mayGrow && Grow(clicked, ref placed);
+                if (_plants.HasStages(entry)) return mayGrow && NextStage(clicked, clickedCell);
+                if (_plants.HoldsTogether(entry) && !mayGrow) return false;
+            }
 
             ushort id = VoxelPlacement.Resolve(_registry, entry, normal, point, look);
             placed = VoxelPlacement.PlaceCell(_registry, id, clicked, clickedCell, normal);
@@ -161,7 +174,7 @@ namespace Engine.Scripts.World{
                 return true;
             }
 
-            return Hold(_plants.EntryOf(voxel), cell, voxel, int3.zero, float3.zero, out ushort id) && Put(cell, id, current);
+            return Hold(_plants.IsStacked(voxel) ? _plants.EntryOf(voxel) : voxel, cell, voxel, int3.zero, float3.zero, out ushort id) && Put(cell, id, current);
         }
 
         /// <summary>
@@ -231,6 +244,19 @@ namespace Engine.Scripts.World{
             return Put(cell, _registry.DryOf(id), current);
         }
 
+        /// <summary>Turns the plant in <paramref name="cell" /> into its next larger stage, where that fits.</summary>
+        private bool NextStage(ushort clicked, int3 cell){
+            ushort next = _plants.NextStage(clicked);
+            if (next == 0) return false;
+            next = _registry.VariantOf(next, _registry.OrientationOf(clicked));
+            if (!IsHeld(next, cell)) return false;
+            // A stage taller than its cell needs the one above: free, and in the water for a plant in it
+            if (_registry.TargetOf(next).Max.y > 1f + 1e-3f &&
+                (!Read(cell + new int3(0, 1, 0), out ushort above) || !IsOpen(above) ||
+                 VoxelPlacement.LiquidIn(_registry, above) != VoxelPlacement.LiquidIn(_registry, clicked))) return false;
+            return Put(cell, next, clicked);
+        }
+
         /// <summary>The way a stacked plant or a vine grows, away from its hold.</summary>
         private int3 Stem(ushort id){
             return _plants.IsStacked(id) ? -_plants.ToHolder(id) : new int3(0, -1, 0);
@@ -274,8 +300,11 @@ namespace Engine.Scripts.World{
 
         /// <summary>Writes the voxel in the form the cell's content asks for and follows it up.</summary>
         private bool Put(int3 cell, ushort id, ushort current){
+            ushort liquid = VoxelPlacement.LiquidIn(_registry, current);
             id = VoxelPlacement.InCell(_registry, id, current);
             if (id == 0) return false;
+            // A plant that does not stand in the liquid would leave a hole in it
+            if (liquid != 0 && _plants.SupportOf(id) != VoxelSupport.None && VoxelPlacement.LiquidIn(_registry, id) != liquid) return false;
             Write(cell, id);
             Settle();
             return true;
@@ -345,8 +374,29 @@ namespace Engine.Scripts.World{
             }
 
             if ((_plants.HoldsOn(id) & _plants.HolderOf(holder)) != 0 || _plants.SameStack(id, holder)) return true;
+            if (_plants.HoldsTogether(id)) return GroupIsHeld(id, cell);
             return _plants.HangsOnItself(id) &&
                    (!Read(cell + new int3(0, 1, 0), out ushort above) || _registry.DryOf(above) == _registry.DryOf(id));
+        }
+
+        /// <summary>
+        ///     Whether any of the voxels <paramref name="id" /> connected to <paramref name="cell" /> stands on its ground; a
+        ///     group larger than <see cref="MaxGroup" /> counts as held.
+        /// </summary>
+        private bool GroupIsHeld(ushort id, int3 cell){
+            _group.Clear();
+            _group.Add(cell);
+            for (int i = 0; i < _group.Count; i++){
+                if (i >= MaxGroup) return true;
+                if (!Read(_group[i] + _plants.ToHolder(id), out ushort ground) || (_plants.HoldsOn(id) & _plants.HolderOf(ground)) != 0) return true;
+                foreach (int3 step in Around){
+                    int3 next = _group[i] + step;
+                    if (!Read(next, out ushort voxel)) return true;
+                    if (voxel == id && !_group.Contains(next)) _group.Add(next);
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Gives the pieces of the stacked plant through <paramref name="cell" /> their place by its length.</summary>

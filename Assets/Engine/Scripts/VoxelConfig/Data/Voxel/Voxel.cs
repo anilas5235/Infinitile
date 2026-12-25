@@ -223,6 +223,20 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public bool hangsOnItself;
 
         /// <summary>
+        ///     Every connected group of this voxel is held as one when a block of <see cref="holdsOn" /> lies under any of
+        ///     them (a cactus with its arms).
+        /// </summary>
+        [Tooltip("Also held by the same voxel next to it, as long as one of the connected ones stands on its ground (cactus)")]
+        public bool holdsTogether;
+
+        /// <summary>
+        ///     The next larger stage of a plant that grows within its cell (seagrass, sea pickles, wheat): a click on it with
+        ///     the same plant turns it into this. All stages are one inventory entry under the first one's name.
+        /// </summary>
+        [Tooltip("The next larger stage: a click with the same plant turns this one into it. Empty = fully grown")]
+        public Voxel nextStage;
+
+        /// <summary>
         ///     Makes this voxel the repeating middle of a stacked plant: the piece at the free end. The plant is one
         ///     inventory entry under this voxel's name, and the game picks the piece for each cell from the plant's length
         ///     (<see cref="Registry.VoxelPlantTable.PieceAt" />). The pieces take <see cref="support" /> and

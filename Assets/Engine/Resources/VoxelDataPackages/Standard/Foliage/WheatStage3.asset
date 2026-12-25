@@ -39,3 +39,4 @@ MonoBehaviour:
   collision: 0
   support: 1
   holdsOn: 1
+  nextStage: {fileID: 11400000, guid: 5df47a0999f2c2b4bb9d626ce398ed77, type: 2}

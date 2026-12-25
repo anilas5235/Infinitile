@@ -29,107 +29,9 @@ namespace Engine.Tests.EditMode{
     ///     breaks off, what may be placed where, across partition and chunk borders and in water. The ground is stone up to
     ///     y 31, so a column on it starts right at a partition border.
     /// </summary>
-    public class PlantEditTests{
-        private const int Ground = PartitionHeight - 1; // the top stone
-        private static readonly int3 Up = new(0, 1, 0), Down = new(0, -1, 0);
-        private static readonly float3 Look = math.normalize(new float3(0.2f, -0.3f, 1f));
-
+    public class PlantEditTests : PlantEditFixture{
         private static readonly string[] Standing = { "Kelp", "PointedDripstone", "PointedBasalt", "Icicle" };
         private static readonly string[] Hanging = { "HangingMoss", "PointedDripstone", "PointedBasalt", "Icicle" };
-
-        private VoxelRegistry _registry;
-        private ChunkManager _manager;
-        private NativeParallelHashMap<int2, ChunkVoxelData> _chunks;
-        private VoxelEngineSettings _settings;
-        private PlantEdit _edit;
-
-        [OneTimeSetUp]
-        public void LoadVoxels(){
-            Texture2D error = Resources.Load<Texture2D>("Artwork/TexErrorT");
-            _registry = new VoxelRegistry();
-            _registry.Initialize(Resources.Load<Texture2D>("Artwork/TexError"), error, error);
-            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages"))
-            foreach (Voxel voxel in package.voxel.Where(v => v))
-                _registry.Register(package.packagePrefix, voxel);
-            _registry.FinalizeRegistry();
-        }
-
-        [OneTimeTearDown]
-        public void DisposeVoxels(){
-            _registry?.Dispose();
-        }
-
-        [SetUp]
-        public void SetUp(){
-            _settings = TestFixtures.CreateSettings(2);
-            _manager = new ChunkManager(_settings);
-            _chunks = new NativeParallelHashMap<int2, ChunkVoxelData>(4, Allocator.Persistent);
-            for (int x = 0; x <= 1; x++)
-            for (int z = 0; z <= 1; z++){
-                ChunkVoxelData data = new(2 * ChunkWidth * ChunkDepth);
-                for (int column = 0; column < ChunkWidth * ChunkDepth; column++){
-                    data.AddVoxels(Id("Stone"), Ground + 1);
-                    data.AddVoxels(0, ChunkHeight - Ground - 1);
-                }
-
-                _chunks.Add(new int2(x, z), data);
-            }
-
-            _manager.AddChunks(_chunks); // the manager owns the chunk data from here on
-            _edit = new PlantEdit(_registry, _manager.TryGetVoxel, _manager.ReadColumn);
-        }
-
-        [TearDown]
-        public void TearDown(){
-            _manager?.Dispose();
-            if (_chunks.IsCreated) _chunks.Dispose();
-            if (_settings) Object.DestroyImmediate(_settings);
-        }
-
-        // ── Helpers ──────────────────────────────────────────────────────────
-
-        private ushort Id(string name){
-            return _registry.GetIdOrThrow("std:" + name);
-        }
-
-        private void Set(int3 cell, string name){
-            _manager.SetVoxel(name == null ? (ushort)0 : Id(name), cell);
-        }
-
-        /// <summary>The asset name of the voxel in a cell, with ~ in a liquid and ^ upside down; "" for air.</summary>
-        private string At(int3 cell){
-            ushort id = _manager.GetVoxel(cell);
-            if (id == 0) return "";
-            Assert.IsTrue(_registry.TryGet(id, out Voxel voxel));
-            return voxel.name + ((_registry.OrientationOf(id) & O.UpsideDown) != 0 ? "^" : "") + (_registry.DryOf(id) != id ? "~" : "");
-        }
-
-        private string[] Column(int3 from, int3 step, int count){
-            return Enumerable.Range(0, count).Select(i => At(from + step * i)).ToArray();
-        }
-
-        private void Commit(){
-            _manager.SetVoxels(_edit.Writes);
-        }
-
-        /// <summary>A click with <paramref name="name" /> on the face of a cell.</summary>
-        private bool Click(string name, int3 cell, int3 normal, bool mayGrow = true){
-            _edit.Clear();
-            float3 point = (float3)cell + 0.5f + 0.5f * (float3)normal;
-            bool placed = _edit.Place(Id(name), _manager.GetVoxel(cell), cell, normal, point, Look, mayGrow, out int3 _);
-            if (placed) Commit();
-            return placed;
-        }
-
-        private void Break(int3 cell){
-            _edit.Clear();
-            _edit.Break(cell);
-            Commit();
-        }
-
-        private void FillWater(int3 from, int height){
-            for (int y = 0; y < height; y++) Set(from + new int3(0, y, 0), "Water");
-        }
 
         /// <summary>The pieces of a plant from its hold to its tip, written out by hand.</summary>
         private static string[] Pieces(string plant, int length, string mark){
@@ -289,8 +191,8 @@ namespace Engine.Tests.EditMode{
         public void AWaterPlant_LeavesItsWater(){
             int3 cell = new(8, Ground + 1, 8);
             FillWater(cell, 2);
-            Assert.IsTrue(Click("Seagrass", cell + Down, Up));
-            Assert.AreEqual("Seagrass~", At(cell));
+            Assert.IsTrue(Click("SeagrassSmall", cell + Down, Up));
+            Assert.AreEqual("SeagrassSmall~", At(cell));
             Break(cell + Down);
             Assert.AreEqual("Water", At(cell));
         }
@@ -641,7 +543,8 @@ namespace Engine.Tests.EditMode{
             VoxelPlantTable plants = _registry.Plants;
             for (ushort id = 1; id < _registry.BaseCount; id++){
                 Assert.IsTrue(_registry.TryGet(id, out Voxel voxel));
-                bool plant = voxel.meshLayer == MeshLayer.Foliage;
+                // The two blocks that need a hold as well
+                bool plant = voxel.meshLayer == MeshLayer.Foliage || voxel.name is "Cactus" or "MossCarpet";
                 Assert.AreEqual(plant, plants.SupportOf(id) != VoxelSupport.None,
                     $"{voxel.name}: every voxel of the foliage layer names its hold (Voxel.support, or as a piece of a stacked plant), a block none");
                 if (!plant) continue;
