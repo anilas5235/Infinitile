@@ -60,8 +60,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ushort* column = to + c * H;
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(2, lo.y - 1); y <= math.min(math.min(upTo, surface - 1), hi.y + 1); y++){
-                        // A block another piece has dressed is no basalt any more.
-                        if (column[y] != body.Rock || solid[y] != 1 || !seg.Contains(wx, y, wz, surface, 1f)) continue;
+                        // A block another piece has dressed is no basalt any more, and only floors and ceilings get a dress.
+                        if (column[y] != body.Rock || solid[y] != 1 || solid[y + 1] != 2 && solid[y - 1] != 2 || !seg.Contains(wx, y, wz, surface, 1f)) continue;
                         if (Air(ref b, wx, y, wz, surface)) continue;
                         Block(cfg, body, owner, tips, ref b, column, solid, wx, y, wz, surface);
                     }

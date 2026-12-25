@@ -320,7 +320,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int z = math.max(0, lo.z - w.Origin.y); z <= math.min(N - 1, hi.z - w.Origin.y); z++){
                 int c = x * N + z;
                 for (int y = math.max(0, lo.y); y <= math.min(hi.y, tops[c]); y++)
-                    if (tube.Contains(w.Origin.x + x, y, w.Origin.y + z, tops[c]))
+                    if (w.IsAir(c, y) && tube.Contains(w.Origin.x + x, y, w.Origin.y + z, tops[c]))
                         w.Air[c * Words + (y >> 6)] &= ~(1UL << (y & 63));
             }
         }
