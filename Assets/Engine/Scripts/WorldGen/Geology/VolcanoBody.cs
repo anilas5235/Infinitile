@@ -102,6 +102,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ids.Add(o.DeepOre);
                 }
 
+            if (caves.LimeOre.IsCreated) ids.AddRange(caves.LimeOre);
             foreach (LargeVeinDef d in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }){
                 ids.Add(d.Ore);
                 ids.Add(d.DeepOre);
@@ -154,6 +155,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (caves.Ores.IsCreated)
                 foreach (OreRuleDef o in caves.Ores) Deepen(o.Ore, o.DeepOre);
             foreach (LargeVeinDef d in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }) Deepen(d.Ore, d.DeepOre);
+            // A limestone version becomes the deepslate kind of its ore.
+            if (caves.LimeOre.IsCreated)
+                for (int ore = 0; ore < caves.LimeOre.Length && ore < length; ore++)
+                    if (caves.LimeOre[ore] != 0 && caves.LimeOre[ore] < length && deep[ore] != 0) deep[caves.LimeOre[ore]] = deep[ore];
             c.Deep = new NativeArray<ushort>(deep, allocator);
             c.Dressed = DressedOf(caves, c, dress, allocator);
             return c;

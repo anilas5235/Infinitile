@@ -300,13 +300,22 @@ namespace Engine.Scripts.Jobs.Chunk{
             /// <summary>The chunk's highest host voxel; below the floor when the chunk has none.</summary>
             public int HostTop;
 
+            /// <summary>The tables <see cref="CaveConfig.LimeRock" /> and <see cref="CaveConfig.LimeOre" />.</summary>
+            public byte* LimeRock;
+
+            public ushort* LimeOre;
+            public int LimeRocks, LimeOres;
+
             public static OreScratch Create(NativeArray<ushort> vox, in CaveConfig c, int topY, int bottom){
-                int classes = c.HostClass.IsCreated ? c.HostClass.Length : 0, length = classes;
+                int classes = c.HostClass.IsCreated ? c.HostClass.Length : 0, limes = c.LimeRock.IsCreated ? c.LimeRock.Length : 0, length = math.max(classes, limes);
                 for (int r = 0; r < c.Ores.Length; r++)
                     if (c.Ores[r].Hosts == OreHosts.Host)
                         length = math.max(length, c.Ores[r].Host + 1);
                 NativeArray<byte> host = new(math.max(length, 1), Allocator.Temp);
                 for (int v = 0; v < classes; v++) host[v] = c.HostClass[v] != 0 ? (byte)1 : (byte)0;
+                for (int v = 0; v < limes; v++)
+                    if (c.LimeRock[v] != 0)
+                        host[v] = 1;
                 for (int r = 0; r < c.Ores.Length; r++)
                     if (c.Ores[r].Hosts == OreHosts.Host)
                         host[c.Ores[r].Host] = 1;
@@ -314,7 +323,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 OreScratch s = new(){
                     ColumnTop = new NativeArray<short>(ChunkWidth * ChunkDepth, Allocator.Temp, NativeArrayOptions.UninitializedMemory),
                     Masks = new NativeArray<uint>(ChunkWidth * ChunkDepth, Allocator.Temp),
-                    HostTop = bottom - 1
+                    HostTop = bottom - 1,
+                    LimeRock = limes > 0 ? (byte*)c.LimeRock.GetUnsafeReadOnlyPtr() : null, LimeRocks = limes,
+                    LimeOre = c.LimeOre.IsCreated ? (ushort*)c.LimeOre.GetUnsafeReadOnlyPtr() : null, LimeOres = c.LimeOre.IsCreated ? c.LimeOre.Length : 0
                 };
                 ushort* v0 = (ushort*)vox.GetUnsafeReadOnlyPtr();
                 byte* h = (byte*)host.GetUnsafeReadOnlyPtr();
@@ -416,7 +427,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                                 for (int y = from.y; y <= yTo; y++){
                                     float dy = y - centre.y;
                                     if (dxz + dy * dy > r2) continue;
-                                    Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
                                 }
 
                                 continue;
@@ -425,7 +436,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                             if (!SphereSpan(dxz, r2, centre.y, from.y, yTo, out int y0, out int y1)) continue;
                             if (x < maskLo.x || x > maskHi.x || z < maskLo.y || z > maskHi.y || y0 < maskBase || y1 > maskBase + 31){
                                 for (int y = y0; y <= y1; y++)
-                                    Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
                                 continue;
                             }
 
@@ -446,7 +457,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         while (m != 0){
                             int y = maskBase + math.tzcnt(m);
                             m &= m - 1;
-                            Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                            Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
                         }
                     }
                 }
@@ -522,12 +533,24 @@ namespace Engine.Scripts.Jobs.Chunk{
                    || (l.z > 0 && vox[i - sz] == 0) || (l.z < ChunkDepth - 1 && vox[i + sz] == 0);
         }
 
-        /// <summary><see cref="Replace(NativeArray{ushort}, int3, int, int3, int, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels and the host classes.</summary>
+        /// <summary>
+        ///     <see cref="Replace(NativeArray{ushort}, int3, int, int3, int, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels
+        ///     and the host classes, with the limestone versions: in pale rock the ore takes its own at every height, and
+        ///     the pale lenses, no hosts otherwise, take the ores that have one.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
-            ushort ore = OreVeins.OreAt(vox[i], p.y, def, cfg.Caves, hostClass, hostLength);
-            if (ore == 0) return;
-            if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
+        private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, in OreScratch lime, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
+            ushort v = vox[i];
+            ushort ore = OreVeins.OreAt(v, p.y, def, cfg.Caves, hostClass, hostLength);
+            if (ore != 0) ore = OreVeins.InLime(ore, v, lime.LimeRock, lime.LimeRocks, lime.LimeOre, lime.LimeOres);
+            else{
+                if (v >= lime.LimeRocks || lime.LimeRock[v] != CaveConfig.LimeLens) return;
+                ore = OreVeins.InLens(def, lime.LimeOre, lime.LimeOres);
+                // A geode's calcite shell is no lens.
+                if (ore == 0 || (v == cfg.Caves.GeodeMiddle && MayBeGeode(cfg.Caves, p, cfg.Seed))) return;
+            }
+
+            if (!def.KeepsOn(v, p, cfg.Seed, r)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
                 && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
                 return;

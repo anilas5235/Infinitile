@@ -280,6 +280,19 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         [ReadOnly] public NativeArray<byte> HostClass;
 
+        /// <summary>
+        ///     Per voxel id the pale rock whose ores take their limestone version (<see cref="LimeOre" />): 0 none,
+        ///     <see cref="LimeHost" /> a rock host (limestone), <see cref="LimeLens" /> a rock that is no host otherwise and takes only these
+        ///     ores (the calcite and flowstone lenses). Ids past its end are none. Owned.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> LimeRock;
+
+        /// <summary>The limestone version per voxel id of an ore or its deep ore; 0: none. Ids past its end have none. Owned.</summary>
+        [ReadOnly] public NativeArray<ushort> LimeOre;
+
+        public const byte LimeHost = 1;
+        public const byte LimeLens = 2;
+
         public const byte RockHost = 1;
         public const byte DeepRockHost = 2;
 
@@ -344,6 +357,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         public void Dispose(){
             if (Ores.IsCreated) Ores.Dispose();
             if (HostClass.IsCreated) HostClass.Dispose();
+            if (LimeRock.IsCreated) LimeRock.Dispose();
+            if (LimeOre.IsCreated) LimeOre.Dispose();
             if (DressRows.IsCreated) DressRows.Dispose();
             if (SwapRows.IsCreated) SwapRows.Dispose();
             if (DressHost.IsCreated) DressHost.Dispose();

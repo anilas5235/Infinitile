@@ -150,6 +150,74 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, differ, text);
         }
 
+        /// <summary>
+        ///     The same two worlds in the karst caves: the ores in limestone and in the lenses of calcite and flowstone, and the ores and raw
+        ///     blocks a large vein leaves there, are the same whichever chunk computes them, with geodes beside and in the lenses.
+        ///     At a chunk's edge a few ores of the rules that thin beside air stay where the other chunk sees that air and
+        ///     keeps the rock: such a rule reads its own chunk alone.
+        /// </summary>
+        [Test]
+        public void OresInPaleRock_AreTheSameWhicheverChunkComputesAVoxel([Values] Crowd crowd){
+            WorldGenConfig cfg = With(crowd);
+            HashSet<ushort> mine = cfg.Caves.LimeOre.Where(v => v != 0).ToHashSet();
+            int versions = mine.Count;
+            foreach (LargeVeinDef d in new[]{ cfg.Caves.VeinPositive, cfg.Caves.VeinNegative, cfg.Caves.VeinThird }) mine.Add(d.Raw);
+            Assert.AreEqual(11, versions);
+            HashSet<ushort> any = new(mine), thinned = new();
+            foreach (OreRuleDef def in cfg.Caves.Ores)
+            foreach (ushort ore in new[]{ def.Ore, def.DeepOre }){
+                if (ore == 0) continue;
+                ushort lime = ore < cfg.Caves.LimeOre.Length ? cfg.Caves.LimeOre[ore] : (ushort)0;
+                any.Add(ore);
+                if (def.AirExposureDiscard <= 0f) continue;
+                thinned.Add(ore);
+                if (lime != 0) thinned.Add(lime);
+            }
+
+            const int half = N / 2;
+            int ores = 0, inLens = 0, beside = 0;
+            List<string> wrong = new();
+            for (int cx = 0; cx < 2; cx++)
+            for (int cz = 0; cz < 2; cz++){
+                int2 origin = (At(Place.Karst) + new int2(cx, cz)) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, origin);
+                foreach (int2 step in new[]{ new int2(half, 0), new int2(0, half), new int2(half, half) }){
+                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, origin + step);
+                    for (int x = step.x; x < N; x++)
+                    for (int z = step.y; z < N; z++)
+                    for (int y = 0; y < H; y++){
+                        ushort va = a.Voxels[Index(x, y, z)], vb = b.Voxels[Index(x - step.x, y, z - step.y)];
+                        if (!mine.Contains(va) && !mine.Contains(vb)) continue;
+                        ores++;
+                        if (y > 0 && a.Voxels[Index(x, y - 1, z)] == cfg.Caves.GeodeMiddle) inLens++;
+                        if (va == vb) continue;
+                        if (thinned.Contains(va) && !any.Contains(vb) && AirAcross(b, new int2(x, z) - step, y, -step)
+                            || thinned.Contains(vb) && !any.Contains(va) && AirAcross(a, new int2(x, z), y, step)) beside++;
+                        else wrong.Add($"{Name(va)} / {Name(vb)} at {new int3(origin.x + x, y, origin.y + z)}, step {step}");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{ores} ores compared, {inLens} of them on calcite, {beside} beside air across an edge, {wrong.Count} differ\n" + string.Join("\n", wrong.Take(12)));
+            Assert.Greater(ores, 0);
+            Assert.Greater(inLens, 0);
+            Assert.LessOrEqual(beside, ores / 500, "ores thinned beside air across an edge");
+            Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
+        }
+
+        /// <summary>
+        ///     Whether the voxel in column <paramref name="c" /> of <paramref name="sees" /> has air beside it in a column that
+        ///     the other chunk, which lies <paramref name="step" /> further, does not hold.
+        /// </summary>
+        private static bool AirAcross(DensityProbeResult sees, int2 c, int y, int2 step){
+            foreach (int3 d in Sides){
+                int2 at = c + d.xz, other = at - step;
+                if (math.all(at >= 0) && math.all(at < N) && !(math.all(other >= 0) && math.all(other < N)) && sees.Voxels[Index(at.x, y, at.y)] == 0) return true;
+            }
+
+            return false;
+        }
+
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, 1, 0), new(0, -1, 0) };
 
         /// <summary>

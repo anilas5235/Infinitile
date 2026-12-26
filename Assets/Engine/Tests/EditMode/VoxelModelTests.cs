@@ -40,6 +40,15 @@ namespace Engine.Tests.EditMode{
             return VoxelModel.Parse(json, "Test").Bake(warnings);
         }
 
+        /// <summary>
+        ///     The flags of a quad whose model asks for none: no ambient occlusion where normal, up and right all cut to zero
+        ///     (AD-379), else nothing.
+        /// </summary>
+        private static uint BakerFlags(in QuadDef q){
+            bool steps = math.any((int3)q.normal != 0) || math.any((int3)q.up != 0) || math.any((int3)q.right != 0);
+            return steps ? 0u : QuadFlags.NoAo;
+        }
+
         private static float3[] Corners(QuadDef q){
             return new[]{ q.position00, q.position01, q.position02, q.position03 };
         }
@@ -339,7 +348,7 @@ namespace Engine.Tests.EditMode{
                     BakedQuad b = baked[first + i];
                     Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                     Assert.AreEqual("body", b.Texture);
-                    Assert.AreEqual(0u, b.Quad.flags);
+                    Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
                     AssertInBlock(corners[i]);
                     Assert.Greater(math.dot(b.Quad.normal, corners[i].Aggregate((p, q) => p + q) / 4f - middle), 0f, $"box {box}, face {i} looks outwards");
                 }
@@ -377,7 +386,7 @@ namespace Engine.Tests.EditMode{
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("body", b.Texture);
-                Assert.AreEqual(0u, b.Quad.flags);
+                Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
                 foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
                     Assert.IsTrue(math.all(p.xz >= 0f) && math.all(p.xz <= 1f), $"{p} in the column");
                     Assert.IsTrue(p.y >= -intoTheFloor && p.y <= 1f, $"{p} between the floor and the top");
@@ -408,7 +417,7 @@ namespace Engine.Tests.EditMode{
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("body", b.Texture);
-                Assert.AreEqual(0u, b.Quad.flags);
+                Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
                 int onWall = 0;
                 foreach (float3 p in Corners(b.Quad)){
                     Assert.IsTrue(math.all(p.xz >= -tolerance) && math.all(p.xz <= 1f + tolerance), $"{p} in the column");
@@ -670,7 +679,7 @@ namespace Engine.Tests.EditMode{
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("stones", b.Texture);
-                Assert.AreEqual(0u, b.Quad.flags);
+                Assert.AreEqual(QuadFlags.NoAo, b.Quad.flags, "normal, up and right cut to 0: no neighbour to look at");
                 foreach (float3 p in Corners(b.Quad)){
                     Assert.IsTrue(p.x >= 0f && p.x <= 1f && p.z >= 0f && p.z <= 1f && p.y <= 0.5f, $"corner {p} in the block");
                     Assert.GreaterOrEqual(p.y, -VoxelRenderConstants.PlantOffsetDownMax, "inside the page bounds");
@@ -987,6 +996,36 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(QuadFlags.AmbientOcclusion(up.flags), "the model's default");
             Assert.IsTrue(QuadFlags.AmbientOcclusion(south.flags), "the face's own ao");
             Assert.AreEqual(QuadFlags.NoAo, north.flags);
+        }
+
+        /// <summary>
+        ///     The baker switches ambient occlusion off for a quad whose normal, up and right all cut to zero, because its eight
+        ///     lookups would all hit its own voxel; every other quad keeps what its model says. Which quads these are follows
+        ///     from the float values: an axis that rounding leaves just under 1 cuts to zero as well.
+        /// </summary>
+        [Test]
+        public void AmbientOcclusion_IsOffForQuadsWithoutANeighbourStep(){
+            const string box = "{\"elements\": [{\"from\": [4,4,4], \"to\": [12,12,12], \"rotation\": [ROT], \"faces\": {\"up\": {}, \"south\": {}, \"west\": {}}}]}";
+            const string x = "{\"origin\": [8,8,8], \"axis\": \"x\", \"angle\": 30}", y = "{\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 40}",
+                z = "{\"origin\": [8,8,8], \"axis\": \"z\", \"angle\": 20}";
+            Assert.IsTrue(Bake(box.Replace("ROT", $"{x}, {y}, {z}")).TrueForAll(b => !QuadFlags.AmbientOcclusion(b.Quad.flags)), "tilted on every axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", y)).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "turned about the vertical axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", "")).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "unturned");
+
+            int off = 0, on = 0;
+            foreach (TextAsset asset in Resources.LoadAll<TextAsset>(ModelPath.TrimEnd('/'))){
+                if (asset.text.Contains("\"ao\"") || asset.text.Contains("\"ambientocclusion\"")) continue; // the model switches some off itself
+                foreach (BakedQuad b in VoxelModel.Parse(asset.text, asset.name).Bake()){
+                    QuadDef q = b.Quad;
+                    bool steps = math.any((int3)q.normal != 0) || math.any((int3)q.up != 0) || math.any((int3)q.right != 0);
+                    Assert.AreEqual(steps, QuadFlags.AmbientOcclusion(q.flags), $"{asset.name} {b.Face}: normal {q.normal}, up {q.up}, right {q.right}");
+                    if (steps) on++;
+                    else off++;
+                }
+            }
+
+            Assert.Greater(off, 100, "the stones and crystals");
+            Assert.Greater(on, 100, "cubes, crosses and other upright shapes");
         }
 
         #endregion

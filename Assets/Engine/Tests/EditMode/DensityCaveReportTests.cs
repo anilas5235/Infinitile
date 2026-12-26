@@ -283,6 +283,7 @@ namespace Engine.Tests.EditMode{
             foreach (OreRuleDef r in rules){
                 pairs.Add((r.Ore, r.Host));
                 if (r.DeepOre != 0) pairs.Add((r.DeepOre, deepSlate != 0 ? deepSlate : r.Host));
+                if (r.Ore < config.Caves.LimeOre.Length && config.Caves.LimeOre[r.Ore] != 0) pairs.Add((config.Caves.LimeOre[r.Ore], r.Host));
             }
 
             pairs = pairs.GroupBy(p => p.ore).Select(g => g.First()).Take(MaxOres).ToList();
