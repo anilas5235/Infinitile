@@ -555,6 +555,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.NearWater:
                     value = NearWater(ref b, col.X, col.Z, (int)d.A);
                     break;
+                case ColumnFlagKind.WaterEdge:
+                    value = AtWaterEdge(ref b, col.X, col.Z, (int)d.A);
+                    break;
+                case ColumnFlagKind.WideWater:
+                    value = WideWater(ref b, col.X, col.Z, FloraPass.WideWaterReach, (int)d.A);
+                    break;
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
@@ -801,6 +807,43 @@ namespace Engine.Scripts.WorldGen.Density{
                 int dx = qx - px, dz = qz - pz;
                 if (dx * dx + dz * dz > r * r) continue;
                 if (b.Wet[qz * span + qx] != 0) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     At least <paramref name="count" /> wet probes within <paramref name="r" /> blocks (the probes of
+        ///     <see cref="NearWater" />): how much of the surroundings is water, so a lake or a wide river differs from a narrow one.
+        /// </summary>
+        internal static bool WideWater(ref DensityChunkBuffers b, int x, int z, int r, int count){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
+            int px = x + pad, pz = z + pad;
+            int x0 = math.max(0, px - r), x1 = math.min(span - 1, px + r), z0 = math.max(0, pz - r), z1 = math.min(span - 1, pz + r);
+            for (int qz = (z0 + 3) & ~3; qz <= z1; qz += 4)
+            for (int qx = (x0 + 3) & ~3; qx <= x1; qx += 4){
+                int dx = qx - px, dz = qz - pz;
+                if (dx * dx + dz * dz > r * r || b.Wet[qz * span + qx] == 0) continue;
+                if (--count <= 0) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     Whether a column of the other kind (wet for a dry column, dry for a wet one) lies within <paramref name="r" />
+        ///     columns, diagonals of the first ring included. Reads every column of the padded wet flags, so a chunk border
+        ///     does not show; <paramref name="r" /> stays below the padding.
+        /// </summary>
+        internal static bool AtWaterEdge(ref DensityChunkBuffers b, int x, int z, int r){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
+            int px = x + pad, pz = z + pad;
+            byte self = b.Wet[pz * span + px];
+            int x0 = math.max(0, px - r), x1 = math.min(span - 1, px + r), z0 = math.max(0, pz - r), z1 = math.min(span - 1, pz + r);
+            for (int qz = z0; qz <= z1; qz++)
+            for (int qx = x0; qx <= x1; qx++){
+                int dx = qx - px, dz = qz - pz;
+                if (dx * dx + dz * dz <= r * r + 1 && b.Wet[qz * span + qx] != self) return true;
             }
 
             return false;

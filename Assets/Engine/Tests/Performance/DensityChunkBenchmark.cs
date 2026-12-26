@@ -85,7 +85,7 @@ namespace Engine.Tests.Performance{
             _gameIds = new FixtureVoxelIds();
             _game = new GeneratorConfig{
                 Voxels = new NativeHashMap<FixedString32Bytes, Voxel.VoxelDef>(1, Allocator.Persistent),
-                WorldGen = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _gameIds.Id, Allocator.Persistent)
+                WorldGen = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _gameIds.Id, Allocator.Persistent, inLiquidOf: _gameIds.InLiquidOf)
             };
             _game.WorldGen.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _game.WorldGen, _shipped);

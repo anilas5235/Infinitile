@@ -600,8 +600,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every package template has a straight trunk: in the bare stem (the layers under the lowest leaf) no two upright
-        ///     logs touch only at a corner, which reads as two thin trunks glued together, and the lowest log layer is 1 × 1 or
-        ///     2 × 2 unless its footprint changes in the next layer (a flare). Upright logs are logs without an #x or #z
+        ///     logs touch only at a corner, which reads as two thin trunks glued together, and every stem's lowest log layer is 1 × 1 or
+        ///     2 × 2 unless some of its columns end there (a flare). Upright logs are logs without an #x or #z
         ///     suffix. Corner contacts inside the crown are allowed.
         /// </summary>
         [Test]
@@ -638,11 +638,23 @@ namespace Engine.Tests.EditMode{
                             && !logs[y].Contains(new int2(p.x, p.y + dz)))
                             failures.Add($"{name}: upright logs at {p} and {new int2(p.x + 1, p.y + dz)} in layer {y} touch only at a corner");
 
-                HashSet<int2> foot = logs[base0];
-                int width = foot.Max(p => p.x) - foot.Min(p => p.x) + 1, depth = foot.Max(p => p.y) - foot.Min(p => p.y) + 1;
-                bool proper = foot.Count == 1 || (foot.Count == 4 && width == 2 && depth == 2);
-                if (!proper && base0 < stemTop && base0 + 1 < t.SizeY && logs[base0 + 1].SetEquals(foot))
-                    failures.Add($"{name}: the trunk is {foot.Count} columns ({width} × {depth}), not 1 × 1 or 2 × 2");
+                HashSet<int2> rest = new(logs[base0]);
+                while (rest.Count > 0){
+                    // A group of plants has one foot per stem: the columns joined side by side.
+                    HashSet<int2> foot = new();
+                    Queue<int2> open = new(new[]{ rest.First() });
+                    while (open.Count > 0){
+                        int2 p = open.Dequeue();
+                        if (!rest.Remove(p)) continue;
+                        foot.Add(p);
+                        foreach (int2 n in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) }) open.Enqueue(p + n);
+                    }
+
+                    int width = foot.Max(p => p.x) - foot.Min(p => p.x) + 1, depth = foot.Max(p => p.y) - foot.Min(p => p.y) + 1;
+                    bool proper = foot.Count == 1 || (foot.Count == 4 && width == 2 && depth == 2);
+                    if (!proper && base0 < stemTop && base0 + 1 < t.SizeY && foot.All(logs[base0 + 1].Contains))
+                        failures.Add($"{name}: the trunk is {foot.Count} columns ({width} × {depth}), not 1 × 1 or 2 × 2");
+                }
             }
 
             Assert.Greater(checkedTemplates, 0, "the packages have templates with logs");

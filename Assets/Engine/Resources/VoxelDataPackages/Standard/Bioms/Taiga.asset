@@ -484,6 +484,8 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   RepresentativeColor: {r: 0.16, g: 0.42, b: 0.38, a: 1}
   WaterColor: {r: 0.24, g: 0.46, b: 0.86, a: 1}
   WaterFogColor: {r: 0.11, g: 0.44, b: 0.85, a: 1}

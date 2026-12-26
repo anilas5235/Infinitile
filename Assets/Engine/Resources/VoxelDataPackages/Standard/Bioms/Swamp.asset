@@ -132,6 +132,8 @@ MonoBehaviour:
     DensityInfluence: 1
     MinStackHeight: 1
     MaxStackHeight: 1
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 1653fb421732b40f15db13b9cd478b0c, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
@@ -204,6 +206,8 @@ MonoBehaviour:
     DensityInfluence: 1
     MinStackHeight: 1
     MaxStackHeight: 1
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: a7b3a57f2c0a068bbff8eeb047110adc, type: 2}
@@ -244,6 +248,8 @@ MonoBehaviour:
     DensityInfluence: 1
     MinStackHeight: 1
     MaxStackHeight: 1
+    TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
+    TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 92b8fdd95337442c997695c0b7c86dad, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}

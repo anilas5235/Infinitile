@@ -35,7 +35,7 @@ namespace Engine.Tests.EditMode{
             _ids = new FixtureVoxelIds();
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, inLiquidOf: _ids.InLiquidOf);
             _worldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
             Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
@@ -163,12 +163,15 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} of {compared} ring columns differ:\n" + string.Join("\n", failures.Take(12)));
         }
 
+        /// <summary>Chunks beside a palm group of a desert shore, which stands close enough to their border to lie in their ring.</summary>
+        private static readonly int2[] PalmGroupCentres ={ new(-65, -92), new(-66, -91), new(-76, 123) };
+
         [Test]
         public void Ring_DecisionsEqualTheOwningChunks(){
             List<string> failures = new();
             int pad = _worldGen.FloraPadding, reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
-            long candidates = 0, anchors = 0, undecided = 0;
-            foreach (int2 centre in Centres()){
+            long candidates = 0, anchors = 0, groupAnchors = 0, undecided = 0;
+            foreach (int2 centre in Centres().Concat(PalmGroupCentres)){
                 DensityProbeResult a = Probe(centre);
                 for (int x = -pad; x < Size + pad; x++)
                 for (int z = -pad; z < Size + pad; z++){
@@ -194,14 +197,18 @@ namespace Engine.Tests.EditMode{
 
                     if (!near) continue;
                     if (a.FloraAnchor[ia] != b.FloraAnchor[ib]) failures.Add($"{where}: ring anchor {a.FloraAnchor[ia]}, owner anchor {b.FloraAnchor[ib]}");
-                    else if (a.FloraAnchor[ia] != 0) anchors++;
+                    else if (a.FloraAnchor[ia] != 0){
+                        anchors++;
+                        if (ruleA >= 0 && _worldGen.FloraRules[ruleA].GroupCell > 0) groupAnchors++;
+                    }
                 }
             }
 
             Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(candidates, 0, "the rings hold multi-block candidates");
             Assert.Greater(anchors, 0, "the rings hold anchors");
-            TestContext.WriteLine($"{candidates} ring candidates, {anchors} ring anchors, {undecided} columns left undecided");
+            Assert.Greater(groupAnchors, 0, "the rings hold anchors of rules with a group cell");
+            TestContext.WriteLine($"{candidates} ring candidates, {anchors} ring anchors, {groupAnchors} of them of group cells, {undecided} columns left undecided");
         }
 
         [Test]
@@ -303,6 +310,7 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 flora.Add(_worldGen.FloraRules[i].Voxel);
                 flora.Add(_worldGen.FloraRules[i].TopVoxel);
+                flora.UnionWith(new[]{ _worldGen.FloraRules[i].TallVoxel, _worldGen.FloraRules[i].TallWetVoxel, _worldGen.FloraRules[i].TallTopVoxel });
             }
             for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
             HashSet<ushort> trunks = new();
