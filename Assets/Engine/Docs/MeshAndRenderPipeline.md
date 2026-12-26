@@ -1334,8 +1334,14 @@ which turn the baked quads.
   light, bit 12 no AO. A plain face has 0. In `add_quads` (`PointBuilder.compute`) the point glows with the larger of
   the voxel's and the quad's glow; a quad with least block light has the red, green and blue corner light raised to
   it (`raise_block_light`, sky light unchanged), so a glowing tip lights itself in a dark cave without giving light
-  to the world (that is still `Voxel.lightEmission`); a no-AO quad skips the eight `is_solid` reads and gets AO 0, for
-  inner quads that would otherwise darken where they touch the ground.
+  to the world (that is still `Voxel.lightEmission`); a no-AO quad skips the eight `ao_occludes` reads and gets AO 0, for
+  inner quads that would otherwise darken where they touch the ground. The baker sets bit 12 by itself for a quad whose
+  normal, up and right all cut to 0 as integers (tilted on every axis: stones, crystals): its eight reads would all hit
+  its own cell (DEC-1123).
+- **Cost of a quad.** One GPU thread builds all quads of its voxel in turn, so a model's quad count is the length of
+  that thread, however few such voxels a partition holds. A quad inside the voxel therefore reads no neighbour for its
+  light (`[branch]` in `add_quads`); a `?:` or `&&` around the lookups would run them all, because HLSL evaluates both
+  sides.
 - **Random rotation.** For a model with `random_rotation` the registry appends the always-drawn pairs three more
   times, turned one, two and three quarter turns about the block's vertical centre line; `VoxelDef.Always` still
   counts one set. The GPU definition marks it with `RANDOM_ROTATION_BIT` (4) in its random-offset word (bits 0–1 keep
