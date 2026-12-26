@@ -57,12 +57,12 @@ namespace Engine.Tests.EditMode{
         /// <summary>The Desert lake over a canyon (seed 1337): the lake and the canyon under and beside it.</summary>
         private static readonly int2[] LakeChunks ={ new(1504, -768), new(1536, -768) };
 
-        /// <summary>Chunks whose caves come near water, some of it in a neighbour chunk (seed 1337).</summary>
         /// <summary>Mountain and cliff chunks of the benchmark fixture, and the same half a chunk on, as block origins: their borders cut steep walls.</summary>
         private static IEnumerable<int2> FloodedWalls =>
             new[]{ DensityChunkClass.Massif, DensityChunkClass.TallMassif, DensityChunkClass.CoastalCliff }
                 .SelectMany(c => DensityFixture.Chunks(c).Take(2)).SelectMany(c => new[]{ c * Size, c * Size + new int2(16, 12) });
 
+        /// <summary>Chunks whose caves come near water, some of it in a neighbour chunk (seed 1337).</summary>
         private static readonly int2[] SeaChunks ={ new(192, 32), new(1376, 192), new(-1120, -1216), new(1248, -960) };
 
         /// <summary>Two chunks per class of the benchmark fixture, the hall chunks of the cave tests and the lake chunks, as block origins.</summary>
@@ -143,6 +143,40 @@ namespace Engine.Tests.EditMode{
             foreach (int2 origin in FloodedWalls) AgainstTheReference(on, off, origin, classes, ref counters);
             TestContext.WriteLine($"air {classes[2]}, rock {classes[1]}\n{counters}");
             Assert.Greater(classes[1], 0, "the seal closes carved air beside the water");
+        }
+
+        /// <summary>
+        ///     The rule the aquifer (<see cref="AquiferPass.RockAround" />) and the rock skin's search for water rest on: with every cave, sea
+        ///     cave, pool and volcano of the shipped settings, no pass opens terrain air or water (class 0) in a block the terrain marks as rock.
+        /// </summary>
+        [Test]
+        public void RockBlocks_HoldNoTerrainAirOrWater([Values(false, true)] bool floodAll){
+            WorldGenConfig w = _worldGen;
+            if (floodAll) w.Caves.AquiferFloodThreshold = -1f;
+            Assert.IsTrue(w.Caves.SeaCaves && w.Caves.FloorPools && w.Caves.Dressing, "the shipped settings have all the other water");
+            IEnumerable<int2> origins = DensityFixture.AllChunks().Select(c => c.Chunk).Concat(DensityFixture.VolcanoChunks(_graph, w).Select(c => c.Chunk))
+                .Concat(DensityFixture.IslandChunks(_graph, w).Select(c => c.Chunk)).Concat(DensityFixture.VentChunks(_graph, w).Select(c => c.Chunk))
+                .Concat(DensityFixture.Dolines).Concat(DensityFixture.Highlights).Concat(DensityFixture.Crystals).Concat(DensityFixture.CaveRivers)
+                .Concat(DensityFixture.SeaCaves).Concat(DensityFixture.Tubes).Concat(DensityFixture.Geodes)
+                .Select(c => c * Size).Concat(TestChunks()).Concat(SeaChunks).Concat(FloodedWalls).Distinct();
+            long[] classes = new long[5];
+            int chunks = 0;
+            foreach (int2 origin in origins){
+                using DensityProbeResult p = Probe(w, origin);
+                chunks++;
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    if (p.BlockState[(z / 4 * DensityLayout.CellColumns + x / 4) * DensityLayout.BlocksPerColumn + y / DensityLayout.BlockHeight] != 1) continue;
+                    byte solid = p.Solid[Index(x, y, z)];
+                    if (solid == 0) Assert.Fail($"chunk at {origin}: terrain air or water at ({x}, {y}, {z}) in a block of rock");
+                    classes[solid]++;
+                }
+            }
+
+            TestContext.WriteLine($"{chunks} chunks, in blocks of rock: rock {classes[1]}, air {classes[2]}, lava {classes[3]}, water {classes[CavePass.Flooded]}");
+            Assert.Greater(classes[2], 0, "caves in blocks of rock");
+            Assert.Greater(classes[CavePass.Flooded], 0, "water caves in blocks of rock");
         }
 
         /// <summary>
