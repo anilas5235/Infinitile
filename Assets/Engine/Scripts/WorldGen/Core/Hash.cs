@@ -32,6 +32,17 @@ namespace Engine.Scripts.WorldGen.Core{
             return Mix(h ^ seed);
         }
 
+        /// <summary>The part of <see cref="Hash32(int,int,uint,uint)" /> before the seed: the hash is Mix(prefix ^ seed).</summary>
+        public static uint Prefix(int x, int z, uint salt){
+            uint h = Mix((uint)x * 0x9E3779B1u ^ salt);
+            return Mix(h ^ (uint)z * 0x85EBCA77u);
+        }
+
+        /// <summary>Uniform float in [0, 1) from the top 24 bits of a hash (exact in float32).</summary>
+        public static float To01(uint hash){
+            return (hash >> 8) * (1f / 16777216f);
+        }
+
         /// <summary>Uniform float in [0, 1) built from the top 24 bits of <see cref="Hash32" /> (exact in float32).</summary>
         public static float Hash01(int x, int z, uint seed, uint salt){
             return (Hash32(x, z, seed, salt) >> 8) * (1f / 16777216f);
