@@ -8,6 +8,7 @@ using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEditor;
 
@@ -146,6 +147,63 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(reverted, counted, "the counter counts the voxels the skin turned back");
             Assert.Greater(reverted, 0, "the chunks hold carved voxels near water");
             Assert.Greater(fromRing, 0, "some voxels are decided by water in a neighbour chunk");
+        }
+
+        /// <summary>
+        ///     The distances to the water (<see cref="WaterSkinPass.Distances" />) on random grids, for every reach: along y as two
+        ///     walks per grid column give them, then along z over every pair of columns; the columns it calls dry have no water within the reach.
+        /// </summary>
+        [Test]
+        public unsafe void Distances_EqualTheWalks(){
+            const int side = WaterSkinPass.GridSide, rows = WaterSkinPass.GridRows, margin = WaterSkinPass.MaxReach;
+            using NativeArray<byte> water = new(side * side * rows, Allocator.Persistent), walked = new(side * side * rows, Allocator.Persistent),
+                dist = new(side * Size * rows, Allocator.Persistent), wet = new(side * side, Allocator.Persistent), near = new(side * Size, Allocator.Persistent);
+            byte* grid = (byte*)water.GetUnsafePtr(), y1 = (byte*)walked.GetUnsafePtr(), d2 = (byte*)dist.GetUnsafePtr(), isWet = (byte*)wet.GetUnsafePtr(),
+                isNear = (byte*)near.GetUnsafePtr();
+            int dryColumns = 0, wetColumns = 0;
+            for (int reach = 1; reach <= WaterSkinPass.MaxReach; reach++)
+            for (int seed = 0; seed < 3; seed++){
+                System.Random rng = new(100 * reach + seed);
+                int cap = reach + 1;
+                UnsafeUtility.MemClear(grid, water.Length);
+                for (int gx = margin - reach; gx < side - margin + reach; gx++)
+                for (int gz = margin - reach; gz < side - margin + reach; gz++){
+                    // Most columns dry, in patches; some hold single voxels, some a body of water.
+                    if ((gx / 13 + gz / 17 + seed) % 2 == 0 || rng.Next(3) != 0) continue;
+                    byte* cell = grid + (gx * side + gz) * rows;
+                    for (int n = rng.Next(1, 4); n > 0; n--) cell[rng.Next(rows)] = 1;
+                    int from = rng.Next(rows), to = math.min(rows, from + rng.Next(0, 30));
+                    for (int r = from; r < to; r++) cell[r] = 1;
+                }
+
+                for (int c = 0; c < side * side; c++){
+                    byte* cell = grid + c * rows, walk = y1 + c * rows;
+                    int d = cap;
+                    for (int r = 0; r < rows; r++) walk[r] = (byte)(d = cell[r] != 0 ? 0 : math.min(d + 1, cap));
+                    d = cap;
+                    for (int r = rows - 1; r >= 0; r--){
+                        d = math.min(d + 1, walk[r]);
+                        walk[r] = (byte)(d * d);
+                    }
+                }
+
+                WaterSkinPass.Distances(reach, grid, d2, isWet, isNear);
+                for (int gx = margin - reach; gx < side - margin + reach; gx++)
+                for (int z = 0; z < Size; z++){
+                    bool dry = isNear[gx * Size + z] == 0;
+                    if (dry) dryColumns++;
+                    else wetColumns++;
+                    for (int r = 0; r < rows; r++){
+                        int expected = cap * cap;
+                        for (int dz = -reach; dz <= reach; dz++) expected = math.min(expected, y1[(gx * side + z + margin + dz) * rows + r] + dz * dz);
+                        int actual = dry ? cap * cap : d2[(gx * Size + z) * rows + r];
+                        if (actual != expected) Assert.Fail($"reach {reach}, seed {seed}, column ({gx}, {z}), row {r}: {actual}, expected {expected}{(dry ? " (called dry)" : "")}");
+                    }
+                }
+            }
+
+            Assert.Greater(dryColumns, 0, "some columns have no water near");
+            Assert.Greater(wetColumns, 0, "some columns have");
         }
 
         /// <summary>The skin width stays within the setting's range and varies over it.</summary>

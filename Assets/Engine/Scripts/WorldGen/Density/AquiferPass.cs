@@ -147,8 +147,11 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int h = 0; h < HaloColumns; h++) b.HaloFirst[h] = int.MinValue;
 
             Context ctx = new(){ WaterLevel = waterLevel, MaxLevel = LocalFluid.MaxLevel(b, waterLevel), LavaLevel = lavaLevel, Chunk = chunk, Seed = seed };
+            int* tops = stackalloc int[TableXZ * TableXZ];
+            LavaTops(jjLo, jjHi, tops, ref b);
             for (int cell = 0; cell < DensityLayout.CellColumns * DensityLayout.CellColumns; cell++){
                 int bx = cell % DensityLayout.CellColumns, bz = cell / DensityLayout.CellColumns;
+                ctx.LavaTop = LavaTop(tops, bx, bz);
                 for (int k = byLo; k <= byHi; k++){
                     if (b.CarvedBlocks[cell * Blocks + k] == 0) continue;
                     counters.Caves.AquiferBlocks++;
@@ -201,18 +204,76 @@ namespace Engine.Scripts.WorldGen.Density{
         private struct Context{
             /// <summary>The sea's level, and the highest water level of the chunk and its ring (a local fluid's, §10.18).</summary>
             public int WaterLevel, MaxLevel, LavaLevel;
+
+            /// <summary>From this y on no lava cell reaches the block column <see cref="Quiet" /> looks at, nor the ones beside it (<see cref="LavaTop" />).</summary>
+            public int LavaTop;
+
             public int2 Chunk;
             public uint Seed;
+        }
+
+        /// <summary>The highest level of the lava cells of table layers <paramref name="jjLo" /> … <paramref name="jjHi" /> per table column (k · 4 + i), the lowest int where there is none.</summary>
+        private static void LavaTops(int jjLo, int jjHi, int* tops, ref DensityChunkBuffers b){
+            for (int t = 0; t < TableXZ * TableXZ; t++){
+                tops[t] = int.MinValue;
+                for (int jj = jjLo; jj <= jjHi; jj++){
+                    int c = jj * TableXZ * TableXZ + t;
+                    if (b.AquiferCells[c].w != 0) tops[t] = math.max(tops[t], b.AquiferLevels[c]);
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The highest lava level of the table columns in the windows of block column (bx, bz) and the ones beside it. A block of
+        ///     these columns that starts at or above it has air in every window cell, so its masks are empty.
+        /// </summary>
+        private static int LavaTop(int* tops, int bx, int bz){
+            int iiHi = WindowFrom(bx + 1) + 1, kkHi = WindowFrom(bz + 1) + 1, top = int.MinValue;
+            for (int kk = WindowFrom(bz - 1); kk <= kkHi; kk++)
+            for (int ii = WindowFrom(bx - 1); ii <= iiHi; ii++)
+                top = math.max(top, tops[kk * TableXZ + ii]);
+            return top;
+        }
+
+        /// <summary>The first of the two table cells along x (or z) in the window of block <paramref name="block" /> (−1 … 8).</summary>
+        private static int WindowFrom(int block){
+            return FloorDiv(4 * block - 8, CellXZ) + 1;
+        }
+
+        /// <summary>
+        ///     Whether no voxel of block (bx, k, bz), of the blocks beside it and of the one above it that lies in the chunk and
+        ///     below <see cref="Context.MaxLevel" /> is terrain air or water. The terrain pass writes class 0 only into blocks it
+        ///     does not mark as rock (<see cref="DensityChunkBuffers.BlockState" /> 1), and no pass before this one writes it.
+        /// </summary>
+        private static bool RockAround(int bx, int k, int bz, in Context ctx, in DensityChunkBuffers b){
+            const int columns = DensityLayout.CellColumns;
+            int y0 = k * DensityLayout.BlockHeight;
+            if (y0 >= ctx.MaxLevel) return true;
+            byte* state = b.BlockState + (bz * columns + bx) * Blocks + k;
+            return state[0] == 1 && (y0 + DensityLayout.BlockHeight >= ctx.MaxLevel || k + 1 >= Blocks || state[1] == 1)
+                                 && (bx == 0 || state[-Blocks] == 1) && (bx == columns - 1 || state[Blocks] == 1)
+                                 && (bz == 0 || state[-columns * Blocks] == 1) && (bz == columns - 1 || state[columns * Blocks] == 1);
+        }
+
+        /// <summary>Whether the halo is closed (<see cref="ClosedHalo" />) on every side where block (bx, k, bz) touches it, or lies above <see cref="Context.MaxLevel" />.</summary>
+        private static bool ClosedBorder(in DensityTerrainGraph terrain, int bx, int k, int bz, in Context ctx, ref DensityChunkBuffers b){
+            const int columns = DensityLayout.CellColumns;
+            return k * DensityLayout.BlockHeight >= ctx.MaxLevel ||
+                   (bx != 0 || ClosedHalo(terrain, 0, bz, -1, bz, k, ref b)) && (bx != columns - 1 || ClosedHalo(terrain, 1, bz, columns, bz, k, ref b)) &&
+                   (bz != 0 || ClosedHalo(terrain, 2, bx, bx, -1, k, ref b)) && (bz != columns - 1 || ClosedHalo(terrain, 3, bx, bx, columns, k, ref b));
         }
 
         /// <summary>
         ///     Whether <see cref="Decide{TPrograms}" /> keeps every carved voxel of block (bx, k, bz) above the lava level
         ///     air: the block holds no lava or barrier; the blocks above and beside its carved voxels hold no lava; and below
         ///     the sea no voxel next to them is terrain air or water (inside the chunk from the classes,
-        ///     outside from the halo's open range).
+        ///     outside from the halo's open range). Where no lava cell reaches and the blocks around are rock, that holds
+        ///     whichever voxels are carved, and none is read.
         /// </summary>
         private static bool Quiet(in DensityTerrainGraph terrain, int bx, int k, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             int y0 = k * DensityLayout.BlockHeight, yFrom = math.max(y0, ctx.LavaLevel + 1), yTop = y0 + DensityLayout.BlockHeight - 1;
+            bool dry = y0 >= ctx.LavaTop, rock = RockAround(bx, k, bz, ctx, b);
+            if (dry && rock && ClosedBorder(terrain, bx, k, bz, ctx, ref b)) return true;
             bool any = false, west = false, east = false, south = false, north = false, top = false;
             for (int lx = 0; lx < 4; lx++)
             for (int lz = 0; lz < 4; lz++){
@@ -229,12 +290,14 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (!any) return true;
-            ulong* m = Masks(bx, k, bz, ref ctx, ref b, ref counters);
-            if ((m[0] | m[1] | m[2] | m[3]) != 0) return false;
-            if (west && HasFluid(bx - 1, k, bz, ref ctx, ref b, ref counters) || east && HasFluid(bx + 1, k, bz, ref ctx, ref b, ref counters) ||
-                south && HasFluid(bx, k, bz - 1, ref ctx, ref b, ref counters) || north && HasFluid(bx, k, bz + 1, ref ctx, ref b, ref counters) ||
-                top && k + 1 < Blocks && HasFluid(bx, k + 1, bz, ref ctx, ref b, ref counters))
-                return false;
+            if (!dry){
+                ulong* m = Masks(bx, k, bz, ref ctx, ref b, ref counters);
+                if ((m[0] | m[1] | m[2] | m[3]) != 0) return false;
+                if (west && HasFluid(bx - 1, k, bz, ref ctx, ref b, ref counters) || east && HasFluid(bx + 1, k, bz, ref ctx, ref b, ref counters) ||
+                    south && HasFluid(bx, k, bz - 1, ref ctx, ref b, ref counters) || north && HasFluid(bx, k, bz + 1, ref ctx, ref b, ref counters) ||
+                    top && k + 1 < Blocks && HasFluid(bx, k + 1, bz, ref ctx, ref b, ref counters))
+                    return false;
+            }
 
             if (y0 >= ctx.MaxLevel) return true;
             // Outside the chunk: the side neighbours lie in halo block k, which is closed below the halo column's open range.
@@ -244,6 +307,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (south && bz == 0 && !ClosedHalo(terrain, 2, bx, bx, -1, k, ref b)) return false;
             if (north && bz == columns - 1 && !ClosedHalo(terrain, 3, bx, bx, columns, k, ref b)) return false;
             // Inside the chunk: the seal's neighbours lie at y0 … y0 + 8 in the block's columns and the ring around them.
+            if (rock) return true;
             int yHi = math.min(y0 + DensityLayout.BlockHeight, ctx.MaxLevel - 1);
             for (int x = math.max(0, 4 * bx - 1); x <= math.min(N - 1, 4 * bx + 4); x++)
             for (int z = math.max(0, 4 * bz - 1); z <= math.min(N - 1, 4 * bz + 4); z++){
@@ -520,7 +584,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 return;
             }
 
-            int ii0 = FloorDiv(x0 - 8, CellXZ) + 1, kk0 = FloorDiv(z0 - 8, CellXZ) + 1, jj0 = FloorDiv(y0, CellY);
+            int ii0 = WindowFrom(bx), kk0 = WindowFrom(bz), jj0 = FloorDiv(y0, CellY);
             int* cells = stackalloc int[Window];
             int n = 0;
             for (int dj = 0; dj < 4; dj++)

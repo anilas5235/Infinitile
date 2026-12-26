@@ -1,5 +1,6 @@
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.Utils.Extensions;
 using NUnit.Framework;
 using Unity.Collections;
@@ -121,6 +122,85 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(i, node.Value, "run order");
                 Assert.AreEqual((i + 1) * ChunkHeight, node.Count, "run end");
                 i++;
+            }
+        }
+
+        /// <summary>
+        ///     The packing voxel by voxel: <see cref="ChunkJob.WriteToChunkData" /> finds the ends of the runs several voxels at a
+        ///     time and has to give the same runs.
+        /// </summary>
+        private static ChunkVoxelData PackVoxelByVoxel(NativeArray<ushort> vox, int airFrom){
+            UnsafeIntervalList<ushort> runs = new(4096, Allocator.Temp);
+            ushort last = 0;
+            int run = 0;
+            for (int i = 0; i < VoxelsPerChunk; i++){
+                ushort voxel = i % ChunkHeight < airFrom ? vox[i] : (ushort)0;
+                if (run > 0 && voxel != last){
+                    runs.AddInterval(last, run);
+                    run = 0;
+                }
+
+                last = voxel;
+                run++;
+            }
+
+            runs.AddInterval(last, run);
+            ChunkVoxelData data = new(runs.CompressedLength + 16);
+            int start = 0;
+            for (int n = 0; n < runs.CompressedLength; n++){
+                data.AddVoxels(runs.NodeAt(n).Value, runs.NodeAt(n).Count - start);
+                start = runs.NodeAt(n).Count;
+            }
+
+            runs.Dispose();
+            return data;
+        }
+
+        /// <summary>Packs the buffer both ways and compares every run, the capacity and the occupied partitions.</summary>
+        internal static void AssertPacksLikeVoxelByVoxel(NativeArray<ushort> vox, int airFrom, string what){
+            ChunkVoxelData expected = PackVoxelByVoxel(vox, airFrom);
+            ChunkJob.WriteToChunkData(vox, out ChunkVoxelData actual, airFrom);
+            try{
+                Assert.AreEqual(expected.Data.CompressedLength, actual.Data.CompressedLength, $"{what}: runs");
+                for (int n = 0; n < expected.Data.CompressedLength; n++){
+                    UnsafeIntervalList<ushort>.Node e = expected.Data.NodeAt(n), a = actual.Data.NodeAt(n);
+                    if (e.Value != a.Value || e.Count != a.Count) Assert.Fail($"{what}: run {n} is {a.Value} up to {a.Count}, expected {e.Value} up to {e.Count}");
+                }
+
+                Assert.AreEqual(expected.Data.Length, actual.Data.Length, $"{what}: length");
+                Assert.AreEqual(expected.Data.Capacity, actual.Data.Capacity, $"{what}: capacity");
+                Assert.AreEqual(expected.OccupiedPartitions, actual.OccupiedPartitions, $"{what}: occupied partitions");
+            }
+            finally{
+                expected.Dispose();
+                actual.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     Runs of every length around the words the packing reads, at every offset, also over column borders, and ids that
+        ///     differ in one bit only; read to the top and with an air layer from several heights.
+        /// </summary>
+        [Test]
+        public void WriteToChunkData_EqualsThePackingVoxelByVoxel(){
+            int[] airLayers ={ 0, 1, 2, 3, 4, 5, 15, 16, 17, 18, 21, 200, ChunkHeight - 1, ChunkHeight };
+            using NativeArray<ushort> vox = new(VoxelsPerChunk, Allocator.Persistent);
+            for (int seed = 0; seed < 12; seed++){
+                System.Random rng = new(seed);
+                int longest = new[]{ 1, 2, 5, 20, 40, 700 }[seed % 6];
+                NativeArray<ushort> buffer = vox;
+                for (int i = 0; i < VoxelsPerChunk;){
+                    ushort id = (ushort)(seed < 6 ? rng.Next(0, 3) : 1 << rng.Next(0, 16));
+                    for (int left = rng.Next(1, longest + 1); left > 0 && i < VoxelsPerChunk; left--) buffer[i++] = id;
+                }
+
+                foreach (int airFrom in airLayers) AssertPacksLikeVoxelByVoxel(vox, airFrom, $"runs up to {longest}, seed {seed}, air from {airFrom}");
+            }
+
+            foreach (ushort id in new ushort[]{ 0, TestFixtures.Stone }){
+                NativeArray<ushort> buffer = vox;
+                for (int i = 0; i < VoxelsPerChunk; i++) buffer[i] = id;
+                foreach (int airFrom in airLayers) AssertPacksLikeVoxelByVoxel(vox, airFrom, $"all {id}, air from {airFrom}");
             }
         }
 
