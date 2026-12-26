@@ -333,7 +333,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The same with a canyon in most start chunks, so many paths end in the ring or pass right beside it: the shipped ones, and thin
-        ///     ones with rock kept under the water; and with many carver caves under such a roof.
+        ///     ones with rock kept under the water; and with many carver caves under such a roof, at the sea islands too, whose land keeps its own.
         /// </summary>
         [Test]
         public void Ring_CarvedTestEqualsTheOwningChunksAtManyCarvers([Values(0, 1, 2)] int kind){
@@ -344,7 +344,7 @@ namespace Engine.Tests.EditMode{
             if (kind > 0) config.Caves.CanyonRoofUnderWater = config.Caves.CarverRoofUnderWater = 5;
             Dictionary<int2, DensityProbeResult> probes = new();
             try{
-                CarvedTestEqualsTheOwners(Centres().Take(6), chunk => {
+                CarvedTestEqualsTheOwners(kind == 2 ? Centres().Take(6).Concat(IslandChunks().Select(p => p.Chunk)) : Centres().Take(6), chunk => {
                     if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
                     return p;
                 });
