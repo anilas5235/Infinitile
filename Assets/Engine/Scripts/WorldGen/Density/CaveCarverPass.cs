@@ -130,12 +130,12 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int i = 0; i < count; i++){
                 int3 q = queries[i];
                 int top = tops[i];
+                lo = math.min(lo, q);
+                hi = math.max(hi, q);
                 if (carved[i] != 0 || roof > 0 && top < waterLevel && q.y > top - roof) continue;
                 if (slope != null && q.y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(slope, b.Lattice, terrain.River, q.x, q.z)) continue;
                 if (islands > 0 && q.y > top - IslandRoof && UnderIsland(discs, islands, chunk.x + q.x, chunk.y + q.z)) continue;
                 open[left++] = i;
-                lo = math.min(lo, q);
-                hi = math.max(hi, q);
             }
 
             if (left == 0){

@@ -481,6 +481,21 @@ namespace Engine.Scripts.WorldGen.Density{
             FloraCarve.Answer(programs, terrain, code, cfg.Caves, cfg.Seed, origin, ctx.WaterLevel, queries.Ptr, tops.Ptr, carved, queries.Length, ref b,
                 ref counters);
             for (int i = 0; i < queries.Length; i++) ringCarved[slots[i]] = carved[i];
+
+            // Some of them again in threes that lie apart, as the flora asks: the carvers may leave out what no question of a call needs.
+            const int few = 3, step = 131;
+            int3* q = stackalloc int3[few];
+            short* t3 = stackalloc short[few];
+            for (int i = 0; i + (few - 1) * 7 < queries.Length; i += step){
+                for (int j = 0; j < few; j++){
+                    q[j] = queries[i + 7 * j];
+                    t3[j] = tops[i + 7 * j];
+                }
+
+                FloraCarve.Answer(programs, terrain, code, cfg.Caves, cfg.Seed, origin, ctx.WaterLevel, q, t3, carved, few, ref b, ref counters);
+                for (int j = 0; j < few; j++) ringCarved[slots[i + 7 * j]] = carved[j];
+            }
+
             UnsafeUtility.Free(carved, Allocator.Persistent);
             queries.Dispose();
             tops.Dispose();

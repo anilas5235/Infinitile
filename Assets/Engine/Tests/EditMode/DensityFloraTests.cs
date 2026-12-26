@@ -282,12 +282,17 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>The same with a canyon in most start chunks, so many paths end in the ring or pass right beside it.</summary>
+        /// <summary>
+        ///     The same with a canyon in most start chunks, so many paths end in the ring or pass right beside it: the shipped ones, and thin
+        ///     ones with rock kept under the water; and with many carver caves under such a roof.
+        /// </summary>
         [Test]
-        public void Ring_CarvedTestEqualsTheOwningChunksAtManyCanyons(){
+        public void Ring_CarvedTestEqualsTheOwningChunksAtManyCarvers([Values(0, 1, 2)] int kind){
             WorldGenConfig config = _worldGen;
-            config.Caves.CanyonChance = .6f;
-            config.Caves.CarverChance = config.Caves.DeepCarverChance = 0f;
+            config.Caves.CanyonChance = kind == 2 ? 0f : .6f;
+            config.Caves.CarverChance = config.Caves.DeepCarverChance = kind == 2 ? 1f : 0f;
+            if (kind == 1) config.Caves.CanyonMaxRadius = 1f;
+            if (kind > 0) config.Caves.CanyonRoofUnderWater = config.Caves.CarverRoofUnderWater = 5;
             Dictionary<int2, DensityProbeResult> probes = new();
             try{
                 CarvedTestEqualsTheOwners(Centres().Take(6), chunk => {
