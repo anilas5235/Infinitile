@@ -151,6 +151,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Only inside its liquid (water plants): never placed or generated in its dry form")]
         public bool onlyInLiquid;
 
+        /// <summary>
+        ///     The shape of the in-liquid variants where they look different from the dry voxel (tall reeds: bare stems in
+        ///     water, leaves above it); its faces can name <see cref="textureSlots" />. Empty: they draw the dry voxel's
+        ///     quads.
+        /// </summary>
+        [Tooltip("JSON model of the voxel inside its liquid; empty: drawn as when dry")]
+        public TextAsset inLiquidModel;
+
         public bool usePostProcess;
 
         /// <summary>

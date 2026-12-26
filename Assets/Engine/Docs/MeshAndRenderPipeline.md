@@ -27,7 +27,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
-   clouds right after the skybox, writing depth, 1.22, 1.29), caustics on shallow floors (1.17); underwater fog and glass in
+   clouds right after the skybox, writing depth, 1.22, 1.29, heap clouds with domes and a veil, 1.30), caustics on shallow floors (1.17); underwater fog and glass in
    `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
    running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
@@ -1287,8 +1287,10 @@ voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
 | `ambientocclusion` | model | default `true`; the `ao` of faces without one |
 | `random_rotation` | model | default `false`; the always-drawn quads turn by a quarter turn about y, picked per column |
 | `cut_at_wall` | model | default `false`; what turned boxes put behind the back plane z = 0 is cut off there, the UVs with it. A leaning crystal can then start inside the wall it grows from: no gap at its foot, and no corner outside the block (page bounds end there). Works for quads whose one side lies behind the plane; any other one that reaches behind it is left out with a warning |
+| `pick_in_block` | model | default `false`; the player targets the voxel only up to its block's top although it draws higher, so the next part of a plant can be aimed at through its leaves |
 | `comment` | model, element | ignored |
 | `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
+| `top` | element | `[x1, z1, x2, z2]`, −16 … 32: the box's upper end where it differs from the lower one, so its four sides lean and still meet in shared edges (the bands of a loose stone; DEC-1096). A side shows the part of its `uv` rectangle inside its leaning edges: the rectangle spans the side at its widest, nothing is squeezed. The box's own footprint counts as no `top`. Not for planes |
 | `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block. A list of such turns is applied in order (`"rotation": [ { … }, { … } ]`), for a box that leans in two directions or a slanted face on a leaning box (the tips of the geode crystal clusters) |
 | `faces` | element | `up`, `down`, `south` (+z), `north` (−z), `west` (−x), `east` (+x); a missing face is not drawn |
 | `uv` | face | `[u1, v1, u2, v2]` in texels from the tile's bottom-left; a reversed pair mirrors. Without it, the part of the tile at the box's place, seen from outside |
@@ -1364,10 +1366,16 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `TubeWorm` (added for V6v S6, 2026-12-22) | eight leaning worms, each a tube and a slimmer plume that comes out of it (80 quads), written by `Docs/Tools/box_shapes.py`; five worms in the tile, three stand twice; `random_rotation`, so a group of tufts does not repeat | tube worm |
 | `GypsumCrystalCluster` (added for V6c C5, 2026-12-23) | seven slanted crystals of unlike length and thickness that grow out of the back wall towards +Z (35 self-lit quads, no ambient occlusion; the shafts start inside the wall and `cut_at_wall` ends them on it), written by `Docs/Tools/box_shapes.py` (`WALL`); the voxel has facing Full and the top/bottom toggle, so it sits on floor, walls and ceiling in two looks each | gypsum crystal cluster |
 | `AmethystCluster`, `QuartzCluster`, `CitrineCluster`, `CelestineCluster` (added for the geodes, 2026-12-23) | four to six leaning crystals each, a form of its own per crystal: a shaft of four sides and a four-sided tip cut out of the tile (8 quads a crystal: 48, 40, 32, 32; not self-lit), written by `Docs/Tools/box_shapes.py` (`Point`, `WALL`); the tips need the list form of `rotation`, the feet `cut_at_wall`; facing Full and the top/bottom toggle as above | the four geode crystal clusters |
+| `LooseStones` (added 2026-12-25, DEC-1095) | three stones, two with bevelled edges: five boxes narrowed by `top` (23 quads), tipped and turned with their stone; the feet lie up to 1.4 texels under the floor, so a tipped stone shows no gap; `random_rotation`; written by `Docs/Tools/box_shapes.py` (`STONES`). The faces use the texture slot `#stones`; the voxel's `all` stays the flat sprite, which only the inventory icon shows | Rock, RockMossy (crossed planes before) |
 | `CubeGlowingShaded` (added for V6c C5, 2026-12-23) | as `CubeGlowing` (a full self-lit block), but its faces light themselves unevenly: top and x sides 15, z sides 14, underside 13. The face shade works on sky light only, so evenly lit blocks merge into one flat shape; the voxel's own light must stay at or below 13 | gypsum crystal |
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
 | `CrossTurned` (added in V6c Cx, 2026-12-20) | as Cross, `random_rotation`: the two planes turn by a quarter turn picked per column, so neighbouring columns of one sprite show mirrored | pointed dripstone (base, middle, frustum, tip) |
+| `ReedsStraps`, `ReedsStems` (added 2026-12-25) | the lower part of the tall reeds. Dry: as CrossTall with `pick_in_block`, its planes 0.06 texel off the diagonals, because its leaves reach into the block of the top part, whose planes stand on them; cut at the block's top, the upper halves with `ao` false, so the ground's ambient occlusion has faded out at the joint (4 quads; the lower ones show the tile's lower half, `uv` counts from the bottom). Two dry ones on each other, which only the console can place, share their planes. In water (`Voxel.inLiquidModel`): as Cross, with the texture slot `stems` | tall reeds |
+
+**In-liquid variants.** They draw the dry voxel's quads and take its target box, unless the voxel names an
+`inLiquidModel`: then every orientation is baked from that model, with its own quads, target box and random rotation. The flora rules' drawn height still comes from the dry model, so keep a rule's plant in water to a model of one block.
+Its faces take the voxel's textures or name one of its `textureSlots`.
 
 ### Removed
 
@@ -2012,15 +2020,17 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
   (`VoxelRaycastTests.RayCost_Report` measures it). On an exact seam between two boxes the first voxel tested
   wins. `VoxelHit.Origin` is the hit voxel's
   corner as drawn (cell plus offset), where its boxes start. A box sunk below its cell's floor (short grass and ferns
-  moved down by their offset) is cut at the floor, for the ray as for the outline, so grass leaning over a cliff edge
-  never covers the top of the face below it. A ray that starts inside one part of a voxel passes the whole voxel, as it
+  moved down by their offset, loose stones with their feet in the ground) is cut at the floor, for the ray as for the
+  outline, so grass leaning over a cliff edge never covers the top of the face below it. Only a shape that lies below the
+  floor as a whole (a lily pad) is hit there. A ray that starts inside one part of a voxel passes the whole voxel, as it
   passes a one-box voxel it starts in.
 - **Outline** (`VoxelEditor`, `TargetOutline.shader`). One mesh of the unit cube's twelve edges, each a quad whose
   corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
   pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
   close, and moves an end behind the near plane along the edge onto it. It is drawn once per box of the hit shape,
   colour `VoxelEditor.outlineColor`, so a stair shows the joint of its two boxes as a line. A box sunk below its
-  cell's floor (short grass and ferns are moved down by their random offset) is framed from that floor up, so its
+  cell's floor (short grass and ferns are moved down by their random offset, loose stones stand with their feet in the
+  ground) is framed from that floor up, so its
   bottom edges stay on the ground. The default is black at 70 % and 3 pixels (DEC-882, look B of three; white reads
   better at night, black on daylit grass, stone and sky). No per-frame allocations.
 - **Cost** (DEC-883). `RayCost_Report`, 10 000 rays in a grass field in the Editor: the old one-cell ray 5.1 lookups
@@ -2077,3 +2087,43 @@ colour over the cloud's white, in about one of seven poses (8 of 60 in the test,
   same rule as for one behind a cloud seen from outside. The opaque terrain still shows faintly through the cloud.
 - **Tests.** `CloudDepthTests` renders the pass with a quad in the transparent queue: hidden in 60 poses inside a cloud
   (8 of them showed it before the fix), and drawn in front of, hidden behind a cloud from below and from above.
+
+# Version 1.30 (Heap Clouds with Domes, and a Veil)
+
+## Description
+
+The clouds of 1.16 were flat plates, four blocks thick. Now heap clouds with a flat underside rise in steps to a dome,
+and a thin veil lies far above them (DEC-1058, AD-353). Both still come from one tiling map and one full-screen pass
+right after the skybox; the place in the frame and the depth rules (1.22, 1.29) are unchanged.
+
+- **Map** (`VoxelClouds.CreateMap`, 256 × 256, RG16, made once). Red holds the steps of the heap cloud over the cell,
+  1 to 7 (`MaxLevel`), green the veil. A cloud is a connected group of 12 to 140 cells of two octaves of value noise; a
+  larger one is thinned from its rim until it falls apart or fits. The steps grow with the square root of the distance
+  to the rim, varied by a wide noise. The shipped map has 204 clouds of 68 cells on average over 21 % of the sky,
+  and the veil covers 22 %.
+- **Heap clouds.** Underside at y 300, 6 blocks a step, so at most 42 blocks high; cells of 12 blocks; drift 0.6 blocks
+  per second; fade from 600 to 1200 blocks. The ray walks the cells (2D DDA) and hits a side, the top or the underside.
+- **Shading** (DEC-1060, `cloud_shade`). Top 1, x sides 0.87, z sides 0.71, sides a little darker at the foot. Tops and
+  sides of low steps are darker than those of high ones (down to 0.77), and the corners between two steps darken by up
+  to 0.4 over half a cell or one step. The underside has one shade (0.47), so no pattern of the cells shows on it. The
+  shaded parts are slightly blue, and the heap clouds are 1.12 times as bright as the sky material's cloud colour; the
+  veil keeps that colour. The corners cost up to three reads of the map per cloud pixel, once per ray.
+- **Veil.** A sheet without height at y 460, cells of 16 blocks, drift 0.3, opacity 0.17, fade from 900 to 2200 blocks.
+  It writes no depth, and a cloud in front hides it.
+- **Opacity** (DEC-1059). 0.95 from outside (`_Alpha`), 0.8 with the camera inside a cloud (`_InsideAlpha`). From inside
+  the picture has one shade, which follows the camera's height in the layer and not the steps of its cell, so it does
+  not jump from cell to cell.
+- **Jumping over clear sky** (AD-354). Four fifths of the cells are clear. In red a clear cell holds 7 plus its
+  distance to the nearest cloud, diagonal steps counting as one (`WithClearDistance`), and the ray leaves the clear
+  square around it in one step. The walk ends after 144 cells
+  (`MAX_CELLS`), just enough for the diagonal up to the fade end: sqrt(2) · 1200 / 12 + 2. Smaller cells or a farther
+  fade end need a higher limit, or the faint far clouds on the diagonal are cut off.
+- **Cost** (DEC-1061, accepted). GPU time of the pass per 1920 × 1080 view, `SkyCostReport` in one focused Editor, clouds
+  standing still, the flat clouds of 1.16 against these: overhead 0.124 → 0.426 ms, horizon 0.129 → 0.557, at cloud
+  height 0.117 → 0.428, from above 0.149 → 0.462. Equal runs of the new clouds spread by up to 0.1 ms. The corner
+  shading has no cost that shows in that spread. No player build measured.
+- **Tests.** `SkyTests`: the share of the sky, the size and the domes of the clouds, the fields of the veil, tiling, the
+  clear distance checked against every cell around. `CloudDepthTests`: a cloud is as high as its steps on a flat
+  underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, a high top is lighter than a low
+  one and the underside has one shade, the shade inside a cloud does not depend on the cell, and 24 views with and
+  without the jumps are the same picture.

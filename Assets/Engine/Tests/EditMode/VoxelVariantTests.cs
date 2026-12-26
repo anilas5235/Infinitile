@@ -412,6 +412,28 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The loose stones are one pick box around all three stones; their feet reach under the floor, but the box the
+        ///     ray hits and the outline frames starts at the floor.
+        /// </summary>
+        [TestCase("std:Rock")]
+        [TestCase("std:RockMossy")]
+        public void LooseStones_ArePickedFromTheFloorUp(string name){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort id = registry.GetIdOrThrow(name);
+            VoxelTarget target = registry.TargetOf(id);
+            Assert.Less(target.Min.y, 0f, "feet in the ground");
+            Assert.Greater(target.Max.y, 0.25f);
+            Assert.LessOrEqual(target.Max.y, 0.5f);
+            Assert.AreEqual(1, registry.TargetShapes.BoxCount(id));
+            int3 cell = new(0, 1, 0);
+            Assert.IsTrue(VoxelRaycast.Cast(new float3(0.5f, 3f, 0.5f), new float3(0, -1, 0), 5f,
+                p => p.Equals(cell) ? id : (ushort)0, registry.TargetShapes, out VoxelHit hit));
+            Assert.AreEqual(cell, hit.Cell);
+            Assert.AreEqual(1f, hit.BoxMin.y, 1e-6f);
+            Assert.AreEqual(1f + target.Max.y, hit.BoxMax.y, 1e-6f);
+        }
+
+        /// <summary>
         ///     What the player targets: a cube whole, a snow layer and a slab at their height, a plant at its own shape
         ///     without collision, an in-liquid plant as its dry voxel; air and liquids not at all.
         /// </summary>
@@ -495,6 +517,50 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(2f, registry.TargetOf(registry.GetIdOrThrow("std:GrassFTall")).Max.y, 1e-4f, "tall grass");
             Assert.GreaterOrEqual(shapes.ReachMax.y, 2f, "the ray looks below a cell for tall plants");
             Assert.Less(shapes.ReachMin.x, 0f, "the ray looks sideways for shifted plants");
+        }
+
+        /// <summary>
+        ///     The lower part of the tall reeds draws its long leaves up into the next block when dry and bare stems of one
+        ///     block in water; both are targeted in their own block only, so the top part above can be aimed at. The leaves
+        ///     above the block take no ambient occlusion: the ground's fades out at the block's top, as in the top part.
+        ///     Cut or not, the leaves show their tile once from the foot to the tips, so it runs through the joint.
+        /// </summary>
+        [Test]
+        public void StandardPackage_TallReeds_HaveLeavesAboveTheWaterAndBareStemsInIt(){
+            VoxelRegistry registry = StandardRegistry(out Voxel[] voxels);
+            Voxel reeds = voxels.Single(v => v.name == "ReedsTall");
+            ushort dry = Id(registry, reeds), wet = registry.InLiquidOf(dry);
+            foreach ((ushort id, Texture2D tile, int blocks) in new[]{ (dry, reeds.all, 2), (wet, reeds.SlotTexture("stems"), 1) }){
+                Assert.IsTrue(registry.TryGetTextureIndex(tile, MeshLayer.Foliage, out ushort texture));
+                List<(QuadDef quad, ushort tex)> quads = Quads(registry, registry.GetVoxelGenData().GetRenderDef(id).Always);
+                Assert.AreEqual(2 * blocks, quads.Count, "crossed planes, one pair per block");
+                foreach ((QuadDef quad, ushort tex) in quads){
+                    Assert.AreEqual(texture, tex, tile.name);
+                    float low = math.min(math.min(quad.position00.y, quad.position01.y), math.min(quad.position02.y, quad.position03.y));
+                    float high = math.max(math.max(quad.position00.y, quad.position01.y), math.max(quad.position02.y, quad.position03.y));
+                    Assert.AreEqual(1f, high - low, 1e-4f, $"{tile.name}: one block high");
+                    Assert.AreEqual(low < 0.5f, QuadFlags.AmbientOcclusion(quad.flags), $"{tile.name}: ambient occlusion in its own block only");
+                }
+
+                List<QuadDef> uncut = VoxelModel.Parse("{\"elements\": [" + string.Join(", ", new[]{ (-45, "north"), (45, "south") }.Select(p =>
+                    $"{{\"from\": [0, 0, {(blocks == 2 ? "8.06" : "8")}], \"to\": [16, {16 * blocks}, {(blocks == 2 ? "8.06" : "8")}], " +
+                    $"\"rotation\": {{\"origin\": [8, 8, 8], \"axis\": \"y\", \"angle\": {p.Item1}, \"rescale\": true}}, " +
+                    $"\"faces\": {{\"{p.Item2}\": {{\"uv\": [0, 0, 16, 16]}}}}}}")) + "]}", "Uncut").Bake(new List<string>()).Select(q => q.Quad).ToList();
+                foreach ((QuadDef quad, ushort _) in quads){
+                    QuadDef whole = uncut.Single(q => math.distance(q.normal, quad.normal) < 1e-4f);
+                    foreach ((float3 p, float2 uv, float3 wholeP, float2 wholeUv) in new[]{
+                                 (quad.position00, quad.uv00, whole.position00, whole.uv00), (quad.position01, quad.uv01, whole.position01, whole.uv01),
+                                 (quad.position02, quad.uv02, whole.position02, whole.uv02), (quad.position03, quad.uv03, whole.position03, whole.uv03)
+                             }){
+                        Assert.AreEqual(p.y / blocks, uv.y, 1e-4f, $"{tile.name}: the tile's height at y {p.y}");
+                        Assert.AreEqual(wholeUv.x, uv.x, 1e-4f, $"{tile.name}: across at y {p.y}");
+                        Assert.Less(math.distance(wholeP.xz, p.xz), 1e-4f, $"{tile.name}: on the uncut plane at y {p.y}");
+                    }
+                }
+
+                Assert.AreEqual(blocks, quads.Max(q => math.max(q.quad.position00.y, q.quad.position03.y)), 1e-4f, tile.name);
+                Assert.AreEqual(1f, registry.TargetOf(id).Max.y, 1e-4f, $"{tile.name}: targeted in its own block");
+            }
         }
 
         /// <summary>
