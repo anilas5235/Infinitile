@@ -153,8 +153,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The same two worlds in the karst caves: the ores in limestone and in the lenses of calcite and flowstone, and the ores and raw
         ///     blocks a large vein leaves there, are the same whichever chunk computes them, with geodes beside and in the lenses.
-        ///     An ore at a chunk's edge may stay where the other chunk sees air beside it: the rule that thins ores beside air
-        ///     reads its own chunk alone.
+        ///     At a chunk's edge a few ores of the rules that thin beside air stay where the other chunk sees that air and
+        ///     keeps the rock: such a rule reads its own chunk alone.
         /// </summary>
         [Test]
         public void OresInPaleRock_AreTheSameWhicheverChunkComputesAVoxel([Values] Crowd crowd){
@@ -163,6 +163,17 @@ namespace Engine.Tests.EditMode{
             int versions = mine.Count;
             foreach (LargeVeinDef d in new[]{ cfg.Caves.VeinPositive, cfg.Caves.VeinNegative, cfg.Caves.VeinThird }) mine.Add(d.Raw);
             Assert.AreEqual(11, versions);
+            HashSet<ushort> any = new(mine), thinned = new();
+            foreach (OreRuleDef def in cfg.Caves.Ores)
+            foreach (ushort ore in new[]{ def.Ore, def.DeepOre }){
+                if (ore == 0) continue;
+                ushort lime = ore < cfg.Caves.LimeOre.Length ? cfg.Caves.LimeOre[ore] : (ushort)0;
+                any.Add(ore);
+                if (def.AirExposureDiscard <= 0f) continue;
+                thinned.Add(ore);
+                if (lime != 0) thinned.Add(lime);
+            }
+
             const int half = N / 2;
             int ores = 0, inLens = 0, beside = 0;
             List<string> wrong = new();
@@ -180,7 +191,8 @@ namespace Engine.Tests.EditMode{
                         ores++;
                         if (y > 0 && a.Voxels[Index(x, y - 1, z)] == cfg.Caves.GeodeMiddle) inLens++;
                         if (va == vb) continue;
-                        if (AirAcross(a, b, x, y, z, step)) beside++;
+                        if (thinned.Contains(va) && !any.Contains(vb) && AirAcross(b, new int2(x, z) - step, y, -step)
+                            || thinned.Contains(vb) && !any.Contains(va) && AirAcross(a, new int2(x, z), y, step)) beside++;
                         else wrong.Add($"{Name(va)} / {Name(vb)} at {new int3(origin.x + x, y, origin.y + z)}, step {step}");
                     }
                 }
@@ -189,18 +201,18 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{ores} ores compared, {inLens} of them on calcite, {beside} beside air across an edge, {wrong.Count} differ\n" + string.Join("\n", wrong.Take(12)));
             Assert.Greater(ores, 0);
             Assert.Greater(inLens, 0);
+            Assert.LessOrEqual(beside, ores / 500, "ores thinned beside air across an edge");
             Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
         }
 
         /// <summary>
-        ///     Whether voxel (x, y, z) of <paramref name="a" /> has air beside it that only one of the two chunks holds;
-        ///     <paramref name="b" /> lies <paramref name="step" /> further.
+        ///     Whether the voxel in column <paramref name="c" /> of <paramref name="sees" /> has air beside it in a column that
+        ///     the other chunk, which lies <paramref name="step" /> further, does not hold.
         /// </summary>
-        private static bool AirAcross(DensityProbeResult a, DensityProbeResult b, int x, int y, int z, int2 step){
+        private static bool AirAcross(DensityProbeResult sees, int2 c, int y, int2 step){
             foreach (int3 d in Sides){
-                int2 at = new(x + d.x, z + d.z), other = at - step;
-                bool inA = math.all(at >= 0) && math.all(at < N), inB = math.all(other >= 0) && math.all(other < N);
-                if (inA != inB && (inA ? a.Voxels[Index(at.x, y, at.y)] : b.Voxels[Index(other.x, y, other.y)]) == 0) return true;
+                int2 at = c + d.xz, other = at - step;
+                if (math.all(at >= 0) && math.all(at < N) && !(math.all(other >= 0) && math.all(other < N)) && sees.Voxels[Index(at.x, y, at.y)] == 0) return true;
             }
 
             return false;
