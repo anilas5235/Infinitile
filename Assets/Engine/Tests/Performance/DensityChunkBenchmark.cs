@@ -1000,7 +1000,75 @@ namespace Engine.Tests.Performance{
             MeasurePointBuild(centers, config, $"tube worms {(worms ? "on" : "off")} Vent");
         }
 
-        private void MeasurePointBuild(IReadOnlyList<int2> centers, GeneratorConfig config, string label){
+        /// <summary>Chunks of a coral reef of the fixture seed, close to the water's surface.</summary>
+        private static readonly int2[] ReefChunks ={ new(5, -25), new(5, -24), new(5, -23), new(6, -25), new(6, -24), new(6, -23), new(7, -24), new(8, -22) };
+
+        /// <summary>
+        ///     The GPU's own time for one partition's point build (AD-387), without the wait for its read-back: the lowland's
+        ///     and the high massif's chunks and a coral reef's, and the time of the partitions without a single point apart
+        ///     from the rest, because those are the builds that produce nothing.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void PointBuild_Game_GpuAlone_MsPerBuild([Values("Lowland", "TallMassif", "Reef")] string row){
+            MeasurePointBuild(row == "Reef" ? ReefChunks : DensityFixture.Chunks(Enum.Parse<DensityChunkClass>(row)), _game, row, true);
+        }
+
+        /// <summary>
+        ///     Builds waited for as in <see cref="MeasurePointBuild" /> cost a read-back each, more than the build. Here one
+        ///     build is started and repeated, and the difference of a long and a short series is the repeated GPU work.
+        /// </summary>
+        private static void MeasureGpuAlone(List<PartitionBuildRequest> requests, PointBuilderHandler handler, ChunkIntervalStore store, string label){
+            const int shortSeries = 4, longSeries = 36;
+            List<PartitionBuildRequest> empty = new(), full = new();
+            foreach (PartitionBuildRequest request in requests){
+                handler.BuildPoints(request, store);
+                AsyncGPUReadback.WaitAllRequests();
+                Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
+                (counts.Sum() == 0 ? empty : full).Add(request);
+            }
+
+            TestContext.WriteLine($"PointBuild GPU alone, {label}: {full.Count} builds with points, {empty.Count} without; " +
+                                  (SystemInfo.graphicsMultiThreaded
+                                      ? "a render thread submits the work: an upper bound, start with -force-gfx-direct"
+                                      : "no render thread"));
+            foreach ((string kind, List<PartitionBuildRequest> builds) in new[]{ ("with points", full), ("without a point", empty) }){
+                if (builds.Count == 0) continue;
+                SampleGroup group = new($"PointBuild GPU alone, {label}, {kind} ms/build", SampleUnit.Millisecond);
+                SampleGroup handing = new($"PointBuild GPU alone, {label}, {kind}, handing over ms/build", SampleUnit.Millisecond);
+                for (int i = 0; i < WarmupCount + MeasurementCount; i++){
+                    double ms = 0, handed = 0;
+                    foreach (PartitionBuildRequest request in builds){
+                        (double all, double hand) more = Series(request, longSeries), less = Series(request, shortSeries);
+                        ms += more.all - less.all;
+                        handed += more.hand - less.hand;
+                    }
+
+                    if (i < WarmupCount) continue;
+                    Measure.Custom(group, ms / builds.Count / (longSeries - shortSeries));
+                    Measure.Custom(handing, handed / builds.Count / (longSeries - shortSeries));
+                }
+            }
+
+            // The whole time, and the part in which this thread handed the dispatches over. Where the two are close, the
+            // GPU waited for the CPU and the row says nothing about the GPU. With a render thread, that one submits the
+            // work and its time shows in neither.
+            (double all, double hand) Series(PartitionBuildRequest request, int repeats){
+                Stopwatch watch = Stopwatch.StartNew();
+                handler.BuildPoints(request, store);
+                handler.RepeatBuild(repeats);
+                double hand = watch.Elapsed.TotalMilliseconds;
+                AsyncGPUReadback.WaitAllRequests();
+                Assert.IsTrue(handler.TryCompleteBuild(out _));
+                handler.SolidPointsOut.GetData(FirstPoint, 0, 0, 1); // the builds write it, so this waits for the last one
+                watch.Stop();
+                return (watch.Elapsed.TotalMilliseconds, hand);
+            }
+        }
+
+        private static readonly Vertex[] FirstPoint = new Vertex[1];
+
+        private void MeasurePointBuild(IReadOnlyList<int2> centers, GeneratorConfig config, string label, bool gpuAlone = false){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(PointBuildBenchmark.ShaderPath);
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
             _registry ??= PointBuildBenchmark.LoadShipped();
@@ -1065,6 +1133,11 @@ namespace Engine.Tests.Performance{
                         Assert.IsTrue(request.IsValid);
                         requests.Add(request);
                     }
+
+                if (gpuAlone){
+                    MeasureGpuAlone(requests, handler, store, label);
+                    return;
+                }
 
                 long solid = 0, transparent = 0, foliage = 0, cutout = 0, withPoints = 0, pages = 0;
                 SampleGroup group = new($"PointBuild game config, {label} ms/chunk", SampleUnit.Millisecond);

@@ -1,4 +1,4 @@
-using Unity.Profiling;
+using Engine.Scripts.Utils;
 
 namespace Engine.Scripts.Jobs.Core{
     /// <summary>What a stage did with the turn it was offered.</summary>
@@ -30,12 +30,12 @@ namespace Engine.Scripts.Jobs.Core{
     /// </summary>
     internal sealed class StageRing{
         private readonly IPipelineStage[] _stages;
-        private readonly ProfilerMarker[] _markers;
+        private readonly StageMarker[] _markers;
         private int _first;
 
         /// <param name="stages">The stages in the order of their turns.</param>
         /// <param name="markers">One profiler marker per stage, or null.</param>
-        internal StageRing(IPipelineStage[] stages, ProfilerMarker[] markers = null){
+        internal StageRing(IPipelineStage[] stages, StageMarker[] markers = null){
             _stages = stages;
             _markers = markers;
         }

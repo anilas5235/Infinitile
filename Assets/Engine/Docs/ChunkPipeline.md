@@ -228,7 +228,18 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   frames over 8.33 ms and over 16.67 ms, world built after, meshed share near the focus and of the draw window),
   a verdict per phase (frames from 20 s after the world start are judged: p95 at most 8.33 ms) and the same rows
   as CSV. Frame times are the wall-clock time between frames. The scheduler's milliseconds per frame are not in
-  it: the engine reports them only through profiler markers, which a release player does not record.
+  it; the trace below has them.
+- **The trace of the goal run** (`-goalrun-trace`, `FrameTrace`, AD-385) writes one CSV per draw distance next to the
+  result, with a row per frame: its time, the time of each phase of Unity's player loop, the time and calls of every
+  marker in `VoxelProfilerMarkers` (the parts of the focus update, the stages, evictions, job starts, uploads, page
+  tables, culling), the builds started and finished, points copied, bytes uploaded, the scheduler's stage and queues,
+  garbage collections, and the GPU, main and render thread times. The markers are `StageMarker`s: profiler markers that
+  also add to the `StageClock` while a trace runs, because a release player records no profiler marker. Without a trace
+  each costs one test of a static field. The rows go into arrays made before the run, and the file is written after the
+  draw distance's last frame. A row runs from the start of the loop's Initialization phase to the next one, so a frame's
+  time and its work stand in the same row. GPU and render thread times need a build with `-goalrunFrameTiming`; Unity
+  hands them out some frames late, and they are matched to their row by their start. `python Docs/Tools/goal_trace.py
+  <file>` compares the slow frames with the normal ones.
 
 #### Goal run on another machine
 
@@ -250,7 +261,8 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
    file counts frames without focus). The player quits by itself when it is done. Optional: `-goalrun-draw 12`
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
    window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
-   than the spawn's (a landmark in view; compare such a run only with one of the same place).
+   than the spawn's (a landmark in view; compare such a run only with one of the same place), `-goalrun-trace` for a
+   row per frame (above).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).
 

@@ -1,0 +1,13 @@
+{
+  "name": "render-poses",
+  "seed": 1337,
+  "defaults": { "time": 12.5 },
+  "spots": [
+    { "name": "sky", "shots": [ { "name": "stand", "pos": [0.5, 245, 0.5], "yaw": 90, "pitch": 20 } ] },
+    { "name": "forest", "shots": [ { "name": "eye", "pos": [-2851.5, 140.5, -2482.5], "yaw": 180, "pitch": 0 } ] },
+    { "name": "cave", "shots": [ { "name": "mossy", "pos": [-362.5, 64.5, -1902.5], "yaw": 180, "pitch": 0 } ] },
+    { "name": "reef", "shots": [ { "name": "over", "pos": [223, 126.2, -748], "yaw": 0, "pitch": 20 } ] },
+    { "name": "coast", "shots": [ { "name": "horizon", "pos": [-2363.6, 131.5, 4043.7], "yaw": 270, "pitch": -5 } ] },
+    { "name": "mountain", "shots": [ { "name": "massif", "pos": [3470, 290, -2640], "yaw": 270, "pitch": 5 } ] }
+  ]
+}

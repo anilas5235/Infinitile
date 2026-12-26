@@ -195,21 +195,15 @@ Shader "Engine/VoxelClouds"
                 return lerp(_FaceShade.y, _FaceShade.x, saturate(y / (MAX_LEVEL * _Step)));
             }
 
-            CloudHit heap_cloud(float3 origin, float3 dir, float h, int2 wrap)
+            // The ray's span inside the layer of the heap clouds, up to the fade end; false = it misses the layer
+            bool layer_span(float3 origin, float3 dir, float h, out float t_enter, out float t_exit)
             {
-                CloudHit hit;
-                hit.t = -1.0f;
-                hit.cell = 0;
-                hit.from = 0;
-                hit.steps = 0;
-                hit.top = false;
-
-                // --- the ray's span inside the layer ---
                 const float layer = _Step * MAX_LEVEL;
-                float t_enter = 0.0f, t_exit = 1e7f;
+                t_enter = 0.0f;
+                t_exit = 1e7f;
                 if (abs(dir.y) < 1e-5f)
                 {
-                    if (origin.y < _Height || origin.y > _Height + layer) return hit;
+                    if (origin.y < _Height || origin.y > _Height + layer) t_exit = -1.0f;
                 }
                 else
                 {
@@ -219,7 +213,18 @@ Shader "Engine/VoxelClouds"
                     t_exit = max(ta, tb);
                 }
                 t_exit = min(t_exit, _FadeEnd / h);
-                if (t_exit <= t_enter) return hit;
+                return t_exit > t_enter;
+            }
+
+            // Walks the ray's span inside the layer (layer_span), a hit at t_exit included
+            CloudHit heap_cloud(float3 origin, float3 dir, float t_enter, float t_exit, int2 wrap)
+            {
+                CloudHit hit;
+                hit.t = -1.0f;
+                hit.cell = 0;
+                hit.from = 0;
+                hit.steps = 0;
+                hit.top = false;
 
                 // --- walk the cells (2D DDA in cell units, the map drifting along +x) ---
                 const float2 p = (origin.xz + dir.xz * t_enter - float2(_Time.y * _Speed, 0.0f)) / _CellSize;
@@ -295,9 +300,10 @@ Shader "Engine/VoxelClouds"
                 const float h = max(length(dir.xz), 1e-5f); // horizontal distance per unit of t
 
                 const int2 wrap = cloud_wrap();
-                const CloudHit cloud = heap_cloud(origin, dir, h, wrap);
                 const float veil_t = veil(origin, dir, h, wrap);
-                if (cloud.t < 0.0f && veil_t < 0.0f) discard;
+                float t_enter, t_exit;
+                const bool in_layer = layer_span(origin, dir, h, t_enter, t_exit);
+                if (!in_layer && veil_t < 0.0f) discard;
 
                 // --- the terrain on this pixel ---
                 float scene_t = 1e8f, scene_fog = 1.0f;
@@ -313,6 +319,14 @@ Shader "Engine/VoxelClouds"
                     scene_t = dot(scene - origin, dir);
                     scene_fog = horizon_fog_amount(scene);
                 }
+
+                // --- the clouds: terrain without fog hides every cloud behind it, so the walk ends there ---
+                const float t_end = scene_fog <= 0.0f ? min(t_exit, scene_t) : t_exit;
+                CloudHit cloud = (CloudHit)0;
+                cloud.t = -1.0f;
+                UNITY_BRANCH
+                if (in_layer && t_enter <= t_end) cloud = heap_cloud(origin, dir, t_enter, t_end, wrap);
+                if (cloud.t < 0.0f && veil_t < 0.0f) discard;
 
                 // --- opacity: fades with the horizontal distance; terrain in front hides it as far as it is not fogged ---
                 float cloud_shown = 0.0f, veil_alpha = 0.0f;
