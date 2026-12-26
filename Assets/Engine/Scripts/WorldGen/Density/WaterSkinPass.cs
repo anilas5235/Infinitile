@@ -312,10 +312,11 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The squared distance from every voxel of the chunk's columns (the reach around them along x) to the nearest
         ///     water voxel of <paramref name="grid" />, capped at (reach + 1)²: along y per grid column, then along z into
-        ///     <paramref name="dist" />. Each step is the smallest of the rows shifted by every offset within the reach plus the
-        ///     offset's square, whole columns of <see cref="GridRows" /> rows at a time (rows without water past the slab's
-        ///     change nothing). Turns the grid into the distances along y.
+        ///     <paramref name="dist" />. Along y the distance of a row is the smallest of d² over the offsets d within the reach that
+        ///     lead to water, so the column is laid over itself once per offset; along z the same with the columns beside it.
+        ///     Always all <see cref="GridRows" /> rows: those past the slab's hold no water.
         /// </summary>
+        /// <param name="grid">The water; its wet columns become the distances along y, the others stay as they are.</param>
         /// <param name="wet">Per grid column: whether it holds water.</param>
         /// <param name="near">
         ///     Per column of <paramref name="dist" />: whether a grid column within the reach along z holds water. The rows of a
@@ -372,7 +373,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Carved air of rows <paramref name="s" /> … <paramref name="e" /> closer than the skin to water becomes terrain. A column with
-        ///     no water within the reach has none; the distances of another are put together at its first carved voxel.
+        ///     no water within the reach is skipped; in the others the distances are put together at the first carved voxel.
         /// </summary>
         private static void Revert(in CaveConfig caves, uint seed, int2 chunk, int reach, int s, int e, int gLo, byte* near, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){

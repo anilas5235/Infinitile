@@ -266,7 +266,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Whether <see cref="Decide{TPrograms}" /> keeps every carved voxel of block (bx, k, bz) above the lava level
         ///     air: the block holds no lava or barrier; the blocks above and beside its carved voxels hold no lava; and below
-        ///     the sea no voxel next to them is terrain air or water (inside the chunk from the classes,
+        ///     the water level no voxel next to them is terrain air or water (inside the chunk from the classes,
         ///     outside from the halo's open range). Where no lava cell reaches and the blocks around are rock, that holds
         ///     whichever voxels are carved, and none is read.
         /// </summary>

@@ -72,9 +72,11 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
+        /// <summary>The shipped skin (0), a narrow one and the widest the pass reaches.</summary>
         [Test]
-        public void Skin_EqualsTheReference(){
+        public void Skin_EqualsTheReference([Values(0, 2, WaterSkinPass.MaxReach)] int widest){
             WorldGenConfig on = Config(true), off = Config(false);
+            if (widest > 0) on.Caves.WaterSkin = new float2(widest * .5f, widest);
             float2 skin = on.Caves.WaterSkin;
             int reach = (int)math.ceil(skin.y), water = math.clamp(on.WaterLevel, 0, Height), lavaLevel = on.Caves.LavaLevel;
             int side = Size + 2 * reach;

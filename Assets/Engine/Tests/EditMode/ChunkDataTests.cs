@@ -158,8 +158,18 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Packs the buffer both ways and compares every run, the capacity and the occupied partitions.</summary>
         internal static void AssertPacksLikeVoxelByVoxel(NativeArray<ushort> vox, int airFrom, string what){
-            ChunkVoxelData expected = PackVoxelByVoxel(vox, airFrom);
             ChunkJob.WriteToChunkData(vox, out ChunkVoxelData actual, airFrom);
+            try{
+                AssertRunsOf(vox, airFrom, actual, what);
+            }
+            finally{
+                actual.Dispose();
+            }
+        }
+
+        /// <summary>Compares packed chunk data with the buffer packed voxel by voxel.</summary>
+        internal static void AssertRunsOf(NativeArray<ushort> vox, int airFrom, in ChunkVoxelData actual, string what){
+            ChunkVoxelData expected = PackVoxelByVoxel(vox, airFrom);
             try{
                 Assert.AreEqual(expected.Data.CompressedLength, actual.Data.CompressedLength, $"{what}: runs");
                 for (int n = 0; n < expected.Data.CompressedLength; n++){
@@ -173,7 +183,6 @@ namespace Engine.Tests.EditMode{
             }
             finally{
                 expected.Dispose();
-                actual.Dispose();
             }
         }
 

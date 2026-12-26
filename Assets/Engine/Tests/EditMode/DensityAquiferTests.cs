@@ -57,6 +57,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>The Desert lake over a canyon (seed 1337): the lake and the canyon under and beside it.</summary>
         private static readonly int2[] LakeChunks ={ new(1504, -768), new(1536, -768) };
 
+        /// <summary>Chunks whose caves come near water, some of it in a neighbour chunk (seed 1337).</summary>
+        private static readonly int2[] SeaChunks ={ new(192, 32), new(1376, 192), new(-1120, -1216), new(1248, -960) };
+
         /// <summary>Two chunks per class of the benchmark fixture, the hall chunks of the cave tests and the lake chunks, as block origins.</summary>
         private static IEnumerable<int2> TestChunks(){
             return DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)
@@ -102,6 +105,23 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(counters.AquiferVoxelBlocks, 0, "some blocks need the per-voxel substance");
             Assert.Greater(counters.AquiferUniformBlocks, 0, "some blocks take the uniform fast path");
             Assert.Greater(counters.HaloBlocks, 0, "border voxels read the halo");
+        }
+
+        /// <summary>
+        ///     The same without the rock skin and with every cell dry, so carved air lies right beside the sea: all rock is the
+        ///     seal against its water, in the chunk and across its borders, and no lava block hides a block taken as quiet.
+        /// </summary>
+        [Test]
+        public void Aquifer_BesideTheSea_EqualsTheReference(){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            on.Caves.WaterSkin = off.Caves.WaterSkin = float2.zero;
+            on.Caves.AquiferFloodThreshold = off.Caves.AquiferFloodThreshold = 2f;
+            long[] classes = new long[5];
+            CaveWorkCounters counters = default;
+            foreach (int2 origin in TestChunks().Concat(SeaChunks)) AgainstTheReference(on, off, origin, classes, ref counters);
+            TestContext.WriteLine($"air {classes[2]}, lava {classes[3]}, rock {classes[1]}\n{counters}");
+            Assert.AreEqual(0, classes[3], "no cell holds lava");
+            Assert.Greater(classes[1], 0, "the seal closes carved air beside the sea");
         }
 
         /// <summary>
