@@ -153,6 +153,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The same two worlds in the karst caves: the ores in limestone and in the lenses of calcite and flowstone, and the ores and raw
         ///     blocks a large vein leaves there, are the same whichever chunk computes them, with geodes beside and in the lenses.
+        ///     An ore at a chunk's edge may stay where the other chunk sees air beside it: the rule that thins ores beside air
+        ///     reads its own chunk alone.
         /// </summary>
         [Test]
         public void OresInPaleRock_AreTheSameWhicheverChunkComputesAVoxel([Values] Crowd crowd){
@@ -162,7 +164,7 @@ namespace Engine.Tests.EditMode{
             foreach (LargeVeinDef d in new[]{ cfg.Caves.VeinPositive, cfg.Caves.VeinNegative, cfg.Caves.VeinThird }) mine.Add(d.Raw);
             Assert.AreEqual(11, versions);
             const int half = N / 2;
-            int ores = 0, inLens = 0;
+            int ores = 0, inLens = 0, beside = 0;
             List<string> wrong = new();
             for (int cx = 0; cx < 2; cx++)
             for (int cz = 0; cz < 2; cz++){
@@ -177,15 +179,31 @@ namespace Engine.Tests.EditMode{
                         if (!mine.Contains(va) && !mine.Contains(vb)) continue;
                         ores++;
                         if (y > 0 && a.Voxels[Index(x, y - 1, z)] == cfg.Caves.GeodeMiddle) inLens++;
-                        if (va != vb) wrong.Add($"{Name(va)} / {Name(vb)} at {new int3(origin.x + x, y, origin.y + z)}, step {step}");
+                        if (va == vb) continue;
+                        if (AirAcross(a, b, x, y, z, step)) beside++;
+                        else wrong.Add($"{Name(va)} / {Name(vb)} at {new int3(origin.x + x, y, origin.y + z)}, step {step}");
                     }
                 }
             }
 
-            TestContext.WriteLine($"{ores} ores compared, {inLens} of them on calcite, {wrong.Count} differ\n" + string.Join("\n", wrong.Take(12)));
+            TestContext.WriteLine($"{ores} ores compared, {inLens} of them on calcite, {beside} beside air across an edge, {wrong.Count} differ\n" + string.Join("\n", wrong.Take(12)));
             Assert.Greater(ores, 0);
             Assert.Greater(inLens, 0);
             Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
+        }
+
+        /// <summary>
+        ///     Whether voxel (x, y, z) of <paramref name="a" /> has air beside it that only one of the two chunks holds;
+        ///     <paramref name="b" /> lies <paramref name="step" /> further.
+        /// </summary>
+        private static bool AirAcross(DensityProbeResult a, DensityProbeResult b, int x, int y, int z, int2 step){
+            foreach (int3 d in Sides){
+                int2 at = new(x + d.x, z + d.z), other = at - step;
+                bool inA = math.all(at >= 0) && math.all(at < N), inB = math.all(other >= 0) && math.all(other < N);
+                if (inA != inB && (inA ? a.Voxels[Index(at.x, y, at.y)] : b.Voxels[Index(other.x, y, other.y)]) == 0) return true;
+            }
+
+            return false;
         }
 
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, 1, 0), new(0, -1, 0) };

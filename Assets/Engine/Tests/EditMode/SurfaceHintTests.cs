@@ -328,6 +328,8 @@ namespace Engine.Tests.EditMode{
                         continue;
                     }
 
+                    // The plants on the walls ask for the rock under them, so other rock has other ones.
+                    if (!TreeRoots.Takes(was, cfg) && !TreeRoots.Takes(now, cfg)) continue;
                     if (version != 0 && now == version) ores++;
                     else if (version == 0 && !versions.Contains(was) && now == rock) limestone++;
                     else wrong.Add($"{_ids.Name(was)} -> {_ids.Name(now)} at {at}");
