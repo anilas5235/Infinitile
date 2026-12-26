@@ -9,7 +9,6 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
-using Unity.Profiling;
 using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.Jobs.Light{
@@ -69,7 +68,7 @@ namespace Engine.Scripts.Jobs.Light{
 
         /// <summary>Starts a Burst light job for the given chunks (all 3 × 3 neighbourhoods must be loaded).</summary>
         internal void Start(HashSet<int2> jobs){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.LightSchedule.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.LightSchedule.Auto();
             StartRecord();
             IsReady = false;
             foreach (int2 j in jobs) _jobs.Add(j);
@@ -99,7 +98,7 @@ namespace Engine.Scripts.Jobs.Light{
         internal bool Complete(FrameBudget budget = null){
             if (IsReady || _applying) return true;
             budget ??= FrameBudget.Unlimited;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.LightComplete.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.LightComplete.Auto();
             _handle.Complete();
 
             _applying = true;
@@ -136,7 +135,7 @@ namespace Engine.Scripts.Jobs.Light{
         /// </summary>
         internal void CompleteIfRunning(){
             if (IsReady || _applying) return;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.WaitLight.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.WaitLight.Auto();
             Complete();
         }
 
@@ -145,7 +144,7 @@ namespace Engine.Scripts.Jobs.Light{
         ///     chunks around the edit lit; otherwise the lit ones are invalidated and re-lit by the light job.
         /// </summary>
         private void OnVoxelEdited(int3 position, ushort oldVoxel){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.LightEdit.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.LightEdit.Auto();
             int2 center = VoxelUtils.GetChunkCoords(position);
             bool allLit = true;
 

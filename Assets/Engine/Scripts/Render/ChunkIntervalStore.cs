@@ -18,6 +18,9 @@ namespace Engine.Scripts.Render{
     internal sealed class ChunkIntervalStore : IDisposable{
         private const int MaxCopyGroups = 65535;
 
+        /// <summary>Bytes of one element of a list (a uint2).</summary>
+        internal const int BytesPerInterval = 2 * sizeof(uint);
+
         private readonly ComputeShader _copyShader;
         private readonly int _copyKernel;
         private readonly IntervalPages _pages;

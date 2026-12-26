@@ -4,9 +4,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
+using Unity.Mathematics;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -27,6 +29,14 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-renderprobe-label &lt;text&gt;</c>, <c>-renderprobe-seconds &lt;s&gt;</c> (measured per variant,
     ///         default 4).
     ///     </para>
+    ///     <para>
+    ///         With <c>-renderprobe-at x,y,z,yaw,pitch</c> (several poses separated by semicolons) or
+    ///         <c>-renderprobe-list &lt;file&gt;</c> (a shot list, <see cref="Shots.ShotList" />) it measures at those
+    ///         poses instead (AD-386): one world, the player in spectator mode with the HUD hidden and the clock
+    ///         standing, so liquids and fog look as in the game, and a shorter list of variants. A pose waits until the
+    ///         world around it is built. <c>-renderprobe-reach</c> adds the count of <see cref="ReachCount" /> per pose,
+    ///         and <c>-renderprobe-reach-only</c> counts without measuring.
+    ///     </para>
     /// </summary>
     internal sealed class RenderProbe : MonoBehaviour{
         internal const string Flag = "-renderprobe";
@@ -34,9 +44,15 @@ namespace Engine.Scripts.Diagnostics{
         private const string DrawFlag = "-renderprobe-draw";
         private const string LabelFlag = "-renderprobe-label";
         private const string SecondsFlag = "-renderprobe-seconds";
+        private const string AtFlag = "-renderprobe-at";
+        private const string ListFlag = "-renderprobe-list";
+        private const string ReachFlag = "-renderprobe-reach";
+        private const string ReachOnlyFlag = "-renderprobe-reach-only";
         private const string ResultFolder = "GoalRunResults";
         private const float WarmSeconds = 1.5f;
         private const float SettleSeconds = 5f;
+        private const float PoseSettleSeconds = 1f;
+        private const float PoseTimeoutSeconds = 180f;
 
         private const int Solid = 0, Transparent = 1, Foliage = 2, Cutout = 3, Layers = 4;
 
@@ -46,6 +62,10 @@ namespace Engine.Scripts.Diagnostics{
         private string _outPath;
         private string _label = "";
         private float _measureSeconds = 4f;
+        private bool _reach, _measure = true;
+        private readonly List<ProbePose> _poses = new();
+        private int? _poseSeed;
+        private string _argumentProblem;
         private bool _finished;
         private readonly StringBuilder _text = new();
         private readonly FrameTiming[] _timing = new FrameTiming[1];
@@ -85,6 +105,14 @@ namespace Engine.Scripts.Diagnostics{
                 probe._draw = draw;
             if (float.TryParse(Value(args, SecondsFlag), NumberStyles.Float, Inv, out float seconds) && seconds > 0f)
                 probe._measureSeconds = seconds;
+            probe._measure = IndexOf(args, ReachOnlyFlag) < 0;
+            probe._reach = !probe._measure || IndexOf(args, ReachFlag) >= 0;
+            string at = Value(args, AtFlag), list = Value(args, ListFlag);
+            if (at != null) ProbePose.TryParse(at, probe._poses, out probe._argumentProblem);
+            if (list != null && probe._argumentProblem == null)
+                ProbePose.TryReadList(list, probe._poses, out probe._poseSeed, out probe._argumentProblem);
+            if (probe._argumentProblem == null && probe._reach && probe._poses.Count == 0)
+                probe._argumentProblem = $"{ReachFlag} needs poses ({AtFlag} or {ListFlag})";
         }
 
         private static int IndexOf(string[] args, string flag){
@@ -124,6 +152,17 @@ namespace Engine.Scripts.Diagnostics{
             _text.AppendLine(string.Format(Inv, "machine: {0}; {1} ({2}); window {3} x {4}, {5}", SystemInfo.processorType,
                 SystemInfo.graphicsDeviceName, SystemInfo.graphicsDeviceType, Screen.width, Screen.height,
                 Screen.fullScreenMode));
+            if (_argumentProblem != null){
+                Finish(_argumentProblem);
+                yield break;
+            }
+
+            if (_poses.Count > 0){
+                yield return RunPoses();
+                if (!_finished) Finish(null);
+                yield break;
+            }
+
             _text.AppendLine(string.Format(Inv, "draw distance {0}, stand pose of the goal run (y {1:0}, pitch {2:0}), " +
                                                 "{3:0.#} s warm-up and {4:0.#} s measured per variant", _draw,
                 GoalRunRig.FlightHeight, GoalRunRig.FlightPitch, WarmSeconds, _measureSeconds));
@@ -187,6 +226,23 @@ namespace Engine.Scripts.Diagnostics{
             };
         }
 
+        private static List<Variant> PoseVariants(){
+            return new List<Variant>{
+                V("base", shot: true),
+                V("solid off", v => v.Skip[Solid] = 1),
+                V("leaves off (cut-out layer)", v => v.Skip[Cutout] = 1),
+                V("blended transparent off (water, glass)", v => v.Skip[Transparent] = 1),
+                V("foliage off", v => v.Skip[Foliage] = 1),
+                V("clouds off", v => v.NoClouds = true),
+                V("all voxel layers + clouds off", v => {
+                    for (int l = 0; l < Layers; l++) v.Skip[l] = 1;
+                    v.NoClouds = true;
+                }),
+                V("render scale 0.5", v => v.RenderScale = 0.5f),
+                V("base (drift check)")
+            };
+        }
+
         private static List<Variant> HiddenPairVariants(){
             return new List<Variant>{
                 V("hidden pair faces: base", shot: true),
@@ -196,8 +252,146 @@ namespace Engine.Scripts.Diagnostics{
             };
         }
 
+        /// <summary>One world at the probe's draw distance, then every pose: wait for it, measure, count.</summary>
+        private IEnumerator RunPoses(){
+            _text.AppendLine(string.Format(Inv, "draw distance {0}, {1} pose(s), {2:0.0} s warm-up and {3:0.#} s measured " +
+                                                "per variant; spectator, HUD hidden, clock standing", _draw, _poses.Count,
+                WarmSeconds, _measureSeconds));
+            yield return LoadScene(false);
+            if (_finished) yield break;
+
+            ICommandView view = null;
+            float deadline = Time.realtimeSinceStartup + PoseTimeoutSeconds;
+            while (view is not{ Released: true }){
+                if (Time.realtimeSinceStartup > deadline){
+                    Finish("no released player with a view");
+                    yield break;
+                }
+
+                yield return null;
+                view = CommandConsole.Active?.Context.Get<ICommandView>();
+            }
+
+            CommandContext context = CommandConsole.Active.Context;
+            if (_poseSeed is{ } seed && context.Get<ICommandWorldInfo>()?.Seed != seed){
+                Finish($"the poses are for seed {seed}, the world has another one");
+                yield break;
+            }
+
+            if (context.Get<ICommandMovement>()?.TrySetMode("spectator") != true){
+                Finish("no spectator mode");
+                yield break;
+            }
+
+            if (context.Get<ICommandHud>() is{ } hud) hud.Visible = false;
+            ICommandClock clock = context.Get<ICommandClock>();
+            if (clock != null) clock.Frozen = true;
+            foreach (ProbePose pose in _poses){
+                if (clock != null) clock.TimeOfDay = pose.TimeOfDay;
+                view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
+                float start = Time.realtimeSinceStartup;
+                yield return WaitForPose(pose);
+                float waited = Time.realtimeSinceStartup - start;
+                float settle = Time.realtimeSinceStartup + PoseSettleSeconds;
+                while (Time.realtimeSinceStartup < settle) yield return null;
+
+                VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+                _text.AppendLine();
+                _text.AppendLine(string.Format(Inv, "Pose {0}: eye {1}, yaw {2:0.#}, pitch {3:0.#}, {4:0.0} h; {5} after " +
+                                                    "{6:0.0} s; points per layer (all partitions): solid {7:N0}, " +
+                                                    "transparent {8:N0}, foliage {9:N0}, cut-out {10:N0}",
+                    pose.Name, view.Eye, view.Yaw, view.Pitch, pose.TimeOfDay,
+                    VoxelWorld.Instance.PipelineIdle ? "built" : "NOT BUILT", waited,
+                    renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent),
+                    renderer.AllocatedPoints(Foliage), renderer.AllocatedPoints(Cutout)));
+                if (_measure){
+                    AppendTableHead();
+                    yield return Run(PoseVariants(), pose.Name + " ", () => view.SetView(pose.Eye, pose.Yaw, pose.Pitch));
+                }
+
+                if (_reach) AppendReach(ReachCount.Count(VoxelWorld.Instance, renderer, view.Camera));
+                File.WriteAllText(_outPath, _text.ToString());
+            }
+        }
+
+        /// <summary>Until the pose's chunk is loaded and no stage and no build has had work for 20 frames.</summary>
+        private static IEnumerator WaitForPose(ProbePose pose){
+            int3 column = new(Mathf.FloorToInt(pose.Eye.x), 0, Mathf.FloorToInt(pose.Eye.z));
+            float deadline = Time.realtimeSinceStartup + PoseTimeoutSeconds;
+            int quiet = 0;
+            while (quiet < 20 && Time.realtimeSinceStartup < deadline){
+                yield return null;
+                VoxelWorld world = VoxelWorld.Instance;
+                quiet = world.PipelineIdle && world.IsChunkLoaded(column) ? quiet + 1 : 0;
+            }
+        }
+
+        private void AppendReach(ReachCount.Result count){
+            _text.AppendLine();
+            _text.AppendLine(string.Format(Inv, "Reach count: {0:N0} partitions, {1:N0} in the frustum; the plain walk reaches " +
+                                                "{2:N0}, the straight walk {3:N0}{4}", count.Partitions, count.InView,
+                count.PlainReached, count.StraightReached, count.InsideRock ? "; the eye is in rock, all count as reached" : ""));
+            _text.AppendLine("| layer | pages | page fill | points | drawn today: points (pages) | of these the plain walk " +
+                             "leaves out | the straight walk leaves out |");
+            _text.AppendLine("|---|---|---|---|---|---|---|");
+            string[] names ={ "solid", "transparent", "foliage", "cut-out" };
+            for (int l = 0; l < count.Layers.Length; l++){
+                ReachCount.Layer c = count.Layers[l];
+                _text.AppendLine(string.Format(Inv, "| {0} | {1:N0} | {2:0.0} % | {3:N0} | {4:N0} ({5:N0}) | {6:N0} ({7:0.0} %) | " +
+                                                    "{8:N0} ({9:0.0} %) |", names[l], c.Pages, 100f * c.Fill, c.Points,
+                    c.ViewPoints, c.ViewPages, c.ViewPoints - c.PlainPoints, Share(c.ViewPoints - c.PlainPoints, c.ViewPoints),
+                    c.ViewPoints - c.StraightPoints, Share(c.ViewPoints - c.StraightPoints, c.ViewPoints)));
+            }
+        }
+
+        private static double Share(long part, long whole){
+            return whole > 0 ? 100.0 * part / whole : 0.0;
+        }
+
         /// <summary>A fresh world at the probe's draw distance, the focus at the stand pose, built and settled.</summary>
         private IEnumerator LoadWorld(bool hidePairFaces){
+            yield return LoadScene(hidePairFaces);
+            if (_finished) yield break;
+
+            VoxelWorld world = VoxelWorld.Instance;
+            GoalRunRig.FlightBody(world.FocusTransform);
+            PipelineStages stages = new(world);
+            float start = Time.realtimeSinceStartup;
+            while (!stages.Built){
+                if (Time.realtimeSinceStartup - start > GoalRunRig.BuildTimeoutSeconds){
+                    Finish("the world was not built within the timeout");
+                    yield break;
+                }
+
+                yield return null;
+                stages.SampleCompletion(Time.realtimeSinceStartup - start, Time.frameCount);
+            }
+
+            float built = Time.realtimeSinceStartup - start;
+            float settle = Time.realtimeSinceStartup + SettleSeconds;
+            while (Time.realtimeSinceStartup < settle) yield return null;
+
+            VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+            _text.AppendLine();
+            _text.AppendLine(string.Format(Inv, "World {0}: draw {1}, built in {2:0.0} s; focus at {3}; points per layer " +
+                                                "(all partitions): solid {4:N0}, transparent {5:N0}, foliage {6:N0}, " +
+                                                "cut-out {7:N0}",
+                hidePairFaces ? "with the face between two cut-out blocks hidden" : "as shipped",
+                world.Settings.Chunk.DrawDistance, built, world.FocusTransform.position,
+                renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent), renderer.AllocatedPoints(Foliage),
+                renderer.AllocatedPoints(Cutout)));
+            AppendTableHead();
+        }
+
+        private void AppendTableHead(){
+            _text.AppendLine("| variant | frame p50 | frame p95 | GPU p50 | GPU p95 | CPU main p50 | render thread p50 | " +
+                             "draw calls | SetPass | visible points solid / transp. / foliage / cut-out (pages × 256) | " +
+                             "unfocused frames |");
+            _text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        }
+
+        /// <summary>The scene loaded again at the probe's draw distance, up to the frame after everything started.</summary>
+        private IEnumerator LoadScene(bool hidePairFaces){
             VoxelWorld world = VoxelWorld.Instance;
             if (world == null || world.Scheduler == null){
                 Finish("no voxel world in the scene");
@@ -223,40 +417,12 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             yield return null;
-            world = VoxelWorld.Instance;
-            GoalRunRig.FlightBody(world.FocusTransform);
-            stages = new PipelineStages(world);
-            float start = Time.realtimeSinceStartup;
-            while (!stages.Built){
-                if (Time.realtimeSinceStartup - start > GoalRunRig.BuildTimeoutSeconds){
-                    Finish("the world was not built within the timeout");
-                    yield break;
-                }
-
-                yield return null;
-                stages.SampleCompletion(Time.realtimeSinceStartup - start, Time.frameCount);
-            }
-
-            float built = Time.realtimeSinceStartup - start;
-            float settle = Time.realtimeSinceStartup + SettleSeconds;
-            while (Time.realtimeSinceStartup < settle) yield return null;
-
-            VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-            _text.AppendLine();
-            _text.AppendLine(string.Format(Inv, "World {0}: draw {1}, built in {2:0.0} s; focus at {3}; points per layer " +
-                                                "(all partitions): solid {4:N0}, transparent {5:N0}, foliage {6:N0}, " +
-                                                "cut-out {7:N0}",
-                hidePairFaces ? "with the face between two cut-out blocks hidden" : "as shipped",
-                world.Settings.Chunk.DrawDistance, built, world.FocusTransform.position,
-                renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent), renderer.AllocatedPoints(Foliage),
-                renderer.AllocatedPoints(Cutout)));
-            _text.AppendLine("| variant | frame p50 | frame p95 | GPU p50 | GPU p95 | CPU main p50 | render thread p50 | " +
-                             "draw calls | SetPass | visible points solid / transp. / foliage / cut-out (pages × 256) | " +
-                             "unfocused frames |");
-            _text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
         }
 
-        private IEnumerator Run(List<Variant> variants){
+        /// <param name="variants">What is switched off, one after the other.</param>
+        /// <param name="shotPrefix">In front of the variant's name in the names of the screenshots.</param>
+        /// <param name="aim">Puts the camera back before every variant; null where nothing moves it.</param>
+        private IEnumerator Run(List<Variant> variants, string shotPrefix = "", Action aim = null){
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             float shippedScale = urp ? urp.renderScale : 1f;
@@ -274,6 +440,7 @@ namespace Engine.Scripts.Diagnostics{
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
+                aim?.Invoke();
                 float warm = Time.realtimeSinceStartup + WarmSeconds;
                 while (Time.realtimeSinceStartup < warm){
                     FrameTimingManager.CaptureFrameTimings();
@@ -314,7 +481,7 @@ namespace Engine.Scripts.Diagnostics{
 
                 if (variant.Shot){
                     string file = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_outPath)) ?? ".",
-                        Path.GetFileNameWithoutExtension(_outPath) + "-" + Slug(variant.Name) + ".png");
+                        Path.GetFileNameWithoutExtension(_outPath) + "-" + Slug(shotPrefix + variant.Name) + ".png");
                     ScreenCapture.CaptureScreenshot(file);
                     yield return null;
                     yield return null;

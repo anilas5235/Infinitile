@@ -11,7 +11,6 @@ using Engine.Scripts.World;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
-using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -149,7 +148,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
         /// </summary>
         /// <param name="jobs">List of chunk positions whose meshes should be generated or updated.</param>
         internal void Start(HashSet<int3> jobs){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.MeshBuildSchedule.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.MeshBuildSchedule.Auto();
             StartRecord();
 
             IsReady = false;
@@ -193,7 +192,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
             if (IsReady) return true;
             budget ??= FrameBudget.Unlimited;
             if (budget.Limited && !WaitForBake && BakeRunning != null && BakeRunning()) return false;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.MeshBuildComplete.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.MeshBuildComplete.Auto();
 #if VOXEL_TIMING_LOGS
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
@@ -331,7 +330,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
                 return;
             }
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.WaitMeshBuild.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.WaitMeshBuild.Auto();
             _handle.Complete();
         }
 

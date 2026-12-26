@@ -12,7 +12,6 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using Unity.Mathematics;
-using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -145,6 +144,17 @@ namespace Engine.Scripts.Render{
         /// <summary>Partitions queued for a GPU build that has not finished yet.</summary>
         internal int PendingBuildCount => _pendingBuildSet.Count;
 
+        /// <summary>Builds the GPU works on or whose point counts are not read back yet.</summary>
+        internal int InFlightBuildCount{
+            get{
+                int builds = 0;
+                if (_inFlightBuilds == null) return builds;
+                foreach (InFlightBuild build in _inFlightBuilds)
+                    if (build.Active) builds++;
+                return builds;
+            }
+        }
+
         /// <summary>Diagnostics: times the shared interval store was replaced by a larger buffer.</summary>
         internal int IntervalStoreGrowCount => _intervalStore?.GrowCount ?? 0;
 
@@ -172,6 +182,11 @@ namespace Engine.Scripts.Render{
         /// <summary>Diagnostics: points held by a render layer's partitions (solid 0, transparent 1, foliage 2, cut-out 3).</summary>
         internal long AllocatedPoints(int layer){
             return _layers != null && layer >= 0 && layer < _layers.Length ? _layers[layer].AllocatedPoints : 0;
+        }
+
+        /// <summary>Diagnostics: the render buffers of a layer, for a count of their pages.</summary>
+        internal IReadOnlyList<RenderBuffer> LayerBuffers(int layer){
+            return _layers[layer].Buffers;
         }
 
         /// <summary>Diagnostics: render buffers of the layers solid (0), transparent (1), foliage (2) and cut-out (3).</summary>
@@ -358,7 +373,7 @@ namespace Engine.Scripts.Render{
             _culler.ReleaseStaleCameras(Time.frameCount);
             if (!_buffersRebuildPending) return;
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderRebuildBuffers.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.RenderRebuildBuffers.Auto();
             _solidBufferManager.RebuildBuffers();
             _transparentBufferManager.RebuildBuffers();
             _foliageBufferManager.RebuildBuffers();
@@ -499,7 +514,7 @@ namespace Engine.Scripts.Render{
         /// <param name="context">The scriptable render context.</param>
         /// <param name="cam">The camera to render with.</param>
         private void Draw(ScriptableRenderContext context, Camera cam){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderDraw.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.RenderDraw.Auto();
             if (_isDestroyed || _culler == null) return;
             // The draws go to layer 0; a camera that does not render it (Inspector and Project previews) never shows
             // voxels, so it gets no cull state, buffers or dispatches.
@@ -645,7 +660,7 @@ namespace Engine.Scripts.Render{
         private void StartPendingPartitionBuilds(){
             if (_pointBuilderHandlers == null || _pointBuilderHandlers.Length == 0) return;
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.PointBuildDispatch.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildDispatch.Auto();
             for (int i = 0; i < _maxInFlight; i++){
                 if (_inFlightBuilds[i].Active) continue;
                 if (!TryDequeuePendingBuild(out int3 partition)) break;
@@ -674,6 +689,7 @@ namespace Engine.Scripts.Render{
                 }
 
                 _inFlightBuilds[i] = new InFlightBuild(partition, handler);
+                StageClock.Add(StageCount.BuildsStarted, 1);
             }
         }
 
@@ -684,7 +700,7 @@ namespace Engine.Scripts.Render{
         /// </summary>
         private void EnsureBiomeTint(int2 chunkPos){
             if (_biomeTint == null || world.ChunkManager == null) return;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.BiomeTintUpload.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.BiomeTintUpload.Auto();
             BiomeTintPalette palette = world.BiomeTintPalette;
             for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++){
@@ -722,7 +738,7 @@ namespace Engine.Scripts.Render{
         ///     Completes finished partition builds and applies their results.
         /// </summary>
         private void CompleteFinishedPartitionBuilds(){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.PointBuildComplete.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildComplete.Auto();
             bool updatedPartitions = false;
 
             for (int i = 0; i < _maxInFlight; i++){
@@ -748,6 +764,11 @@ namespace Engine.Scripts.Render{
 
                     using (VoxelProfilerMarkers.PointBuildCopy.Auto())
                         _copyPointsHandler.CopyJob(build.Handler, build.Partition, pointCounts);
+                    if (StageClock.On){
+                        StageClock.Add(StageCount.BuildsFinished, 1);
+                        StageClock.Add(StageCount.PointsCopied, Total(pointCounts));
+                    }
+
                     updatedPartitions = true;
                 }
                 catch (Exception e){
@@ -758,13 +779,19 @@ namespace Engine.Scripts.Render{
             if (updatedPartitions) RequestBuffersRebuild();
         }
 
+        private static long Total(int[] pointCounts){
+            long points = 0;
+            foreach (int count in pointCounts) points += count;
+            return points;
+        }
+
         /// <summary>
         ///     Adds or updates a chunk's voxel data in the interval store.
         /// </summary>
         /// <param name="chunk">The chunk position.</param>
         /// <param name="voxelData">The voxel data to store.</param>
         private void AddOrUpdateChunk(int2 chunk, UnsafeIntervalList<ushort> voxelData){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.GpuUploadChunk.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.GpuUploadChunk.Auto();
             // validate before the old list is touched, otherwise a rejected update leaves a broken list in the map
             // that the next partition build reads
             if (voxelData.Length != VoxelsPerChunk) throw new Exception("Voxel data length mismatch!");
@@ -777,7 +804,7 @@ namespace Engine.Scripts.Render{
         /// <param name="chunk">The chunk position.</param>
         /// <param name="lightData">The light data to store.</param>
         private void AddOrUpdateLight(int2 chunk, UnsafeIntervalList<ushort> lightData){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.GpuUploadChunk.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.GpuUploadChunk.Auto();
             if (lightData.Length != VoxelsPerChunk) throw new Exception("Light data length mismatch!");
             UploadIntervals(_lightLists, chunk, lightData);
         }
@@ -791,6 +818,7 @@ namespace Engine.Scripts.Render{
             lists.TryGetValue(chunk, out IntervalRange range);
             _intervalStore.Upload(ref range, data);
             lists[chunk] = range;
+            StageClock.Add(StageCount.BytesUploaded, (data.CompressedLength + 1) * ChunkIntervalStore.BytesPerInterval);
         }
 
         /// <summary>
@@ -798,7 +826,7 @@ namespace Engine.Scripts.Render{
         /// </summary>
         /// <param name="chunk">The chunk position.</param>
         private void RemoveChunkData(int2 chunk){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderRelease.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.RenderRelease.Auto();
             if (_voxelLists.Remove(chunk, out IntervalRange voxelList)) _intervalStore.Release(ref voxelList);
             if (_lightLists.Remove(chunk, out IntervalRange lightList)) _intervalStore.Release(ref lightList);
             _biomeTint?.Forget(chunk);
@@ -810,7 +838,7 @@ namespace Engine.Scripts.Render{
         /// <param name="partition">The partition position.</param>
         private void RemovePartitionRenderData(int3 partition){
             if (_isDestroyed) return;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderRelease.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.RenderRelease.Auto();
 
             _requestedPartitions.Remove(partition);
             _pendingBuildSet.Remove(partition);

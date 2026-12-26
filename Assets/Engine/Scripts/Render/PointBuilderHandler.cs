@@ -223,6 +223,20 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
+        ///     Benchmark only: runs the GPU work of the last <see cref="BuildPoints" /> call <paramref name="times" /> times
+        ///     more, bound as that call left it, without a read-back; its result stays the same. The time between two of
+        ///     these with a different count is the GPU's alone, without the wait for a read-back.
+        /// </summary>
+        internal void RepeatBuild(int times){
+            for (int i = 0; i < times; i++){
+                ResetCounters();
+                _pointBuilder.Dispatch(_buildPrepBoxKernelID, PrepBoxGroups, 1, 1);
+                _pointBuilder.Dispatch(_pointBuilderKernelID, PartitionWidth / BuildPointsThreads,
+                    PartitionHeight / BuildPointsThreads, PartitionDepth / BuildPointsThreads);
+            }
+        }
+
+        /// <summary>
         ///     Finishes the pending build: converts the read-back counters to the solid, transparent and foliage
         ///     point counts.
         /// </summary>

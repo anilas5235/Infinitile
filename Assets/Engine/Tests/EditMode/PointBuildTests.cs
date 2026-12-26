@@ -198,6 +198,31 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The benchmark's repeats run the same build: as many points and the same ones as one build.</summary>
+        [Test]
+        public void RepeatBuild_LeavesTheSamePoints(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
+            using ChunkIntervalStore store = new(64, 32, shader);
+            using PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer, registry.QuadBuffer);
+            int[] counts = BuildRecordedPartition(registry, store, handler, 3).ToArray();
+            ulong Points(){
+                ulong sum = 0; // the threads write in any order
+                foreach (RawPoint p in Read(handler.SolidPointsOut, counts[0])) sum += math.hash(new uint4x2(p.A, p.B, p.C, p.D, p.E, p.F, p.G, 0u));
+                return sum;
+            }
+
+            Assert.Greater(counts[0], 0);
+            ulong once = Points();
+            handler.RepeatBuild(3);
+            Assert.AreEqual(once, Points());
+            int[] counter = new int[1];
+            using GraphicsBuffer count = new(GraphicsBuffer.Target.Raw, 1, sizeof(int));
+            GraphicsBuffer.CopyCount(handler.SolidPointsOut, count, 0);
+            count.GetData(counter);
+            Assert.AreEqual(counts[0], counter[0]);
+        }
+
         /// <summary>
         ///     The face rules of the see-through blocks: one face between two cut-out leaf blocks (of any species), none
         ///     towards an opaque block or the same see-through block, both towards a different see-through block (water

@@ -6,7 +6,6 @@ using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.World;
 using Unity.Mathematics;
-using Unity.Profiling;
 
 namespace Engine.Scripts.Jobs.Core{
     /// <summary>
@@ -263,7 +262,7 @@ namespace Engine.Scripts.Jobs.Core{
         /// <param name="focus">The new focus position.</param>
         internal void FocusUpdate(PriorityUtil.Focus focus){
             _focusPart = FocusParts;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.FocusUpdate.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.FocusUpdate.Auto();
             for (int part = 0; part < FocusParts; part++) FocusPart(part, focus);
         }
 

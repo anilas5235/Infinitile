@@ -9,7 +9,6 @@ using Engine.Scripts.Utils.Logger;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
-using Unity.Profiling;
 using static Engine.Scripts.Utils.Extensions.VectorConstants;
 using static Engine.Scripts.Utils.VoxelConstants;
 using static Engine.Scripts.Utils.VoxelUtils;
@@ -217,7 +216,7 @@ namespace Engine.Scripts.World{
             _unloadingQueue.TryRemove(position);
             if (!_chunks.TryGetValue(position, out Chunk chunk)) return false;
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.ChunkUnload.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.ChunkUnload.Auto();
             CompleteReadersOf(position);
             chunk.Dispose();
             _chunks.Remove(position);
