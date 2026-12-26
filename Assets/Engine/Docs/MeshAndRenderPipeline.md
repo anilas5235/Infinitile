@@ -27,7 +27,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
-   clouds right after the skybox, writing depth, 1.22, 1.29, heap clouds with domes and a veil, 1.30), caustics on shallow floors (1.17); underwater fog and glass in
+   clouds right after the skybox, writing depth, 1.22, 1.29, heap clouds with domes and a veil, 1.30, ended at the terrain, 1.31), caustics on shallow floors (1.17); underwater fog and glass in
    `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
    running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
@@ -2139,6 +2139,24 @@ right after the skybox; the place in the frame and the depth rules (1.22, 1.29) 
   underside, the veil hides no surface and is hidden by a cloud, a cloud is thinner from inside, a high top is lighter than a low
   one and the underside has one shade, the shade inside a cloud does not depend on the cell, and 24 views with and
   without the jumps are the same picture.
+
+# Version 1.31 (Clouds End at the Terrain)
+
+## Description
+
+Every pixel walked the clouds' cells up to the fade end, also where a hill or a cave wall stood right in front of the
+camera, and only then read the terrain's depth and threw the cloud away. Now the depth comes first (AD-384,
+`frag` in `VoxelClouds.shader`):
+
+- **The end of the walk.** Without horizon fog on the pixel the ray walks to the terrain and no farther; a pixel whose
+  terrain lies before the cloud layer walks no cell. With any fog, terrain lets the cloud behind it through, so the ray
+  walks the whole way as before.
+- **The picture is the same.** Up to the terrain the ray takes the same steps, and a cloud behind it had no opacity.
+- **Tests.** `CloudDepthTests`: 24 views with boxes in front of and between the clouds are the same picture with the
+  walk ended and with a fog too thin to see, which walks the whole way.
+- **Cost.** GPU time of the pass per 1920 × 1080 view, old and new shader in one focused Editor session, order old, new,
+  new, old, medians of 600 frames: open sky 0.392 / 0.390 / 0.394 / 0.399 ms (no change), looking up under a roof 0.353 /
+  0.140 / 0.144 / 0.376, a mountain valley 0.146 / 0.129 / 0.121 / 0.139. No player build measured.
 
 # Version 1.32 (Measuring Tools: Places for the Render Probe, Reach Count, One Build's GPU Time)
 
