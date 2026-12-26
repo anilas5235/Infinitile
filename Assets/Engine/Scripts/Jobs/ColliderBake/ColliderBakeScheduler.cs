@@ -7,7 +7,6 @@ using Engine.Scripts.World;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
-using Unity.Profiling;
 using UnityEngine;
 
 namespace Engine.Scripts.Jobs.ColliderBake{
@@ -58,7 +57,7 @@ namespace Engine.Scripts.Jobs.ColliderBake{
         /// </summary>
         /// <param name="jobs">The list of chunk positions whose colliders should be built or updated.</param>
         internal void Start(HashSet<int3> jobs){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.ColliderBakeSchedule.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.ColliderBakeSchedule.Auto();
             StartRecord();
 
             IsReady = false;
@@ -83,7 +82,7 @@ namespace Engine.Scripts.Jobs.ColliderBake{
         ///     Completes all scheduled collider build jobs and applies the resulting colliders to the associated chunks.
         /// </summary>
         internal void Complete(){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.ColliderBakeComplete.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.ColliderBakeComplete.Auto();
 #if VOXEL_TIMING_LOGS
             double start = Time.realtimeSinceStartupAsDouble;
 #endif
@@ -128,7 +127,7 @@ namespace Engine.Scripts.Jobs.ColliderBake{
                 return;
             }
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.WaitColliderBake.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.WaitColliderBake.Auto();
             _handle.Complete();
         }
 

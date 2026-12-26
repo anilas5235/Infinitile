@@ -24,7 +24,11 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-goalrun-at x,z</c> (stand and start the flights over this column instead of the spawn, for a view of a
     ///         landmark; numbers of different places do not compare with each other),
     ///         <c>-goalrun-label &lt;text&gt;</c> (a name for the run in the file and the file name),
-    ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30).
+    ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30),
+    ///         <c>-goalrun-trace</c> (one CSV per draw distance next to the result, with a row per frame: what the main
+    ///         thread, the scheduler, the builds and uploads did in it, see <see cref="FrameTrace" />; the file is
+    ///         written after the draw distance's last frame. GPU and render thread times need a player built with
+    ///         <c>-goalrunFrameTiming</c>).
     ///         Window size and mode come from Unity's own flags (<c>-screen-width</c>, <c>-screen-height</c>,
     ///         <c>-screen-fullscreen</c>, <c>-window-mode</c>) or the last start of the player.
     ///     </para>
@@ -46,9 +50,13 @@ namespace Engine.Scripts.Diagnostics{
         private const string AtFlag = "-goalrun-at";
         private const string LabelFlag = "-goalrun-label";
         private const string TimeoutFlag = "-goalrun-timeout";
+        private const string TraceFlag = "-goalrun-trace";
         private const string ResultFolder = "GoalRunResults";
         private const string BuildInfoFile = "build-info.txt";
         private const int SampleCapacity = 1 << 17;
+
+        /// <summary>Most frames of one draw distance the trace keeps: 130 s at 1000 frames per second.</summary>
+        private const int TraceCapacity = 1 << 17;
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -76,6 +84,11 @@ namespace Engine.Scripts.Diagnostics{
         private int _unfocusedCount;
         private int _framesCutAtStart, _gcAtStart;
         private float _drawStart;
+
+        /// <summary>What every frame did, with <c>-goalrun-trace</c>; null without it.</summary>
+        private FrameTrace _trace;
+
+        private DrawRun _traced; // the draw distance the trace belongs to while its file is not written
 
         private int Frames => _frameMs.Count;
         private float Seconds => Time.realtimeSinceStartup - _drawStart;
@@ -109,6 +122,7 @@ namespace Engine.Scripts.Diagnostics{
             internal string OutPath;
             internal string Label = "";
             internal float TimeoutMinutes = 30f;
+            internal bool Trace;
 
             /// <summary>The column to stand over; null: the spawn's.</summary>
             internal int2? At;
@@ -117,6 +131,7 @@ namespace Engine.Scripts.Diagnostics{
             internal static Options Parse(string[] args){
                 Options options = new();
                 options.OutPath = Value(args, OutFlag);
+                options.Trace = IndexOf(args, TraceFlag) >= 0;
                 string label = Value(args, LabelFlag);
                 if (!string.IsNullOrWhiteSpace(label)) options.Label = label.Trim();
 
@@ -184,6 +199,9 @@ namespace Engine.Scripts.Diagnostics{
             /// <summary>The trace rows (frames over the goal, or with a store grow, a render buffer added or a GC).</summary>
             internal readonly StringBuilder Trace = new();
 
+            /// <summary>What became of the trace file (<c>-goalrun-trace</c>), or null.</summary>
+            internal string TraceFile;
+
             /// <summary>The interval store's most pages in use at once, over the whole world.</summary>
             internal int StorePeak = -1;
         }
@@ -197,6 +215,7 @@ namespace Engine.Scripts.Diagnostics{
         }
 
         private void OnDestroy(){
+            _trace?.End();
             Application.logMessageReceived -= CountErrors;
         }
 
@@ -213,6 +232,7 @@ namespace Engine.Scripts.Diagnostics{
 
         private IEnumerator Start(){
             WriteHeader();
+            if (_options.Trace) _trace = new FrameTrace(TraceCapacity);
             foreach (int draw in _options.DrawDistances){
                 DrawRun run = new(){ Draw = draw };
                 _runs.Add(run);
@@ -285,13 +305,22 @@ namespace Engine.Scripts.Diagnostics{
             _unfocusedCount = 0;
             _framesCutAtStart = world.Scheduler.Budget.FramesCut;
             _gcAtStart = GC.CollectionCount(0);
+            if (_trace != null){
+                _traced = run;
+                _trace.Begin(world, "build");
+            }
+
             _drawStart = Time.realtimeSinceStartup;
 
             // Standing where the flights start: the first build, and the frames after it
             int stableFrom = -1;
             while (Seconds < GoalRunRig.StandSeconds){
                 yield return null;
-                if (stableFrom < 0 && Seconds >= GoalRunRig.StableAfterSeconds) stableFrom = Frames;
+                if (stableFrom < 0 && Seconds >= GoalRunRig.StableAfterSeconds){
+                    stableFrom = Frames;
+                    _trace?.BeginPhase("stand");
+                }
+
                 Sample(world, stages);
             }
 
@@ -312,6 +341,7 @@ namespace Engine.Scripts.Diagnostics{
 
             foreach (float speed in GoalRunRig.GoalFlightSpeeds) yield return FlyAndStop(run, world, stages, focus, draw, speed);
 
+            WriteTraceFile();
             foreach (Phase phase in run.Phases) Summarize(phase);
             AppendTrace(run);
             if (renderer) run.StorePeak = renderer.IntervalStorePeakPages;
@@ -324,6 +354,7 @@ namespace Engine.Scripts.Diagnostics{
             yield return null;
             Sample(world, stages);
             int flightBegin = Frames;
+            _trace?.BeginPhase(string.Format(Inv, "flight {0:0}", speed));
             Transform body = GoalRunRig.FlightBody(focus);
             Vector3 start = body.position;
             float flightStart = Time.realtimeSinceStartup;
@@ -354,6 +385,7 @@ namespace Engine.Scripts.Diagnostics{
 
             // The focus stops; how long until the world around it is complete?
             stages.RestartCompletion();
+            _trace?.BeginPhase(string.Format(Inv, "stop after {0:0}", speed));
             float settleStart = Seconds;
             bool timedOut = false;
             while (!stages.Built){
@@ -509,7 +541,10 @@ namespace Engine.Scripts.Diagnostics{
                                "settled = seconds from the stop, until every stage sleeps and no GPU build waits; cut = " +
                                "frames in which the main-thread budget stopped a stage's turn; GC = gen-0 collections; " +
                                "unfocused = frames without the window focus. The scheduler's main-thread time per frame " +
-                               "is not measured: the engine reads it from profiler markers only.");
+                               "is not measured here; -goalrun-trace writes it per frame.");
+            if (_options.Trace)
+                _header.AppendLine("trace of every frame on; frame timing stats " +
+                                   (FrameTimingManager.IsFeatureEnabled() ? "on" : "off (no GPU or render thread times)"));
             if (_options.At is{ } at) _header.AppendLine(string.Format(Inv, "stands over the column {0}, {1} instead of the spawn", at.x, at.y));
             foreach (string problem in _options.Problems) _header.AppendLine("argument: " + problem);
         }
@@ -521,6 +556,7 @@ namespace Engine.Scripts.Diagnostics{
         private void Finish(string stopped){
             if (_finished) return;
             _finished = true;
+            WriteTraceFile();
             foreach (DrawRun run in _runs)
             foreach (Phase phase in run.Phases)
                 if (phase.Times.Count == 0 && phase.To > phase.From)
@@ -602,6 +638,7 @@ namespace Engine.Scripts.Diagnostics{
                 text.AppendLine(string.Format(Inv, "  {0,-22} grows {1}, pages {2}, used max {3}", p.Name, p.StoreGrows,
                     p.StorePagesEnd, p.StoreUsedMax));
             text.AppendLine(string.Format(Inv, "  peak pages in use over the world: {0}", run.StorePeak));
+            if (run.TraceFile != null) text.AppendLine("every frame: " + run.TraceFile);
             text.AppendLine("trace: frames over 8.33 ms, and frames with a store grow, a render buffer added or a gen-0 GC");
             text.AppendLine("  (frame = index in the phase, s = seconds into the phase, x = focus x; the work of a frame's " +
                             "Update shows in the next frame's time, 'next ms'; +s/+t/+f = render buffers added to solid/" +
@@ -619,10 +656,38 @@ namespace Engine.Scripts.Diagnostics{
             text.AppendLine();
         }
 
+        private string ResultName(){
+            return string.Format(Inv, "goal-run{0}-{1:yyyyMMdd-HHmmss}",
+                _options.Label.Length > 0 ? "-" + SafeFileName(_options.Label) : "", DateTime.Now);
+        }
+
+        /// <summary>
+        ///     Ends the trace of the draw distance just measured and writes it next to the report; without a trace, or
+        ///     with its file written, nothing happens.
+        /// </summary>
+        private void WriteTraceFile(){
+            if (_trace == null || _traced == null) return;
+            DrawRun run = _traced;
+            _traced = null;
+            _trace.End();
+            string name = string.Format(Inv, "{0}-trace-draw{1}.csv", !string.IsNullOrWhiteSpace(_options.OutPath)
+                ? Path.GetFileNameWithoutExtension(_options.OutPath)
+                : ResultName(), run.Draw);
+            string folder = !string.IsNullOrWhiteSpace(_options.OutPath)
+                ? Path.GetDirectoryName(Path.GetFullPath(_options.OutPath)) ?? "."
+                : Path.Combine(ExecutableFolder, ResultFolder);
+            try{
+                _trace.Write(Path.Combine(folder, name));
+                run.TraceFile = string.Format(Inv, "{0} ({1} frames, {2} more did not fit)", name, _trace.Frames, _trace.Lost);
+            }
+            catch (Exception e){
+                run.TraceFile = "not written: " + e.Message;
+            }
+        }
+
         /// <summary>Writes the report to the file of the arguments or the default one; falls back to the persistent data folder.</summary>
         private string WriteReport(string report){
-            string name = string.Format(Inv, "goal-run{0}-{1:yyyyMMdd-HHmmss}.txt",
-                _options.Label.Length > 0 ? "-" + SafeFileName(_options.Label) : "", DateTime.Now);
+            string name = ResultName() + ".txt";
             string path = !string.IsNullOrWhiteSpace(_options.OutPath)
                 ? Path.GetFullPath(_options.OutPath)
                 : Path.Combine(ExecutableFolder, ResultFolder, name);

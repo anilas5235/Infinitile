@@ -142,7 +142,8 @@ The in-game console (`CommandConsole`, `CommandRegistry`, one `ConsoleCommand` p
 
 ### `Diagnostics`
 Measurement support: `GoalRunner` and `GoalRunRig` (the goal run, see `ChunkPipeline.md`, "Measuring"),
-`AutomatedRun`, `FrameTimeStats`, `PipelineStages`.
+`AutomatedRun`, `FrameTimeStats`, `PipelineStages`, `FrameTrace` (a row per frame of the goal run), `RenderProbe` with
+`ProbePose` (what each layer costs at a place) and `ReachCount` (see `MeshAndRenderPipeline.md`, 1.25 and 1.32).
 
 ### `ThirdParty`
 The priority queue of the job state handlers (`JobStateHandler`).

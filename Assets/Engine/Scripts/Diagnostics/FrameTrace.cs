@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Engine.Scripts.Jobs.Core;
+using Engine.Scripts.Render;
+using Engine.Scripts.Utils;
+using Engine.Scripts.World;
+using UnityEngine;
+using UnityEngine.LowLevel;
+using PlayerLoopPhases = UnityEngine.PlayerLoop;
+
+namespace Engine.Scripts.Diagnostics{
+    /// <summary>
+    ///     What every frame of a measurement did (AD-385): its time, the time of each phase of Unity's player loop, the
+    ///     time and calls of every <see cref="StageMarker" />, the builds, copies and uploads, the scheduler's stage and
+    ///     queues, and the GPU, main and render thread times where the player was built with frame timing stats.
+    ///     Everything goes into arrays made before the first frame; the file is written when the caller asks, after the
+    ///     measured frames. The hooks sit in the player loop only between <see cref="Begin" /> and <see cref="End" />.
+    ///     <para>
+    ///         A row runs from the start of the loop's Initialization phase, right after Unity took the frame's time, to
+    ///         the same point of the next frame, so a row's work and its milliseconds belong together. A row without a
+    ///         frame timing has empty cells there.
+    ///     </para>
+    /// </summary>
+    internal sealed class FrameTrace{
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        /// <summary>The phases of the player loop in their order; a row starts with the second one.</summary>
+        private static readonly Type[] LoopPhases ={
+            typeof(PlayerLoopPhases.TimeUpdate), typeof(PlayerLoopPhases.Initialization),
+            typeof(PlayerLoopPhases.EarlyUpdate), typeof(PlayerLoopPhases.FixedUpdate),
+            typeof(PlayerLoopPhases.PreUpdate), typeof(PlayerLoopPhases.Update),
+            typeof(PlayerLoopPhases.PreLateUpdate), typeof(PlayerLoopPhases.PostLateUpdate)
+        };
+
+        private const int RowStart = 1;
+
+        /// <summary>Marks the systems this class puts into the player loop.</summary>
+        private struct Hook{ }
+
+        private struct Row{
+            internal long Start; // Stopwatch ticks
+            internal float Ms, FocusX;
+            internal byte Phase;
+            internal sbyte Stage;
+            internal int FramesCut, Collections, StoreGrows, Waiting, InFlight;
+            internal int DataQueue, LightQueue, MeshQueue, BakeQueue;
+        }
+
+        /// <summary>One frame of <see cref="FrameTimingManager" />, which hands it out some frames late.</summary>
+        private struct Timing{
+            internal ulong Start;
+            internal float Cpu, Main, MainWait, Render, Gpu;
+        }
+
+        private readonly Row[] _rows;
+        private readonly Timing[] _timings;
+        private readonly float[] _loopMs; // capacity x phases
+        private readonly float[] _markerMs; // capacity x markers
+        private readonly ushort[] _markerCalls;
+        private readonly int[] _counts; // capacity x StageCount
+        private readonly int _markers;
+        private readonly List<string> _phases = new();
+        private readonly FrameTiming[] _latest = new FrameTiming[1];
+
+        private VoxelWorld _world;
+        private bool _active, _frameTiming;
+        private int _rowCount, _timingCount, _current; // the row being filled, -1 before the first
+        private long _phaseStart;
+        private int _phase;
+
+        /// <param name="capacity">Most frames of one measurement; later ones are counted, not kept.</param>
+        internal FrameTrace(int capacity){
+            // the markers register when their class is first used
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(VoxelProfilerMarkers).TypeHandle);
+            _markers = StageClock.Names.Count;
+            _rows = new Row[capacity];
+            _timings = new Timing[capacity];
+            _loopMs = new float[capacity * LoopPhases.Length];
+            _markerMs = new float[capacity * _markers];
+            _markerCalls = new ushort[capacity * _markers];
+            _counts = new int[capacity * (int)StageCount.Length];
+        }
+
+        /// <summary>Whole frames kept.</summary>
+        internal int Frames => _rowCount;
+
+        /// <summary>Frames after the capacity was used up.</summary>
+        internal int Lost{ get; private set; }
+
+        /// <summary>True between <see cref="Begin" /> and <see cref="End" />.</summary>
+        internal bool Active => _active;
+
+        /// <summary>Starts tracing <paramref name="world" /> from the next frame on; forgets what was traced before.</summary>
+        internal void Begin(VoxelWorld world, string phase){
+            End();
+            _world = world;
+            _rowCount = _timingCount = Lost = 0;
+            _current = -1;
+            _phase = -1;
+            _phases.Clear();
+            // written once, so the first frames do not pay for memory the system has not handed out yet
+            Array.Clear(_rows, 0, _rows.Length);
+            Array.Clear(_timings, 0, _timings.Length);
+            Array.Clear(_loopMs, 0, _loopMs.Length);
+            Array.Clear(_markerMs, 0, _markerMs.Length);
+            Array.Clear(_markerCalls, 0, _markerCalls.Length);
+            Array.Clear(_counts, 0, _counts.Length);
+            BeginPhase(phase);
+            _frameTiming = FrameTimingManager.IsFeatureEnabled();
+            SetHooks(true);
+            StageClock.Start();
+            _active = true;
+        }
+
+        /// <summary>The rows from the running frame on belong to the phase <paramref name="name" />.</summary>
+        internal void BeginPhase(string name){
+            _phases.Add(name);
+            if (_active && _current >= 0) _rows[_current].Phase = (byte)(_phases.Count - 1); // its row is open already
+        }
+
+        /// <summary>Stops tracing and takes the hooks out of the player loop.</summary>
+        internal void End(){
+            if (!_active) return;
+            _active = false;
+            StageClock.Stop();
+            SetHooks(false);
+        }
+
+        // ── The player loop ──────────────────────────────────────────────────
+
+        private void SetHooks(bool on){
+            PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+            PlayerLoopSystem[] phases = loop.subSystemList;
+            if (phases == null) return;
+            for (int i = 0; i < phases.Length; i++){
+                List<PlayerLoopSystem> systems = new(phases[i].subSystemList ?? Array.Empty<PlayerLoopSystem>());
+                systems.RemoveAll(s => s.type == typeof(Hook));
+                int index = Array.IndexOf(LoopPhases, phases[i].type);
+                if (on && index >= 0)
+                    systems.Insert(0, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = () => OnPhase(index) });
+                phases[i].subSystemList = systems.ToArray();
+            }
+
+            loop.subSystemList = phases;
+            PlayerLoop.SetPlayerLoop(loop);
+        }
+
+        private void OnPhase(int phase){
+            if (!_active) return;
+            long now = Stopwatch.GetTimestamp();
+            if (_phase >= 0 && _current >= 0)
+                _loopMs[_current * LoopPhases.Length + _phase] += (now - _phaseStart) * (1000f / Stopwatch.Frequency);
+            _phase = phase;
+            _phaseStart = now;
+            if (phase != RowStart) return;
+            CloseRow();
+            OpenRow(now);
+        }
+
+        private void OpenRow(long now){
+            StageClock.Clear();
+            if (_rowCount >= _rows.Length){
+                _current = -1;
+                Lost++;
+                return;
+            }
+
+            _current = _rowCount;
+            _rows[_current].Start = now;
+            _rows[_current].Phase = (byte)(_phases.Count - 1);
+        }
+
+        private void CloseRow(){
+            if (_current < 0) return;
+            ref Row row = ref _rows[_current];
+            row.Ms = Time.unscaledDeltaTime * 1000f;
+            for (int m = 0; m < _markers; m++){
+                int calls = StageClock.Calls(m);
+                if (calls == 0) continue;
+                _markerMs[_current * _markers + m] = StageClock.Milliseconds(m);
+                _markerCalls[_current * _markers + m] = (ushort)Mathf.Min(calls, ushort.MaxValue);
+            }
+
+            for (int c = 0; c < (int)StageCount.Length; c++)
+                _counts[_current * (int)StageCount.Length + c] = (int)Math.Min(StageClock.Count((StageCount)c), int.MaxValue);
+            row.Collections = GC.CollectionCount(0);
+            if (_world && _world.Scheduler is{ } scheduler){
+                row.FocusX = _world.FocusTransform ? _world.FocusTransform.position.x : 0f;
+                row.Stage = (sbyte)scheduler.LastStage;
+                row.FramesCut = scheduler.Budget.FramesCut;
+                row.DataQueue = scheduler.DataQueueCount;
+                row.LightQueue = scheduler.LightQueueCount;
+                row.MeshQueue = scheduler.MeshQueueCount;
+                row.BakeQueue = scheduler.BakeQueueCount;
+            }
+
+            VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+            if (renderer){
+                row.StoreGrows = renderer.IntervalStoreGrowCount;
+                row.Waiting = renderer.PendingBuildCount;
+                row.InFlight = renderer.InFlightBuildCount;
+            }
+
+            if (_frameTiming) ReadTiming();
+            _rowCount++;
+        }
+
+        private void ReadTiming(){
+            FrameTimingManager.CaptureFrameTimings();
+            if (_timingCount >= _timings.Length || FrameTimingManager.GetLatestTimings(1, _latest) != 1) return;
+            FrameTiming t = _latest[0];
+            if (_timingCount > 0 && _timings[_timingCount - 1].Start == t.frameStartTimestamp) return;
+            _timings[_timingCount++] = new Timing{
+                Start = t.frameStartTimestamp, Cpu = (float)t.cpuFrameTime, Main = (float)t.cpuMainThreadFrameTime,
+                MainWait = (float)t.cpuMainThreadPresentWaitTime, Render = (float)t.cpuRenderThreadFrameTime,
+                Gpu = (float)t.gpuFrameTime
+            };
+        }
+
+        // ── The file ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     Writes the rows as CSV; empty cells are 0. The counters that only grow (cut frames, collections, store
+        ///     grows) are written as the row's own share. A frame of the frame timing stats goes to the row that starts
+        ///     next after it, because Unity stamps a frame before the loop's first phase.
+        /// </summary>
+        internal void Write(string path){
+            int[] timingOf = MatchTimings();
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".");
+            using StreamWriter file = new(path, false, new UTF8Encoding(false), 1 << 16);
+            StringBuilder line = new(2048);
+            line.Append("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue," +
+                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms");
+            foreach (Type phase in LoopPhases) line.Append(",loop ").Append(phase.Name);
+            for (int c = 0; c < (int)StageCount.Length; c++) line.Append(",n ").Append((StageCount)c);
+            for (int m = 0; m < _markers; m++)
+                line.Append(',').Append(StageClock.Names[m]).Append(" ms,").Append(StageClock.Names[m]).Append(" n");
+            file.WriteLine(line);
+
+            for (int i = 0; i < _rowCount; i++){
+                Row row = _rows[i], before = i > 0 ? _rows[i - 1] : row;
+                line.Clear();
+                line.Append(_phases[row.Phase]);
+                Cell(line, i);
+                line.Append(',').Append(((row.Start - _rows[0].Start) / (double)Stopwatch.Frequency).ToString("0.0000", Inv));
+                Cell(line, row.Ms);
+                line.Append(',').Append(row.FocusX.ToString("0.0", Inv)).Append(',').Append(row.Stage);
+                Cell(line, row.FramesCut - before.FramesCut);
+                Cell(line, row.Collections - before.Collections);
+                Cell(line, row.StoreGrows - before.StoreGrows);
+                Cell(line, row.Waiting);
+                Cell(line, row.InFlight);
+                Cell(line, row.DataQueue);
+                Cell(line, row.LightQueue);
+                Cell(line, row.MeshQueue);
+                Cell(line, row.BakeQueue);
+                Timing timing = timingOf[i] >= 0 ? _timings[timingOf[i]] : default;
+                Cell(line, timing.Cpu);
+                Cell(line, timing.Main);
+                Cell(line, timing.MainWait);
+                Cell(line, timing.Render);
+                Cell(line, timing.Gpu);
+                for (int p = 0; p < LoopPhases.Length; p++) Cell(line, _loopMs[i * LoopPhases.Length + p]);
+                for (int c = 0; c < (int)StageCount.Length; c++) Cell(line, _counts[i * (int)StageCount.Length + c]);
+                for (int m = 0; m < _markers; m++){
+                    Cell(line, _markerMs[i * _markers + m]);
+                    Cell(line, _markerCalls[i * _markers + m]);
+                }
+
+                file.WriteLine(line);
+            }
+        }
+
+        /// <summary>Per row the index of its frame timing, or -1.</summary>
+        private int[] MatchTimings(){
+            double toTicks = _frameTiming ? Stopwatch.Frequency / (double)FrameTimingManager.GetCpuTimerFrequency() : 1.0;
+            long[] rows = new long[_rowCount], timings = new long[_timingCount];
+            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start;
+            for (int t = 0; t < timings.Length; t++) timings[t] = (long)(_timings[t].Start * toTicks);
+            return MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+        }
+
+        /// <summary>
+        ///     Per row the last timing that starts after the row before it and not after the row itself, or -1. The last,
+        ///     because the first row also gets the frames from before the trace, which come late.
+        /// </summary>
+        /// <param name="rowStarts">When each row starts, ascending.</param>
+        /// <param name="timingStarts">When each timed frame starts, ascending, on the same clock.</param>
+        /// <param name="oldest">A timing this much older than the first row is left out.</param>
+        internal static int[] MatchTimings(long[] rowStarts, long[] timingStarts, long oldest){
+            int[] match = new int[rowStarts.Length];
+            Array.Fill(match, -1);
+            int row = 0;
+            for (int t = 0; t < timingStarts.Length; t++){
+                if (rowStarts.Length > 0 && timingStarts[t] < rowStarts[0] - oldest) continue;
+                while (row < rowStarts.Length && rowStarts[row] < timingStarts[t]) row++;
+                if (row < rowStarts.Length) match[row] = t;
+            }
+
+            return match;
+        }
+
+        private static void Cell(StringBuilder line, int value){
+            line.Append(',');
+            if (value != 0) line.Append(value);
+        }
+
+        private static void Cell(StringBuilder line, float value){
+            line.Append(',');
+            if (value != 0f) line.Append(value.ToString("0.####", Inv));
+        }
+
+        /// <summary>The traced rows' own milliseconds and the sum of their player loop phases, for the tests.</summary>
+        internal (float ms, float loopMs) FrameAt(int row){
+            float sum = 0f;
+            for (int p = 0; p < LoopPhases.Length; p++) sum += _loopMs[row * LoopPhases.Length + p];
+            return (_rows[row].Ms, sum);
+        }
+    }
+}

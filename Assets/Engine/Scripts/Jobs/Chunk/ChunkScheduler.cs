@@ -16,7 +16,6 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
-using Unity.Profiling;
 
 namespace Engine.Scripts.Jobs.Chunk{
     /// <summary>
@@ -192,7 +191,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         /// <param name="jobs">List of chunk world positions to generate.</param>
         internal void Start(HashSet<int2> jobs){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.DataGenSchedule.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.DataGenSchedule.Auto();
             StartRecord();
             IsReady = false;
             foreach (int2 j in jobs) _jobs.Add(j);
@@ -240,7 +239,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </returns>
         internal bool Complete(FrameBudget budget = null){
             budget ??= FrameBudget.Unlimited;
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.DataGenComplete.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.DataGenComplete.Auto();
             _handle.Complete();
 
             if (BatchAddInOneItem ? !AddBatchInOneItem(budget) : !AddChunks(budget)) return false;

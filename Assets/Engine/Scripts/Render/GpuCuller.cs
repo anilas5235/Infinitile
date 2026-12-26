@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Engine.Scripts.Utils;
 using Unity.Collections;
 using Unity.Mathematics;
-using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
@@ -177,7 +176,7 @@ namespace Engine.Scripts.Render{
         internal void Cull(RenderBuffer buffer, CullList list, in FrustumPlanes planes, float3 extrusion,
             bool cullingEnabled, float3 cameraPosition = default, float maxDistance = 0f, bool cullBackFaces = false,
             float3 facingViewpoint = default){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderCulling.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.RenderCulling.Auto();
 
             planes.CopyTo(_planeUpload);
             list.VisiblePages.SetCounterValue(0);

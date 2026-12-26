@@ -367,6 +367,7 @@ namespace Engine.Scripts.World{
         private static PriorityUtil.Focus UnsetFocus => new(new int3(1, 1, 1) * int.MinValue, new float3(0, 0, 1));
 
         private void TryFocusUpdate(){
+            using StageMarker.Scope _ = VoxelProfilerMarkers.FocusCheck.Auto();
             if (!_isFocused) return;
             PriorityUtil.Focus newFocus = new(VoxelConstants.WorldToPartitionPos(focus.position.Int3()),
                 focus.forward.Float3());

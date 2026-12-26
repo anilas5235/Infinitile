@@ -1,0 +1,162 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using Engine.Scripts.Diagnostics;
+using Engine.Scripts.Utils;
+using NUnit.Framework;
+using Unity.Profiling;
+using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.TestTools;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The clock behind the per-frame trace (AD-385): it counts nothing while it is off, and the trace leaves the
+    ///     player loop as it found it.
+    /// </summary>
+    public class FrameTraceTests{
+        [TearDown]
+        public void TearDown(){
+            StageClock.Stop();
+        }
+
+        [Test]
+        public void ClockOff_MarkersCountNothing(){
+            StageClock.Start();
+            StageClock.Stop();
+            for (int i = 0; i < 100; i++)
+                using (VoxelProfilerMarkers.FocusCheck.Auto())
+                    StageClock.Add(StageCount.BuildsStarted, 1);
+            for (int m = 0; m < StageClock.Names.Count; m++) Assert.AreEqual(0, StageClock.Calls(m), StageClock.Names[m]);
+            for (int c = 0; c < (int)StageCount.Length; c++) Assert.AreEqual(0, StageClock.Count((StageCount)c));
+        }
+
+        [Test]
+        public void ClockOn_CountsCallsAndTime(){
+            int index = IndexOf("Voxel.Focus.Check");
+            StageClock.Start();
+            for (int i = 0; i < 3; i++)
+                using (VoxelProfilerMarkers.FocusCheck.Auto()){
+                    System.Threading.Thread.SpinWait(20000);
+                    StageClock.Add(StageCount.PointsCopied, 7);
+                }
+
+            Assert.AreEqual(3, StageClock.Calls(index));
+            Assert.Greater(StageClock.Milliseconds(index), 0f);
+            Assert.AreEqual(21, StageClock.Count(StageCount.PointsCopied));
+            StageClock.Clear();
+            Assert.AreEqual(0, StageClock.Calls(index));
+            Assert.AreEqual(0f, StageClock.Milliseconds(index));
+        }
+
+        /// <summary>A scope that was open when the clock started or stopped must not count half a time.</summary>
+        [Test]
+        public void ClockSwitchedInsideAScope_CountsNoNonsense(){
+            int index = IndexOf("Voxel.Focus.Check");
+            using (VoxelProfilerMarkers.FocusCheck.Auto()) StageClock.Start();
+            Assert.AreEqual(0, StageClock.Calls(index), "opened while the clock was off");
+            Assert.AreEqual(0f, StageClock.Milliseconds(index));
+        }
+
+        [Test]
+        public void MarkerNames_AreAllDifferent(){
+            _ = VoxelProfilerMarkers.FocusCheck;
+            CollectionAssert.AllItemsAreUnique(new List<string>(StageClock.Names));
+            Assert.LessOrEqual(StageClock.Names.Count, StageClock.MaxMarkers);
+        }
+
+        [Test]
+        public void AMarkerIsStillAProfilerMarker(){
+            ProfilerMarker marker = VoxelProfilerMarkers.FocusCheck;
+            Assert.AreNotEqual(default(System.IntPtr), marker.Handle);
+        }
+
+        [Test]
+        public void BeginAndEnd_LeaveThePlayerLoopAsItWas(){
+            string before = Describe(PlayerLoop.GetCurrentPlayerLoop());
+            FrameTrace trace = new(16);
+            trace.Begin(null, "a");
+            Assert.AreNotEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()), "the hooks are in");
+            trace.Begin(null, "b");
+            trace.End();
+            Assert.AreEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()));
+            Assert.IsFalse(StageClock.On);
+            trace.End();
+            Assert.AreEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()));
+        }
+
+        [Test]
+        public void AnEmptyTrace_WritesTheHeadOnly(){
+            FrameTrace trace = new(4);
+            trace.Begin(null, "a");
+            trace.End();
+            string path = Path.Combine(Application.temporaryCachePath, "frame-trace-test.csv");
+            trace.Write(path);
+            string[] lines = File.ReadAllLines(path);
+            File.Delete(path);
+            Assert.AreEqual(1, lines.Length);
+            StringAssert.Contains("Voxel.Focus.Check ms,Voxel.Focus.Check n", lines[0]);
+            StringAssert.Contains("gpu_ms", lines[0]);
+        }
+
+        /// <summary>Made-up starts whose right row is known: rows every 10 from 100 on, each frame stamped 1 before its row.</summary>
+        [Test]
+        public void FrameTimings_GoToTheRowTheyWereMeasuredIn(){
+            long[] rows ={ 100, 110, 120, 130, 140 };
+            // 40 is too old; 79 and 89 ran before the trace and come late; 119 is missing; 149 has no row yet
+            long[] timings ={ 40, 79, 89, 99, 109, 129, 139, 149 };
+            CollectionAssert.AreEqual(new[]{ 3, 4, -1, 5, 6 }, FrameTrace.MatchTimings(rows, timings, 50));
+            CollectionAssert.AreEqual(new[]{ -1, -1, -1, -1, -1 }, FrameTrace.MatchTimings(rows, Array.Empty<long>(), 50));
+            CollectionAssert.IsEmpty(FrameTrace.MatchTimings(Array.Empty<long>(), timings, 50));
+        }
+
+        /// <summary>The render probe ends and says why when one of its coroutines throws, also a nested one.</summary>
+        [Test]
+        public void AnExceptionInAGuardedRun_IsHandedOn(){
+            List<string> steps = new();
+            Exception failed = null;
+            IEnumerator Inner(bool bad){
+                steps.Add("in");
+                yield return null;
+                if (bad) throw new InvalidOperationException("broken");
+                steps.Add("out");
+            }
+
+            IEnumerator Outer(bool bad){
+                yield return Inner(bad);
+                steps.Add("after");
+            }
+
+            IEnumerator run = RenderProbe.Guarded(Outer(false), e => failed = e);
+            int frames = 0;
+            while (run.MoveNext()) frames++;
+            Assert.AreEqual(1, frames, "one frame waited, as Unity would");
+            CollectionAssert.AreEqual(new[]{ "in", "out", "after" }, steps);
+            Assert.IsNull(failed);
+
+            steps.Clear();
+            LogAssert.Expect(LogType.Exception, "InvalidOperationException: broken");
+            run = RenderProbe.Guarded(Outer(true), e => failed = e);
+            while (run.MoveNext()){ }
+            CollectionAssert.AreEqual(new[]{ "in" }, steps);
+            Assert.IsInstanceOf<InvalidOperationException>(failed);
+        }
+
+        private static int IndexOf(string name){
+            _ = VoxelProfilerMarkers.FocusCheck; // registers the markers
+            for (int i = 0; i < StageClock.Names.Count; i++)
+                if (StageClock.Names[i] == name)
+                    return i;
+            Assert.Fail("no marker " + name);
+            return -1;
+        }
+
+        private static string Describe(PlayerLoopSystem system){
+            string text = system.type?.Name ?? "root";
+            if (system.subSystemList == null) return text;
+            foreach (PlayerLoopSystem child in system.subSystemList) text += "(" + Describe(child) + ")";
+            return text;
+        }
+    }
+}

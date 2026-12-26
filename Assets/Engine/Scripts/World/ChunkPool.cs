@@ -5,7 +5,6 @@ using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Unity.Mathematics;
-using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Pool;
 using static Engine.Scripts.Jobs.Core.PriorityUtil;
@@ -172,7 +171,7 @@ namespace Engine.Scripts.World{
             if (_meshMap.ContainsKey(position))
                 throw new InvalidOperationException($"Partition ({position}) already active");
 
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.PoolClaimPartition.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.PoolClaimPartition.Auto();
             ChunkBehaviour behaviour = GetOrClaimChunk(position.xz);
             ChunkPartition partition = behaviour.GetPartition(position.y);
 
@@ -203,7 +202,7 @@ namespace Engine.Scripts.World{
         }
 
         private void ReclaimChunk(int2 reclaim){
-            using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.PoolReclaimChunk.Auto();
+            using StageMarker.Scope _ = VoxelProfilerMarkers.PoolReclaimChunk.Auto();
             ChunkBehaviour reclaimBehaviour = _chunkMap[reclaim];
             PartitionMeshWriting?.Invoke(); // ClearData clears collider meshes a running bake may read
             reclaimBehaviour.ClearData();

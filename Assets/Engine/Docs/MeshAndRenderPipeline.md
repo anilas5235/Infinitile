@@ -1907,7 +1907,7 @@ five times and was collapsed to nothing in four of them (the Version 1.11 scheme
   and p95, CPU main and render thread, draw calls, SetPass calls, visible points per layer and frames without focus,
   and takes a few screenshots. GPU times need `PlayerSettings.enableFrameTimingStats`: the goal-run build turns it on
   for one build with `-goalrunFrameTiming`, and `build-info.txt` says "frame timing stats: on/off". Measure without
-  it for the goal run.
+  it for the goal run. Given places and the reach count: 1.32.
 - **Measured** (draw 12, stand pose, release Mono player, focused). Before: GPU p50 9.48 ms; transparent material off
   4.52, the whole transparent layer off 2.59, half render scale 9.26 (not pixel-bound). With 1.24: GPU p50 4.66 ms,
   frame p95 9.75 → 4.91. Goal run: draw 12 stand p95 9.72…9.78 → 4.94 / 4.96 ms, flight 80 8.11…8.15 → 4.55,
@@ -2154,4 +2154,37 @@ camera, and only then read the terrain's depth and threw the cloud away. Now the
 - **The picture is the same.** Up to the terrain the ray takes the same steps, and a cloud behind it had no opacity.
 - **Tests.** `CloudDepthTests`: 24 views with boxes in front of and between the clouds are the same picture with the
   walk ended and with a fog too thin to see, which walks the whole way.
-- **Cost.** Not measured yet.
+- **Cost.** GPU time of the pass per 1920 × 1080 view, old and new shader in one focused Editor session, order old, new,
+  new, old, medians of 600 frames: open sky 0.392 / 0.390 / 0.394 / 0.399 ms (no change), looking up under a roof 0.353 /
+  0.140 / 0.144 / 0.376, a mountain valley 0.146 / 0.129 / 0.121 / 0.139. No player build measured.
+
+# Version 1.32 (Measuring Tools: Places for the Render Probe, Reach Count, One Build's GPU Time)
+
+## Description
+
+Nothing of this runs in the game; the tools start with a command-line flag or as a benchmark. The trace of every frame
+in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
+
+- **Places for the render probe** (`ProbePose`, AD-386). `-renderprobe-at x,y,z,yaw,pitch` (several separated by
+  semicolons) or `-renderprobe-list <file>` (a shot list, as the shot runner takes; `Docs/Tools/shots/render-poses.json`
+  holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
+  the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
+  place waits until the world round it is built. Nine variants: each layer off, the clouds off, everything of the
+  voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
+  it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
+  throws or when the run takes longer than all its waits together.
+- **Reach count** (`ReachCount`, `-renderprobe-reach`, or `-renderprobe-reach-only` to count without measuring). How full
+  the pages are per layer, and how many of the points that the culling lets through lie in partitions no view from the
+  camera can come to. Per partition a flood fill finds which of its six sides are joined by cells that do not block the
+  view (`PartitionLinksJob`); from the camera's partition a walk goes through joined sides (`PartitionWalk`). The plain
+  walk takes every way, the straight one never turns back along an axis and stays in the frustum. Only a solid full cube
+  blocks. A partition behind an open side counts even when its own border is rock, for its faces show there. A camera in
+  rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. The count stops the main thread for a moment, so it says nothing about time.
+- **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
+  read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
+  (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
+  coral reef chunks, builds with and without a point apart. It is an upper bound. A second row holds the time the CPU
+  needs to hand one repeat over; in an Editor started with `-force-gfx-direct` (no render thread) and where that row is
+  clearly smaller, the first one is the GPU's own time. The benchmark prints whether there is a render thread.
+- **Tests.** `FrameTraceTests`, `ReachCountTests` (joined sides of hand-made partitions, the walks, 20,000 rays through
+  random rock) and `FrameTraceWorldTests` (a traced flight in the game's world, and rays against the count there).
