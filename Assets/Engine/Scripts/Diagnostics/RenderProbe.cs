@@ -588,7 +588,14 @@ namespace Engine.Scripts.Diagnostics{
             PointBuilderHandler.DiagnosticHideCutoutPairFaces = false;
             if (problem != null) _text.AppendLine("PROBLEM: " + problem);
             _text.AppendLine(string.Format(Inv, "finished {0:yyyy-MM-dd HH:mm:ss}", DateTime.Now));
-            File.WriteAllText(_outPath, _text.ToString());
+            try{
+                File.WriteAllText(_outPath, _text.ToString());
+            }
+            catch (Exception e){
+                Debug.LogException(e); // a file that cannot be written must not keep the player running
+                problem ??= "the result was not written";
+            }
+
             Application.Quit(problem == null ? 0 : 1);
         }
     }

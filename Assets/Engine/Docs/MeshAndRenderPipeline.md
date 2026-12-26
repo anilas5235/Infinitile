@@ -2165,7 +2165,8 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
 - **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
   (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
-  coral reef chunks, builds with and without a point apart. It is an upper bound: a second row holds the time the CPU
-  needs to hand one repeat over, and only where that is clearly smaller is the first row the GPU's own time.
+  coral reef chunks, builds with and without a point apart. It is an upper bound. A second row holds the time the CPU
+  needs to hand one repeat over; in an Editor started with `-force-gfx-direct` (no render thread) and where that row is
+  clearly smaller, the first one is the GPU's own time. The benchmark prints whether there is a render thread.
 - **Tests.** `FrameTraceTests`, `ReachCountTests` (joined sides of hand-made partitions, the walks, 20,000 rays through
   random rock) and `FrameTraceWorldTests` (a traced flight in the game's world, and rays against the count there).

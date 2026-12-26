@@ -1028,7 +1028,10 @@ namespace Engine.Tests.Performance{
                 (counts.Sum() == 0 ? empty : full).Add(request);
             }
 
-            TestContext.WriteLine($"PointBuild GPU alone, {label}: {full.Count} builds with points, {empty.Count} without");
+            TestContext.WriteLine($"PointBuild GPU alone, {label}: {full.Count} builds with points, {empty.Count} without; " +
+                                  (SystemInfo.graphicsMultiThreaded
+                                      ? "a render thread submits the work: an upper bound, start with -force-gfx-direct"
+                                      : "no render thread"));
             foreach ((string kind, List<PartitionBuildRequest> builds) in new[]{ ("with points", full), ("without a point", empty) }){
                 if (builds.Count == 0) continue;
                 SampleGroup group = new($"PointBuild GPU alone, {label}, {kind} ms/build", SampleUnit.Millisecond);
@@ -1047,8 +1050,9 @@ namespace Engine.Tests.Performance{
                 }
             }
 
-            // The whole time, and the part in which the CPU handed the dispatches over. Where the two are close, the GPU
-            // waited for the CPU and the row says nothing about the GPU.
+            // The whole time, and the part in which this thread handed the dispatches over. Where the two are close, the
+            // GPU waited for the CPU and the row says nothing about the GPU. With a render thread, that one submits the
+            // work and its time shows in neither.
             (double all, double hand) Series(PartitionBuildRequest request, int repeats){
                 Stopwatch watch = Stopwatch.StartNew();
                 handler.BuildPoints(request, store);
