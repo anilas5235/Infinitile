@@ -556,7 +556,7 @@ namespace Engine.Tests.EditMode{
             return columns;
         }
 
-        /// <summary>No half reed in 200 chunks along rivers and in swamps.</summary>
+        /// <summary>No half reed in 200 chunks along rivers and in swamps; the Swamp's reeds also root in the gravel and clay of its waters.</summary>
         [Test]
         public void TallReeds_AreWholeInTheWorld(){
             const int half = 64;
@@ -571,16 +571,23 @@ namespace Engine.Tests.EditMode{
             foreach (int2 swamp in SwampChunks)
                 for (int k = 0; k < 32; k++) chunks.Add(swamp + new int2(k % 8 - 4, k / 8 - 2));
             List<string> halves = new();
-            int reeds = 0;
+            int reeds = 0, inWater = 0, onRock = 0, wet = _ids.InLiquidOf((ushort)_ids.ByName("std:ReedsTall")), swampBiome = _layout.IdOf("Swamp");
             foreach (int2 chunk in chunks.Distinct()){
                 using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
                 halves.AddRange(HalfReeds(p, chunk, out int whole));
                 reeds += whole;
+                for (int col = 0; col < Size * Size; col++){
+                    int top = p.Heightmap[col];
+                    if (top < 0 || p.Surface[col] != swampBiome || p.Voxels[col * Height + top + 1] != wet) continue;
+                    inWater++;
+                    if (_worldGen.PlantGroundOf(p.Voxels[col * Height + top]) == (byte)VoxelPlantGround.Rock) onRock++;
+                }
             }
 
-            TestContext.WriteLine($"{reeds} tall reeds in {chunks.Count} chunks, {halves.Count} half reeds");
+            TestContext.WriteLine($"{reeds} tall reeds in {chunks.Count} chunks, {halves.Count} half reeds; in the Swamp's water {inWater}, {onRock} of them on gravel or clay");
             Assert.IsEmpty(halves, $"{halves.Count} half reeds:\n" + string.Join("\n", halves.Take(12)));
             Assert.Greater(reeds, 500, "the chunks hold tall reeds");
+            Assert.Greater(onRock, 0, "swamp reeds on gravel or clay");
         }
 
         /// <summary>

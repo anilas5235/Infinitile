@@ -1132,10 +1132,11 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The ground classes <paramref name="need" /> for the tall form in water: it roots in a sandy bed as well as in soil
-        ///     and mud, never in rock.
+        ///     and mud. A rule with <see cref="FloraRuleDef.MaxShoreDistance" /> never roots in rock (gravel, clay).
         /// </summary>
         private static int WadingNeed(in FloraRuleDef d, int need){
-            return d.Soil != 0 ? need : (need | SandBit) & ~RockBit;
+            if (d.Soil != 0) return need;
+            return d.MaxShoreDistance > 0 ? SoilBit | SandBit : need | SandBit;
         }
 
         /// <summary>
