@@ -828,8 +828,8 @@ namespace Engine.Tests.EditMode{
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
         ///     voxels added to the package do not change it.
         /// </summary>
-        [TestCase(1, 0UL)]
-        [TestCase(2, 0UL)]
+        [TestCase(1, 8273094456208951180UL)]
+        [TestCase(2, 15950925442223865141UL)]
         public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
             VoxelRegistry registry = _importer.VoxelRegistry;
             RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);
