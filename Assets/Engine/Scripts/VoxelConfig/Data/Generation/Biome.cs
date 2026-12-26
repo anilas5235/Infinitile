@@ -347,6 +347,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
             public byte floraDensity;
 
             /// <summary>
+            ///     How many rules at the end of the biome's list join the species roll only at the shore: its bank rules, in a
+            ///     biome whose rules sum above 1, so they take no room from the other plants away from the water. 0 for none.
+            /// </summary>
+            public int floraShoreRules;
+
+            /// <summary>
             ///     Block of strata band number <paramref name="band" /> (<c>SurfaceCover.StrataBand</c>, any integer):
             ///     the palette repeats from the bottom up.
             /// </summary>

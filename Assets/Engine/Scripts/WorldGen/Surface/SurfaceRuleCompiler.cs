@@ -297,6 +297,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag,
                             Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.NearWater, A = near.Distance > 0 ? near.Distance : _set.Climate.NearWaterDistance }), 0, t, f,
                             rule);
+                    case WaterEdgeCondition edge:
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WaterEdge, A = edge.Distance }), 0, t, f, rule);
+                    case WideWaterCondition:
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);

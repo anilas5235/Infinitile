@@ -61,6 +61,8 @@ namespace Engine.Scripts.WorldGen.Flora{
             if (rule.OnlyInFootBelt) checks |= FloraRuleDef.CheckFootBelt;
             if (rule.TreeLineCeiling > 0) checks |= FloraRuleDef.CheckCeiling;
             if (rule.RequiresBankGround) checks |= FloraRuleDef.CheckBank;
+            if (rule.OnlyAtWideWater) checks |= FloraRuleDef.CheckWideWater;
+            if (rule.GroupCell > 0) checks |= FloraRuleDef.CheckGroupCell;
             return (byte)checks;
         }
 
@@ -84,7 +86,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
             bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null, TextAsset palmTrees = null,
-            uint palmBiomes = 0){
+            uint palmBiomes = 0, Func<ushort, ushort> inLiquidOf = null){
             List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
@@ -107,7 +109,9 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Biome biome = biomes[b];
                 Biome.BiomeDef def = cfg.Biomes[b];
                 def.floraRuleStart = rules.Count;
-                float cumulative = 0f;
+                float cumulative = 0f, groupSum = 0f;
+                int shoreRules = 0;
+                bool bankInside = false;
                 if (biome.FloraRules != null){
                     for (int r = 0; r < biome.FloraRules.Count; r++){
                         FloraRule rule = biome.FloraRules[r];
@@ -124,8 +128,11 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
 
+                        if (rule.MaxShoreDistance > 0 && !rule.RequiresBankGround)
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a largest shore distance but does not need bank ground; the distance is ignored.", owner);
+
                         // v1 has no foot field, no tree-line band and no bank test; such a rule would grow everywhere there.
-                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround)) continue;
+                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater || rule.GroupCell > 0)) continue;
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
                         // against the same floats.
@@ -151,6 +158,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                                                   (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
                             TreeLineFade = math.max(rule.TreeLineFade, 0),
                             TreeLineBand = math.max(rule.TreeLineBand, 0),
+                            GroupCell = math.max(rule.GroupCell, 0),
+                            MaxShoreDistance = math.clamp(rule.MaxShoreDistance, 0, FloraRule.MaxShoreDistanceLimit),
                             TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
                             TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
                             PositionChecks = PositionChecks(rule),
@@ -209,18 +218,45 @@ namespace Engine.Scripts.WorldGen.Flora{
                                 classes[d.TopVoxel] = FloraVoxelClass.Of(rule.StackTopVoxel.meshLayer, rule.StackTopVoxel.collision);
                             }
 
+                            if ((rule.TallVoxel || rule.TallTopVoxel) && (!rule.TallVoxel || !rule.TallTopVoxel || rule.IsMultiBlock || rule.InWater))
+                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) grows no tall form; it needs both TallVoxel and TallTopVoxel, on a plant one block tall that grows on land.", owner);
+                            if (rule.TallVoxel && rule.TallTopVoxel && !rule.IsMultiBlock && !rule.InWater){
+                                d.TallVoxel = voxelId?.Invoke(rule.TallVoxel) ?? 0;
+                                d.TallTopVoxel = voxelId?.Invoke(rule.TallTopVoxel) ?? 0;
+                                d.TallWetVoxel = inLiquidOf?.Invoke(d.TallVoxel) ?? 0;
+                                if (inLiquidOf != null && d.TallWetVoxel == 0)
+                                    Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}): {rule.TallVoxel.name} has no in-water form, so the plant does not stand in water.", owner);
+                                byte cls = FloraVoxelClass.Of(rule.TallVoxel.meshLayer, rule.TallVoxel.collision);
+                                classes[d.TallVoxel] = classes[d.TallTopVoxel] = cls;
+                                if (d.TallWetVoxel != 0) classes[d.TallWetVoxel] = cls;
+                            }
+
                             if (rule.IsMultiBlock) spacing = math.max(spacing, treeSpacingRadius);
                         }
 
                         if (d.MultiBlock != 0) anyMultiBlock = true;
                         if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0) cfg.FloraFootBelt = true;
                         if (d.Influence > 0f) def.floraDensity = 1;
+                        // The bank rules at the end of the list.
+                        bool bank = (d.PositionChecks & FloraRuleDef.CheckBank) != 0;
+                        bankInside |= !bank && shoreRules > 0;
+                        shoreRules = bank ? shoreRules + 1 : 0;
+                        if (d.GroupCell > 0) groupSum += d.Probability;
                         rules.Add(d);
                     }
                 }
 
-                if (cumulative > 1f)
-                    Debug.LogWarning($"{biome.name}: flora probabilities sum to {cumulative}; rules past 1 are partly or never rolled.", owner);
+                // Rules that sum above 1 are scaled down together: then the bank rules at the end of the list join the roll
+                // only at the shore. A group rule counts only in its few patches.
+                if (cumulative > 1f && templates && def.floraDensity != 0){
+                    def.floraShoreRules = shoreRules;
+                    if (bankInside)
+                        Debug.LogWarning($"{biome.name}: flora probabilities sum to {cumulative}, and some rules that need bank ground stand before other rules; move them to the end of the list, or they make the other plants rarer away from the water too.", owner);
+                }
+
+                float rolled = def.floraDensity != 0 ? cumulative - groupSum : cumulative;
+                if (rolled > 1f)
+                    Debug.LogWarning($"{biome.name}: flora probabilities sum to {rolled}; rules past 1 are partly or never rolled.", owner);
                 def.floraRuleCount = rules.Count - def.floraRuleStart;
                 AddMultiBlockIntervals(rules, def, multiBlockIntervals);
                 if (def.floraDensity != 0 && HasMultiBlockRule(rules, def)) denseMultiBlockBiomes.Add(b);

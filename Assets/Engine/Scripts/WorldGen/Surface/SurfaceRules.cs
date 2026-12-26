@@ -109,6 +109,12 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>A ≤ output[Output] + C · output[(int)D] &lt; B: a threshold edge moved by a wobble output.</summary>
         public const byte NoiseWobble = 7;
+
+        /// <summary>The water's edge lies within A columns: a wet column near a dry one, a dry column near a wet one.</summary>
+        public const byte WaterEdge = 8;
+
+        /// <summary>At least A wet probes within the flora's wide-water reach.</summary>
+        public const byte WideWater = 9;
     }
 
     public struct ColumnFlagDef{
@@ -216,7 +222,7 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///     tree line. Built by <see cref="SurfaceRuleCompiler" />; owned by the <c>WorldGenConfig</c> it is attached to.
     /// </summary>
     public struct SurfaceRules : IDisposable{
-        public const int MaxColumnFlags = 64, MaxColumnInts = 64, MaxOutputs = 32, MaxInteriorThresholds = 3;
+        public const int MaxColumnFlags = 96, MaxColumnInts = 64, MaxOutputs = 32, MaxInteriorThresholds = 3;
 
         /// <summary>Largest stone depth bound (§7.6: a cavern's cover is at least this thick, so rules never see through it).</summary>
         public const int MaxDepthBound = 8;

@@ -463,6 +463,18 @@ namespace Engine.Tests.EditMode{
                     .Any(m => m.Severity == LayoutSeverity.Error), $"near_water {bad}");
         }
 
+        /// <summary>water_edge takes 1 … 4 columns, wide_water is a word of its own; both compile into column tests.</summary>
+        [Test]
+        public void WaterEdgeAndWideWater_Parse(){
+            SurfaceRuleSet set = WithDefault("{ 'name': 'a', 'if': { 'all': [{ 'water_edge': 2 }, 'wide_water'] }, 'then': { 'block': '@top' } }");
+            Assert.IsFalse(set.Messages.Any(m => m.Severity == LayoutSeverity.Error), string.Join("\n", set.Messages));
+            using (SurfaceRuleCompileResult r = Compile(set))
+                Assert.IsTrue(r.Succeeded, Errors(r));
+            foreach (string bad in new[]{ "0", "5", "'x'" })
+                Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { 'water_edge': " + bad + " }, 'then': { 'block': '@top' } }").Messages
+                    .Any(m => m.Severity == LayoutSeverity.Error), $"water_edge {bad}");
+        }
+
         [Test]
         public void Validator_ReportsDuplicateNamesAndUnknownBiomes(){
             // Twice in one list: the merge refuses the second; the same name in globalBefore and a biome list: the compiler.

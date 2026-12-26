@@ -274,16 +274,24 @@ namespace Engine.Tests.EditMode{
         public void ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil(){
             // Every tree, bush and fallen log rule of the shipped biomes ends at the tree line and needs soil;
             // boulders, cacti and single-block plants carry neither flag. The highest tree line lies below the
-            // lowest snow line.
+            // lowest snow line. The Desert's shores differ (DEC-1069…1071): palms stand on sand, and most plants there only on the damp soil.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Assert.Greater(settings.TreeLineHeight, 0f);
             Assert.Less(settings.TreeLineHeight + settings.TreeLineNoiseAmplitude,
                 settings.SnowLineHeight - settings.SnowLineNoiseAmplitude);
-            int trees = 0, others = 0;
+            int trees = 0, others = 0, palms = 0, dampPlants = 0;
             foreach (Biome biome in settings.Biomes.Biomes)
             foreach (FloraRule rule in biome.FloraRules){
                 string species = rule.SpeciesTree ? rule.SpeciesTree.name : "";
+                if (biome.name == "Desert" && rule.RequiresBankGround){
+                    Assert.IsFalse(rule.StopsAtTreeLine, "Desert shores: StopsAtTreeLine");
+                    Assert.IsFalse(rule.SpeciesTree && rule.RequiresSoil, "Desert shores: the palms stand on sand");
+                    if (rule.SpeciesTree) palms++;
+                    else if (rule.RequiresSoil) dampPlants++;
+                    continue;
+                }
+
                 bool tree = species.Length > 0 && !species.StartsWith("Boulder") && species != "Cactus";
                 Assert.AreEqual(tree, rule.StopsAtTreeLine, $"{biome.name}: {species} StopsAtTreeLine");
                 Assert.AreEqual(tree, rule.RequiresSoil, $"{biome.name}: {species} RequiresSoil");
@@ -293,6 +301,8 @@ namespace Engine.Tests.EditMode{
 
             Assert.AreEqual(82, trees, "tree rules of the shipped biomes (the Cherry Grove grows cherries, in its foot belt and on its banks too, DEC-722; the cloud forest grows cloud trees, jungle-leaved bushes and fallen jungle logs, and cloud trees in its foot belt, DEC-725; the Birch Forest copies the Forest's 14, the Autumn Forest the 14 plus a larch and two belt rules with autumn leaves, AD-184, DEC-724; the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
             Assert.Greater(others, 20);
+            Assert.AreEqual(1, palms, "the Desert's palm groups");
+            Assert.AreEqual(6, dampPlants, "plants on the damp soil of the Desert's shores");
         }
 
         [Test]

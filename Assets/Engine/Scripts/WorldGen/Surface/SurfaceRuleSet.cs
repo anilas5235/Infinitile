@@ -170,6 +170,25 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
+    ///     water_edge(n): a wet column has a dry one within n columns, or a dry column a wet one (1 … 4). Every column of
+    ///     the wet flags counts, so a strip along the water keeps its width, across chunk borders too.
+    /// </summary>
+    public sealed class WaterEdgeCondition : RuleCondition{
+        public int Distance;
+
+        public override RuleCondition Clone(){
+            return (WaterEdgeCondition)MemberwiseClone();
+        }
+    }
+
+    /// <summary>wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>).</summary>
+    public sealed class WideWaterCondition : RuleCondition{
+        public override RuleCondition Clone(){
+            return (WideWaterCondition)MemberwiseClone();
+        }
+    }
+
+    /// <summary>
     ///     frozen_river: the column lies in a frozen river's band (§8.3, DEC-229): the river output at the column or at a
     ///     wet probe within nearWaterDistance is at least riverIceMin (AD-48), and the water surface is cold enough for
     ///     river ice. False without river ice.
@@ -784,6 +803,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 "dry" => new WaterDepthCondition{ Min = 0, Max = 0 },
                 "sky_open" => new SkyOpenCondition(),
                 "near_water" => new NearWaterCondition(),
+                "wide_water" => new WideWaterCondition(),
                 "frozen_river" => new FrozenRiverCondition(),
                 "below_tree_line" => new TreeLineCondition(),
                 "never_snows" => new NeverSnowsCondition(),
@@ -952,6 +972,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "near_water": {
                         // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
+                        break;
+                    }
+                    case "water_edge": {
+                        if (v is double edge && edge >= 1 && edge <= 4) return new WaterEdgeCondition{ Distance = (int)edge };
                         break;
                     }
                     case "top_above_water": {

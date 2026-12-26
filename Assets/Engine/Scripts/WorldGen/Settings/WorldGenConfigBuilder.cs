@@ -167,7 +167,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (settings.Volcano.PalmBiomes.Contains(active[b]))
                             palmBiomes |= 1u << b;
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes);
+                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes, inLiquidOf);
                 cfg.FloraSparseBiomes = 0;
                 if (settings.Volcano?.SparseBiomes != null)
                     for (int b = 0; b < active.Count && b < 32; b++)

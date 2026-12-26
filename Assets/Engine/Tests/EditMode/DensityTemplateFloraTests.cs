@@ -61,7 +61,7 @@ namespace Engine.Tests.EditMode{
             _graph = r.Graph;
             _ids = new FixtureVoxelIds();
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
-            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, inLiquidOf: _ids.InLiquidOf);
             _worldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
         }
@@ -83,7 +83,8 @@ namespace Engine.Tests.EditMode{
         }
 
         private static IEnumerable<int2> Centres(){
-            return new[]{ DensityChunkClass.Lowland, DensityChunkClass.Massif }.Select(c => DensityFixture.Chunks(c)[0]);
+            // The last two: a desert lake and a wide desert river, with the palm groups of their shores.
+            return new[]{ DensityChunkClass.Lowland, DensityChunkClass.Massif }.Select(c => DensityFixture.Chunks(c)[0]).Append(new int2(-172, 1)).Append(new int2(-66, -92));
         }
 
         private DensityProbeResult Probe(int2 chunk){
@@ -165,7 +166,11 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Flora_WritesOnlyFloraAndTemplateVoxels(){
             HashSet<ushort> flora = new();
-            for (int i = 0; i < _worldGen.FloraRules.Length; i++) flora.Add(_worldGen.FloraRules[i].Voxel);
+            for (int i = 0; i < _worldGen.FloraRules.Length; i++){
+                FloraRuleDef d = _worldGen.FloraRules[i];
+                flora.UnionWith(new[]{ d.Voxel, d.TallVoxel, d.TallWetVoxel, d.TallTopVoxel });
+            }
+
             for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
             for (int i = 0; i < _worldGen.TreeVariants.Length; i++){
                 TreeVariantDef v = _worldGen.TreeVariants[i];
