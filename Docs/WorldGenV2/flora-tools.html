@@ -52,9 +52,9 @@
 <ol>
   <li><strong>Pre-filter:</strong> a test that drops every ring column that cannot hold a multi-block plant; only the rest go on. Since S1's cost cuts (§11.4) it rolls only the column's flora biome from its blend (<code>FloraPass.MayBeCandidate</code>) instead of v1's <code>MayBeMultiBlock</code> over every biome.</li>
   <li><strong>Anchor:</strong> the column's terrain density between <code>preliminary_surface</code> − Δdown and <code>preliminary_surface</code> + Δup, where its top must lie, from the same world-aligned corners.</li>
-  <li><strong>Carved test:</strong> the cave density at the anchor voxel; a carved anchor grows nothing (§11.1).</li>
+  <li><strong>Tree line and position rules</strong> at the anchor (§8.5): they read no height but the anchor&rsquo;s, so they come before the heights around it (AD-380).</li>
   <li><strong>Top block:</strong> the surface rules for that one voxel, so the soil check reads the block the owning chunk places.</li>
-  <li><strong>Tree line and snow</strong> at the anchor (§8.5).</li>
+  <li><strong>Carved test:</strong> the raw carve at the anchor voxel; a carved anchor grows nothing (§11.1).</li>
 </ol>
 <p>It therefore finds the anchor, and what flora needs to know about it, exactly as the chunk owning the column does. Cost: 0.2–0.4 ms (§2.4).</p>
 
@@ -67,7 +67,7 @@
 </ul>
 
 <div class="req"><span class="id">W2-FLO-01</span><span class="kw must">MUST</span>Anchor flora at the top of the terrain and skip anchors whose voxel is carved.</div>
-<div class="req"><span class="id">W2-FLO-02</span><span class="kw must">MUST</span>Find padding anchors with the ring search of §11.2: the pre-filter first, then the anchor, the carved test, the top block, and the tree line and snow, each giving what the chunk that owns the column gives.</div>
+<div class="req"><span class="id">W2-FLO-02</span><span class="kw must">MUST</span>Find padding anchors with the ring search of §11.2: the pre-filter first, then the anchor, the tree line and position rules, the top block and the carved test, each giving what the chunk that owns the column gives.</div>
 <div class="req"><span class="id">W2-FLO-03</span><span class="kw must">MUST</span>Keep the flora rules, species and the density pre-filter unchanged. <em>Changed by DEC-505, DEC-512 and DEC-525…529 (2026-12-05…08): the density generator builds its multi-block plants from template sets and S1c retuned the odds; v1 keeps its rules and species until V7, and S1's pre-filter cuts are exact (the flora voxel hash held, §11.4).</em></div>
 <div class="req"><span class="id">W2-FLO-04</span><span class="kw must">MUST</span>Apply the tree line of §8.5 to rules that stop at the tree line.</div>
 <div class="req"><span class="id">W2-FLO-05</span><span class="kw must">MUST</span>Test that a tree on a chunk border is identical from both sides, with caves on.</div>

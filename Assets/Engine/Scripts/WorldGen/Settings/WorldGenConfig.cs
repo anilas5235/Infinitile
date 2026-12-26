@@ -320,31 +320,31 @@ namespace Engine.Scripts.WorldGen.Settings{
         public Geology.VentDressConfig VentDress;
 
         /// <summary>True when at least one active biome has a flora rule.</summary>
-        public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
+        public readonly bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 
         /// <summary>Replace class of the voxel <paramref name="id" /> for flora stamping.</summary>
-        public byte VoxelClassOf(ushort id){
+        public readonly byte VoxelClassOf(ushort id){
             if (id == 0) return FloraVoxelClass.Air;
             return id < VoxelClasses.Length ? VoxelClasses[id] : FloraVoxelClass.Solid;
         }
 
         /// <summary>The plant ground of the voxel <paramref name="id" />: soil when the table is missing or empty, none for air and unknown ids.</summary>
-        public byte PlantGroundOf(ushort id){
+        public readonly byte PlantGroundOf(ushort id){
             if (!PlantGround.IsCreated || PlantGround.Length == 0) return (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.Soil;
             return id != 0 && id < PlantGround.Length ? PlantGround[id] : (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.None;
         }
 
         /// <summary>Number of detail octaves K.</summary>
-        public int OctaveCount => OctaveWavelengths.IsCreated ? OctaveWavelengths.Length : 0;
+        public readonly int OctaveCount => OctaveWavelengths.IsCreated ? OctaveWavelengths.Length : 0;
 
         /// <summary>Number of active biomes.</summary>
-        public int BiomeCount => Biomes.IsCreated ? Biomes.Length : 0;
+        public readonly int BiomeCount => Biomes.IsCreated ? Biomes.Length : 0;
 
         /// <summary>False for a default instance; true for <c>ToConfig</c> results.</summary>
         public bool IsCreated => OctaveWavelengths.IsCreated;
 
         /// <summary>a_{b,i} for biome <paramref name="biome" /> and octave <paramref name="octave" />.</summary>
-        public float OctaveCoefficient(int biome, int octave){
+        public readonly float OctaveCoefficient(int biome, int octave){
             return OctaveCoefficients[biome * OctaveCount + octave];
         }
 

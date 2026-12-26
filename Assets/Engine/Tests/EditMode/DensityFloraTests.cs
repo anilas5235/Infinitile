@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
@@ -163,6 +164,98 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} of {compared} ring columns differ:\n" + string.Join("\n", failures.Take(12)));
         }
 
+        /// <summary>
+        ///     The rolls the chunk's columns share pick the rule each column picks by itself, for every biome, at the shore and away from it, for
+        ///     its own roll and for rolls close to the bounds; and no roll past a bound picks what the bound rules out. Also with denser
+        ///     rules, whose probabilities pass 1 and are scaled down far more often.
+        /// </summary>
+        [Test]
+        public void Rolls_PickWhatTheColumnPicksAlone([Values(1f, 8f)] float denser){
+            WorldGenConfig config = _worldGen;
+            NativeArray<FloraRuleDef> rules = new(_worldGen.FloraRules, Allocator.TempJob);
+            for (int r = 0; r < rules.Length; r++){
+                FloraRuleDef rule = rules[r];
+                rule.Probability *= denser;
+                rules[r] = rule;
+            }
+
+            config.FloraRules = rules;
+            int picked = 0, past = 0, exceeding = 0;
+            try{
+                foreach (int2 origin in new[]{ new int2(0, 0), new int2(-4096, 7008), new int2(1600, -768) }){
+                    FloraPass.Rolls rolls = FloraPass.Rolls.Allocate(config);
+                    try{
+                        for (int biome = 0; biome < config.BiomeCount; biome++){
+                            Engine.Scripts.VoxelConfig.Data.Generation.Biome.BiomeDef def = config.Biomes[biome];
+                            FloraPass.Rolls.Bounds bounds = rolls.Of(biome, config);
+                            if (bounds.MayExceed) exceeding++;
+                            for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 3)
+                            for (int z = -DensityLayout.FloraRing; z < Size + DensityLayout.FloraRing; z++)
+                            for (int k = 0; k < 4; k++){
+                                int wx = origin.x + x, wz = origin.y + z;
+                                float u = Hash.Hash01(wx, wz, config.Seed + (uint)k, HashSalts.FloraSpecies);
+                                if (k == 1) u = math.min(bounds.MultiBlock, 1f) * (.97f + .04f * u);
+                                if (k == 2) u = math.min(bounds.All, 1f) * (.97f + .04f * u);
+                                foreach (bool shore in new[]{ false, true }){
+                                    int alone = FloraPlacement.PickRule(wx, wz, u, def, config, shore), rule = rolls.Pick(origin, x, z, u, biome, config, shore);
+                                    if (rule != alone) Assert.Fail($"biome {biome} column ({wx}, {wz}) roll {u} shore {shore}: rule {rule}, alone {alone}");
+                                    if (rule >= 0) picked++;
+                                    if (!shore && u >= bounds.All){
+                                        past++;
+                                        Assert.AreEqual(-1, alone, "past every rule");
+                                    }
+
+                                    if (u >= (shore ? bounds.ShoreMultiBlock : bounds.MultiBlock)) Assert.IsFalse(FloraPlacement.IsMultiBlock(alone, config), "past the multi-block rules");
+                                }
+                            }
+                        }
+                    }
+                    finally{
+                        rolls.Dispose();
+                    }
+                }
+            }
+            finally{
+                rules.Dispose();
+            }
+
+            Assert.Greater(picked, 10000);
+            if (denser > 1f) Assert.Greater(exceeding, 0, "biomes whose probabilities may pass 1");
+            else Assert.Greater(past, 10000);
+        }
+
+        /// <summary>The bound a blend is tested with is the highest one of the biomes in the padded map, wherever they lie in it, and of no other.</summary>
+        [Test]
+        public unsafe void Widest_IsTheHighestBoundInTheMap(){
+            const int span = DensityLayout.BiomeSpan;
+            FloraPass.Rolls bounds = FloraPass.Rolls.Allocate(_worldGen);
+            byte* hard = stackalloc byte[span * span];
+            DensityChunkBuffers b = default;
+            b.Hard = hard;
+            Unity.Mathematics.Random random = new(21);
+            HashSet<float> seen = new();
+            try{
+                for (int round = 0; round < 300; round++){
+                    // One biome everywhere, another in one column, now and then in the first or the last.
+                    int most = random.NextInt(_worldGen.BiomeCount), other = random.NextInt(_worldGen.BiomeCount), at = round % 3 == 0 ? 0 : round % 3 == 1 ? span * span - 1 : random.NextInt(span * span);
+                    for (int i = 0; i < span * span; i++) hard[i] = (byte)(i == at ? other : most);
+                    float expected = 0f;
+                    foreach (int biome in new[]{ most, other })
+                        if (_worldGen.Biomes[biome].floraRuleCount != 0) expected = math.max(expected, bounds.Of(biome, _worldGen).ShoreMultiBlock);
+                    FloraPass.Rolls rolls = FloraPass.Rolls.Allocate(_worldGen);
+                    float widest = rolls.Widest(_worldGen, b);
+                    rolls.Dispose();
+                    Assert.AreEqual(expected, widest, $"biomes {most} and {other}, the second at {at}");
+                    seen.Add(widest);
+                }
+            }
+            finally{
+                bounds.Dispose();
+            }
+
+            Assert.Greater(seen.Count, 5, "different bounds");
+        }
+
         /// <summary>Chunks beside a palm group of a desert shore, which stands close enough to their border to lie in their ring.</summary>
         private static readonly int2[] PalmGroupCentres ={ new(-65, -92), new(-66, -91), new(-76, 123) };
 
@@ -229,6 +322,29 @@ namespace Engine.Tests.EditMode{
                 List<int2> centres = CaveCarverTests.GateChunks(_graph, river, config.WaterLevel);
                 Assert.IsNotEmpty(centres, "chunks at the surface gate");
                 CarvedTestEqualsTheOwners(centres, chunk => {
+                    if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
+                    return p;
+                });
+            }
+            finally{
+                foreach (DensityProbeResult p in probes.Values) p.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The same with a canyon in most start chunks, so many paths end in the ring or pass right beside it: the shipped ones, and thin
+        ///     ones with rock kept under the water; and with many carver caves under such a roof, at the sea islands too, whose land keeps its own.
+        /// </summary>
+        [Test]
+        public void Ring_CarvedTestEqualsTheOwningChunksAtManyCarvers([Values(0, 1, 2)] int kind){
+            WorldGenConfig config = _worldGen;
+            config.Caves.CanyonChance = kind == 2 ? 0f : .6f;
+            config.Caves.CarverChance = config.Caves.DeepCarverChance = kind == 2 ? 1f : 0f;
+            if (kind == 1) config.Caves.CanyonMaxRadius = 1f;
+            if (kind > 0) config.Caves.CanyonRoofUnderWater = config.Caves.CarverRoofUnderWater = 5;
+            Dictionary<int2, DensityProbeResult> probes = new();
+            try{
+                CarvedTestEqualsTheOwners(kind == 2 ? Centres().Take(6).Concat(IslandChunks().Select(p => p.Chunk)) : Centres().Take(6), chunk => {
                     if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
                     return p;
                 });
