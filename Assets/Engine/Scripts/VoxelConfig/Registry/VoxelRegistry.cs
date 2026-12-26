@@ -35,8 +35,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         private readonly Dictionary<ushort, ushort> _liquidOf = new(); // base id → the liquid of its in-liquid variants
 
         // The baked model of every registered voxel asset, for its turned variants
-        private readonly Dictionary<Voxel, VoxelModel> _models = new();
-        private readonly Dictionary<Voxel, List<BakedQuad>> _bakedQuads = new();
+        private readonly Dictionary<(Voxel so, TextAsset asset), VoxelModel> _models = new();
+        private readonly Dictionary<(Voxel so, TextAsset asset), List<BakedQuad>> _bakedQuads = new();
 
         // What the player targets in each voxel id: the box around its drawn quads and its element boxes (VoxelTarget)
         private VoxelTargetShapes _targetShapes = VoxelTargetShapes.Empty;
@@ -44,6 +44,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         // The element boxes of each id's model, turned with the id (VoxelModel.TryGetElementBounds); PrepareTargets
         // keeps them when they make a real shape
         private readonly Dictionary<ushort, List<(float3 min, float3 max)>> _elementBoxes = new();
+
+        /// <summary>The ids whose model is targeted only up to its block's top (<see cref="VoxelModel.PickInBlock" />).</summary>
+        private readonly HashSet<ushort> _pickInBlock = new();
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
@@ -139,7 +142,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         protected override void SubRegister(ushort id, FixedString32Bytes fullName, Voxel so){
-            List<BakedQuad> quads = BakeModel(so, out VoxelModel model);
+            List<BakedQuad> quads = BakeModel(so, so.model, out VoxelModel model);
             Voxel.VoxelDef type = new(){
                 Id = id,
                 MeshLayer = so.meshLayer,
@@ -166,35 +169,38 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>
-        ///     The baked quads of a voxel's model, kept for its turned variants; none (and an error) for a voxel without a
+        ///     The baked quads of a voxel's model <paramref name="asset" /> (<see cref="Voxel.model" /> or
+        ///     <see cref="Voxel.inLiquidModel" />), kept for its turned variants; none (and an error) for a voxel without a
         ///     model or with one that does not read. Faces the baker could not take as written log a warning.
         /// </summary>
-        private List<BakedQuad> BakeModel(Voxel so, out VoxelModel model){
+        private List<BakedQuad> BakeModel(Voxel so, TextAsset asset, out VoxelModel model){
             model = null;
-            if (_bakedQuads.TryGetValue(so, out List<BakedQuad> cached)){
-                model = _models[so];
+            if (_bakedQuads.TryGetValue((so, asset), out List<BakedQuad> cached)){
+                model = _models[(so, asset)];
                 return cached;
             }
 
+            // A broken model of its own for the liquid leaves the dry voxel as it is
+            string lost = asset == so.inLiquidModel && asset != so.model ? "its in-liquid form is not drawn" : "it is not drawn";
             List<BakedQuad> quads = new();
-            if (!so.model)
+            if (!asset)
                 VoxelEngineLogger.Error<VoxelRegistry>($"Voxel '{so.name}' has no model; it is not drawn.");
             else{
                 try{
-                    model = VoxelModel.Parse(so.model.text, so.model.name);
+                    model = VoxelModel.Parse(asset.text, asset.name);
                     List<string> warnings = new();
                     quads = model.Bake(warnings);
                     foreach (string warning in warnings)
-                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel model '{so.model.name}' ({so.name}): {warning}");
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel model '{asset.name}' ({so.name}): {warning}");
                 }
                 catch (FormatException e){
-                    VoxelEngineLogger.Error<VoxelRegistry>($"{e.Message} (voxel '{so.name}'); it is not drawn.");
+                    VoxelEngineLogger.Error<VoxelRegistry>($"{e.Message} (voxel '{so.name}'); {lost}.");
                     model = null;
                 }
             }
 
-            _models[so] = model;
-            _bakedQuads[so] = quads;
+            _models[(so, asset)] = model;
+            _bakedQuads[(so, asset)] = quads;
             return quads;
         }
 
@@ -207,8 +213,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// </summary>
         private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation, List<BakedQuad> quads = null,
             VoxelModel model = null){
-            if (quads == null) quads = BakeModel(so, out model);
-            else if (model == null) _models.TryGetValue(so, out model);
+            if (quads == null) quads = BakeModel(so, so.model, out model);
+            if (model is{ PickInBlock: true }) _pickInBlock.Add(def.Id);
             RecordElementBoxes(def.Id, model, rotation);
             List<(QuadDef quad, ushort tex)>[] pairs = new List<(QuadDef, ushort)>[(int)QuadDrawCondition.Right + 1];
             foreach (QuadDrawCondition condition in RegistrationOrder)
@@ -344,11 +350,11 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             }
 
             int dryCount = NameRegistry.Count;
-            Dictionary<ushort, ushort> baseOfTurned = new();
-            foreach ((ushort id, ushort baseId, byte _) in variants) baseOfTurned[id] = baseId;
+            Dictionary<ushort, (ushort baseId, byte orientation)> turned = new();
+            foreach ((ushort id, ushort baseId, byte orientation) in variants) turned[id] = (baseId, orientation);
             List<(ushort id, ushort dry)> inLiquid = new();
             for (ushort dry = 0; dry < dryCount; dry++){
-                ushort baseId = dry < BaseCount ? dry : baseOfTurned[dry];
+                (ushort baseId, byte orientation) = dry < BaseCount ? (dry, (byte)0) : turned[dry];
                 if (!_liquidOf.TryGetValue(baseId, out ushort liquid) ||
                     !_voxelRenderDefRegistry.TryGet(dry, out Voxel.VoxelDef dryDef) ||
                     !_voxelRenderDefRegistry.TryGet(liquid, out Voxel.VoxelDef liquidDef)) continue;
@@ -358,8 +364,14 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 def.InLiquid = liquid;
                 def.LightAttenuation = Math.Max(dryDef.LightAttenuation, liquidDef.LightAttenuation);
                 def.SkyFallRate = liquidDef.LightAttenuation >= dryDef.LightAttenuation ? liquidDef.SkyFallRate : dryDef.SkyFallRate;
+                if (SoRegistry.TryGet(baseId, out Voxel so) && so.inLiquidModel)
+                    def = WithInLiquidModel(so, def, dry == baseId ? int3x3.identity : VoxelOrientation.Rotation(so.facing, orientation));
+                else{
+                    if (_elementBoxes.TryGetValue(dry, out List<(float3 min, float3 max)> dryBoxes)) _elementBoxes[id] = dryBoxes;
+                    if (_pickInBlock.Contains(dry)) _pickInBlock.Add(id);
+                }
+
                 _voxelRenderDefRegistry.Register(id, def);
-                if (_elementBoxes.TryGetValue(dry, out List<(float3 min, float3 max)> dryBoxes)) _elementBoxes[id] = dryBoxes;
                 inLiquid.Add((id, dry));
             }
 
@@ -409,6 +421,18 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>
+        ///     <paramref name="def" />, an in-liquid variant, with the shape of <see cref="Voxel.inLiquidModel" /> instead of
+        ///     the dry voxel's.
+        /// </summary>
+        private Voxel.VoxelDef WithInLiquidModel(Voxel so, Voxel.VoxelDef def, int3x3 rotation){
+            List<BakedQuad> quads = BakeModel(so, so.inLiquidModel, out VoxelModel model);
+            def.RandomRotation = model is{ RandomRotation: true };
+            def.HidesNeighbourFaces = IsFullCube(quads);
+            def.FloorHeight = rotation.c1.y == 1 ? FloorHeightOf(so, model) : (byte)0;
+            return WithQuads(so, def, rotation, quads, model);
+        }
+
+        /// <summary>
         ///     <see cref="Voxel.VoxelDef.FloorHeight" /> of a solid voxel's model (<see cref="VoxelModel.FloorHeight" />),
         ///     0 for a solid voxel without a model; for the other mesh layers the collision box
         ///     (<see cref="Voxel.collisionHeight" />, DEC-753), 0 without collision.
@@ -435,7 +459,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     continue;
                 }
 
-                BakeModel(so, out VoxelModel model);
+                BakeModel(so, so.model, out VoxelModel model);
                 if (model == null) continue;
                 layered.Add((baseId, baseId, 1));
                 int count = math.min(so.layers, Voxel.MaxLayers);
@@ -552,8 +576,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         /// <summary>
         ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
-        ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant draws
-        ///     its dry voxel's quads, so it gets the dry box; a voxel without quads gets the unit cube. A model whose
+        ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant gets the dry
+        ///     box unless it has a model of its own; a model with <see cref="VoxelModel.PickInBlock" /> ends at the block's
+        ///     top; a voxel without quads gets the unit cube. A model whose
         ///     elements make a real shape (<see cref="VoxelTargetShapes.KeepsElementBoxes" />: in the shipped set the stairs) is
         ///     picked at its element boxes instead.
         /// </summary>
@@ -579,6 +604,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     max = new float3(1f);
                 }
 
+                if (_pickInBlock.Contains((ushort)i)) max.y = math.min(max.y, 1f);
                 if (_elementBoxes.TryGetValue((ushort)i, out List<(float3 min, float3 max)> parts) &&
                     VoxelTargetShapes.KeepsElementBoxes(parts, def.RandomRotation)){
                     targets[i] = new VoxelTarget(min, max, def.RandomOffset, def.Collision, boxes.Count / 2, parts.Count);
@@ -593,6 +619,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
             _targetShapes = new VoxelTargetShapes(targets, boxes.ToArray());
             _elementBoxes.Clear();
+            _pickInBlock.Clear();
         }
 
         private void AddBounds(uint2 range, int sets, QuadDef[] quads, ref float3 min, ref float3 max){
@@ -615,6 +642,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 if (!so.inLiquid){
                     if (so.onlyInLiquid)
                         VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel '{so.name}' is only in a liquid but names none.");
+                    if (so.inLiquidModel)
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel '{so.name}' has a model for its liquid but names none; the model is not used.");
                     continue;
                 }
 

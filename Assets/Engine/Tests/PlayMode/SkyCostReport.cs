@@ -1,16 +1,20 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Engine.Scripts.Render;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     GPU cost of the cloud pass: the same views rendered with the clouds on and off in interleaved rounds, the
-    ///     difference of the median GPU frame times per rendered view. Two views at noon: looking up into the clouds,
-    ///     and at the horizon. Prints only; a timing run, so it needs one focused Editor.
+    ///     GPU cost of the cloud pass: the GPU time of the pass itself, and as a control the median GPU frame time of the
+    ///     same views with the clouds on and off in interleaved rounds. The frame times drift by more than the pass
+    ///     costs, so their difference says little; compare the pass times. Four views at noon: looking up into the clouds,
+    ///     at the horizon, from the height of the clouds and from above them. The clouds stand still, so every run sees
+    ///     the same ones. Prints only; a timing run, so it needs one focused Editor.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]
@@ -27,7 +31,10 @@ namespace Engine.Tests.PlayMode{
 
         private static readonly (string name, Vector3 position, Vector3 euler)[] Views ={
             ("clouds overhead", new Vector3(0f, 200f, 0f), new Vector3(-35f, 120f, 0f)),
-            ("horizon", new Vector3(0f, 200f, 0f), new Vector3(-5f, 200f, 0f))
+            ("horizon", new Vector3(0f, 200f, 0f), new Vector3(-5f, 200f, 0f)),
+            // in clear sky, where a ray walks about as far as on the average of the clear places at this height
+            ("cloud height", new Vector3(-90f, 315f, 6f), new Vector3(0f, 200f, 0f)),
+            ("above", new Vector3(0f, 430f, 0f), new Vector3(35f, 200f, 0f))
         };
 
         [UnityTest]
@@ -39,8 +46,8 @@ namespace Engine.Tests.PlayMode{
 
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             Assert.IsNotNull(renderer, "VoxelWorldRenderer missing in scene");
-            Assert.IsNotNull(PlayModeFixtures.GetPrivateField<VoxelClouds>(renderer, "_clouds"),
-                "the shipped settings draw no clouds");
+            var clouds = PlayModeFixtures.GetPrivateField<VoxelClouds>(renderer, "_clouds");
+            Assert.IsNotNull(clouds, "the shipped settings draw no clouds");
             DayNightCycle cycle = Object.FindFirstObjectByType<DayNightCycle>();
             if (cycle != null){
                 cycle.Speed = 0f;
@@ -60,16 +67,31 @@ namespace Engine.Tests.PlayMode{
                 cameras[i].targetTexture = target;
             }
 
+            // a copy without drift, the material asset stays as it is
+            FieldInfo materialField = typeof(VoxelClouds).GetField("_material", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(materialField, "VoxelClouds._material not found");
+            var shipped = (Material)materialField.GetValue(clouds);
+            var still = new Material(shipped);
+            still.SetFloat("_Speed", 0f);
+            if (still.HasProperty("_VeilSpeed")) still.SetFloat("_VeilSpeed", 0f);
+            materialField.SetValue(clouds, still);
+
+            // the pass of the game's own camera must not count: that camera draws nothing meanwhile
+            int gameMask = game.cullingMask;
+            game.cullingMask = 0;
+            Recorder pass = Recorder.Get("Voxel Clouds");
+            Assert.IsTrue(pass.isValid, "no sampler of the cloud pass");
+            pass.enabled = true;
             var lines = new List<string>();
             try{
                 foreach ((string name, Vector3 position, Vector3 euler) in Views){
                     root.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
                     for (int i = 0; i < 30; i++) yield return null; // chunks around the view
 
-                    List<double> on = new(), off = new();
+                    List<double> on = new(), off = new(), passTimes = new();
                     for (int round = 0; round < Rounds; round++){
                         renderer.DrawClouds = true;
-                        yield return Measure(on);
+                        yield return Measure(on, pass, passTimes);
                         renderer.DrawClouds = false;
                         yield return Measure(off);
                     }
@@ -80,14 +102,20 @@ namespace Engine.Tests.PlayMode{
                         continue;
                     }
 
-                    double mOn = Median(on), mOff = Median(off);
-                    lines.Add($"{name}: GPU median clouds on {mOn:0.000} ms, off {mOff:0.000} ms, " +
-                              $"pass {(mOn - mOff) / CameraCount:0.000} ms per {Width}x{Height} view " +
-                              $"({on.Count} + {off.Count} frames, {CameraCount} views per frame)");
+                    string own = passTimes.Count == 0
+                        ? "no GPU times"
+                        : $"{Median(passTimes) / CameraCount:0.0000} ms per {Width}x{Height} view";
+                    lines.Add($"{name}: GPU cloud pass {own} ({passTimes.Count} frames, {CameraCount} views each); " +
+                              $"whole frame with clouds {Median(on):0.000} ms, without {Median(off):0.000} ms; " +
+                              $"p95 with {Percentile(on, 0.95):0.000} ms, without {Percentile(off, 0.95):0.000} ms");
                 }
             }
             finally{
                 renderer.DrawClouds = true;
+                pass.enabled = false;
+                game.cullingMask = gameMask;
+                materialField.SetValue(clouds, shipped);
+                Object.Destroy(still);
                 Object.Destroy(root);
                 target.Release();
                 Object.Destroy(target);
@@ -99,7 +127,7 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        private static IEnumerator Measure(List<double> into){
+        private static IEnumerator Measure(List<double> into, Recorder pass = null, List<double> passTimes = null){
             var timing = new FrameTiming[1];
             for (int i = 0; i < WarmupFrames; i++) yield return null;
             for (int i = 0; i < FramesPerRound; i++){
@@ -107,14 +135,21 @@ namespace Engine.Tests.PlayMode{
                 FrameTimingManager.CaptureFrameTimings();
                 if (FrameTimingManager.GetLatestTimings(1, timing) == 1 && timing[0].gpuFrameTime > 0)
                     into.Add(timing[0].gpuFrameTime);
+                if (pass != null && pass.gpuElapsedNanoseconds > 0) passTimes.Add(pass.gpuElapsedNanoseconds / 1e6);
             }
         }
 
         private static double Median(List<double> values){
+            return Percentile(values, 0.5);
+        }
+
+        /// <summary>The value below which the share <paramref name="p" /> of the values lies, between two of them.</summary>
+        private static double Percentile(List<double> values, double p){
             var sorted = new List<double>(values);
             sorted.Sort();
-            int mid = sorted.Count / 2;
-            return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            double at = p * (sorted.Count - 1);
+            int low = (int)at, high = System.Math.Min(low + 1, sorted.Count - 1);
+            return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
         }
     }
 }

@@ -7,15 +7,16 @@ using UnityEngine.Rendering.Universal;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The depth the cloud pass writes: a transparent surface behind a cloud is hidden, one in front of it is drawn,
-    ///     also with the camera inside the cloud. Renders the shipped pass with a magenta quad in the transparent queue
+    ///     also with the camera inside the cloud; the veil hides nothing; and the jumps over clear sky change no picture. Renders the shipped pass with a magenta quad in the transparent queue
     ///     straight ahead and reads the middle pixel.
     /// </summary>
     public class CloudDepthTests{
         private const int Size = 32;
 
-        // the layer of the test's material: bottom at 300, 4 thick
+        // the clouds of the test's material: underside at 300, 4 blocks a step; the veil at 400
         private const float Bottom = 300f;
-        private const float Thickness = 4f;
+        private const float Step = 4f;
+        private const float VeilHeight = 400f;
 
         private GameObject _root;
         private Camera _camera;
@@ -55,7 +56,8 @@ namespace Engine.Tests.EditMode{
 
             _cloudMaterial = new Material(Shader.Find("Engine/VoxelClouds"));
             _cloudMaterial.SetFloat("_Height", Bottom);
-            _cloudMaterial.SetFloat("_Thickness", Thickness);
+            _cloudMaterial.SetFloat("_Step", Step);
+            _cloudMaterial.SetFloat("_VeilHeight", VeilHeight);
             _oldColor = Shader.GetGlobalVector("_VoxelCloudColor");
             Shader.SetGlobalVector("_VoxelCloudColor", Vector4.one);
             _clouds = new VoxelClouds(_cloudMaterial);
@@ -71,13 +73,17 @@ namespace Engine.Tests.EditMode{
                 if (o != null) Object.DestroyImmediate(o);
         }
 
-        /// <summary>Every cell cloud, or none.</summary>
-        private void FillClouds(bool cloud){
+        /// <summary>A map with the same steps (0 = clear) and veil in every cell.</summary>
+        private void FillClouds(int steps, bool veil = false){
             if (_map != null) Object.DestroyImmediate(_map);
-            _map = new Texture2D(4, 4, TextureFormat.R8, false, true);
-            var cells = new byte[16];
-            for (int i = 0; i < cells.Length; i++) cells[i] = cloud ? (byte)255 : (byte)0;
-            _map.SetPixelData(cells, 0);
+            _map = new Texture2D(4, 4, TextureFormat.RG16, false, true);
+            var texels = new byte[32];
+            for (int i = 0; i < 16; i++){
+                texels[2 * i] = (byte)steps;
+                texels[2 * i + 1] = veil ? (byte)255 : (byte)0;
+            }
+
+            _map.SetPixelData(texels, 0);
             _map.Apply(false);
             Shader.SetGlobalTexture("_VoxelCloudMap", _map);
         }
@@ -89,6 +95,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>True when the middle pixel shows the quad.</summary>
         private bool SeesQuad(Vector3 eye, float yaw, float pitch){
+            Color c = MiddlePixel(eye, yaw, pitch);
+            return c.r - c.g > 0.3f && c.b - c.g > 0.3f;
+        }
+
+        private Color MiddlePixel(Vector3 eye, float yaw, float pitch){
             _root.transform.SetPositionAndRotation(eye, Quaternion.Euler(pitch, yaw, 0f));
             _clouds.Draw(_camera);
             _camera.Render();
@@ -96,19 +107,18 @@ namespace Engine.Tests.EditMode{
             RenderTexture.active = _target;
             _pixels.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
             RenderTexture.active = old;
-            Color c = _pixels.GetPixel(Size / 2, Size / 2);
-            return c.r - c.g > 0.3f && c.b - c.g > 0.3f;
+            return _pixels.GetPixel(Size / 2, Size / 2);
         }
 
         [Test]
         public void InsideACloud_NoTransparentBehindShinesThrough(){
             PlaceQuad(100f);
-            var inside = new Vector3(3574.6f, Bottom + 0.5f * Thickness, -2200.5f);
-            FillClouds(false);
+            var inside = new Vector3(3574.6f, Bottom + 0.5f * Step, -2200.5f);
+            FillClouds(0);
             Assert.IsTrue(SeesQuad(inside, 180f, 30f), "the quad shows without clouds");
 
             // whether the rounding tips to the wrong side changes with every pose, so many poses
-            FillClouds(true);
+            FillClouds(1);
             var random = new System.Random(7);
             float Range(float a, float b) => a + (b - a) * (float)random.NextDouble();
             const int poses = 60;
@@ -127,8 +137,153 @@ namespace Engine.Tests.EditMode{
         [TestCase(400f, 60f, 300f, false, TestName = "FromAbove_ASurfaceBehindIsHidden")]
         public void OutsideTheLayer_TheCloudSortsByItsDepth(float y, float pitch, float distance, bool seen){
             PlaceQuad(distance);
-            FillClouds(true);
+            FillClouds(1);
             Assert.AreEqual(seen, SeesQuad(new Vector3(3574.6f, y, -2200.5f), 35f, pitch));
+        }
+
+        [TestCase(1)]
+        [TestCase(3)]
+        [TestCase(VoxelClouds.MaxLevel)]
+        public void ACloudIsAsHighAsItsSteps_OnAFlatUnderside(int steps){
+            FillClouds(steps);
+            // straight down onto the top, straight up onto the underside, the surface just before and just behind it
+            const float distance = 20f;
+            var over = new Vector3(3574.6f, Bottom + steps * Step + distance, -2200.5f);
+            var under = new Vector3(3574.6f, Bottom - distance, -2200.5f);
+            PlaceQuad(distance - 1f);
+            Assert.IsTrue(SeesQuad(over, 0f, 90f), "before the top");
+            Assert.IsTrue(SeesQuad(under, 0f, -90f), "before the underside");
+            PlaceQuad(distance + 1f);
+            Assert.IsFalse(SeesQuad(over, 0f, 90f), "behind the top");
+            Assert.IsFalse(SeesQuad(under, 0f, -90f), "behind the underside");
+        }
+
+        [Test]
+        public void JumpingOverClearSky_ChangesNoPicture(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Speed", 0f);
+            _cloudMaterial.SetFloat("_VeilSpeed", 0f);
+            int size = VoxelClouds.MapSize;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            var veil = new bool[levels.Length];
+            Texture2D cellByCell = VoxelClouds.CreateMap(levels, veil, size);
+            Texture2D jumping = VoxelClouds.CreateMap(VoxelClouds.WithClearDistance(levels, size), veil, size);
+            const int edge = 256;
+            var target = new RenderTexture(edge, edge, 24);
+            var pixels = new Texture2D(edge, edge, TextureFormat.RGBA32, false);
+            _camera.targetTexture = target;
+            try{
+                var random = new System.Random(11);
+                float Range(float a, float b) => a + (b - a) * (float)random.NextDouble();
+                int different = 0, cloudy = 0, total = 0;
+                for (int pose = 0; pose < 24; pose++){
+                    // a third each from below, at the height of the clouds and from above, on both sides of the origin
+                    float y = pose % 3 == 0 ? 200f : pose % 3 == 1 ? Range(Bottom, Bottom + 28f) : 380f;
+                    float pitch = pose % 3 == 0 ? Range(-60f, -5f) : pose % 3 == 1 ? Range(-20f, 20f) : Range(5f, 60f);
+                    _root.transform.SetPositionAndRotation(new Vector3(Range(-4000f, 4000f), y, Range(-4000f, 4000f)),
+                        Quaternion.Euler(pitch, pose < 4 ? pose * 90f : Range(0f, 360f), 0f));
+                    // every other pose with the clouds drifted some cells away. The drift follows the clock, so it is a
+                    // little further in each picture; a pixel that changes by that alone does not count.
+                    bool drifts = pose % 2 == 1;
+                    _cloudMaterial.SetFloat("_Speed", drifts ? 40f / Time.realtimeSinceStartup : 0f);
+                    Color32[] expected = Picture(cellByCell), actual = Picture(jumping);
+                    Color32[] later = drifts ? Picture(cellByCell) : expected;
+                    for (int i = 0; i < expected.Length; i++){
+                        if (Mathf.Abs(expected[i].r - later[i].r) > 0) continue;
+                        total++;
+                        if (expected[i].r > 20) cloudy++;
+                        if (Mathf.Abs(expected[i].r - actual[i].r) > 1 || Mathf.Abs(expected[i].g - actual[i].g) > 1 ||
+                            Mathf.Abs(expected[i].b - actual[i].b) > 1)
+                            different++;
+                    }
+                }
+
+                TestContext.WriteLine($"{different} of {total} pixels differ, {cloudy / (float)total:P0} show a cloud");
+                Assert.Greater(total, 24 * edge * edge * 0.99f, "the drift hardly moves between two pictures");
+                Assert.Greater(cloudy, total / 20, "the poses see clouds");
+                Assert.LessOrEqual(different, total / 50000, "only rounding at the edge of a cell");
+            }
+            finally{
+                _camera.targetTexture = _target;
+                foreach (Object o in new Object[]{ target, pixels, cellByCell, jumping }) Object.DestroyImmediate(o);
+            }
+
+            Color32[] Picture(Texture2D map){
+                Shader.SetGlobalTexture("_VoxelCloudMap", map);
+                _clouds.Draw(_camera);
+                _camera.Render();
+                RenderTexture old = RenderTexture.active;
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, edge, edge), 0, 0);
+                RenderTexture.active = old;
+                return pixels.GetPixels32();
+            }
+        }
+
+        [Test]
+        public void HigherStepsAreLighter_AndTheUndersideHasOneShade(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Alpha", 1f);
+            _cloudMaterial.SetFloat("_Light", 1f);
+            var over = new Vector3(3574.6f, Bottom + 100f, -2200.5f);
+            var under = new Vector3(3574.6f, Bottom - 100f, -2200.5f);
+            FillClouds(1);
+            float lowTop = MiddlePixel(over, 0f, 90f).g, lowBottom = MiddlePixel(under, 0f, -90f).g;
+            FillClouds(VoxelClouds.MaxLevel);
+            float highTop = MiddlePixel(over, 0f, 90f).g, highBottom = MiddlePixel(under, 0f, -90f).g;
+            Assert.Greater(highTop, lowTop + 0.03f, "the top of the highest step");
+            Assert.Greater(lowTop, lowBottom + 0.03f, "the underside is darker than every top");
+            Assert.AreEqual(lowBottom, highBottom, 0.005f, "no pattern of the cells on the underside");
+        }
+
+        [Test]
+        public void ACloudIsThinnerFromInside(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Alpha", 1f);
+            _cloudMaterial.SetFloat("_InsideAlpha", 0.5f);
+            _cloudMaterial.SetColor("_ShadeTint", Color.white);
+            FillClouds(1);
+            Color outside = MiddlePixel(new Vector3(3574.6f, 200f, -2200.5f), 0f, -80f);
+            Color inside = MiddlePixel(new Vector3(3574.6f, Bottom + 0.5f * Step, -2200.5f), 0f, -80f);
+            Assert.Less(outside.g - outside.r, 0.02f, "nothing of the green sky from outside");
+            Assert.Greater(inside.g - inside.r, 0.1f, "some of it from inside");
+        }
+
+        [Test]
+        public void InsideACloud_TheShadeFollowsTheHeightAndNotTheCell(){
+            _quad.gameObject.SetActive(false);
+            _cloudMaterial.SetFloat("_Speed", 0f);
+            Color Inside(int steps, float height){
+                FillClouds(steps);
+                return MiddlePixel(new Vector3(3574.6f, Bottom + height, -2200.5f), 0f, 0f);
+            }
+
+            float low = Inside(2, 0.5f * Step).r;
+            Assert.AreEqual(low, Inside(VoxelClouds.MaxLevel, 0.5f * Step).r, 0.005f, "from a low cell into a high one");
+            Assert.Greater(Inside(VoxelClouds.MaxLevel, (VoxelClouds.MaxLevel - 0.5f) * Step).r, low + 0.03f,
+                "lighter towards the top");
+        }
+
+        [Test]
+        public void TheVeil_IsSeenThroughButNotThroughACloud(){
+            var ground = new Vector3(3574.6f, 200f, -2200.5f);
+            _quad.gameObject.SetActive(false);
+            FillClouds(0);
+            Color sky = MiddlePixel(ground, 0f, -80f);
+            FillClouds(0, true);
+            Color veil = MiddlePixel(ground, 0f, -80f);
+            Assert.Greater(veil.r, sky.r + 0.05f, "the veil shows on the sky");
+            Assert.Less(veil.r, 0.7f, "and is thin");
+            FillClouds(1);
+            Color cloud = MiddlePixel(ground, 0f, -80f);
+            FillClouds(1, true);
+            Color both = MiddlePixel(ground, 0f, -80f);
+            Assert.AreEqual(cloud.r, both.r, 0.01f, "a cloud hides the veil behind it");
+
+            _quad.gameObject.SetActive(true);
+            FillClouds(0, true);
+            PlaceQuad(300f); // above the veil
+            Assert.IsTrue(SeesQuad(ground, 0f, -80f), "the veil hides no surface behind it");
         }
     }
 }

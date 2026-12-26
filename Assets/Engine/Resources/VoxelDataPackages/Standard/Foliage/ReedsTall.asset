@@ -27,6 +27,7 @@ MonoBehaviour:
   lightEmission: {x: 0, y: 0, z: 0}
   inLiquid: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   onlyInLiquid: 0
+  inLiquidModel: {fileID: 4900000, guid: 812b5cd096a64c67914637406e2add06, type: 3}
   usePostProcess: 0
   postProcess:
     postProcessColor: {r: 0, g: 0, b: 0, a: 0}
@@ -36,7 +37,10 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  model: {fileID: 4900000, guid: 27b2e585bc6055d41aa94a9679f07c4d, type: 3}
+  model: {fileID: 4900000, guid: e12efe682a5f499e83cbf1f8eb8e4923, type: 3}
+  textureSlots:
+  - name: stems
+    texture: {fileID: 2800000, guid: 7f003393c8dd41ed85ca9c029f0b1a7e, type: 3}
   facing: 0
   topBottom: 0
   top: {fileID: 0}
@@ -46,5 +50,5 @@ MonoBehaviour:
   right: {fileID: 0}
   left: {fileID: 0}
   side: {fileID: 0}
-  all: {fileID: 2800000, guid: 7f003393c8dd41ed85ca9c029f0b1a7e, type: 3}
+  all: {fileID: 2800000, guid: d7b92cae19fe43399d5d09832e7dc161, type: 3}
   collision: 0

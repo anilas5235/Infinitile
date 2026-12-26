@@ -448,7 +448,8 @@ namespace Engine.Tests.EditMode{
         ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
         ///     MatYellow, MatOrange, SpringFloor) and the two parts of the tall reeds, in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
-        ///     the dry id's base and orientation, and the two forms map to each other.
+        ///     the dry id's base and orientation, and the two forms map to each other. It draws the dry quads and is
+        ///     targeted like the dry form; only the lower part of the tall reeds has a model of its own for the water.
         /// </summary>
         [Test]
         public void InLiquidVariants_AreTheSeaPlantsTheSpringSlabsAndTheTallReeds(){
@@ -496,7 +497,21 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(id, registry.InLiquidOf(id), $"in-liquid id {id} is its own in-liquid form");
                 Assert.AreEqual(registry.BaseOf(dry), registry.BaseOf(id), $"in-liquid id {id}");
                 Assert.AreEqual(registry.OrientationOf(dry), registry.OrientationOf(id), $"in-liquid id {id}");
-                Assert.AreEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws the dry quads");
+                Assert.IsTrue(registry.TryGet(id, out Voxel wetSo));
+                Assert.AreEqual(wetSo.name == "ReedsTall", (bool)wetSo.inLiquidModel, $"{wetSo.name}: a model of its own for the water");
+                if (wetSo.inLiquidModel) Assert.AreNotEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws quads of its own");
+                else{
+                    // Everything but the id, the liquid and the light is the dry form's
+                    Voxel.VoxelDef like = defs[id];
+                    like.Id = defs[dry].Id;
+                    like.InLiquid = defs[dry].InLiquid;
+                    like.LightAttenuation = defs[dry].LightAttenuation;
+                    like.SkyFallRate = defs[dry].SkyFallRate;
+                    Assert.AreEqual(defs[dry], like, $"in-liquid id {id} draws like the dry form");
+                    VoxelTarget wetTarget = registry.TargetOf(id), dryTarget = registry.TargetOf(dry);
+                    Assert.AreEqual((dryTarget.Min, dryTarget.Max, dryTarget.BoxCount), (wetTarget.Min, wetTarget.Max, wetTarget.BoxCount), $"in-liquid id {id} is targeted like the dry form");
+                }
+
                 Assert.GreaterOrEqual(defs[id].LightAttenuation, defs[water].LightAttenuation, $"in-liquid id {id}");
             }
 

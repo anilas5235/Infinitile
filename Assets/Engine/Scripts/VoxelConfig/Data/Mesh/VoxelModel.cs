@@ -19,12 +19,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         private const float Epsilon = 1e-4f;
 
         public VoxelModel(string name, IReadOnlyList<ModelElement> elements, bool ambientOcclusion,
-            bool randomRotation, bool cutAtWall = false){
+            bool randomRotation, bool cutAtWall = false, bool pickInBlock = false){
             Name = name;
             Elements = elements;
             AmbientOcclusion = ambientOcclusion;
             RandomRotation = randomRotation;
             CutAtWall = cutAtWall;
+            PickInBlock = pickInBlock;
         }
 
         public string Name{ get; }
@@ -116,7 +117,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 elements.Add(new ModelElement(e.From * scale, e.To * scale, rotations, e.Faces, e.Top));
             }
 
-            return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation, CutAtWall);
+            return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation, CutAtWall, PickInBlock);
         }
 
         /// <summary>The default for faces without an <c>ao</c> of their own.</summary>
@@ -130,6 +131,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         ///     the wall, showing no gap there, and its quads still stay inside the block.
         /// </summary>
         public bool CutAtWall{ get; }
+
+        /// <summary>
+        ///     The player targets the voxel only up to its block's top, although it draws higher: for a part of a plant
+        ///     whose leaves reach into the next part, so that part can still be aimed at.
+        /// </summary>
+        public bool PickInBlock{ get; }
 
         /// <summary>The draw condition of a face name: the side whose neighbour hides it.</summary>
         public static QuadDrawCondition FaceCondition(string face){
@@ -151,10 +158,11 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             try{
                 if (JsonReader.Parse(json) is not Dictionary<string, object> root)
                     throw new FormatException("the model is not a JSON object");
-                CheckKeys(root, "model", "elements", "ambientocclusion", "random_rotation", "cut_at_wall", "comment");
+                CheckKeys(root, "model", "elements", "ambientocclusion", "random_rotation", "cut_at_wall", "pick_in_block", "comment");
                 bool ao = Bool(root, "ambientocclusion", true);
                 bool randomRotation = Bool(root, "random_rotation", false);
                 bool cutAtWall = Bool(root, "cut_at_wall", false);
+                bool pickInBlock = Bool(root, "pick_in_block", false);
                 if (!root.TryGetValue("elements", out object list) || list is not List<object> items)
                     throw new FormatException("'elements' must be a list");
                 List<ModelElement> elements = new();
@@ -164,7 +172,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                     elements.Add(ParseElement(element, $"element {i}"));
                 }
 
-                return new VoxelModel(name, elements, ao, randomRotation, cutAtWall);
+                return new VoxelModel(name, elements, ao, randomRotation, cutAtWall, pickInBlock);
             }
             catch (FormatException e){
                 throw new FormatException($"Voxel model '{name}': {e.Message}", e);
@@ -187,7 +195,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 if (math.any(rect.xy > rect.zw)) throw new FormatException($"{where}: 'top' must be [x1, z1, x2, z2] with x1 <= x2, z1 <= z2");
                 if (math.any(rect < -16f) || math.any(rect > 32f))
                     throw new FormatException($"{where}: coordinates must lie in -16 … 32");
-                top = rect;
+                // The box's own footprint: a plain box, which keeps its floor height, covered faces and pick box
+                if (math.any(math.abs(rect - new float4(from.xz, to.xz)) > Epsilon)) top = rect;
             }
 
             List<ModelRotation> rotations = new();

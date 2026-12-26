@@ -64,7 +64,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The hit voxel's whole box (around all its pick boxes) in world space, cut like each pick box at its
-        ///     cell's floor, or where its shape starts when that is lower.
+        ///     cell's floor, or where its shape starts when all of it lies below that floor.
         /// </summary>
         public float3 BoxMin, BoxMax;
 
@@ -151,9 +151,10 @@ namespace Engine.Scripts.World{
             if (!target.Targetable) return false;
 
             float3 corner = cell + PlantOffset(cell.x, cell.z, target.Offset);
-            // A plant moved down by its offset is cut at its cell's floor, so it never covers the top of the face below
-            // it (the side of a cliff under leaning grass). A shape drawn below the floor (a lily pad) is hit there
-            float floor = cell.y + math.min(0f, target.Min.y);
+            // A plant moved down by its offset and a stone with its foot in the ground are cut at their cell's floor, so
+            // they never cover the top of the face below (the side of a cliff under leaning grass). Only a shape that
+            // lies below the floor as a whole (a lily pad) is hit there
+            float floor = cell.y + (target.Max.y <= 0f ? target.Min.y : 0f);
             int boxes = shapes.BoxCount(id);
             // A ray that starts inside one part of a voxel passes the whole voxel, as it passes a one-box voxel it
             // starts in, instead of hitting another part from inside
