@@ -1,0 +1,55 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor, each box narrowed or shifted to its top.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 10.5], "top": [7.376, 6.2, 9.224, 9.4],
+      "faces": {
+        "south": {"uv": [8.642, 0.6, 6.361, 13.252], "texture": "#body"},
+        "north": {"uv": [6.361, 0.6, 8.642, 13.252], "texture": "#body"}
+      }
+    },
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 10.5], "top": [7.399, 6.56, 9.247, 9.76],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "south": {"uv": [5.762, 0.6, 3.481, 13.268], "texture": "#body"},
+        "north": {"uv": [3.481, 0.6, 5.762, 13.268], "texture": "#body"}
+      }
+    },
+    {
+      "from": [6.557, 0, 5.5], "to": [9.443, 16, 10.5], "top": [7.099, 6.76, 8.947, 9.96],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "south": {"uv": [2.881, 0.6, 0.6, 13.279], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 2.881, 13.279], "texture": "#body"}
+      }
+    },
+    {
+      "from": [9.21, 0, 5.29], "to": [11.61, 9, 7.69], "top": [10.218, 6.608, 10.228, 6.618],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 30}
+      ],
+      "faces": {
+        "south": {"uv": [11.138, 0.6, 9.242, 7.786], "texture": "#body"},
+        "north": {"uv": [9.242, 0.6, 11.138, 7.786], "texture": "#body"}
+      }
+    },
+    {
+      "from": [8.91, 0, 5.81], "to": [11.31, 9, 8.21], "top": [9.982, 6.818, 9.992, 6.828],
+      "rotation": [
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 60},
+        {"origin": [10, 0, 6.6], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "south": {"uv": [13.634, 0.6, 11.738, 7.754], "texture": "#body"},
+        "north": {"uv": [11.738, 0.6, 13.634, 7.754], "texture": "#body"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor, each box narrowed or shifted to its top.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [2.5, 0, 2.5], "to": [13.5, 5, 13.5], "top": [4.595, 3.276, 13.595, 12.276],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 15}
+      ],
+      "faces": {
+        "south": {"uv": [15.341, 8.307, 8.24, 11.545], "texture": "#body"},
+        "north": {"uv": [8.24, 8.307, 15.341, 11.545], "texture": "#body"}
+      }
+    },
+    {
+      "from": [4.595, 5, 3.276], "to": [13.595, 16, 12.276], "top": [4.8, 4.8, 11.2, 11.2],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 15}
+      ],
+      "faces": {
+        "south": {"uv": [6.36, 0.6, 0.6, 7.707], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 6.36, 7.707], "texture": "#body"}
+      }
+    },
+    {
+      "from": [2.5, 0, 2.5], "to": [13.5, 5, 13.5], "top": [3.724, 4.595, 12.724, 13.595],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5}
+      ],
+      "faces": {
+        "south": {"uv": [7.64, 8.307, 0.6, 11.777], "texture": "#body"},
+        "north": {"uv": [0.6, 8.307, 7.64, 11.777], "texture": "#body"}
+      }
+    },
+    {
+      "from": [3.724, 5, 4.595], "to": [12.724, 16, 13.595], "top": [4.8, 4.8, 11.2, 11.2],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 52.5}
+      ],
+      "faces": {
+        "south": {"uv": [12.72, 0.6, 6.96, 7.641], "texture": "#body"},
+        "north": {"uv": [6.96, 0.6, 12.72, 7.641], "texture": "#body"}
+      }
+    }
+  ]
+}

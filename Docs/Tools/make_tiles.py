@@ -2210,6 +2210,13 @@ for n, (ore, base, face) in ORES.items():
     tiles[f'limestone_{n}'] = ore_on_clean(ore, base, tiles['limestone'], LIMESTONE_FACE.get(n, face))
 
 
+# --- Bodies of the mushrooms, the bracket fungus (DEC-1098…1101), the standing corals (DEC-1102…1104) and the
+# pointed rock columns (DEC-1115…1117)
+# One tile per voxel with every face of its model (Docs/Tools/solid_shapes.py); the flat sprites stay as inventory icons.
+import solid_shapes
+tiles.update(solid_shapes.draw())
+
+
 # --- Loose stones (voxel session 2026-12-25, DEC-1095…1097) --------------------------------------------------------
 # std:Rock and std:RockMossy as 3D stones (T1): the sprites' greys and greens, one tile with every side and top of the
 # model (box_shapes.STONES). The sprites rock and rock_moss stay as inventory icons.

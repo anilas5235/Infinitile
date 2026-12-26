@@ -1,0 +1,117 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a coral fan, out of the back wall towards +Z (the authored front).",
+  "cut_at_wall": true,
+  "elements": [
+    {
+      "from": [8, 4, -1.4], "to": [9, 14.5, -0.4], "top": [6.51, -1.4, 10.49, -0.4],
+      "rotation": [
+        {"origin": [8.5, 4.6, -0.9], "axis": "x", "angle": 44},
+        {"origin": [8.5, 4.6, -0.9], "axis": "y", "angle": -60}
+      ],
+      "faces": {
+        "up": {"uv": [10.572, 9.915, 12.224, 10.33], "texture": "#body"},
+        "south": {"uv": [3.903, 0.6, 0.6, 9.315], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 3.903, 9.315], "texture": "#body"},
+        "west": {"uv": [1.43, 9.915, 0.6, 14.316], "texture": "#body"},
+        "east": {"uv": [0.6, 9.915, 1.43, 14.316], "texture": "#body"}
+      }
+    },
+    {
+      "from": [8, 4, -1.4], "to": [9, 13.807, -0.4], "top": [6.51, -1.4, 10.49, -0.4],
+      "rotation": [
+        {"origin": [8.5, 4.6, -0.9], "axis": "x", "angle": 44},
+        {"origin": [8.5, 4.6, -0.9], "axis": "y", "angle": -30}
+      ],
+      "faces": {
+        "up": {"uv": [8.32, 9.915, 9.972, 10.33], "texture": "#body"},
+        "south": {"uv": [7.806, 0.6, 4.503, 8.74], "texture": "#body"},
+        "north": {"uv": [4.503, 0.6, 7.806, 8.74], "texture": "#body"},
+        "west": {"uv": [2.86, 9.915, 2.03, 14.032], "texture": "#body"},
+        "east": {"uv": [2.03, 9.915, 2.86, 14.032], "texture": "#body"}
+      }
+    },
+    {
+      "from": [8, 4, -1.4], "to": [9, 14.5, -0.4], "top": [6.51, -1.4, 10.49, -0.4],
+      "rotation": [
+        {"origin": [8.5, 4.6, -0.9], "axis": "x", "angle": 44}
+      ],
+      "faces": {
+        "up": {"uv": [10.572, 9.915, 12.224, 10.33], "texture": "#body"},
+        "south": {"uv": [3.903, 0.6, 0.6, 9.315], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 3.903, 9.315], "texture": "#body"},
+        "west": {"uv": [1.43, 9.915, 0.6, 14.316], "texture": "#body"},
+        "east": {"uv": [0.6, 9.915, 1.43, 14.316], "texture": "#body"}
+      }
+    },
+    {
+      "from": [8, 4, -1.4], "to": [9, 13.807, -0.4], "top": [6.51, -1.4, 10.49, -0.4],
+      "rotation": [
+        {"origin": [8.5, 4.6, -0.9], "axis": "x", "angle": 44},
+        {"origin": [8.5, 4.6, -0.9], "axis": "y", "angle": 30}
+      ],
+      "faces": {
+        "up": {"uv": [8.32, 9.915, 9.972, 10.33], "texture": "#body"},
+        "south": {"uv": [7.806, 0.6, 4.503, 8.74], "texture": "#body"},
+        "north": {"uv": [4.503, 0.6, 7.806, 8.74], "texture": "#body"},
+        "west": {"uv": [2.86, 9.915, 2.03, 14.032], "texture": "#body"},
+        "east": {"uv": [2.03, 9.915, 2.86, 14.032], "texture": "#body"}
+      }
+    },
+    {
+      "from": [8, 4, -1.4], "to": [9, 14.5, -0.4], "top": [6.51, -1.4, 10.49, -0.4],
+      "rotation": [
+        {"origin": [8.5, 4.6, -0.9], "axis": "x", "angle": 44},
+        {"origin": [8.5, 4.6, -0.9], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "up": {"uv": [10.572, 9.915, 12.224, 10.33], "texture": "#body"},
+        "south": {"uv": [3.903, 0.6, 0.6, 9.315], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 3.903, 9.315], "texture": "#body"},
+        "west": {"uv": [1.43, 9.915, 0.6, 14.316], "texture": "#body"},
+        "east": {"uv": [0.6, 9.915, 1.43, 14.316], "texture": "#body"}
+      }
+    },
+    {
+      "from": [4.8, 0.8, -1.4], "to": [5.6, 7.5, -0.4], "top": [3.31, -1.4, 7.09, -0.4],
+      "rotation": [
+        {"origin": [5.2, 1.4, -0.9], "axis": "x", "angle": 52},
+        {"origin": [5.2, 1.4, -0.9], "axis": "y", "angle": -48}
+      ],
+      "faces": {
+        "up": {"uv": [0.6, 14.916, 2.169, 15.331], "texture": "#body"},
+        "south": {"uv": [11.544, 0.6, 8.407, 6.161], "texture": "#body"},
+        "north": {"uv": [8.407, 0.6, 11.544, 6.161], "texture": "#body"},
+        "west": {"uv": [4.29, 9.915, 3.46, 12.763], "texture": "#body"},
+        "east": {"uv": [3.46, 9.915, 4.29, 12.763], "texture": "#body"}
+      }
+    },
+    {
+      "from": [4.8, 0.8, -1.4], "to": [5.6, 7.073, -0.4], "top": [3.31, -1.4, 7.09, -0.4],
+      "rotation": [
+        {"origin": [5.2, 1.4, -0.9], "axis": "x", "angle": 52},
+        {"origin": [5.2, 1.4, -0.9], "axis": "y", "angle": -8}
+      ],
+      "faces": {
+        "up": {"uv": [12.823, 9.915, 14.392, 10.33], "texture": "#body"},
+        "south": {"uv": [15.281, 0.6, 12.144, 5.807], "texture": "#body"},
+        "north": {"uv": [12.144, 0.6, 15.281, 5.807], "texture": "#body"},
+        "west": {"uv": [5.72, 9.915, 4.89, 12.591], "texture": "#body"},
+        "east": {"uv": [4.89, 9.915, 5.72, 12.591], "texture": "#body"}
+      }
+    },
+    {
+      "from": [4.8, 0.8, -1.4], "to": [5.6, 7.5, -0.4], "top": [3.31, -1.4, 7.09, -0.4],
+      "rotation": [
+        {"origin": [5.2, 1.4, -0.9], "axis": "x", "angle": 52},
+        {"origin": [5.2, 1.4, -0.9], "axis": "y", "angle": 32}
+      ],
+      "faces": {
+        "up": {"uv": [0.6, 14.916, 2.169, 15.331], "texture": "#body"},
+        "south": {"uv": [11.544, 0.6, 8.407, 6.161], "texture": "#body"},
+        "north": {"uv": [8.407, 0.6, 11.544, 6.161], "texture": "#body"},
+        "west": {"uv": [4.29, 9.915, 3.46, 12.763], "texture": "#body"},
+        "east": {"uv": [3.46, 9.915, 4.29, 12.763], "texture": "#body"}
+      }
+    }
+  ]
+}

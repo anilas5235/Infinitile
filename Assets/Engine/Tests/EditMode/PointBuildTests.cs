@@ -74,8 +74,9 @@ namespace Engine.Tests.EditMode{
         // Partition 3 re-recorded: plants shift by up to 1/6 of a block instead of 1/4, and the reeds shift too (same point
         // counts; with 1/4 and steady reeds the hash was the old one)
         // Partition 3 re-recorded: the loose stones are a model of 23 quads instead of two crossed planes (26 stones in the
-        // set, so 26 * 21 foliage points more; their two tiles shift the texture ids after them)
-        [TestCase(3, 12167, 1254, 944, 8393094259521600031UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // set, so 26 * 21 foliage points more; their two tiles shift the texture ids after them), and so are the mushrooms
+        // (27 of 14 quads, 16 of 30: 772 points more, three tiles)
+        [TestCase(3, 12167, 1254, 1716, 17317288641083490971UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -541,6 +542,34 @@ namespace Engine.Tests.EditMode{
             foreach (RawPoint p in BuildBlocks(registry, (int)MeshLayer.Foliage, light, (0, 0, 0, stem), (0, 1, 0, stem))){
                 Assert.IsTrue(p.Caustics, "a plant that ends in its liquid");
                 Assert.AreEqual(p.Y == bed ? 0xBBBBu : 0xDDDDu, p.E & 0xFFFF, "its own light");
+            }
+        }
+
+        /// <summary>
+        ///     Two voxels that only share the quarter turn per column are not one plant: a living branch coral in the top cell of
+        ///     the water keeps its own light and its caustics below a column's tip or a plant that lies on the water.
+        /// </summary>
+        [TestCase("PointedDripstoneTip")]
+        [TestCase("PointedBasaltTip")]
+        [TestCase("IcicleTip")]
+        [TestCase("LilyPad")]
+        public void BuildPoints_ACoralUnderAnotherTurnedVoxel_KeepsItsWaterLight(string above){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort coral = registry.InLiquidOf(registry.GetIdOrThrow("std:CoralBranchPink")), over = registry.GetIdOrThrow("std:" + above);
+            Voxel.VoxelDef[] defs = registry.GetVoxelGenData().VoxelRenderDefs.ToArray();
+            foreach (ushort id in new[]{ coral, over }){
+                Assert.IsTrue(defs[id].RandomRotation, $"{id} turns per column");
+                Assert.AreEqual(VoxelRandomOffset.None, defs[id].RandomOffset, $"{id} has no offset");
+            }
+
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, new (int, int, int, ushort)[]{ (0, 0, 0, 0xB000), (0, 1, 0, 0xD000) },
+                (0, 0, 0, coral), (0, 1, 0, over));
+            float bed = points.Min(p => p.Y);
+            Assert.AreEqual(60, points.Count(p => p.Y == bed), "the coral");
+            Assert.Greater(points.Count(p => p.Y > bed), 0, above);
+            foreach (RawPoint p in points){
+                Assert.AreEqual(p.Y == bed, p.Caustics, $"caustics {p.Y - bed} above the bed");
+                Assert.AreEqual(p.Y == bed ? 0xBBBBu : 0xDDDDu, p.E & 0xFFFF, $"sky light {p.Y - bed} above the bed");
             }
         }
 

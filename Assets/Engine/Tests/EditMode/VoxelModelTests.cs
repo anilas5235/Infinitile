@@ -40,6 +40,15 @@ namespace Engine.Tests.EditMode{
             return VoxelModel.Parse(json, "Test").Bake(warnings);
         }
 
+        /// <summary>
+        ///     The flags of a quad whose model asks for none: no ambient occlusion where normal, up and right all cut to zero
+        ///     (AD-379), else nothing.
+        /// </summary>
+        private static uint BakerFlags(in QuadDef q){
+            bool steps = math.any((int3)q.normal != 0) || math.any((int3)q.up != 0) || math.any((int3)q.right != 0);
+            return steps ? 0u : QuadFlags.NoAo;
+        }
+
         private static float3[] Corners(QuadDef q){
             return new[]{ q.position00, q.position01, q.position02, q.position03 };
         }
@@ -317,6 +326,220 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The models of Docs/Tools/solid_shapes.py: tapering boxes, each with its quads in a row (a mushroom's stem has
+        ///     four sides, its cap sides, underside and top; a shelf of the bracket fungus two boxes with two pairs of sides
+        ///     each and a front). Every face looks away from its box, shows the slot "body" and lies in the block. The
+        ///     mushrooms stand on the floor and turn per column; the shelves start on the wall behind them, without a gap.
+        /// </summary>
+        [TestCase("MushroomRed", true, new[]{ 4, 10 })]
+        [TestCase("MushroomBrown", true, new[]{ 4, 10 })]
+        [TestCase("MushroomTan", true, new[]{ 4, 6, 4, 6, 4, 6 })]
+        [TestCase("BracketFungus", false, new[]{ 9, 9, 9 })]
+        public void SolidModels_BakeToTaperingBoxes(string name, bool standing, int[] perBox){
+            List<BakedQuad> baked = BakeShipped(name);
+            Assert.AreEqual(standing, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
+            Assert.AreEqual(perBox.Sum(), baked.Count);
+            int first = 0;
+            for (int box = 0; box < perBox.Length; box++){
+                QuadDef[] quads = baked.Skip(first).Take(perBox[box]).Select(b => b.Quad).ToArray();
+                float3[][] corners = quads.Select(q => new[]{ q.position00, q.position01, q.position02, q.position03 }).ToArray();
+                float3 middle = corners.SelectMany(p => p).Aggregate((a, b) => a + b) / (4 * quads.Length);
+                for (int i = 0; i < quads.Length; i++){
+                    BakedQuad b = baked[first + i];
+                    Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                    Assert.AreEqual("body", b.Texture);
+                    Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
+                    AssertInBlock(corners[i]);
+                    Assert.Greater(math.dot(b.Quad.normal, corners[i].Aggregate((p, q) => p + q) / 4f - middle), 0f, $"box {box}, face {i} looks outwards");
+                }
+
+                if (!standing){
+                    foreach (float3[] side in corners.Take(4)) Assert.AreEqual(2, side.Count(p => math.abs(p.z) < 1e-5f), "the shelf starts on the wall");
+                    Assert.Greater(quads.Max(q => q.normal.z), 0.99f, "the front of the shelf");
+                }
+                else if (box % 2 == 0) Assert.AreEqual(8, corners.Sum(c => c.Count(p => p.y == 0f)), "the stem stands on the floor");
+                else{
+                    int under = Array.FindIndex(quads, q => q.normal.y < -0.99f);
+                    Assert.GreaterOrEqual(under, 0, "the underside of the cap");
+                    Assert.Greater(quads.Max(q => q.normal.y), 0.99f, "the top of the cap");
+                    float stemTop = baked.Skip(first - 4).Take(4).Max(q => q.Quad.position01.y > q.Quad.position02.y ? q.Quad.position01.y : q.Quad.position02.y);
+                    Assert.Greater(stemTop, corners[under][0].y, "the stem ends inside the cap");
+                }
+
+                first += perBox[box];
+            }
+        }
+
+        /// <summary>
+        ///     The standing corals of Docs/Tools/solid_shapes.py: every branch and every twig on it has four
+        ///     sides and an end face. The feet of the branches reach a little into the floor, everything else lies in the block, so no
+        ///     quarter turn takes a twig into a neighbour.
+        /// </summary>
+        [TestCase("CoralBranchPink", 4, 8)]
+        [TestCase("CoralBranchYellow", 4, 9)]
+        [TestCase("CoralBranchBlue", 4, 8)]
+        public void StandingCorals_BakeToForkedBranches(string name, int branches, int twigs){
+            const float intoTheFloor = 1.25f / 16f;
+            List<BakedQuad> baked = BakeShipped(name);
+            Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).RandomRotation);
+            Assert.AreEqual((branches + twigs) * 5, baked.Count);
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("body", b.Texture);
+                Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
+                foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                    Assert.IsTrue(math.all(p.xz >= 0f) && math.all(p.xz <= 1f), $"{p} in the column");
+                    Assert.IsTrue(p.y >= -intoTheFloor && p.y <= 1f, $"{p} between the floor and the top");
+                }
+            }
+
+            Assert.AreEqual(branches + twigs, baked.Count(b => b.Quad.normal.y > 0.35f && IsSquare(b.Quad)), "one end face each");
+        }
+
+        /// <summary>
+        ///     The coral fans of Docs/Tools/solid_shapes.py: closed boxes that stay in their block. Only the feet of the
+        ///     standing ones reach into the floor, and those of the wall ones end on the wall they grow out of.
+        /// </summary>
+        [TestCase("CoralFanPink", 45, 0)]
+        [TestCase("CoralFanYellow", 45, 0)]
+        [TestCase("CoralFanBlue", 35, 0)]
+        [TestCase("CoralWallFanPink", 45, 3)]
+        [TestCase("CoralWallFanYellow", 40, 8)]
+        [TestCase("CoralWallFanBlue", 44, 4)]
+        public void CoralFans_BakeToSolidsInTheirBlock(string name, int quads, int onTheWall){
+            const float intoTheFloor = 1.5f / 16f, tolerance = 1e-4f;
+            bool wall = name.Contains("Wall");
+            List<BakedQuad> baked = BakeShipped(name);
+            VoxelModel model = VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name);
+            Assert.AreEqual(!wall, model.RandomRotation);
+            Assert.AreEqual(quads, baked.Count);
+            int feet = 0;
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual("body", b.Texture);
+                Assert.AreEqual(BakerFlags(b.Quad), b.Quad.flags, "only the no-AO bit, and only where the baker sets it");
+                int onWall = 0;
+                foreach (float3 p in Corners(b.Quad)){
+                    Assert.IsTrue(math.all(p.xz >= -tolerance) && math.all(p.xz <= 1f + tolerance), $"{p} in the column");
+                    Assert.IsTrue(p.y >= (wall ? 0f : -intoTheFloor) && p.y <= 1f, $"{p} between the floor and the top");
+                    if (math.abs(p.z) < tolerance) onWall++;
+                }
+
+                // A side of a part that grows out of the wall has its whole lower edge there; a corner alone would leave a gap
+                if (wall) Assert.IsTrue(onWall is 0 or 2, $"{onWall} corners of a side on the wall");
+                if (onWall == 2) feet++;
+            }
+
+            // Four sides of every arm, panel or leaf; only the twigs of the forked one grow out of an arm instead
+            if (wall) Assert.AreEqual(4 * onTheWall, feet, "sides that start on the wall");
+        }
+
+        /// <summary>
+        ///     The pieces of the pointed rock columns of Docs/Tools/solid_shapes.py: rings of leaning sides, open at both
+        ///     ends, that fill the height of the block so the next piece continues them. All turn alike in a column.
+        /// </summary>
+        [TestCase("PointedDripstone", 8, 8, 8, 8)]
+        [TestCase("PointedBasalt", 8, 8, 8, 8)]
+        [TestCase("Icicle", 10, 10, 10, 6)]
+        public void RockColumns_BakeToPiecesOfOneHeight(string name, int foot, int middle, int neck, int tip){
+            const float tolerance = 1e-4f;
+            foreach ((string piece, int quads) in new[]{ ("Base", foot), ("", middle), ("Frustum", neck), ("Tip", tip) }){
+                List<BakedQuad> baked = BakeShipped(name + piece);
+                Assert.IsTrue(VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name + piece).text, name).RandomRotation);
+                Assert.AreEqual(quads, baked.Count, piece);
+                float low = 1f, high = 0f;
+                foreach (BakedQuad b in baked){
+                    Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                    Assert.AreEqual("body", b.Texture);
+                    foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                        Assert.IsTrue(math.all(p >= -tolerance) && math.all(p <= 1f + tolerance), $"{piece}: {p} in the block");
+                        low = math.min(low, p.y);
+                        high = math.max(high, p.y);
+                    }
+                }
+
+                Assert.AreEqual(0f, low, tolerance, piece);
+                Assert.AreEqual(1f, high, tolerance, piece);
+            }
+        }
+
+        /// <summary>
+        ///     Two pieces of a column that can stand on each other share their outline: the edges at the foot of the upper
+        ///     one are those at the head of the lower one, so no slit shows between them. The icicle's neck has only six of
+        ///     its ten sides at its head, because the second cone ends inside it.
+        /// </summary>
+        [Test]
+        public void RockColumns_PiecesMeetInOneOutline(
+            [Values("PointedDripstone", "PointedBasalt", "Icicle")] string name,
+            [Values("Base>", "Base>Frustum", ">", ">Frustum", "Frustum>Tip")] string pair){
+            string[] pieces = pair.Split('>');
+            List<(float3 a, float3 b)> head = Edges(BakeShipped(name + pieces[0]), 1f), foot = Edges(BakeShipped(name + pieces[1]), 0f);
+            int sides = name == "Icicle" ? pieces[0] == "Frustum" ? 6 : 10 : 4;
+            Assert.AreEqual(sides, head.Count, "sides that end at the top of the lower piece");
+            Assert.AreEqual(sides, foot.Count, "sides that start at the bottom of the upper piece");
+            foreach ((float3 a, float3 b) in foot)
+                Assert.AreEqual(1, head.Count(e => Same(e.a, a) && Same(e.b, b) || Same(e.a, b) && Same(e.b, a)), $"the edge {a} to {b}");
+            return;
+
+            static bool Same(float3 p, float3 q) => math.distance(p.xz, q.xz) < 1e-3f;
+
+            // The edges of the sides that lie at a height of the block
+            static List<(float3, float3)> Edges(List<BakedQuad> quads, float height) => quads
+                .Select(q => Corners(q.Quad).Where(p => math.abs(p.y - height) < 1e-4f).ToArray())
+                .Where(e => e.Length == 2).Select(e => (e[0], e[1])).ToList();
+        }
+
+        private static bool IsSquare(QuadDef q) =>
+            math.abs(math.distance(q.position00, q.position01) - math.distance(q.position00, q.position02)) < 1e-3f;
+
+        /// <summary>
+        ///     The voxels of these models draw a tile of their own and keep the flat sprite as their inventory icon.
+        /// </summary>
+        [TestCase("MushroomRed", "mushroom_red")]
+        [TestCase("MushroomBrown", "mushroom_brown")]
+        [TestCase("MushroomTan", "mushroom_tan")]
+        [TestCase("BracketFungus", "bracket_fungus")]
+        [TestCase("CoralBranchPink", "coral_branch_pink")]
+        [TestCase("CoralBranchYellow", "coral_branch_yellow")]
+        [TestCase("CoralBranchBlue", "coral_branch_blue")]
+        [TestCase("CoralBranchDeadPink", "coral_branch_dead_pink")]
+        [TestCase("CoralBranchDeadYellow", "coral_branch_dead_yellow")]
+        [TestCase("CoralBranchDeadBlue", "coral_branch_dead_blue")]
+        [TestCase("CoralFanPink", "coral_fan_pink")]
+        [TestCase("CoralFanYellow", "coral_fan_yellow")]
+        [TestCase("CoralFanBlue", "coral_fan_blue")]
+        [TestCase("CoralFanDeadPink", "coral_fan_dead_pink")]
+        [TestCase("CoralFanDeadYellow", "coral_fan_dead_yellow")]
+        [TestCase("CoralFanDeadBlue", "coral_fan_dead_blue")]
+        [TestCase("CoralWallFanPink", "coral_fan_pink", "coral_wall_fan_pink_body")]
+        [TestCase("CoralWallFanYellow", "coral_fan_yellow", "coral_wall_fan_yellow_body")]
+        [TestCase("CoralWallFanBlue", "coral_fan_blue", "coral_wall_fan_blue_body")]
+        [TestCase("CoralWallFanDeadPink", "coral_fan_dead_pink", "coral_wall_fan_dead_pink_body")]
+        [TestCase("CoralWallFanDeadYellow", "coral_fan_dead_yellow", "coral_wall_fan_dead_yellow_body")]
+        [TestCase("CoralWallFanDeadBlue", "coral_fan_dead_blue", "coral_wall_fan_dead_blue_body")]
+        [TestCase("PointedDripstoneBase", "pointed_dripstone_base")]
+        [TestCase("PointedDripstone", "pointed_dripstone")]
+        [TestCase("PointedDripstoneFrustum", "pointed_dripstone_frustum")]
+        [TestCase("PointedDripstoneTip", "pointed_dripstone_tip")]
+        [TestCase("PointedBasaltBase", "pointed_basalt_base")]
+        [TestCase("PointedBasalt", "pointed_basalt")]
+        [TestCase("PointedBasaltFrustum", "pointed_basalt_frustum")]
+        [TestCase("PointedBasaltTip", "pointed_basalt_tip")]
+        [TestCase("IcicleBase", "icicle_base")]
+        [TestCase("Icicle", "icicle")]
+        [TestCase("IcicleFrustum", "icicle_frustum")]
+        [TestCase("IcicleTip", "icicle_tip")]
+        public void SolidModelVoxels_UseTheModelAndKeepTheirIcon(string name, string icon, string body = null){
+            Voxel voxel = Resources.Load<Voxel>("VoxelDataPackages/Standard/Foliage/" + name);
+            Assert.IsNotNull(voxel);
+            Assert.AreEqual(name.Replace("Dead", ""), voxel.model.name, "a dead coral has the shape of the living one");
+            Assert.AreEqual(icon, voxel.GetDisplayTexture(QuadDrawCondition.Forward).name);
+            Assert.AreEqual(body ?? icon + "_body", voxel.TextureFor("body", QuadDrawCondition.Up).name);
+            Assert.AreEqual(MeshLayer.Foliage, voxel.meshLayer);
+            Assert.IsFalse(voxel.collision);
+        }
+
+        /// <summary>
         ///     A box with a <c>top</c>: its sides lean to that rectangle, and a side shows the part of its UV rectangle
         ///     inside its own leaning edges (nothing is squeezed into the narrow end).
         /// </summary>
@@ -551,7 +774,7 @@ namespace Engine.Tests.EditMode{
         }
 
         private static void AssertInBlock(IEnumerable<float3> corners){
-            foreach (float3 q in corners) Assert.IsTrue(math.all(q >= 0f) && math.all(q <= 1f), $"corner {q} in the block");
+            foreach (float3 q in corners) Assert.IsTrue(math.all(q >= -1e-5f) && math.all(q <= 1f + 1e-5f), $"corner {q} in the block");
         }
 
         private static List<BakedQuad> BakeShipped(string name){

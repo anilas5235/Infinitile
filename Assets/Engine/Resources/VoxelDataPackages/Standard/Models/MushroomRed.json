@@ -1,0 +1,35 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: tapering boxes on the block floor, each box narrowed or shifted to its top.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [6.625, 0, 6.625], "to": [9.375, 6.6, 9.375],
+      "faces": {
+        "south": {"uv": [4.236, 11.428, 2.718, 12.946], "texture": "#body"},
+        "north": {"uv": [2.718, 11.428, 4.236, 12.946], "texture": "#body"},
+        "west": {"uv": [2.118, 11.428, 0.6, 12.946], "texture": "#body"},
+        "east": {"uv": [0.6, 11.428, 2.118, 12.946], "texture": "#body"}
+      }
+    },
+    {
+      "from": [3, 5.6, 3], "to": [13, 6.9, 13], "top": [2.7, 2.7, 13.3, 13.3],
+      "faces": {
+        "down": {"uv": [14.632, 6.014, 10.952, 9.694], "texture": "#body"},
+        "south": {"uv": [14.262, 11.428, 10.849, 12.41], "texture": "#body"},
+        "north": {"uv": [10.849, 11.428, 14.262, 12.41], "texture": "#body"},
+        "west": {"uv": [10.249, 11.428, 6.836, 12.41], "texture": "#body"},
+        "east": {"uv": [6.836, 11.428, 10.249, 12.41], "texture": "#body"}
+      }
+    },
+    {
+      "from": [2.7, 6.9, 2.7], "to": [13.3, 11.6, 13.3], "top": [5, 5, 11, 11],
+      "faces": {
+        "up": {"uv": [10.952, 0.6, 15.368, 5.016], "texture": "#body"},
+        "south": {"uv": [10.352, 6.014, 0.6, 10.828], "texture": "#body"},
+        "north": {"uv": [0.6, 6.014, 10.352, 10.828], "texture": "#body"},
+        "west": {"uv": [10.352, 0.6, 0.6, 5.414], "texture": "#body"},
+        "east": {"uv": [0.6, 0.6, 10.352, 5.414], "texture": "#body"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "comment": "Written by Docs/Tools/solid_shapes.py: a piece of a rock column on the block floor, each box narrowed or shifted to its top.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [7.376, 0, 6.2], "to": [9.224, 16, 9.4], "top": [7.797, 8.195, 7.803, 8.205],
+      "faces": {
+        "south": {"uv": [2.281, 0.6, 0.6, 15.273], "texture": "#body"},
+        "north": {"uv": [0.6, 0.6, 2.281, 15.273], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.399, 0, 6.56], "to": [9.247, 16, 9.76], "top": [7.724, 7.922, 7.73, 7.932],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "south": {"uv": [4.562, 0.6, 2.881, 15.213], "texture": "#body"},
+        "north": {"uv": [2.881, 0.6, 4.562, 15.213], "texture": "#body"}
+      }
+    },
+    {
+      "from": [7.099, 0, 6.76], "to": [8.947, 16, 9.96], "top": [7.924, 7.722, 7.93, 7.732],
+      "rotation": [
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60},
+        {"origin": [8, 0, 8], "axis": "y", "angle": 60}
+      ],
+      "faces": {
+        "south": {"uv": [6.843, 0.6, 5.162, 15.186], "texture": "#body"},
+        "north": {"uv": [5.162, 0.6, 6.843, 15.186], "texture": "#body"}
+      }
+    }
+  ]
+}

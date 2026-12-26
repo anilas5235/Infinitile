@@ -28,7 +28,7 @@ MonoBehaviour:
     saturation: 0
     enableFog: 0
     fogDensity: 0.01
-  model: {fileID: 4900000, guid: 27b2e585bc6055d41aa94a9679f07c4d, type: 3}
+  model: {fileID: 4900000, guid: ba6778a3a8d95a5cb2dff22d81ac8153, type: 3}
   top: {fileID: 2800000, guid: f75ad4cbb6cafe046861f9671f225a12, type: 3}
   bottom: {fileID: 2800000, guid: 4defb2e3e81d73c4fb50b28143077e8f, type: 3}
   front: {fileID: 0}
@@ -37,4 +37,7 @@ MonoBehaviour:
   left: {fileID: 0}
   side: {fileID: 2800000, guid: 01c57e2b15ccc9c44b82dd86de44e2ca, type: 3}
   all: {fileID: 2800000, guid: 8381fcc9000944b7a5d4e2bd8134877e, type: 3}
+  textureSlots:
+  - name: body
+    texture: {fileID: 2800000, guid: 172c7325cf7f59299268390babcb09bd, type: 3}
   collision: 0
