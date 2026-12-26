@@ -109,17 +109,20 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The same where cave_density has no instruction to watch: the output is one interpolated node (a marker), or
-        ///     a min reads a marker directly (the first tunnel option of DEC-143). Runs on the interpreter.
+        ///     a min reads a marker directly (the first tunnel option of DEC-143). In cave_zero the density of every cave
+        ///     voxel is exactly 0, which still carves. Runs on the interpreter.
         /// </summary>
         [TestCase("tunnels_whole")]
         [TestCase("cave_mixed")]
+        [TestCase("cave_zero")]
         public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
             const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
                                  "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_b\" } } }, \"b\": 0.182 } },";
             const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
+            const string zero = "\"cave_zero\": { \"op\": \"max\", \"a\": \"tunnels_whole\", \"b\": 0 },";
             string json = ShippedNoiseGraph.LoadJson();
             Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
-            json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
+            json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed + " " + zero)
                 .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
             GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
