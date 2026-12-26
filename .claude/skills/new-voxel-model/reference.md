@@ -12,27 +12,32 @@ Details for [SKILL.md](SKILL.md). Paths are relative to the repo root.
 | Texture lookup and face shade | `voxel_tex_uv`, `sharp_texel_uv`, `face_shade` in `VoxelShaderCommon.hlsl`; the cut-off is in `CutoutVoxel.shader` |
 | Bounds a model must stay in | `PageBounds.FromPartition`, `VoxelRenderConstants.PlantOffsetMax` and `PlantOffsetDownMax` |
 | How a model is aimed at | `VoxelTargetShapes.cs` |
-| Owner's picks and rejected looks | `Docs/Decisions.html`, area "Voxels" (crystals DEC-1012…1018) |
+| Owner's picks and rejected looks | `Docs/Decisions.html`, area "Voxels" (crystals DEC-1012…1018, stones 1095…1097, mushrooms to rock columns 1098…1104 and 1115…1118, coral fans 1119…1121, tall reeds 1108) |
+| Why the most quads in one voxel set the build time | "Cost of a quad" in `MeshAndRenderPipeline.md`, DEC-1123 |
 
-## The parts marked [new]
+## Building blocks in the shape tools
 
-They come from three branches that were open when this was written (2026-12-25). Look first whether your checkout has them:
+A new shape in `solid_shapes.py` needs all of these; the second and third are missed in silence:
+1. the layout in `LAYOUTS`,
+2. its tile name in `TILES`, or no tile is drawn,
+3. its name in `TURNED`, if it turns per column,
+4. a branch for its kind in `colour()`: an unknown kind is painted as a mushroom cap and stops with a `KeyError`,
+5. where some of its faces are plain, a line in `scale_of()`.
 
-```bash
-git grep -n 'CheckKeys(' -- '*VoxelModel.cs'     # the keys this checkout reads
-ls Docs/Tools/solid_shapes.py; grep -n 'class Stone' Docs/Tools/box_shapes.py
-```
+`CORALS`, `FANS` and `COLUMNS` are only for new members of those families: their colours come from the name.
 
-If a part is missing, merge origin/master, or see whether its PR is still open. If master differs from this table, master
-is right: correct the table.
+| Block | Makes |
+|---|---|
+| `Solid`, `box` | a stack of rectangular levels joined by leaning sides, standing or out of the wall (`axis='z'`); `first`, `last`: its end faces |
+| `_stem`, `_cap`, `_shelf` | mushrooms, bracket fungus |
+| `_fork`, `_branch` | a leaning branch with twigs |
+| `_Plane.part`, `_sea`, `_ribs`, `_lobe`, `_cup` | flat parts on a leaning plane: a forked sea fan, a ribbed fan, a leaf, a part of a funnel |
+| `_ring` | a ring of 4 or 6 sides whose size and middle change with the height (rock columns) |
+| `_rooted` | moves the start of every branch to where its neighbour (a kind in `STEMS`), the floor or the wall hides it best; stops on an open far end, not on a start that still pokes out. Solids of two levels only |
+| `_walled` | moves the feet of a wall shape behind the wall, for `cut_at_wall` |
+| `scale_of` | which plain faces get less room in the tile |
 
-| Part | What it does | Comes from |
-|---|---|---|
-| `top` on an element: `[x1, z1, x2, z2]` | the rectangle of the box's upper end; not for planes; the box's own footprint counts as none | PR #249 (DEC-1095, DEC-1096) |
-| `Stone` in `box_shapes.py`, model `LooseStones` | stones made of bands with `top` | PR #249 |
-| `Docs/Tools/solid_shapes.py`, models of mushrooms, bracket fungus, corals, rock columns | bodies of levels joined by leaning sides | `claude/solid-shapes-a60b33` (DEC-1098…1104, DEC-1115…1117) |
-| `pick_in_block` on the model | the player aims at the voxel only up to its block's top | `claude/reeds-above-water-eba14c` (DEC-1108) |
-| `Voxel.inLiquidModel` | a model of its own for the voxel's in-water form | same branch |
+`box_shapes.py`: `Box`, `Point` and `Stone`, in `LAYOUTS` and `STONES`.
 
 ## Wiring a model to a voxel
 
@@ -92,19 +97,24 @@ A small body is a few pixels big at 30 blocks, so 0.4 to 0.6 texel has been enou
 ## check_model_uvs.py
 
 ```bash
-python .claude/skills/new-voxel-model/check_model_uvs.py .                       # all models, about 15 s
+python .claude/skills/new-voxel-model/check_model_uvs.py .                       # all models, under half a minute
 python .claude/skills/new-voxel-model/check_model_uvs.py . Torch --tiles "$SCRATCH/tiles"    # tiles of the committed names
 python .claude/skills/new-voxel-model/check_model_uvs.py . --model a.json --tile body=a.png --tile tip=b.png
 ```
 
-It knows only the keys that the checkout's `VoxelModel.cs` reads, so `top` is an error where the engine would reject it. Its
-bake gave the same corners and UVs as `quads()` of `box_shapes.py` and `solid_shapes.py` for 26 models.
+It knows only the keys that the checkout's `VoxelModel.cs` reads. Its bake gives the same corners and UVs as `quads()` of the two
+shape tools for all 25 models of `solid_shapes.py`, the sea pickles, the sponge, the tube worm and the stones. Two known
+differences: `quads()` does not cut at the wall, and `stone_quads()` ends the feet at the floor.
 
 What shipped models print, so that you can tell news from old news:
 - `on the pixel`: sea pickles, tube worms, torch, sponge, gypsum cluster.
 - `bleed` from mip 1 on: tube worms, sea pickle tops and the torch's top, whose tips start right on the body.
-- `bleed` on single faces at the wall: amethyst, celestine and citrine clusters.
-- `out`: fans and two-block crosses reach past the page bounds (known), the lily pad lies a texel under its block.
+- `bleed` on single faces at the wall: amethyst, celestine and citrine clusters; celestine also at its tips (mip 3).
+- `bleed` at mip 3 alone: single faces of the mushrooms, bracket fungus, mossy stones, living pink and blue fans and the living yellow branch
+  coral.
+- `out`: two-block crosses and the reeds' straps reach past the page bounds (known; a tip can vanish at the screen's edge), feet of
+  stones, corals and fans in the floor, the tube worm all round, the lily pad a texel under its block.
+- `unused`: `Fan`, `WallFan`, `CrossTurned` have no voxel any more.
 
 ## Compare the bake without an Editor
 
@@ -128,10 +138,8 @@ that.
 
 ## Evidence
 
-- PRs: #147 (format, DEC-650…659), #148 (sea pickles, sponge), #228 (tube worm), #234 (gypsum cluster), #235 (geode clusters,
-  `cut_at_wall`), #249 (loose stones, `top`).
-- Memories: `voxel-models-2026-12-09`, `geode-crystal-clusters-2026-12-23`, `gypsum-crystal-voxels-2026-12-23`,
-  `tube-worm-voxel-2026-12-22`, `coral-redesign-2026-12-07`, `ocean-voxels-2026-12-09`.
-- The marks **[one]** stand for the answers of single sessions: loose stones (jagged edges, blind look, console bake), reeds
-  (joints, ambient occlusion, plane distance), hanging roots (mirror effect, remap proof). When a second voxel confirms or
+- The DEC rows above name the picks and the numbers; the memories `geode-crystal-clusters`, `loose-stones`, `solid-plants`,
+  `reeds-above-water` and `fast-point-build` hold what each session learned.
+- The marks **[one]** stand for the answers of single sessions: loose stones (blind look, console bake), reeds
+  (plane distance), hanging roots (mirror effect, remap proof). When a second voxel confirms or
   refutes one, change the mark.
