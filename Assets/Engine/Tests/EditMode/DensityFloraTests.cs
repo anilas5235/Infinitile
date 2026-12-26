@@ -166,8 +166,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The rolls the chunk's columns share pick the rule each column picks by itself, for every biome, at the shore and away from it, for
-        ///     its own roll and for rolls close to the bounds; and no roll past a bound picks what the bound rules out. Also with rules so
-        ///     dense that a column's probabilities pass 1 and are scaled down, which no shipped biome has.
+        ///     its own roll and for rolls close to the bounds; and no roll past a bound picks what the bound rules out. Also with denser
+        ///     rules, whose probabilities pass 1 and are scaled down far more often.
         /// </summary>
         [Test]
         public void Rolls_PickWhatTheColumnPicksAlone([Values(1f, 8f)] float denser){
