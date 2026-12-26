@@ -151,6 +151,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>The cave biomes of the chunk's cells and the ring around it (<see cref="CaveBiomes.PaddedIndex" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
         public NativeArray<byte> CaveBiomeCells;
 
+        /// <summary>The blocks' states (<see cref="DensityChunkBuffers.BlockState" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
+        public NativeArray<byte> BlockState;
+
         /// <summary>[0]: the air layer the run returned.</summary>
         public NativeArray<int> AirFrom;
 
@@ -188,6 +191,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             if (Passes >= DensityChunk.PassTerrain){
                 if (CaveBiomeCells.IsCreated) UnsafeUtility.MemCpy(CaveBiomeCells.GetUnsafePtr(), b.CaveBiomes, CaveBiomes.PaddedCells);
+                if (BlockState.IsCreated) UnsafeUtility.MemCpy(BlockState.GetUnsafePtr(), b.BlockState, BlockState.Length);
                 UnsafeUtility.MemCpy(Solid.GetUnsafePtr(), b.Solid, DensityLayout.Voxels);
                 UnsafeUtility.MemCpy(Heightmap.GetUnsafePtr(), b.Heightmap, DensityLayout.Columns * sizeof(short));
             }

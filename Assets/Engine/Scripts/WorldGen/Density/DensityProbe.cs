@@ -95,6 +95,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The cave biomes of the chunk's cells and the ring around it (from <see cref="DensityChunk.PassTerrain" />).</summary>
         public NativeArray<byte> CaveBiomeCells;
 
+        /// <summary>The blocks' states (<see cref="DensityChunkBuffers.BlockState" />, from <see cref="DensityChunk.PassTerrain" />).</summary>
+        public NativeArray<byte> BlockState;
+
         /// <summary>The cave biome of world cell <paramref name="cell" /> (blocks / 8), which lies in the chunk or one cell beside it.</summary>
         public CaveBiome CaveBiomeOf(int3 cell){
             return (CaveBiome)CaveBiomeCells[CaveBiomes.PaddedIndex(cell.x - (Origin.x >> 3), cell.y, cell.z - (Origin.y >> 3))];
@@ -160,6 +163,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (Seam.IsCreated) Seam.Dispose();
             if (AirFromStore.IsCreated) AirFromStore.Dispose();
             if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
+            if (BlockState.IsCreated) BlockState.Dispose();
         }
     }
 
@@ -256,6 +260,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 FeatureCounts = new NativeArray<int>(1, Allocator.TempJob),
                 AirFromStore = new NativeArray<int>(1, Allocator.TempJob),
                 CaveBiomeCells = new NativeArray<byte>(CaveBiomes.PaddedCells, Allocator.TempJob),
+                BlockState = new NativeArray<byte>(DensityLayout.CellColumns * DensityLayout.CellColumns * DensityLayout.BlocksPerColumn, Allocator.TempJob),
                 FloraRule = new NativeArray<int>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
                 FloraAnchor = new NativeArray<byte>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
                 FloraTop = new NativeArray<short>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
@@ -303,6 +308,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 FeatureCounts = result.FeatureCounts,
                 AirFrom = result.AirFromStore,
                 CaveBiomeCells = result.CaveBiomeCells,
+                BlockState = result.BlockState,
                 FloraRule = result.FloraRule,
                 FloraAnchor = result.FloraAnchor,
                 FloraTop = result.FloraTop,
