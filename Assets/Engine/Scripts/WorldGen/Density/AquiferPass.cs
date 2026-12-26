@@ -255,10 +255,10 @@ namespace Engine.Scripts.WorldGen.Density{
                                  && (bz == 0 || state[-columns * Blocks] == 1) && (bz == columns - 1 || state[columns * Blocks] == 1);
         }
 
-        /// <summary>Whether the halo is closed (<see cref="ClosedHalo" />) on every side where block (bx, k, bz) touches it, or lies above <see cref="Context.MaxLevel" />.</summary>
-        private static bool ClosedBorder(in DensityTerrainGraph terrain, int bx, int k, int bz, in Context ctx, ref DensityChunkBuffers b){
+        /// <summary>Whether the halo is closed (<see cref="ClosedHalo" />) on every side where block (bx, k, bz) touches it, or starts at or above <paramref name="maxLevel" />.</summary>
+        internal static bool ClosedBorder(in DensityTerrainGraph terrain, int bx, int k, int bz, int maxLevel, ref DensityChunkBuffers b){
             const int columns = DensityLayout.CellColumns;
-            return k * DensityLayout.BlockHeight >= ctx.MaxLevel ||
+            return k * DensityLayout.BlockHeight >= maxLevel ||
                    (bx != 0 || ClosedHalo(terrain, 0, bz, -1, bz, k, ref b)) && (bx != columns - 1 || ClosedHalo(terrain, 1, bz, columns, bz, k, ref b)) &&
                    (bz != 0 || ClosedHalo(terrain, 2, bx, bx, -1, k, ref b)) && (bz != columns - 1 || ClosedHalo(terrain, 3, bx, bx, columns, k, ref b));
         }
@@ -273,7 +273,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private static bool Quiet(in DensityTerrainGraph terrain, int bx, int k, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             int y0 = k * DensityLayout.BlockHeight, yFrom = math.max(y0, ctx.LavaLevel + 1), yTop = y0 + DensityLayout.BlockHeight - 1;
             bool dry = y0 >= ctx.LavaTop, rock = RockAround(b.BlockState, bx, k, bz, ctx.MaxLevel);
-            if (dry && rock && ClosedBorder(terrain, bx, k, bz, ctx, ref b)) return true;
+            if (dry && rock && ClosedBorder(terrain, bx, k, bz, ctx.MaxLevel, ref b)) return true;
             bool any = false, west = false, east = false, south = false, north = false, top = false;
             for (int lx = 0; lx < 4; lx++)
             for (int lz = 0; lz < 4; lz++){
