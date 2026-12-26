@@ -301,6 +301,8 @@ namespace Engine.Tests.Performance{
                 p6.Add(d.DeepOre);
             }
 
+            foreach (ushort lime in _game.Caves.LimeOre) p6.Add(lime);
+
             foreach (LargeVeinDef v in new[]{ _game.Caves.VeinPositive, _game.Caves.VeinNegative }){
                 p6.Add(v.Ore);
                 p6.Add(v.DeepOre);

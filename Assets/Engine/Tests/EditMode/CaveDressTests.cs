@@ -68,6 +68,9 @@ namespace Engine.Tests.EditMode{
                 if (o.DeepOre != 0) _ores.Add(o.DeepOre);
             }
 
+            foreach (ushort lime in c.LimeOre)
+                if (lime != 0) _ores.Add(lime);
+
             // The veins' raw blocks come after the swaps like the ores; the ore rules also place blobs of rock (tuff,
             // gravel, diorite and the like), which are no ores for the count.
             _realOres = new HashSet<ushort>();

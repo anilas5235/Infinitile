@@ -1993,6 +1993,34 @@ MonoBehaviour:
     DeepRockHosts:
     - {fileID: 11400000, guid: 3cc8a77dadc44a559516e145348eb22f, type: 2}
     - {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+    LimeRocks:
+    - {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
+    - {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
+    - {fileID: 11400000, guid: 5f1713228b9846d8a68632974b37fc82, type: 2}
+    - {fileID: 11400000, guid: 6c3d1711202445aea65646e4f9496b26, type: 2}
+    LimeOres:
+    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      LimeOre: {fileID: 11400000, guid: d8f40a761c824267bd3e49eb3617fc8b, type: 2}
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      LimeOre: {fileID: 11400000, guid: c19a96de599342978694b3000d0f6def, type: 2}
+    - Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
+      LimeOre: {fileID: 11400000, guid: 98126e3855da4d0b8577546b8717a11a, type: 2}
+    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      LimeOre: {fileID: 11400000, guid: 43cc3772bc064015bfe04da47a7b665a, type: 2}
+    - Ore: {fileID: 11400000, guid: 0690ee3ac77bf394fa1f396e1e4f62b3, type: 2}
+      LimeOre: {fileID: 11400000, guid: 068f88787d79445db8639604da28abaa, type: 2}
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      LimeOre: {fileID: 11400000, guid: f4baa67a209f4110856f36d7412ed70a, type: 2}
+    - Ore: {fileID: 11400000, guid: 5b43148894bf475b8b01243da16fd05f, type: 2}
+      LimeOre: {fileID: 11400000, guid: a6b0abdfa5344865b6ba2872e8ad0de8, type: 2}
+    - Ore: {fileID: 11400000, guid: c73f088e2e77402f8d5e93ec3cdfa87e, type: 2}
+      LimeOre: {fileID: 11400000, guid: e21752568151419b8858e07c83a150ab, type: 2}
+    - Ore: {fileID: 11400000, guid: bfb81ac8385b49e5b05d16f3dffd5e18, type: 2}
+      LimeOre: {fileID: 11400000, guid: 8f5394b04b9f474dba48d255a8bd728c, type: 2}
+    - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
+      LimeOre: {fileID: 11400000, guid: 423dace09f8e44429678c5f52fbd59cd, type: 2}
+    - Ore: {fileID: 11400000, guid: 5d04e55e9e4942a29c023dff42da2931, type: 2}
+      LimeOre: {fileID: 11400000, guid: f337dd322be647f6a54791c69826cb90, type: 2}
     OreRegions:
     - Name: Coal
       Wavelength: 1024

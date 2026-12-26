@@ -69,6 +69,9 @@ namespace Engine.Editor.WorldGen{
                 if (caves.Ores[r].DeepOre != 0) ores.Add(caves.Ores[r].DeepOre);
             }
 
+            foreach (ushort lime in caves.LimeOre)
+                if (lime != 0) ores.Add(lime);
+
             bool Rock(ushort v){
                 return ruleVoxels.Contains(v) || (v < caves.HostClass.Length && caves.HostClass[v] == CaveConfig.RockHost);
             }

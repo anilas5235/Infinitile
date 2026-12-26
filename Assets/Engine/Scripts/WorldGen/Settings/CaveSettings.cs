@@ -487,6 +487,13 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "deposits of mode AnyRock replace it too.")]
         public List<Voxel> DeepRockHosts = new();
 
+        [Tooltip("Pale rock whose ores take their limestone version (LimeOres), at every height: limestone, and the calcite, flowstone and " +
+                 "dripstone of the karst caves. One that is no RockHost takes only these ores, where the caves' rock lenses put it. Density generator only.")]
+        public List<Voxel> LimeRocks = new();
+
+        [Tooltip("The limestone version of each ore. The deep variant of the ore (DeepOre of its rules) takes the same one.")]
+        public List<LimeOreRow> LimeOres = new();
+
         [Tooltip("Ore regions: slow 2D noises that make a DensityOres rule richer in some land and poorer in other land, the world " +
                  "total unchanged. A rule names its row in Region; rules naming the same row vary together. Density generator only.")]
         public List<OreRegion> OreRegions = new();
@@ -739,6 +746,15 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
             }
         }
+    }
+
+    /// <summary>An ore and its version in pale rock.</summary>
+    [Serializable]
+    public class LimeOreRow{
+        public Voxel Ore;
+
+        [Tooltip("The ore's voxel in the LimeRocks.")]
+        public Voxel LimeOre;
     }
 
     /// <summary>One side of the large ore veins: its ore (and deep ore in deep rock), the filler rock and the y range.</summary>

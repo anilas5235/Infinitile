@@ -456,8 +456,46 @@ namespace Engine.Scripts.WorldGen.Settings{
             foreach ((ushort id, byte kind) in hosts)
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
+            BuildLime(s, density, voxelId, hostClass, allocator, ref caves);
             BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
             BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref caves);
+        }
+
+        /// <summary>
+        ///     The pale rocks and the limestone versions of the ores (<see cref="CaveConfig.LimeRock" />, <see cref="CaveConfig.LimeOre" />).
+        ///     The deep ore of a rule or a large vein takes the version of its ore. Without a version for any ore the rocks stay empty.
+        /// </summary>
+        private static void BuildLime(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass, Allocator allocator,
+            ref CaveConfig caves){
+            Dictionary<ushort, ushort> ores = new();
+            if (density && s.LimeOres != null)
+                foreach (LimeOreRow row in s.LimeOres){
+                    ushort ore = row != null ? Id(row.Ore, voxelId) : (ushort)0, lime = row != null ? Id(row.LimeOre, voxelId) : (ushort)0;
+                    if (ore != 0 && lime != 0) ores[ore] = lime;
+                }
+
+            void Deep(ushort ore, ushort deepOre){
+                if (deepOre != 0 && ores.TryGetValue(ore, out ushort lime)) ores[deepOre] = lime;
+            }
+
+            foreach (OreRuleDef rule in caves.Ores) Deep(rule.Ore, rule.DeepOre);
+            foreach (LargeVeinDef vein in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }) Deep(vein.Ore, vein.DeepOre);
+            Dictionary<ushort, byte> rocks = new();
+            if (ores.Count > 0 && s.LimeRocks != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in s.LimeRocks){
+                    ushort id = Id(v, voxelId);
+                    if (id != 0) rocks[id] = id < hostClass.Length && hostClass[id] != 0 ? CaveConfig.LimeHost : CaveConfig.LimeLens;
+                }
+
+            int rockLength = 1, oreLength = 1;
+            foreach (ushort id in rocks.Keys) rockLength = math.max(rockLength, id + 1);
+            foreach (ushort id in ores.Keys) oreLength = math.max(oreLength, id + 1);
+            byte[] limeRock = new byte[rockLength];
+            ushort[] limeOre = new ushort[oreLength];
+            foreach (KeyValuePair<ushort, byte> e in rocks) limeRock[e.Key] = e.Value;
+            foreach (KeyValuePair<ushort, ushort> e in ores) limeOre[e.Key] = e.Value;
+            caves.LimeRock = new NativeArray<byte>(limeRock, allocator);
+            caves.LimeOre = new NativeArray<ushort>(limeOre, allocator);
         }
 
         /// <summary>The forms of the crystal clusters (<see cref="CaveConfig.Clusters" />): each geode crystal's own kind, then the crystal caves'.</summary>
@@ -586,6 +624,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 Add(o.Ore, every | CaveDecorConfig.Host);
                 Add(o.DeepOre, every | CaveDecorConfig.Host);
             }
+
+            foreach (ushort lime in caves.LimeOre) Add(lime, every | CaveDecorConfig.Host);
 
             foreach (CaveDressDef r in caves.DressRows)
                 Add(r.Voxel, 1 << r.Biome | (r.Biome == (byte)CaveBiome.Volcanic && r.NearVent == 0 && r.NearLava == 0 ? CaveDecorConfig.Field : 0));
