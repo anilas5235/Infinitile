@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Engine.Scripts.Diagnostics;
@@ -6,6 +8,7 @@ using NUnit.Framework;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.LowLevel;
+using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -95,6 +98,49 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1, lines.Length);
             StringAssert.Contains("Voxel.Focus.Check ms,Voxel.Focus.Check n", lines[0]);
             StringAssert.Contains("gpu_ms", lines[0]);
+        }
+
+        /// <summary>Made-up starts whose right row is known: rows every 10 from 100 on, each frame stamped 1 before its row.</summary>
+        [Test]
+        public void FrameTimings_GoToTheRowTheyWereMeasuredIn(){
+            long[] rows ={ 100, 110, 120, 130, 140 };
+            // 40 is too old; 79 and 89 ran before the trace and come late; 119 is missing; 149 has no row yet
+            long[] timings ={ 40, 79, 89, 99, 109, 129, 139, 149 };
+            CollectionAssert.AreEqual(new[]{ 3, 4, -1, 5, 6 }, FrameTrace.MatchTimings(rows, timings, 50));
+            CollectionAssert.AreEqual(new[]{ -1, -1, -1, -1, -1 }, FrameTrace.MatchTimings(rows, Array.Empty<long>(), 50));
+            CollectionAssert.IsEmpty(FrameTrace.MatchTimings(Array.Empty<long>(), timings, 50));
+        }
+
+        /// <summary>The render probe ends and says why when one of its coroutines throws, also a nested one.</summary>
+        [Test]
+        public void AnExceptionInAGuardedRun_IsHandedOn(){
+            List<string> steps = new();
+            Exception failed = null;
+            IEnumerator Inner(bool bad){
+                steps.Add("in");
+                yield return null;
+                if (bad) throw new InvalidOperationException("broken");
+                steps.Add("out");
+            }
+
+            IEnumerator Outer(bool bad){
+                yield return Inner(bad);
+                steps.Add("after");
+            }
+
+            IEnumerator run = RenderProbe.Guarded(Outer(false), e => failed = e);
+            int frames = 0;
+            while (run.MoveNext()) frames++;
+            Assert.AreEqual(1, frames, "one frame waited, as Unity would");
+            CollectionAssert.AreEqual(new[]{ "in", "out", "after" }, steps);
+            Assert.IsNull(failed);
+
+            steps.Clear();
+            LogAssert.Expect(LogType.Exception, "InvalidOperationException: broken");
+            run = RenderProbe.Guarded(Outer(true), e => failed = e);
+            while (run.MoveNext()){ }
+            CollectionAssert.AreEqual(new[]{ "in" }, steps);
+            Assert.IsInstanceOf<InvalidOperationException>(failed);
         }
 
         private static int IndexOf(string name){

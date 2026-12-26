@@ -9,7 +9,9 @@ Per file and phase (build, stand, flight 20, stop after 20, ...):
   - where the slow frames lie in the half second after the last focus check
   - the slowest frames one by one, with their largest parts
 
-A slow frame is one over --slow ms, or, when fewer than 10 are, the slowest 1 % of the phase. Needs only Python.
+A slow frame is one over --slow ms; when fewer than 10 are, the slowest 1 % of the phase count as slow too. The frame
+timings (cpu, main, render, gpu) arrive late and miss some frames; those frames stay out of their means. Needs only
+Python. test_goal_trace.py checks this script with made-up frames.
 """
 import argparse
 import csv
@@ -17,6 +19,8 @@ import sys
 from collections import Counter
 
 LOOP = "loop "
+FEW = 10
+TIMINGS = ("cpu_ms", "main_ms", "main_wait_ms", "render_ms", "gpu_ms")
 
 
 def percentile(sorted_values, p):
@@ -30,6 +34,17 @@ def load(path):
     return head, [[r[0]] + [float(c) if c else 0.0 for c in r[1:]] for r in rows[1:]]
 
 
+def pick_slow(rows, ms, slow_ms):
+    """The slow frames, slowest first, and the frames to hold them against (the faster three quarters)."""
+    ordered = sorted(rows, key=lambda r: -r[ms])
+    count = sum(r[ms] > slow_ms for r in rows)
+    if count < FEW:
+        count = max(count, 1, len(rows) // 100)
+    slow = ordered[:count]
+    normal = ordered[max(count, len(rows) - int(len(rows) * .75)):]
+    return slow, normal
+
+
 def report(path, phase, head, rows, slow_ms, listed):
     col = {name: i for i, name in enumerate(head)}
     ms = col["ms"]
@@ -39,18 +54,22 @@ def report(path, phase, head, rows, slow_ms, listed):
     print(f"p50 {percentile(times, .5):.2f}  p95 {percentile(times, .95):.2f}  p99 {percentile(times, .99):.2f}  "
           f"max {times[-1]:.2f} ms;  over 8.33 ms: {sum(t > 8.33 for t in times)}, over 16.7 ms: {sum(t > 16.7 for t in times)}")
 
-    limit = slow_ms
-    if sum(t > limit for t in times) < 10:
-        limit = percentile(times, .99)
-    slow = [r for r in rows if r[ms] > limit]
-    normal = [r for r in rows if r[ms] <= percentile(times, .75)]
-    if not slow or not normal:
-        print("no slow frames")
+    slow, normal = pick_slow(rows, ms, slow_ms)
+    if not normal:
+        print("too few frames to compare")
         return
-    print(f"slow = over {limit:.2f} ms ({len(slow)} frames); normal = the faster three quarters")
+    print(f"slow = the {len(slow)} slowest frames, from {slow[-1][ms]:.2f} ms on, {sum(r[ms] > slow_ms for r in slow)} of them "
+          f"over {slow_ms:g} ms; normal = the {len(normal)} fastest")
+    timings = {col[n] for n in TIMINGS}
+    untimed = sum(r[col["cpu_ms"]] == 0 for r in slow)
+    if untimed:
+        print(f"{untimed} of {len(slow)} slow frames have no frame timing (cpu, main, render, gpu)")
 
     def mean(frames, i):
-        return sum(r[i] for r in frames) / len(frames)
+        if i in timings:  # an empty cell is a frame without a timing, not a frame of 0 ms
+            probe = i if head[i] == "gpu_ms" else col["cpu_ms"]
+            frames = [r for r in frames if r[probe] > 0]
+        return sum(r[i] for r in frames) / len(frames) if frames else 0.0
 
     timed = [i for i, n in enumerate(head) if n.endswith(" ms") or n.startswith(LOOP) or n.endswith("_ms")]
     print("\n| part | slow, mean ms | normal, mean ms | more | slow, max |\n|---|---|---|---|---|")
@@ -69,12 +88,13 @@ def report(path, phase, head, rows, slow_ms, listed):
 
     # GC, GPU and the loop's phases say where; the markers say what
     markers = [i for i in timed if not head[i].startswith(LOOP) and not head[i].endswith("_ms")]
-    largest = Counter(head[max(markers, key=lambda i: r[i])] for r in slow)
+    largest = Counter(head[i] if r[i] > 0 else "none" for r in slow for i in [max(markers, key=lambda i: r[i])])
     print("\nlargest marker of the slow frames (a marker holds the ones opened inside it): " +
           ", ".join(f"{n} {c}x" for n, c in largest.most_common(6)))
-    if col["gpu_ms"] and mean(rows, col["gpu_ms"]) > 0:
-        bound = sum(r[col["gpu_ms"]] > 0.8 * r[ms] for r in slow)
-        print(f"GPU time over 80 % of the frame in {bound} of {len(slow)} slow frames")
+    with_gpu = [r for r in slow if r[col["gpu_ms"]] > 0]
+    if with_gpu:
+        bound = sum(r[col["gpu_ms"]] > 0.8 * r[ms] for r in with_gpu)
+        print(f"GPU time over 80 % of the frame in {bound} of {len(with_gpu)} slow frames with a GPU time")
     collected = sum(r[col["gc"]] > 0 for r in slow)
     print(f"garbage collections in {collected} of {len(slow)} slow frames, {sum(r[col['gc']] > 0 for r in rows)} in all frames")
 
@@ -85,7 +105,8 @@ def report(path, phase, head, rows, slow_ms, listed):
         for r in sorted(sorted(slow, key=lambda r: -r[ms])[:listed], key=lambda r: r[col["seconds"]]):
             parts = sorted(timed, key=lambda i: -r[i])
             parts = [i for i in parts if head[i] not in ("ms", "cpu_ms", "main_ms", "gpu_ms")][:6]
-            print(f"  {r[col['seconds']]:8.2f}  {r[ms]:6.2f}  gpu {r[col['gpu_ms']]:5.2f}  "
+            gpu = f"{r[col['gpu_ms']]:5.2f}" if r[col["gpu_ms"]] > 0 else "    ?"
+            print(f"  {r[col['seconds']]:8.2f}  {r[ms]:6.2f}  gpu {gpu}  "
                   f"{r[col['n BuildsStarted']]:.0f}/{r[col['n BuildsFinished']]:.0f}  " +
                   ", ".join(f"{head[i].removesuffix(' ms')} {r[i]:.2f}" for i in parts))
 

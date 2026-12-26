@@ -141,8 +141,8 @@ namespace Engine.Scripts.Diagnostics{
     /// <summary>
     ///     The walk from the camera through the partitions of a box of chunks. A partition is reached when a way through
     ///     joined sides leads to it; one behind an open side counts even when its own border is solid, because a face
-    ///     belongs to the partition of its voxel. Nothing walks around outside the box: a straight view that leaves it
-    ///     does not come back.
+    ///     belongs to the partition of its voxel. A model that reaches out of its partition (the tips of tall plants) is
+    ///     not looked at. Nothing walks around outside the box: a straight view that leaves it does not come back.
     /// </summary>
     internal sealed class PartitionWalk{
         private const int Sides = PartitionLinksJob.Sides;
@@ -242,8 +242,8 @@ namespace Engine.Scripts.Diagnostics{
             internal readonly Layer[] Layers = new Layer[VoxelRenderConstants.RenderLayerCount];
             internal int Partitions, InView, PlainReached, StraightReached;
 
-            /// <summary>The camera is inside a blocking voxel: nothing may be left out.</summary>
-            internal bool InsideRock;
+            /// <summary>The camera is inside a blocking voxel or below the world: nothing may be left out.</summary>
+            internal bool NoView;
 
             private PartitionWalk _walk;
             private int3 _origin, _size;
@@ -293,7 +293,7 @@ namespace Engine.Scripts.Diagnostics{
             NativeArray<byte> closed = new(PartitionWidth * PartitionHeight * PartitionDepth, Allocator.Persistent);
             NativeArray<int> stack = new(closed.Length, Allocator.Persistent);
             NativeReference<int> fromSides = new((1 << PartitionLinksJob.Sides) - 1, Allocator.Persistent);
-            Result result = new();
+            Result result = new(){ NoView = eyeCell.y < 0 };
             try{
                 for (int x = 0; x < size.x; x++)
                 for (int z = 0; z < size.z; z++){
@@ -306,7 +306,7 @@ namespace Engine.Scripts.Diagnostics{
                     int3 from = new(-1);
                     if (pos.Equals(centre) && eyeCell.y >= 0 && eyeCell.y < ChunkHeight){
                         from = new int3(eyeCell.x - pos.x * ChunkWidth, eyeCell.y, eyeCell.z - pos.y * ChunkDepth);
-                        result.InsideRock = blocking[voxels[(from.x * ChunkDepth + from.z) * ChunkHeight + from.y]] != 0;
+                        result.NoView = blocking[voxels[(from.x * ChunkDepth + from.z) * ChunkHeight + from.y]] != 0;
                     }
 
                     new PartitionLinksJob{
@@ -323,7 +323,7 @@ namespace Engine.Scripts.Diagnostics{
                     return FrustumCulling.IsVisible(PageBounds.FromPartition(origin + p), planes);
                 }
 
-                if (result.InsideRock){
+                if (result.NoView){
                     Array.Fill(plain, true);
                     Array.Fill(straight, true);
                 }

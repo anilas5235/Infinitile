@@ -2152,17 +2152,20 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
   the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
   place waits until the world round it is built. Nine variants: each layer off, the clouds off, everything of the
-  voxels off, half render scale, and the base twice.
+  voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
+  it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
+  throws or when the run takes longer than all its waits together.
 - **Reach count** (`ReachCount`, `-renderprobe-reach`, or `-renderprobe-reach-only` to count without measuring). How full
   the pages are per layer, and how many of the points that the culling lets through lie in partitions no view from the
   camera can come to. Per partition a flood fill finds which of its six sides are joined by cells that do not block the
   view (`PartitionLinksJob`); from the camera's partition a walk goes through joined sides (`PartitionWalk`). The plain
   walk takes every way, the straight one never turns back along an axis and stays in the frustum. Only a solid full cube
   blocks. A partition behind an open side counts even when its own border is rock, for its faces show there. A camera in
-  rock reaches everything. The count stops the main thread for a moment, so it says nothing about time.
+  rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. The count stops the main thread for a moment, so it says nothing about time.
 - **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
   (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
-  coral reef chunks, builds with and without a point apart.
+  coral reef chunks, builds with and without a point apart. It is an upper bound: a second row holds the time the CPU
+  needs to hand one repeat over, and only where that is clearly smaller is the first row the GPU's own time.
 - **Tests.** `FrameTraceTests`, `ReachCountTests` (joined sides of hand-made partitions, the walks, 20,000 rays through
   random rock) and `FrameTraceWorldTests` (a traced flight in the game's world, and rays against the count there).

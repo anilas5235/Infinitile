@@ -51,7 +51,8 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>
         ///     Reads the shots of a shot list (<see cref="ShotList" />) as poses, so a list made for pictures also names
-        ///     places to measure. <paramref name="seed" /> is the seed the list was made for, if it says.
+        ///     places to measure. <paramref name="seed" /> is the seed the list was made for, if it says. A list with a field
+        ///     of view of its own is refused, for its pictures would show something else than what is measured.
         /// </summary>
         internal static bool TryReadList(string path, List<ProbePose> into, out int? seed, out string problem){
             seed = null;
@@ -66,8 +67,16 @@ namespace Engine.Scripts.Diagnostics{
 
             if (!ShotList.TryParse(json, out ShotList list, out problem)) return false;
             seed = list.Seed;
-            foreach (PlannedShot shot in list.Shots)
+            foreach (PlannedShot shot in list.Shots){
+                if (shot.Fov != 0f){
+                    problem = $"{path}: '{shot.Name}' has its own field of view; the places are measured with the camera's";
+                    into.Clear();
+                    return false;
+                }
+
                 into.Add(new ProbePose(list.Spots[shot.Spot].Name + "/" + shot.Name, shot.Eye, shot.Yaw, shot.Pitch, shot.Time));
+            }
+
             return true;
         }
     }

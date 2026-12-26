@@ -21,7 +21,8 @@ namespace Engine.Scripts.Diagnostics{
     ///     measured frames. The hooks sit in the player loop only between <see cref="Begin" /> and <see cref="End" />.
     ///     <para>
     ///         A row runs from the start of the loop's Initialization phase, right after Unity took the frame's time, to
-    ///         the same point of the next frame, so a row's work and its milliseconds belong together.
+    ///         the same point of the next frame, so a row's work and its milliseconds belong together. A row without a
+    ///         frame timing has empty cells there.
     ///     </para>
     /// </summary>
     internal sealed class FrameTrace{
@@ -118,6 +119,7 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>The rows from the running frame on belong to the phase <paramref name="name" />.</summary>
         internal void BeginPhase(string name){
             _phases.Add(name);
+            if (_active && _current >= 0) _rows[_current].Phase = (byte)(_phases.Count - 1); // its row is open already
         }
 
         /// <summary>Stops tracing and takes the hooks out of the player loop.</summary>
@@ -275,15 +277,28 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>Per row the index of its frame timing, or -1.</summary>
         private int[] MatchTimings(){
-            int[] match = new int[_rowCount];
-            Array.Fill(match, -1);
             double toTicks = _frameTiming ? Stopwatch.Frequency / (double)FrameTimingManager.GetCpuTimerFrequency() : 1.0;
+            long[] rows = new long[_rowCount], timings = new long[_timingCount];
+            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start;
+            for (int t = 0; t < timings.Length; t++) timings[t] = (long)(_timings[t].Start * toTicks);
+            return MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+        }
+
+        /// <summary>
+        ///     Per row the last timing that starts after the row before it and not after the row itself, or -1. The last,
+        ///     because the first row also gets the frames from before the trace, which come late.
+        /// </summary>
+        /// <param name="rowStarts">When each row starts, ascending.</param>
+        /// <param name="timingStarts">When each timed frame starts, ascending, on the same clock.</param>
+        /// <param name="oldest">A timing this much older than the first row is left out.</param>
+        internal static int[] MatchTimings(long[] rowStarts, long[] timingStarts, long oldest){
+            int[] match = new int[rowStarts.Length];
+            Array.Fill(match, -1);
             int row = 0;
-            for (int t = 0; t < _timingCount; t++){
-                long start = (long)(_timings[t].Start * toTicks);
-                if (_rowCount > 0 && start < _rows[0].Start - 2 * Stopwatch.Frequency) continue; // from before the trace
-                while (row < _rowCount && _rows[row].Start < start) row++;
-                if (row < _rowCount && match[row] < 0) match[row] = t;
+            for (int t = 0; t < timingStarts.Length; t++){
+                if (rowStarts.Length > 0 && timingStarts[t] < rowStarts[0] - oldest) continue;
+                while (row < rowStarts.Length && rowStarts[row] < timingStarts[t]) row++;
+                if (row < rowStarts.Length) match[row] = t;
             }
 
             return match;

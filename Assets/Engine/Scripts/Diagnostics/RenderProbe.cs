@@ -53,6 +53,9 @@ namespace Engine.Scripts.Diagnostics{
         private const float SettleSeconds = 5f;
         private const float PoseSettleSeconds = 1f;
         private const float PoseTimeoutSeconds = 180f;
+        private const float LoadTimeoutSeconds = 360f; // the old world's end and the engine's start
+        private const float SlackSecondsPerVariant = 5f;
+        private const int SlugLength = 40, PoseSlugLength = 100;
 
         private const int Solid = 0, Transparent = 1, Foliage = 2, Cutout = 3, Layers = 4;
 
@@ -67,6 +70,7 @@ namespace Engine.Scripts.Diagnostics{
         private int? _poseSeed;
         private string _argumentProblem;
         private bool _finished;
+        private float _deadline = float.MaxValue;
         private readonly StringBuilder _text = new();
         private readonly FrameTiming[] _timing = new FrameTiming[1];
 
@@ -135,7 +139,51 @@ namespace Engine.Scripts.Diagnostics{
             Application.runInBackground = true;
         }
 
+        private void Update(){
+            if (_finished || Time.realtimeSinceStartup < _deadline) return;
+            StopAllCoroutines();
+            Finish("stopped: the run took longer than all its waits together");
+        }
+
         private IEnumerator Start(){
+            float variants = (_measureSeconds + WarmSeconds + SlackSecondsPerVariant) *
+                             (_poses.Count > 0 ? _poses.Count * PoseVariants().Count : BaseVariants().Count + HiddenPairVariants().Count);
+            float waits = _poses.Count > 0
+                ? LoadTimeoutSeconds + (_poses.Count + 1) * (PoseTimeoutSeconds + SlackSecondsPerVariant)
+                : 2f * (LoadTimeoutSeconds + GoalRunRig.BuildTimeoutSeconds + SettleSeconds);
+            _deadline = Time.realtimeSinceStartup + variants + waits;
+            return Guarded(Measure(), e => Finish("stopped by an exception: " + e));
+        }
+
+        /// <summary>
+        ///     Runs a coroutine with the ones it yields; an exception ends it and goes to <paramref name="failed" />, where
+        ///     Unity would drop the coroutine and let the player run on for ever.
+        /// </summary>
+        internal static IEnumerator Guarded(IEnumerator run, Action<Exception> failed){
+            Stack<IEnumerator> open = new();
+            open.Push(run);
+            while (open.Count > 0){
+                object next;
+                try{
+                    if (!open.Peek().MoveNext()){
+                        open.Pop();
+                        continue;
+                    }
+
+                    next = open.Peek().Current;
+                }
+                catch (Exception e){
+                    Debug.LogException(e);
+                    failed(e);
+                    yield break;
+                }
+
+                if (next is IEnumerator inner) open.Push(inner);
+                else yield return next;
+            }
+        }
+
+        private IEnumerator Measure(){
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", Inv);
             string name = "render-probe" + (_label.Length > 0 ? "-" + _label : "") + "-" + stamp;
             if (string.IsNullOrWhiteSpace(_outPath)) _outPath = Path.Combine(ExecutableFolder, ResultFolder, name + ".txt");
@@ -306,12 +354,20 @@ namespace Engine.Scripts.Diagnostics{
                     renderer.AllocatedPoints(Foliage), renderer.AllocatedPoints(Cutout)));
                 if (_measure){
                     AppendTableHead();
-                    yield return Run(PoseVariants(), pose.Name + " ", () => view.SetView(pose.Eye, pose.Yaw, pose.Pitch));
+                    yield return Run(PoseVariants(), pose.Name + " ", () => Aim(view, pose));
                 }
 
+                Aim(view, pose);
                 if (_reach) AppendReach(ReachCount.Count(VoxelWorld.Instance, renderer, view.Camera));
                 File.WriteAllText(_outPath, _text.ToString());
             }
+        }
+
+        /// <summary>Puts the view back to the pose where something moved it; otherwise it only looks.</summary>
+        private static void Aim(ICommandView view, ProbePose pose){
+            if ((view.Eye - pose.Eye).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(view.Yaw, pose.Yaw)) > 0.01f ||
+                Mathf.Abs(view.Pitch - pose.Pitch) > 0.01f)
+                view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
         }
 
         /// <summary>Until the pose's chunk is loaded and no stage and no build has had work for 20 frames.</summary>
@@ -330,7 +386,7 @@ namespace Engine.Scripts.Diagnostics{
             _text.AppendLine();
             _text.AppendLine(string.Format(Inv, "Reach count: {0:N0} partitions, {1:N0} in the frustum; the plain walk reaches " +
                                                 "{2:N0}, the straight walk {3:N0}{4}", count.Partitions, count.InView,
-                count.PlainReached, count.StraightReached, count.InsideRock ? "; the eye is in rock, all count as reached" : ""));
+                count.PlainReached, count.StraightReached, count.NoView ? "; the eye is in rock or below the world, all count as reached" : ""));
             _text.AppendLine("| layer | pages | page fill | points | drawn today: points (pages) | of these the plain walk " +
                              "leaves out | the straight walk leaves out |");
             _text.AppendLine("|---|---|---|---|---|---|---|");
@@ -421,7 +477,10 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <param name="variants">What is switched off, one after the other.</param>
         /// <param name="shotPrefix">In front of the variant's name in the names of the screenshots.</param>
-        /// <param name="aim">Puts the camera back before every variant; null where nothing moves it.</param>
+        /// <param name="aim">
+        ///     Puts the camera back in every frame, after the player's input and before the frame is drawn, so the mouse
+        ///     cannot turn the view; null where nothing moves it.
+        /// </param>
         private IEnumerator Run(List<Variant> variants, string shotPrefix = "", Action aim = null){
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -440,9 +499,9 @@ namespace Engine.Scripts.Diagnostics{
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
-                aim?.Invoke();
                 float warm = Time.realtimeSinceStartup + WarmSeconds;
                 while (Time.realtimeSinceStartup < warm){
+                    aim?.Invoke();
                     FrameTimingManager.CaptureFrameTimings();
                     yield return null;
                 }
@@ -451,6 +510,7 @@ namespace Engine.Scripts.Diagnostics{
                 float end = Time.realtimeSinceStartup + _measureSeconds;
                 while (Time.realtimeSinceStartup < end){
                     yield return null;
+                    aim?.Invoke();
                     s.Frame.Add(Time.unscaledDeltaTime * 1000f);
                     if (!Application.isFocused) s.Unfocused++;
                     FrameTimingManager.CaptureFrameTimings();
@@ -481,7 +541,8 @@ namespace Engine.Scripts.Diagnostics{
 
                 if (variant.Shot){
                     string file = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_outPath)) ?? ".",
-                        Path.GetFileNameWithoutExtension(_outPath) + "-" + Slug(shotPrefix + variant.Name) + ".png");
+                        Path.GetFileNameWithoutExtension(_outPath) + "-" + Slug(shotPrefix + variant.Name,
+                            aim != null ? PoseSlugLength : SlugLength) + ".png");
                     ScreenCapture.CaptureScreenshot(file);
                     yield return null;
                     yield return null;
@@ -510,12 +571,12 @@ namespace Engine.Scripts.Diagnostics{
             return sorted[index].ToString("0.00", Inv);
         }
 
-        private static string Slug(string name){
+        private static string Slug(string name, int length){
             StringBuilder slug = new();
             foreach (char c in name){
                 if (char.IsLetterOrDigit(c)) slug.Append(char.ToLowerInvariant(c));
                 else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
-                if (slug.Length >= 40) break;
+                if (slug.Length >= length) break;
             }
 
             return slug.ToString().Trim('-');

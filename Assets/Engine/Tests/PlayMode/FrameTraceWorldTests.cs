@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -38,20 +39,23 @@ namespace Engine.Tests.PlayMode{
             yield return AllocationTests.WaitForFocusColumn(world, 45f, true);
             string path = Path.Combine(Application.temporaryCachePath, "frame-trace-flight.csv");
             if (File.Exists(path)) File.Delete(path);
-            FrameTrace trace = new(4096);
+            FrameTrace trace = new(1 << 15);
             Transform body = PipelineThroughputTests.FlightBody(world.FocusTransform);
-            const int frames = 240;
-            float[] ms = new float[frames + 8];
+            const int flown = 120;
+            int frames = 0;
+            List<float> ms = new(1 << 15);
             int first = Time.frameCount + 1;
             trace.Begin(world, "fly");
             try{
                 yield return null;
-                for (int i = 0; i < frames; i++){
-                    if (i == frames / 2) trace.BeginPhase("stop");
-                    if (i < frames / 2) body.position += new Vector3(1f, 0f, 0f);
+                Assert.AreEqual(first, Time.frameCount);
+                // long enough for two focus checks, however fast the frames are
+                float end = Time.realtimeSinceStartup + 1.2f;
+                for (; frames < 2 * flown || Time.realtimeSinceStartup < end; frames++){
+                    if (frames == flown) trace.BeginPhase("stop");
+                    if (frames < flown) body.position += new Vector3(1f, 0f, 0f);
                     yield return null;
-                    int at = Time.frameCount - first - 1;
-                    if (at >= 0 && at < ms.Length) ms[at] = Time.unscaledDeltaTime * 1000f; // the frame before this one
+                    ms.Add(Time.unscaledDeltaTime * 1000f); // the frame before this one
                 }
             }
             finally{
@@ -62,6 +66,8 @@ namespace Engine.Tests.PlayMode{
             Assert.IsFalse(StageClock.On);
             Assert.That(trace.Frames, Is.InRange(frames - 3, frames + 3));
             Assert.AreEqual(0, trace.Lost);
+            for (int i = 0; i < Mathf.Min(trace.Frames, ms.Count); i++)
+                Assert.AreEqual(ms[i], trace.FrameAt(i).ms, 0.001f, $"row {i} has the time Unity gave its frame");
 
             // a row's phases add up to its time (the gap is Unity's own work between the hooks)
             float allMs = 0f, allLoop = 0f;
@@ -87,6 +93,7 @@ namespace Engine.Tests.PlayMode{
 
             Assert.AreEqual("fly", rows[1][0]);
             Assert.AreEqual("stop", rows[^1][0]);
+            Assert.AreEqual(flown, rows.Count(r => r[0] == "fly"), "the frame a phase begins in belongs to it");
             Assert.Greater(Sum("Voxel.Focus.Check n"), 0f, "focus checks");
             Assert.Greater(Sum("n BuildsStarted"), 0f);
             Assert.Greater(Sum("n PointsCopied"), 0f);
@@ -128,13 +135,24 @@ namespace Engine.Tests.PlayMode{
             ReachCount.Result count = ReachCount.Count(world, VoxelWorldRenderer.Instance, camera);
             Debug.Log($"reach: {count.Partitions} partitions, {count.InView} in view, plain {count.PlainReached}, straight {count.StraightReached}; " +
                       string.Join("; ", count.Layers.Select(l => $"pages {l.Pages} fill {l.Fill:P0} points {l.Points} drawn {l.ViewPoints} plain {l.PlainPoints} straight {l.StraightPoints}")));
-            Assert.IsFalse(count.InsideRock);
+            Assert.IsFalse(count.NoView);
             Assert.Greater(count.Layers[0].ViewPoints, 0);
             foreach (ReachCount.Layer l in count.Layers){
                 Assert.That(l.Fill, Is.InRange(0f, 1f));
                 Assert.LessOrEqual(l.PlainPoints, l.ViewPoints);
                 Assert.LessOrEqual(l.StraightPoints, l.PlainPoints);
             }
+
+            // from below the world nothing stands between the eye and its underside
+            GameObject below = new("below"){ hideFlags = HideFlags.HideAndDontSave };
+            below.transform.SetPositionAndRotation(new Vector3(camera.transform.position.x, -20f, camera.transform.position.z), Quaternion.Euler(-30f, 0f, 0f));
+            Camera underneath = below.AddComponent<Camera>();
+            underneath.enabled = false;
+            ReachCount.Result fromBelow = ReachCount.Count(world, VoxelWorldRenderer.Instance, underneath);
+            UnityEngine.Object.DestroyImmediate(below);
+            Assert.IsTrue(fromBelow.NoView);
+            Assert.AreEqual(fromBelow.Partitions, fromBelow.StraightReached);
+            Assert.AreEqual(fromBelow.Layers[0].ViewPoints, fromBelow.Layers[0].StraightPoints);
 
             var defs = DataImporter.Instance.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs;
             int hits = 0;

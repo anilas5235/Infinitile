@@ -1032,22 +1032,33 @@ namespace Engine.Tests.Performance{
             foreach ((string kind, List<PartitionBuildRequest> builds) in new[]{ ("with points", full), ("without a point", empty) }){
                 if (builds.Count == 0) continue;
                 SampleGroup group = new($"PointBuild GPU alone, {label}, {kind} ms/build", SampleUnit.Millisecond);
+                SampleGroup handing = new($"PointBuild GPU alone, {label}, {kind}, handing over ms/build", SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
-                    double ms = 0;
-                    foreach (PartitionBuildRequest request in builds) ms += Series(request, longSeries) - Series(request, shortSeries);
-                    if (i >= WarmupCount) Measure.Custom(group, ms / builds.Count / (longSeries - shortSeries));
+                    double ms = 0, handed = 0;
+                    foreach (PartitionBuildRequest request in builds){
+                        (double all, double hand) more = Series(request, longSeries), less = Series(request, shortSeries);
+                        ms += more.all - less.all;
+                        handed += more.hand - less.hand;
+                    }
+
+                    if (i < WarmupCount) continue;
+                    Measure.Custom(group, ms / builds.Count / (longSeries - shortSeries));
+                    Measure.Custom(handing, handed / builds.Count / (longSeries - shortSeries));
                 }
             }
 
-            double Series(PartitionBuildRequest request, int repeats){
+            // The whole time, and the part in which the CPU handed the dispatches over. Where the two are close, the GPU
+            // waited for the CPU and the row says nothing about the GPU.
+            (double all, double hand) Series(PartitionBuildRequest request, int repeats){
                 Stopwatch watch = Stopwatch.StartNew();
                 handler.BuildPoints(request, store);
                 handler.RepeatBuild(repeats);
+                double hand = watch.Elapsed.TotalMilliseconds;
                 AsyncGPUReadback.WaitAllRequests();
                 Assert.IsTrue(handler.TryCompleteBuild(out _));
                 handler.SolidPointsOut.GetData(FirstPoint, 0, 0, 1); // the builds write it, so this waits for the last one
                 watch.Stop();
-                return watch.Elapsed.TotalMilliseconds;
+                return (watch.Elapsed.TotalMilliseconds, hand);
             }
         }
 

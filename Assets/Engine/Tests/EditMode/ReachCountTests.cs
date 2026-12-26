@@ -220,5 +220,20 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(ProbePose.TryReadList("Docs/Tools/shots/none.json", poses, out seed, out problem));
             StringAssert.Contains("none.json", problem);
         }
+
+        [Test]
+        public void AShotListWithItsOwnFieldOfView_IsRefused(){
+            string path = System.IO.Path.Combine(Application.temporaryCachePath, "probe-pose-fov.json");
+            foreach ((string fov, bool read) in new[]{ ("", true), (", \"fov\": 30", false) }){
+                System.IO.File.WriteAllText(path, "{ \"name\": \"a\", \"spots\": [ { \"name\": \"s\", \"shots\": [ " +
+                                                  "{ \"name\": \"near\", \"pos\": [1, 200, 3], \"yaw\": 0, \"pitch\": 0" + fov + " } ] } ] }");
+                List<ProbePose> poses = new();
+                Assert.AreEqual(read, ProbePose.TryReadList(path, poses, out _, out string problem), problem);
+                Assert.AreEqual(read ? 1 : 0, poses.Count);
+                if (!read) StringAssert.Contains("field of view", problem);
+            }
+
+            System.IO.File.Delete(path);
+        }
     }
 }
