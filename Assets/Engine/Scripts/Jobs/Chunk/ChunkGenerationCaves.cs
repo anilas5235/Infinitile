@@ -538,7 +538,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                         }
                     }
 
-                    // In any order: a voxel is replaced once, and neither a host nor an ore is air, the one neighbour a replacement asks for.
+                    // In any order: a voxel is replaced once, and a replacement asks its neighbours only whether they are air (id 0). It never
+                    // changes that answer, as neither a host nor an ore has id 0; with such a host the order would count.
                     for (int c = 0; c < columns; c++){
                         int lx = touched[c] / ChunkDepth, lz = touched[c] % ChunkDepth, x = origin.x + lx, z = origin.z + lz;
                         uint m = masks[touched[c]];
