@@ -125,6 +125,43 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The block states answer for the voxels: a block has rock around it exactly where none of its own voxels below the highest
+        ///     water level, nor any that touches them from the side or from above inside the chunk, lies in a block that is not all rock.
+        /// </summary>
+        [Test]
+        public unsafe void RockAround_AnswersForTheVoxels(){
+            const int cells = DensityLayout.CellColumns, blocks = Height / DensityLayout.BlockHeight;
+            Unity.Mathematics.Random random = new(77);
+            byte* states = stackalloc byte[cells * cells * blocks];
+            int rocks = 0;
+            for (int round = 0; round < 12; round++){
+                for (int i = 0; i < cells * cells * blocks; i++) states[i] = (byte)(random.NextInt(8) != 0 ? 1 : random.NextInt(2) * 2);
+                int maxLevel = random.NextInt(0, Height + 1);
+
+                // Terrain air or water may lie at (x, y, z).
+                bool Open(int x, int y, int z){
+                    return x >= 0 && x < Size && z >= 0 && z < Size && y < maxLevel && states[(z / 4 * cells + x / 4) * blocks + y / DensityLayout.BlockHeight] != 1;
+                }
+
+                for (int bx = 0; bx < cells; bx++)
+                for (int bz = 0; bz < cells; bz++)
+                for (int k = 0; k < blocks; k++){
+                    bool open = false;
+                    for (int v = 0; v < 4 * 4 * DensityLayout.BlockHeight && !open; v++){
+                        int x = bx * 4 + v % 4, z = bz * 4 + v / 4 % 4, y = k * DensityLayout.BlockHeight + v / 16;
+                        open = Open(x, y, z) || Open(x - 1, y, z) || Open(x + 1, y, z) || Open(x, y, z - 1) || Open(x, y, z + 1) || Open(x, y + 1, z);
+                    }
+
+                    bool rock = AquiferPass.RockAround(states, bx, k, bz, maxLevel);
+                    if (rock == open) Assert.Fail($"block ({bx}, {k}, {bz}), level {maxLevel}: rock around it {rock}, open voxels {open}");
+                    if (rock) rocks++;
+                }
+            }
+
+            Assert.Greater(rocks, 1000);
+        }
+
+        /// <summary>
         ///     Checks every voxel of the chunk at <paramref name="origin" /> against <see cref="Reference" />, adds the
         ///     carved classes and the cave counters, and returns the reference.
         /// </summary>

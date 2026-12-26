@@ -242,15 +242,15 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Whether no voxel of block (bx, k, bz), of the blocks beside it and of the one above it that lies in the chunk and
-        ///     below <see cref="Context.MaxLevel" /> is terrain air or water. The terrain pass writes class 0 only into blocks it
-        ///     does not mark as rock (<see cref="DensityChunkBuffers.BlockState" /> 1), and no pass before this one writes it.
+        ///     below <paramref name="maxLevel" /> is terrain air or water. The terrain pass writes class 0 only into blocks it
+        ///     does not mark as rock (<paramref name="states" />, <see cref="DensityChunkBuffers.BlockState" />, 1), and no pass before this one writes it.
         /// </summary>
-        private static bool RockAround(int bx, int k, int bz, in Context ctx, in DensityChunkBuffers b){
+        internal static bool RockAround(byte* states, int bx, int k, int bz, int maxLevel){
             const int columns = DensityLayout.CellColumns;
             int y0 = k * DensityLayout.BlockHeight;
-            if (y0 >= ctx.MaxLevel) return true;
-            byte* state = b.BlockState + (bz * columns + bx) * Blocks + k;
-            return state[0] == 1 && (y0 + DensityLayout.BlockHeight >= ctx.MaxLevel || k + 1 >= Blocks || state[1] == 1)
+            if (y0 >= maxLevel) return true;
+            byte* state = states + (bz * columns + bx) * Blocks + k;
+            return state[0] == 1 && (y0 + DensityLayout.BlockHeight >= maxLevel || k + 1 >= Blocks || state[1] == 1)
                                  && (bx == 0 || state[-Blocks] == 1) && (bx == columns - 1 || state[Blocks] == 1)
                                  && (bz == 0 || state[-columns * Blocks] == 1) && (bz == columns - 1 || state[columns * Blocks] == 1);
         }
@@ -272,7 +272,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         private static bool Quiet(in DensityTerrainGraph terrain, int bx, int k, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             int y0 = k * DensityLayout.BlockHeight, yFrom = math.max(y0, ctx.LavaLevel + 1), yTop = y0 + DensityLayout.BlockHeight - 1;
-            bool dry = y0 >= ctx.LavaTop, rock = RockAround(bx, k, bz, ctx, b);
+            bool dry = y0 >= ctx.LavaTop, rock = RockAround(b.BlockState, bx, k, bz, ctx.MaxLevel);
             if (dry && rock && ClosedBorder(terrain, bx, k, bz, ctx, ref b)) return true;
             bool any = false, west = false, east = false, south = false, north = false, top = false;
             for (int lx = 0; lx < 4; lx++)
