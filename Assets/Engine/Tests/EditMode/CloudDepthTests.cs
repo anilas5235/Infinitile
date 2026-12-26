@@ -7,8 +7,9 @@ using UnityEngine.Rendering.Universal;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The depth the cloud pass writes: a transparent surface behind a cloud is hidden, one in front of it is drawn,
-    ///     also with the camera inside the cloud; the veil hides nothing; and the jumps over clear sky change no picture. Renders the shipped pass with a magenta quad in the transparent queue
-    ///     straight ahead and reads the middle pixel.
+    ///     also with the camera inside the cloud; the veil hides nothing; and neither the jumps over clear sky nor
+    ///     ending the walk at the terrain change a picture. Renders the shipped pass with a magenta quad in the
+    ///     transparent queue straight ahead and reads the middle pixel.
     /// </summary>
     public class CloudDepthTests{
         private const int Size = 32;
@@ -217,6 +218,124 @@ namespace Engine.Tests.EditMode{
                 pixels.ReadPixels(new Rect(0, 0, edge, edge), 0, 0);
                 RenderTexture.active = old;
                 return pixels.GetPixels32();
+            }
+        }
+
+        [Test]
+        public void EndingTheWalkAtTheTerrain_ChangesNoPicture(){
+            // Terrain without horizon fog ends the walk through the clouds; the least bit of fog lets it go on to the
+            // end and changes a pixel by far less than one step of its colour. So the two pictures must be the same.
+            _cloudMaterial.SetFloat("_Speed", 0f);
+            _cloudMaterial.SetFloat("_VeilSpeed", 0f);
+            Texture2D map = VoxelClouds.CreateMap(VoxelClouds.MapSize, VoxelClouds.DefaultSeed);
+            Shader.SetGlobalTexture("_VoxelCloudMap", map);
+            var clear = new Texture2D(4, 4, TextureFormat.RG16, false, true);
+            clear.SetPixelData(new byte[32], 0);
+            clear.Apply(false);
+            PlaceQuad(250f);
+            _quad.localScale = new Vector3(60f, 60f, 1f);
+            var terrain = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            terrain.SetColor("_BaseColor", Color.blue);
+            var boxes = new Transform[40];
+            for (int i = 0; i < boxes.Length; i++){
+                GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.hideFlags = HideFlags.HideAndDontSave;
+                box.GetComponent<MeshRenderer>().sharedMaterial = terrain;
+                boxes[i] = box.transform;
+            }
+
+            const int edge = 256;
+            var target = new RenderTexture(edge, edge, 24);
+            var pixels = new Texture2D(edge, edge, TextureFormat.RGBA32, false);
+            Vector4 oldFog = Shader.GetGlobalVector("_VoxelFogParams"), oldCurve = Shader.GetGlobalVector("_VoxelFogCurve");
+            _camera.targetTexture = target;
+            try{
+                var random = new System.Random(5);
+                float Range(float a, float b) => a + (b - a) * (float)random.NextDouble();
+                int different = 0, before = 0, blue = 0, total = 0;
+                for (int pose = 0; pose < 24; pose++){
+                    // from below, inside the layer and from above, among boxes that stand before, in and behind the clouds
+                    float y = pose % 3 == 0 ? 200f : pose % 3 == 1 ? Range(Bottom, Bottom + 28f) : 380f;
+                    float pitch = pose % 3 == 0 ? Range(-60f, -5f) : pose % 3 == 1 ? Range(-20f, 20f) : Range(5f, 60f);
+                    var eye = new Vector3(Range(-4000f, 4000f), y, Range(-4000f, 4000f));
+                    _root.transform.SetPositionAndRotation(eye, Quaternion.Euler(pitch, Range(0f, 360f), 0f));
+                    foreach (Transform box in boxes){
+                        float distance = Range(20f, 900f);
+                        box.position = eye + _root.transform.rotation *
+                            new Vector3(Range(-0.6f, 0.6f) * distance, Range(-0.6f, 0.6f) * distance, distance);
+                        box.localScale = Vector3.one * (0.12f * distance);
+                    }
+
+                    Color32[] cut = Picture(false), whole = Picture(true);
+                    Shader.SetGlobalTexture("_VoxelCloudMap", clear);
+                    Color32[] bare = Picture(false);
+                    Shader.SetGlobalTexture("_VoxelCloudMap", map);
+                    for (int i = 0; i < cut.Length; i++){
+                        total++;
+                        if (bare[i].b > 200 && bare[i].r < 20){
+                            if (whole[i].r > 20) before++;
+                            else blue++;
+                        }
+
+                        if (Mathf.Abs(cut[i].r - whole[i].r) > 1 || Mathf.Abs(cut[i].g - whole[i].g) > 1 ||
+                            Mathf.Abs(cut[i].b - whole[i].b) > 1)
+                            different++;
+                    }
+                }
+
+                TestContext.WriteLine($"{different} of {total} pixels differ, {before / (float)total:P1} show a cloud " +
+                                      $"in front of a box, {blue / (float)total:P1} a bare box");
+                Assert.Greater(before, total / 50, "the poses see clouds in front of boxes, where a walk cut too short shows");
+                Assert.Greater(blue, total / 20, "and boxes no cloud covers");
+                Assert.AreEqual(0, different);
+            }
+            finally{
+                _camera.targetTexture = _target;
+                Shader.SetGlobalVector("_VoxelFogParams", oldFog);
+                Shader.SetGlobalVector("_VoxelFogCurve", oldCurve);
+                foreach (Transform box in boxes) Object.DestroyImmediate(box.gameObject);
+                foreach (Object o in new Object[]{ target, pixels, map, clear, terrain }) Object.DestroyImmediate(o);
+            }
+
+            Color32[] Picture(bool wholeWalk){
+                // an amount of about 1e-5 at every distance, or none
+                Shader.SetGlobalVector("_VoxelFogParams", new Vector4(-1000f, 1e-8f, wholeWalk ? 1f : 0f, 1f));
+                Shader.SetGlobalVector("_VoxelFogCurve", VoxelLightingGlobals.FogCurve(1f));
+                _clouds.Draw(_camera);
+                _camera.Render();
+                RenderTexture old = RenderTexture.active;
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, edge, edge), 0, 0);
+                RenderTexture.active = old;
+                return pixels.GetPixels32();
+            }
+        }
+
+        [Test]
+        public void BehindFoggedTerrain_ACloudStillShows(){
+            // horizon fog lets what lies behind the terrain through, so there the walk goes on past it
+            _quadMaterial.renderQueue = (int)RenderQueue.Geometry;
+            _quadMaterial.SetColor("_BaseColor", Color.blue);
+            PlaceQuad(50f);
+            FillClouds(1);
+            var ground = new Vector3(3574.6f, 200f, -2200.5f); // the cloud stands about 100 blocks up, behind the quad
+            Vector4 oldFog = Shader.GetGlobalVector("_VoxelFogParams"), oldCurve = Shader.GetGlobalVector("_VoxelFogCurve");
+            try{
+                Color bare = Fogged(0f), half = Fogged(0.5f), full = Fogged(1f);
+                Assert.Less(bare.r, 0.05f, "without fog the terrain hides the cloud");
+                Assert.Greater(bare.b, 0.9f, "and shows itself");
+                Assert.Greater(half.r, bare.r + 0.1f, "half fogged it lets some of the cloud through");
+                Assert.Greater(full.r, half.r + 0.1f, "and fogged out all of it");
+            }
+            finally{
+                Shader.SetGlobalVector("_VoxelFogParams", oldFog);
+                Shader.SetGlobalVector("_VoxelFogCurve", oldCurve);
+            }
+
+            Color Fogged(float strength){
+                Shader.SetGlobalVector("_VoxelFogParams", new Vector4(-1000f, 1f, strength, 1f));
+                Shader.SetGlobalVector("_VoxelFogCurve", VoxelLightingGlobals.FogCurve(1f));
+                return MiddlePixel(ground, 0f, -80f);
             }
         }
 
