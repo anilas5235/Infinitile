@@ -79,13 +79,15 @@ namespace Engine.Scripts.WorldGen.Density{
             counters.Caves.SkinChunks++;
             RingCorners(programs, terrain, code, seed, chunk, reach, wLo, wHi, ref b, ref counters);
 
+            byte* wet = stackalloc byte[GridSide * GridSide];
+            byte* near = stackalloc byte[GridSide * N];
             for (int s = cLo; s <= cHi; s += SlabRows){
                 int e = math.min(cHi, s + SlabRows - 1);
                 int gLo = math.max(0, s - reach), gHi = math.min(H - 1, e + reach);
                 int rows = gHi - gLo + 1;
                 if (!WaterGrid(terrain, chunk, reach, gLo, rows, math.min(gHi, waterLevel - 1), sea, ref b)) continue;
-                Distances(reach, rows, ref b);
-                Revert(caves, seed, chunk, reach, s, e, gLo, rows, ref b, ref counters);
+                Distances(reach, b.SkinWater, b.SkinDist, wet, near);
+                Revert(caves, seed, chunk, reach, s, e, gLo, near, ref b, ref counters);
             }
         }
 
@@ -243,7 +245,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 byte* column = b.Solid + (x * N + z) * H;
                 byte* cell = grid + GridIndex(x, z) * GridRows;
                 int top = math.min(wTop, LocalFluid.Level(b, x, z, sea) - 1);
-                for (int y = gLo; y <= top; y++){
+                // Below the first open block all terrain is rock.
+                int from = math.max(gLo, b.FirstOpen[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] * DensityLayout.BlockHeight);
+                for (int y = from; y <= top; y++){
                     byte w = column[y] == 0 ? (byte)1 : (byte)0;
                     cell[y - gLo] = w;
                     any |= w != 0;
@@ -307,54 +311,95 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The squared distance from every voxel of the chunk's columns (the reach around them along x) to the nearest
-        ///     water voxel of the grid, capped: along y per grid column, then along z into <see cref="DensityChunkBuffers.SkinDist" />.
+        ///     water voxel of <paramref name="grid" />, capped at (reach + 1)²: along y per grid column, then along z into
+        ///     <paramref name="dist" />. Along y the distance of a row is the smallest of d² over the offsets d within the reach that
+        ///     lead to water, so the column is laid over itself once per offset; along z the same with the columns beside it.
+        ///     Always all <see cref="GridRows" /> rows: those past the slab's hold no water.
         /// </summary>
-        private static void Distances(int reach, int rows, ref DensityChunkBuffers b){
-            byte* grid = b.SkinWater;
-            int cap = reach + 1;
+        /// <param name="grid">The water; its wet columns become the distances along y, the others stay as they are.</param>
+        /// <param name="wet">Per grid column: whether it holds water.</param>
+        /// <param name="near">
+        ///     Per column of <paramref name="dist" />: whether a grid column within the reach along z holds water. The rows of a
+        ///     column without are not written: every distance there is the cap.
+        /// </param>
+        internal static void Distances(int reach, byte* grid, byte* dist, byte* wet, byte* near){
+            byte cap = (byte)((reach + 1) * (reach + 1));
+            byte* padded = stackalloc byte[GridRows + 2 * MaxReach];
+            UnsafeUtility.MemSet(padded, cap, GridRows + 2 * MaxReach);
+            byte* rows = padded + MaxReach;
             for (int gx = -reach; gx < N + reach; gx++)
             for (int gz = -reach; gz < N + reach; gz++){
-                byte* cell = grid + GridIndex(gx, gz) * GridRows;
-                int d = cap;
-                for (int r = 0; r < rows; r++){
-                    d = cell[r] != 0 ? 0 : math.min(d + 1, cap);
-                    cell[r] = (byte)d;
-                }
-
-                d = cap;
-                for (int r = rows - 1; r >= 0; r--){
-                    d = cell[r] == 0 ? 0 : math.min(d + 1, cell[r]);
-                    cell[r] = (byte)(d * d);
+                int column = GridIndex(gx, gz);
+                byte* cell = grid + column * GridRows;
+                ulong any = 0;
+                for (int w = 0; w < GridRows / sizeof(ulong); w++) any |= ((ulong*)cell)[w];
+                wet[column] = any != 0 ? (byte)1 : (byte)0;
+                if (any == 0) continue;
+                for (int r = 0; r < GridRows; r++) rows[r] = cell[r] != 0 ? (byte)0 : cap;
+                UnsafeUtility.MemCpy(cell, rows, GridRows);
+                for (int dy = 1; dy <= reach; dy++){
+                    Nearer(cell, rows - dy, (byte)(dy * dy));
+                    Nearer(cell, rows + dy, (byte)(dy * dy));
                 }
             }
 
             for (int gx = -reach; gx < N + reach; gx++)
             for (int z = 0; z < N; z++){
-                byte* to = b.SkinDist + ((gx + MaxReach) * N + z) * GridRows;
-                byte* from = grid + GridIndex(gx, z) * GridRows;
-                for (int r = 0; r < rows; r++) to[r] = from[r];
-                for (int dz = 1; dz <= reach; dz++){
-                    int dd = dz * dz;
-                    byte* lo = grid + GridIndex(gx, z - dz) * GridRows;
-                    byte* hi = grid + GridIndex(gx, z + dz) * GridRows;
-                    for (int r = 0; r < rows; r++) to[r] = (byte)math.min((int)to[r], math.min((int)lo[r], (int)hi[r]) + dd);
+                int column = (gx + MaxReach) * N + z;
+                byte* to = dist + column * GridRows;
+                bool any = false;
+                for (int dz = -reach; dz <= reach; dz++){
+                    int from = GridIndex(gx, z + dz);
+                    if (wet[from] == 0) continue;
+                    if (!any) UnsafeUtility.MemSet(to, cap, GridRows);
+                    any = true;
+                    Nearer(to, grid + from * GridRows, (byte)(dz * dz));
                 }
+
+                near[column] = any ? (byte)1 : (byte)0;
             }
         }
 
-        /// <summary>Carved air of rows <paramref name="s" /> … <paramref name="e" /> closer than the skin to water becomes terrain.</summary>
-        private static void Revert(in CaveConfig caves, uint seed, int2 chunk, int reach, int s, int e, int gLo, int rows, ref DensityChunkBuffers b,
+        /// <summary>
+        ///     Every row of <paramref name="to" /> to the smaller of itself and <paramref name="from" /> + <paramref name="d2" />. The sums stay
+        ///     below 256 (at most 81 + 64), so all of it is byte arithmetic.
+        /// </summary>
+        private static void Nearer(byte* to, byte* from, byte d2){
+            for (int r = 0; r < GridRows; r++){
+                byte d = (byte)(from[r] + d2);
+                to[r] = d < to[r] ? d : to[r];
+            }
+        }
+
+        /// <summary>
+        ///     Carved air of rows <paramref name="s" /> … <paramref name="e" /> closer than the skin to water becomes terrain. A column with
+        ///     no water within the reach is skipped; in the others the distances are put together at the first carved voxel.
+        /// </summary>
+        private static void Revert(in CaveConfig caves, uint seed, int2 chunk, int reach, int s, int e, int gLo, byte* near, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){
             float2 skin = caves.WaterSkin;
             int reach2 = reach * reach;
+            byte* nearest = stackalloc byte[GridRows];
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
+                bool any = false;
+                for (int dx = -reach; dx <= reach; dx++) any |= near[(x + dx + MaxReach) * N + z] != 0;
+                if (!any) continue;
                 byte* column = b.Solid + (x * N + z) * H;
+                bool known = false;
                 for (int y = s; y <= e; y++){
                     if (column[y] != 2) continue;
-                    int r = y - gLo, d2 = FarD2;
-                    for (int dx = -reach; dx <= reach; dx++)
-                        d2 = math.min(d2, (int)b.SkinDist[((x + dx + MaxReach) * N + z) * GridRows + r] + dx * dx);
+                    if (!known){
+                        UnsafeUtility.MemSet(nearest, FarD2, GridRows);
+                        for (int dx = -reach; dx <= reach; dx++){
+                            int from = (x + dx + MaxReach) * N + z;
+                            if (near[from] != 0) Nearer(nearest, b.SkinDist + from * GridRows, (byte)(dx * dx));
+                        }
+
+                        known = true;
+                    }
+
+                    int d2 = nearest[y - gLo];
                     if (d2 >= reach2) continue;
                     float w = Width(new int3(chunk.x + x, y, chunk.y + z), seed, skin);
                     if (d2 >= w * w) continue;

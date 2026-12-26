@@ -57,13 +57,17 @@ namespace Engine.Scripts.Jobs.Chunk{
             NativeArray<float> toggle = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             NativeArray<float> ridgeA = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             NativeArray<float> ridgeB = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            NativeArray<bool> ridged = new(corners, Allocator.Temp);
-            for (int i = 0; i < nxz; i++)
+            NativeArray<byte> open = new(cellsXZ * cellsXZ * cellsY, Allocator.Temp);
+            byte* cells = (byte*)open.GetUnsafePtr();
+            NativeArray<int> listed = new(SimplexLanes.Padded(corners), Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<byte> marks = new(corners, Allocator.Temp);
+            VeinLattice lattice = new(){ Origin = new int3(origin.x, y0, origin.z), Nxz = nxz, Ny = ny, Seed = cfg.Seed };
+            int* list = (int*)listed.GetUnsafePtr();
+            for (int i = 0, n = 0; i < nxz; i++)
             for (int j = 0; j < nxz; j++)
-            for (int k = 0; k < ny; k++){
-                float3 p = new(origin.x + i * VeinCellXZ, y0 + k * VeinCellY, origin.z + j * VeinCellXZ);
-                toggle[(i * nxz + j) * ny + k] = SeededSimplex.Noise(p * c.VeinToggleFrequency, cfg.Seed, HashSalts.VeinToggle);
-            }
+            for (int k = 0; k < ny; k++)
+                list[n++] = VeinLattice.Pack(i, j, k);
+            lattice.Sample(list, corners, c.VeinToggleFrequency, HashSalts.VeinToggle, (float*)toggle.GetUnsafePtr());
 
             // The largest presence per cell column: a cell whose toggle stays below the threshold once the smallest drop is
             // taken off places no third-type voxel.
@@ -85,11 +89,12 @@ namespace Engine.Scripts.Jobs.Chunk{
             byte* limeRock = c.LimeRock.IsCreated ? (byte*)c.LimeRock.GetUnsafeReadOnlyPtr() : null;
             ushort* limeOre = c.LimeOre.IsCreated ? (ushort*)c.LimeOre.GetUnsafeReadOnlyPtr() : null;
             int limeRocks = limeRock != null ? c.LimeRock.Length : 0, limeOres = limeOre != null ? c.LimeOre.Length : 0;
+            int dx = nxz * ny, dz = ny;
+            // The cells that may place, by their toggle corners.
             for (int cx = 0; cx < cellsXZ; cx++)
             for (int cz = 0; cz < cellsXZ; cz++)
             for (int cy = 0; cy < cellsY; cy++){
                 int c000 = (cx * nxz + cz) * ny + cy;
-                int dx = nxz * ny, dz = ny;
                 float high = 0f, low = 0f;
                 for (int corner = 0; corner < 8; corner++){
                     float t = toggle[c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0)];
@@ -101,16 +106,22 @@ namespace Engine.Scripts.Jobs.Chunk{
                 float cellP = cellPresence[cx * cellsXZ + cz];
                 if (!CellMayPlace(high, pos, thirdHere && thirdSide, third, cellP, cellLo, cellHi, c.VeinToggleThreshold) &&
                     !CellMayPlace(low, neg, thirdHere && !thirdSide, third, cellP, cellLo, cellHi, c.VeinToggleThreshold)) continue;
-                for (int corner = 0; corner < 8; corner++){
-                    int ci = c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0);
-                    if (ridged[ci]) continue;
-                    ridged[ci] = true;
-                    int k = ci % ny, ij = ci / ny;
-                    float3 p = new(origin.x + ij / nxz * VeinCellXZ, y0 + k * VeinCellY, origin.z + ij % nxz * VeinCellXZ);
-                    ridgeA[ci] = SeededSimplex.Noise(p * c.VeinRidgeFrequency, cfg.Seed, HashSalts.VeinRidgeA);
-                    ridgeB[ci] = SeededSimplex.Noise(p * c.VeinRidgeFrequency, cfg.Seed, HashSalts.VeinRidgeB);
-                }
+                cells[(cx * cellsXZ + cz) * cellsY + cy] = 1;
+            }
 
+            // Their ridge corners, each noise only where the one before leaves the cell open.
+            byte* marked = (byte*)marks.GetUnsafePtr();
+            float* ridgesA = (float*)ridgeA.GetUnsafePtr(), ridgesB = (float*)ridgeB.GetUnsafePtr();
+            lattice.SampleCells(cells, marked, 1, list, c.VeinRidgeFrequency, HashSalts.VeinRidgeA, ridgesA);
+            lattice.CloseCells(cells, ridgesA, c.VeinRidgeWidth + VeinColumnMargin);
+            lattice.SampleCells(cells, marked, 2, list, c.VeinRidgeFrequency, HashSalts.VeinRidgeB, ridgesB);
+            lattice.CloseCells(cells, ridgesB, c.VeinRidgeWidth + VeinColumnMargin);
+
+            for (int cx = 0; cx < cellsXZ; cx++)
+            for (int cz = 0; cz < cellsXZ; cz++)
+            for (int cy = 0; cy < cellsY; cy++){
+                if (cells[(cx * cellsXZ + cz) * cellsY + cy] == 0) continue;
+                int c000 = (cx * nxz + cz) * ny + cy;
                 int cellY = y0 + cy * VeinCellY;
                 int yFrom = math.max(cellY, yMin), yTo = math.min(cellY + VeinCellY - 1, yMax);
                 // The trilinear interpolation in two steps: x and z once per column (the column's values at the cell's
@@ -156,10 +167,11 @@ namespace Engine.Scripts.Jobs.Chunk{
                         if (!type.Active || y < type.MinY || y > type.MaxY) continue;
                         float fade = math.saturate(math.min(type.MaxY - y, y - type.MinY) / (float)c.VeinEdgeFade) * .2f - .2f;
                         if (at + fade < c.VeinToggleThreshold) continue;
-                        int wx = origin.x + x, wz = origin.z + z;
-                        if (Hash.Hash01(wx, y, wz, cfg.Seed, HashSalts.OreRibbon) >= c.VeinSolidness) continue;
+                        // The ridges leave far fewer voxels than the solidness, and cost less than its hash.
                         float ridge = math.max(math.abs(math.lerp(aLow, aHigh, fy)), math.abs(math.lerp(bLow, bHigh, fy)));
                         if (ridge >= c.VeinRidgeWidth) continue;
+                        int wx = origin.x + x, wz = origin.z + z;
+                        if (Hash.Hash01(wx, y, wz, cfg.Seed, HashSalts.OreRibbon) >= c.VeinSolidness) continue;
                         float richness = math.lerp(type.Richness.x, type.Richness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
                         bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
                                    && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
@@ -174,7 +186,75 @@ namespace Engine.Scripts.Jobs.Chunk{
             toggle.Dispose();
             ridgeA.Dispose();
             ridgeB.Dispose();
-            ridged.Dispose();
+            open.Dispose();
+            listed.Dispose();
+            marks.Dispose();
+        }
+
+        /// <summary>
+        ///     The corners of the large-vein cells, [x][z][y], and their noises: lists of corners four at a time
+        ///     (<see cref="SimplexLanes" />, the bits of the noise at one point).
+        /// </summary>
+        private unsafe struct VeinLattice{
+            public int3 Origin;
+            public int Nxz, Ny;
+            public uint Seed;
+
+            /// <summary>Corner (i, j, k) along x, z and y in one int, as the lists hold them.</summary>
+            public static int Pack(int i, int j, int k){
+                return i << 20 | j << 10 | k;
+            }
+
+            private int Index(int i, int j, int k){
+                return (i * Nxz + j) * Ny + k;
+            }
+
+            /// <summary>The noise at the <paramref name="count" /> corners of <paramref name="list" /> into <paramref name="to" />; the list has room up to a multiple of four.</summary>
+            public void Sample(int* list, int count, float frequency, uint salt, float* to){
+                for (int n = count; n < SimplexLanes.Padded(count); n++) list[n] = list[count - 1];
+                for (int n = 0; n < count; n += 4){
+                    int4 corner = *(int4*)(list + n), i = corner >> 20, j = (corner >> 10) & 1023, k = corner & 1023;
+                    float4 x = Origin.x + i * VeinCellXZ, y = Origin.y + k * VeinCellY, z = Origin.z + j * VeinCellXZ;
+                    float4 v = SimplexLanes.Noise3(x * frequency, y * frequency, z * frequency, Seed, salt);
+                    int4 at = (i * Nxz + j) * Ny + k;
+                    for (int l = 0; l < 4; l++) to[at[l]] = v[l];
+                }
+            }
+
+            /// <summary>The noise at the corners of the open cells ([x][z][y]); <paramref name="bit" /> marks the corners done.</summary>
+            public void SampleCells(byte* cells, byte* marks, byte bit, int* list, float frequency, uint salt, float* to){
+                int count = 0, cell = 0;
+                for (int cx = 0; cx < Nxz - 1; cx++)
+                for (int cz = 0; cz < Nxz - 1; cz++)
+                for (int cy = 0; cy < Ny - 1; cy++){
+                    if (cells[cell++] == 0) continue;
+                    for (int corner = 0; corner < 8; corner++){
+                        int i = cx + (corner & 1), j = cz + ((corner >> 1) & 1), k = cy + (corner >> 2);
+                        byte* mark = marks + Index(i, j, k);
+                        if ((*mark & bit) != 0) continue;
+                        *mark |= bit;
+                        list[count++] = Pack(i, j, k);
+                    }
+                }
+
+                if (count > 0) Sample(list, count, frequency, salt, to);
+            }
+
+            /// <summary>
+            ///     Closes the open cells whose corners all lie at or past <paramref name="limit" /> on one side of zero: the
+            ///     interpolation never comes closer to zero than they do, but for its rounding.
+            /// </summary>
+            public void CloseCells(byte* cells, float* ridge, float limit){
+                int cell = 0;
+                for (int cx = 0; cx < Nxz - 1; cx++)
+                for (int cz = 0; cz < Nxz - 1; cz++)
+                for (int cy = 0; cy < Ny - 1; cy++, cell++){
+                    if (cells[cell] == 0) continue;
+                    float* a = ridge + Index(cx, cz, cy), b = a + Ny, c = a + Nxz * Ny, d = c + Ny;
+                    float4 low = new(a[0], b[0], c[0], d[0]), high = new(a[1], b[1], c[1], d[1]);
+                    if (math.cmin(math.min(low, high)) >= limit || math.cmax(math.max(low, high)) <= -limit) cells[cell] = 0;
+                }
+            }
         }
 
         /// <summary>
@@ -182,7 +262,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     column maps, otherwise the largest of its biomes' blend weight, its provinces' border weight and its fault
         ///     preference. False when no column of the chunk has any, so the chunk skips the third vein's y range.
         /// </summary>
-        private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights,
+        internal static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights,
             float* faultDistance){
             const int columns = ChunkWidth * ChunkDepth;
             if (!type.Filtered || blendBiomes == null){
@@ -232,8 +312,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     How far below the threshold the toggle of a large-vein column must stay to be skipped whole: far more than the
-        ///     rounding of the interpolation, far less than the toggle's steps.
+        ///     How far below the threshold the toggle of a large-vein column must stay to be skipped whole, and how far past
+        ///     the ribbon's width the ridge corners of a cell: far more than the rounding of the interpolation, far less than the noises' steps.
         /// </summary>
         private const float VeinColumnMargin = 1e-4f;
 
@@ -372,7 +452,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     Whether a geode may reach world voxel <paramref name="p" />: one of the cells around it rolls a geode whose box holds
         ///     it. It may be one that a highlight or its cave biome keeps away, so some calcite that is no geode's counts too.
         /// </summary>
-        private static bool MayBeGeode(in CaveConfig c, int3 p, uint seed){
+        internal static bool MayBeGeode(in CaveConfig c, int3 p, uint seed){
             if (!c.Geodes) return false;
             float chance = c.Dressing ? c.GeodeChance * math.max(1f, c.VolcanicGeodeFactor) : c.GeodeChance;
             int2 first = FloorDiv(p.xz - GeodeReach - c.GeodeCellSize + 1, c.GeodeCellSize), last = FloorDiv(p.xz + GeodeReach, c.GeodeCellSize);
