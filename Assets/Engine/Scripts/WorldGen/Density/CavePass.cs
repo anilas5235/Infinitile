@@ -387,7 +387,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 RunMarker(programs, terrain, code, seed, chunk, m, ref b, ref counters);
             }
 
-            // Pass 2 and the voxels, per cell column.
+            // Pass 2 and the voxels, per cell column. The 16 values of each lattice input over a cell column, by input.
+            float4* flat = stackalloc float4[GraphLimits.MaxRegisters * 4];
             for (int cell = 0; cell < cells * cells; cell++){
                 uint* needs = b.BlockNeeds + cell * Blocks;
                 int n = 0;
@@ -403,7 +404,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (output[i] <= 0f)
                         b.CaveLanes[kept++] = b.CaveLanes[i];
                 if (kept == 0) continue;
-                Voxels(programs, terrain, code, program, seed, chunk, cell, kept, lavaLevel, ref b, ref counters);
+                Voxels(programs, terrain, code, program, seed, chunk, cell, kept, lavaLevel, flat, ref b, ref counters);
             }
         }
 
@@ -585,7 +586,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The voxel program on the kept blocks of one cell column, then the carving (§9.1).</summary>
         private static void Voxels<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in GraphProgram program, uint seed,
-            int2 chunk, int cell, int n, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
+            int2 chunk, int cell, int n, int lavaLevel, float4* flat, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             const int cells = DensityLayout.CellColumns;
             const int corners = DensityLayout.CornerColumns;
@@ -602,6 +603,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 registers[2 * Lanes + lane] = chunk.y + bz * 4 + ((lane >> 2) & 3);
             }
 
+            // A lattice value does not change with y: the same bilinear values as the reference (GraphRegionJob), once per
+            // cell column. The program writes over its input rows, so every block gets its own copy.
+            for (int s = 0; s < program.InputCount; s++){
+                GraphSlot slot = code.Slots[program.InputStart + s];
+                if (slot.Source != GraphSlotSource.Lattice) continue;
+                float* v = b.Lattice + slot.Slot * size * size + l00;
+                GraphInterpolation.Bilinear(v[0], v[1], v[size], v[size + 1], (float*)(flat + s * 4));
+            }
+
             byte* carved = b.CarvedBlocks + cell * Blocks;
             for (int i = 0; i < n; i++){
                 int k = b.CaveLanes[i];
@@ -611,11 +621,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     GraphSlot slot = code.Slots[program.InputStart + s];
                     float* row = registers + slot.Register * Lanes;
                     if (slot.Source == GraphSlotSource.Lattice){
-                        // The same bilinear values as the reference (GraphRegionJob), lane = ly · 16 + lz · 4 + lx.
-                        float* v = b.Lattice + slot.Slot * size * size + l00;
-                        float* columns = b.Block;
-                        GraphInterpolation.Bilinear(v[0], v[1], v[size], v[size + 1], columns);
-                        float4* c = (float4*)columns;
+                        // Lane = ly · 16 + lz · 4 + lx.
+                        float4* c = flat + s * 4;
                         for (int q = 0; q < Lanes / 4; q++) ((float4*)row)[q] = c[q & 3];
                         continue;
                     }
@@ -642,14 +649,18 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 float* cave = registers + terrain.CaveRegister * Lanes;
                 bool any = false;
-                for (int vz = 0; vz < 4; vz++)
-                for (int vx = 0; vx < 4; vx++){
-                    byte* column = b.Solid + ((bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz) * height;
-                    for (int ly = 0; ly < DensityLayout.BlockHeight; ly++){
-                        int y = baseY + ly;
-                        if (y <= FloorY || column[y] != 1 || cave[ly * 16 + vz * 4 + vx] > 0f) continue;
-                        bool lava = y <= lavaLevel;
-                        column[y] = lava ? (byte)3 : (byte)2;
+                for (int ly = math.max(0, FloorY + 1 - baseY); ly < DensityLayout.BlockHeight; ly++){
+                    // The layer's 16 columns as bits (vz · 4 + vx). Only a value over 0 leaves the rock.
+                    float4* c = (float4*)cave + ly * 4;
+                    uint open = (uint)(math.bitmask(!(c[0] > 0f)) | math.bitmask(!(c[1] > 0f)) << 4 | math.bitmask(!(c[2] > 0f)) << 8 | math.bitmask(!(c[3] > 0f)) << 12);
+                    if (open == 0) continue;
+                    int y = baseY + ly;
+                    bool lava = y <= lavaLevel;
+                    for (; open != 0; open &= open - 1){
+                        int at = math.tzcnt(open);
+                        byte* voxel = b.Solid + ((bx * 4 + (at & 3)) * DensityLayout.ChunkSize + bz * 4 + (at >> 2)) * height + y;
+                        if (*voxel != 1) continue;
+                        *voxel = lava ? (byte)3 : (byte)2;
                         b.CutCells[cell] = 1;
                         if (lava) counters.Caves.LavaVoxels++;
                         else{
