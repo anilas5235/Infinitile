@@ -480,8 +480,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>The weights a noise lattice keeps per offset are the smoothstep's, bit for bit, sideways and up.</summary>
         [Test]
         public void LatticeWeights_AreTheSmoothstep(){
-            for (int cell = 1; cell <= 40; cell++)
-            for (int cellY = 1; cellY <= 40; cellY += 3){
+            foreach (int cell in new[]{ 1, 2, 3, 6, 16, 20, 24, 32, 63, 64, 65, 200 })
+            foreach (int cellY in new[]{ 1, 2, 5, 8, 10, 64, 65, 300 }){
                 CaveDressing.Lattice lattice = CaveDressing.Lattice.Of(cell, cellY, 1337u, 7u, new int2(-64, 32));
                 try{
                     for (int i = 0; i < cell; i++) Assert.AreEqual(math.asuint(Smoothstep(i, cell)), math.asuint(lattice.Along(i)), $"offset {i} of {cell}");

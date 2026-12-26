@@ -188,8 +188,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             private int _firstX, _firstZ, _countZ, _countY;
             private uint _seed, _salt;
             private float* _corners;
-            // Smooth of every offset in a lattice cell, sideways and up.
+            // Smooth of the first offsets in a lattice cell, sideways and up; a larger cell computes the rest.
             private float* _smooth, _smoothY;
+            private const int Weights = 64;
 
             /// <summary>For the chunk at <paramref name="origin" /> and heights 0 … H − 1.</summary>
             public static Lattice Of(int cell, int cellY, uint seed, uint salt, int2 origin){
@@ -200,12 +201,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                 n._countZ = DensityPasses.FloorDiv(origin.y + N - 1, cell) - n._firstZ + 2;
                 n._countY = (H - 1) / cellY + 2;
                 long bytes = (long)countX * n._countZ * n._countY * sizeof(float);
-                n._corners = (float*)UnsafeUtility.Malloc(bytes + (cell + cellY) * sizeof(float), 16, Allocator.Temp);
+                n._corners = (float*)UnsafeUtility.Malloc(bytes + 2 * Weights * sizeof(float), 16, Allocator.Temp);
                 UnsafeUtility.MemSet(n._corners, 0xFF, bytes); // NaN: not hashed yet
                 n._smooth = n._corners + (long)countX * n._countZ * n._countY;
-                n._smoothY = n._smooth + cell;
-                for (int i = 0; i < cell; i++) n._smooth[i] = Smooth(i, cell);
-                for (int i = 0; i < cellY; i++) n._smoothY[i] = Smooth(i, cellY);
+                n._smoothY = n._smooth + Weights;
+                for (int i = 0; i < math.min(cell, Weights); i++) n._smooth[i] = Smooth(i, cell);
+                for (int i = 0; i < math.min(cellY, Weights); i++) n._smoothY[i] = Smooth(i, cellY);
                 return n;
             }
 
@@ -223,13 +224,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             /// <summary>How far block <paramref name="offset" /> of a lattice cell lies between its corners sideways, smoothstep.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly float Along(int offset){
-                return _smooth[offset];
+                return offset < Weights ? _smooth[offset] : Smooth(offset, Cell);
             }
 
             /// <summary>The same upwards.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly float Up(int offset){
-                return _smoothY[offset];
+                return offset < Weights ? _smoothY[offset] : Smooth(offset, CellY);
             }
 
             private static float Smooth(int offset, int size){
