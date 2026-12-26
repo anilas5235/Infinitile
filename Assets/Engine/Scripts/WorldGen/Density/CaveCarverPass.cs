@@ -169,7 +169,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope && (river < 0 || SurfacePass.Lattice(lattice, river, x, z) <= 0f);
         }
 
-        /// <summary>Tests the ellipsoids against the queries the roof rules and the surface gate leave open, with <see cref="ChunkSink.Carve" />'s bounds.</summary>
+        /// <summary>Tests the ellipsoids against the queries the roof rules, the surface gate and the island rule leave open, with <see cref="ChunkSink.Carve" />'s bounds.</summary>
         private struct QuerySink : CaveCarver.ISink{
             public int3* Queries;
 
