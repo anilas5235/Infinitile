@@ -282,6 +282,24 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The same with a canyon in most start chunks, so many paths end in the ring or pass right beside it.</summary>
+        [Test]
+        public void Ring_CarvedTestEqualsTheOwningChunksAtManyCanyons(){
+            WorldGenConfig config = _worldGen;
+            config.Caves.CanyonChance = .6f;
+            config.Caves.CarverChance = config.Caves.DeepCarverChance = 0f;
+            Dictionary<int2, DensityProbeResult> probes = new();
+            try{
+                CarvedTestEqualsTheOwners(Centres().Take(6), chunk => {
+                    if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
+                    return p;
+                });
+            }
+            finally{
+                foreach (DensityProbeResult p in probes.Values) p.Dispose();
+            }
+        }
+
         /// <summary>
         ///     The same at the shafts of the karst dolines, on chunks that have one in the ring beside them: without its own term
         ///     (<see cref="DolineCarvePass.Queries" />) a tree of the neighbour would stand over the hole.
