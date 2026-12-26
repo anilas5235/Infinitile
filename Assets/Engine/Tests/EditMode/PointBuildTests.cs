@@ -546,6 +546,34 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Two voxels that only share the quarter turn per column are not one plant: a living branch coral in the top cell of
+        ///     the water keeps its own light and its caustics below a column's tip or a plant that lies on the water.
+        /// </summary>
+        [TestCase("PointedDripstoneTip")]
+        [TestCase("PointedBasaltTip")]
+        [TestCase("IcicleTip")]
+        [TestCase("LilyPad")]
+        public void BuildPoints_ACoralUnderAnotherTurnedVoxel_KeepsItsWaterLight(string above){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort coral = registry.InLiquidOf(registry.GetIdOrThrow("std:CoralBranchPink")), over = registry.GetIdOrThrow("std:" + above);
+            Voxel.VoxelDef[] defs = registry.GetVoxelGenData().VoxelRenderDefs.ToArray();
+            foreach (ushort id in new[]{ coral, over }){
+                Assert.IsTrue(defs[id].RandomRotation, $"{id} turns per column");
+                Assert.AreEqual(VoxelRandomOffset.None, defs[id].RandomOffset, $"{id} has no offset");
+            }
+
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, new (int, int, int, ushort)[]{ (0, 0, 0, 0xB000), (0, 1, 0, 0xD000) },
+                (0, 0, 0, coral), (0, 1, 0, over));
+            float bed = points.Min(p => p.Y);
+            Assert.AreEqual(60, points.Count(p => p.Y == bed), "the coral");
+            Assert.Greater(points.Count(p => p.Y > bed), 0, above);
+            foreach (RawPoint p in points){
+                Assert.AreEqual(p.Y == bed, p.Caustics, $"caustics {p.Y - bed} above the bed");
+                Assert.AreEqual(p.Y == bed ? 0xBBBBu : 0xDDDDu, p.E & 0xFFFF, $"sky light {p.Y - bed} above the bed");
+            }
+        }
+
+        /// <summary>
         ///     The GPU render definition of every id carries its base voxel (PointBuilder.compute compares base voxels,
         ///     so turned variants of one see-through block or liquid count as the same block).
         /// </summary>

@@ -1467,7 +1467,8 @@ judges it in the game.
   when it is a face whose front voxel is a liquid that lets the sky's light through and does not glow (water, not
   lava; an in-liquid plant counts as its water), or a quad inside a voxel that stands in such a liquid (sea plants).
   Not the block of a plant that breaks the surface (`goes_on_above`: an in-liquid plant whose next part, with the same
-  random offset, stands dry above it, as a tall reed). It reaches 0.1 blocks over the surface, so it takes the light of
+  random offset, stands dry above it, as a tall reed; a quarter turn per column alone does not count, so a coral under
+  a hanging column keeps its caustics). It reaches 0.1 blocks over the surface, so it takes the light of
   the part above and no caustics; else that strip showed as a band on the stem (AD-360).
   The liquid's own faces never carry it. The texture index keeps 14 bits (`get_tex_index` masks `0x3FFF`; a texture
   array holds at most 2048 layers). The flag is the cheap signal the shader needs: no world height test, so lakes and

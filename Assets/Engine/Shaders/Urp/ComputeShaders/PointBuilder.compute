@@ -403,14 +403,16 @@ uint4 raise_block_light(uint4 corners, uint level)
     return sky | r << 8 | g << 4 | b;
 }
 
-// An in-liquid plant whose next part stands dry in the block above (parts of one plant share their random offset). Its
-// block reaches a little over the liquid's surface, so it takes the light of the part above and no caustics; else the
-// strip between the surface and the block's top shows as a band on the stem.
+// An in-liquid plant whose next part stands dry in the block above (parts of one plant share their random offset; a
+// quarter turn alone, as corals and rock columns have, makes no plant). Its block reaches a little over the liquid's
+// surface, so it takes the light of the part above and no caustics; else the strip between the surface and the block's
+// top shows as a band on the stem.
 bool goes_on_above(in VoxelDef def, uint cell_above)
 {
     VoxelDef above = get_voxel_def(cell_id(cell_above));
-    return def.InLiquid != 0u && above.InLiquid == 0u && above.Liquid == 0u && above.RandomOffset != 0u &&
-        above.RandomOffset == def.RandomOffset && above.MeshLayer == def.MeshLayer;
+    return def.InLiquid != 0u && above.InLiquid == 0u && above.Liquid == 0u &&
+        (above.RandomOffset & RANDOM_OFFSET_MODE_MASK) != 0u && above.RandomOffset == def.RandomOffset &&
+        above.MeshLayer == def.MeshLayer;
 }
 
 // inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light). An inset quad
