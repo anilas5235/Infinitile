@@ -340,6 +340,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
             Assert.Greater(limestone, 0);
             Assert.Greater(ores, 0);
+            Assert.Greater(kept, 100, "the ores that stood in limestone already stay");
         }
 
         // ---- The rooted trees --------------------------------------------------------------------------------------------
