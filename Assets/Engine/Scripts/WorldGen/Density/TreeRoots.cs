@@ -135,7 +135,7 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static bool Takes(ushort id, in WorldGenConfig cfg){
             byte ground = cfg.PlantGroundOf(id);
             if (ground is (byte)VoxelPlantGround.Soil or (byte)VoxelPlantGround.Sand) return true;
-            CaveDecorConfig decor = cfg.Caves.Decor;
+            ref readonly CaveDecorConfig decor = ref cfg.Caves.Decor;
             return id < decor.Support.Length && decor.Support[id] != 0;
         }
     }

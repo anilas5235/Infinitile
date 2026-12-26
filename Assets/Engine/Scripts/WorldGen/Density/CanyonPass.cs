@@ -107,6 +107,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (!CanyonPath.StartOf(new int2(sx, sz), seed, caves, out CanyonPath.Start start)) continue;
                 float reach = start.Length + caves.CanyonMaxRadius + 1f;
                 if (start.Column.x + reach < lo.x || start.Column.x - reach > hi.x || start.Column.y + reach < lo.y || start.Column.y - reach > hi.y) continue;
+                int length = math.min(start.Length, CanyonPath.MaxLength);
+                if (!ReachesBox(start, length, caves, seed, lo, hi)) continue;
                 float surface = 0f;
                 if (start.FromGround){
                     int2 point = CanyonPath.SurfaceColumn(start);
@@ -115,8 +117,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 if (math.isnan(surface)) continue;
-                int length = math.min(start.Length, CanyonPath.MaxLength);
-                if (!ReachesBox(start, length, caves, seed, lo, hi)) continue;
+                // The water only shortens the path, so a path that nears no query needs no water test.
+                if (!NearsQuery(start, length, CanyonPath.StartY(start, surface, caves), caves, seed, chunk, queries, carved, count)) continue;
                 if (caves.CanyonWaterDistance > 0){
                     length = WaterEnd(programs, terrain, code, start, length, caves, seed, waterLevel, ref b, ref counters);
                     if (length < math.max(1, caves.CanyonMinLength)) continue;
@@ -134,6 +136,29 @@ namespace Engine.Scripts.WorldGen.Density{
             float rh = start.Width;
             for (int step = 0; step < length; step++){
                 if (p.x + rh >= lo.x && p.x - rh <= hi.x && p.z + rh >= lo.y && p.z - rh <= hi.y) return true;
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     Whether a step of the path has an open query in its box (<see cref="CarveQueries" />) with the start's largest radius, which no step of
+        ///     the path passes at any length.
+        /// </summary>
+        private static bool NearsQuery(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int3* queries, byte* carved, int count){
+            float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
+            CanyonPath.Heading h = new(start.Direction);
+            // A step's radius is the width times at most 1, but for the rounding.
+            float rh = math.max(1f, start.Width) * 1.0001f, rv = rh * caves.CanyonVerticalFactor;
+            for (int step = 0; step < length; step++){
+                int3 lo = (int3)math.floor(p - new float3(rh, rv, rh)), hi = (int3)math.ceil(p + new float3(rh, rv, rh));
+                lo.xz -= chunk;
+                hi.xz -= chunk;
+                for (int i = 0; i < count; i++)
+                    if (carved[i] == 0 && math.all(queries[i] >= lo & queries[i] <= hi))
+                        return true;
                 p += h.Direction;
                 CanyonPath.Steer(ref h, start.Id, step, seed, caves);
             }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
@@ -161,6 +162,49 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.IsEmpty(failures, $"{failures.Count} of {compared} ring columns differ:\n" + string.Join("\n", failures.Take(12)));
+        }
+
+        /// <summary>
+        ///     The rolls the chunk's columns share pick the rule each column picks by itself, for every biome, at the shore and away from it, for
+        ///     its own roll and for rolls close to the bounds; and no roll past a bound picks what the bound rules out.
+        /// </summary>
+        [Test]
+        public void Rolls_PickWhatTheColumnPicksAlone(){
+            int picked = 0, past = 0;
+            foreach (int2 origin in new[]{ new int2(0, 0), new int2(-4096, 7008), new int2(1600, -768) }){
+                FloraPass.Rolls rolls = FloraPass.Rolls.Allocate(_worldGen);
+                try{
+                    for (int biome = 0; biome < _worldGen.BiomeCount; biome++){
+                        Engine.Scripts.VoxelConfig.Data.Generation.Biome.BiomeDef def = _worldGen.Biomes[biome];
+                        FloraPass.Rolls.Bounds bounds = rolls.Of(biome, _worldGen);
+                        for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 3)
+                        for (int z = -DensityLayout.FloraRing; z < Size + DensityLayout.FloraRing; z++)
+                        for (int k = 0; k < 4; k++){
+                            int wx = origin.x + x, wz = origin.y + z;
+                            float u = Hash.Hash01(wx, wz, _worldGen.Seed + (uint)k, HashSalts.FloraSpecies);
+                            if (k == 1) u = math.min(bounds.MultiBlock, 1f) * (.97f + .04f * u);
+                            if (k == 2) u = math.min(bounds.All, 1f) * (.97f + .04f * u);
+                            foreach (bool shore in new[]{ false, true }){
+                                int alone = FloraPlacement.PickRule(wx, wz, u, def, _worldGen, shore), rule = rolls.Pick(origin, x, z, u, biome, _worldGen, shore);
+                                if (rule != alone) Assert.Fail($"biome {biome} column ({wx}, {wz}) roll {u} shore {shore}: rule {rule}, alone {alone}");
+                                if (rule >= 0) picked++;
+                                if (!shore && u >= bounds.All){
+                                    past++;
+                                    Assert.AreEqual(-1, alone, "past every rule");
+                                }
+
+                                if (u >= (shore ? bounds.ShoreMultiBlock : bounds.MultiBlock)) Assert.IsFalse(FloraPlacement.IsMultiBlock(alone, _worldGen), "past the multi-block rules");
+                            }
+                        }
+                    }
+                }
+                finally{
+                    rolls.Dispose();
+                }
+            }
+
+            Assert.Greater(picked, 10000);
+            Assert.Greater(past, 10000);
         }
 
         /// <summary>Chunks beside a palm group of a desert shore, which stands close enough to their border to lie in their ring.</summary>
