@@ -477,6 +477,27 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, differ);
         }
 
+        /// <summary>The weights a noise lattice keeps per offset are the smoothstep's, bit for bit, sideways and up.</summary>
+        [Test]
+        public void LatticeWeights_AreTheSmoothstep(){
+            for (int cell = 1; cell <= 40; cell++)
+            for (int cellY = 1; cellY <= 40; cellY += 3){
+                CaveDressing.Lattice lattice = CaveDressing.Lattice.Of(cell, cellY, 1337u, 7u, new int2(-64, 32));
+                try{
+                    for (int i = 0; i < cell; i++) Assert.AreEqual(math.asuint(Smoothstep(i, cell)), math.asuint(lattice.Along(i)), $"offset {i} of {cell}");
+                    for (int i = 0; i < cellY; i++) Assert.AreEqual(math.asuint(Smoothstep(i, cellY)), math.asuint(lattice.Up(i)), $"height {i} of {cellY}");
+                }
+                finally{
+                    lattice.Dispose();
+                }
+            }
+        }
+
+        private static float Smoothstep(int offset, int size){
+            float t = (offset + .5f) / size;
+            return t * t * (3f - 2f * t);
+        }
+
         /// <summary>More rows than the passes read are an error of the settings, not rows that silently never run.</summary>
         [Test]
         public void Validator_ReportsTooManyRows(){
