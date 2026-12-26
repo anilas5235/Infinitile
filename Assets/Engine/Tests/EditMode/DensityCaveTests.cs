@@ -395,7 +395,13 @@ namespace Engine.Tests.EditMode{
             for (int v = 1; v < hostClass.Length; v++)
                 if (hostClass[v] != 0) hosts.Add((ushort)v);
 
+            NativeArray<ushort> limeOre = _worldGen.Caves.LimeOre;
+            NativeArray<byte> limeRock = _worldGen.Caves.LimeRock;
+
             bool Made(ushort before, ushort after, int y){
+                // A limestone version: only in pale rock, and made like the ore itself in any rock.
+                if (Enumerable.Range(1, limeOre.Length - 1).Any(o => limeOre[o] == after))
+                    return before < limeRock.Length && limeRock[before] != 0 && Enumerable.Range(1, limeOre.Length - 1).Any(o => limeOre[o] == after && Made(hosts[0], (ushort)o, y));
                 foreach (OreRuleDef r in rules){
                     int reach = r.Shape == OreShape.Walk ? 0 : OreVeins.BlobReach(r.VeinSize.y);
                     if (y < r.MinY - reach || y > r.MaxY + reach) continue;
@@ -531,7 +537,10 @@ namespace Engine.Tests.EditMode{
                         if (before == after) continue;
                         int y = i % Height;
                         string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
-                        Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        bool pale = before < c.LimeRock.Length && c.LimeRock[before] != 0;
+                        Assert.IsTrue(pale || before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        bool Lime(ushort ore) => pale && ore < c.LimeOre.Length && c.LimeOre[ore] != 0 && c.LimeOre[ore] == after;
+                        if (pale) Assert.IsTrue(after >= c.LimeOre.Length || c.LimeOre[after] == 0, where + " (not the limestone version)");
                         bool inPositive = y >= c.VeinPositive.MinY && y <= c.VeinPositive.MaxY;
                         bool inNegative = y >= c.VeinNegative.MinY && y <= c.VeinNegative.MaxY;
                         bool inThird = third.Active && y >= third.MinY && y <= third.MaxY;
@@ -540,11 +549,11 @@ namespace Engine.Tests.EditMode{
                             int column = i / Height;
                             rawSpots.TryAdd(after, $"{_ids.Name(after)} at ({origin.x + column / Size}, {y}, {origin.y + column % Size})");
                         }
-                        if (inThird && (after == third.Ore || after == third.DeepOre || (after == third.Raw && after != 0))) thirdOre++;
+                        if (inThird && (Lime(third.Ore) || after == third.Ore || after == third.DeepOre || (after == third.Raw && after != 0))) thirdOre++;
                         else if (inThird && after == third.Filler) thirdFill++;
-                        else if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre || (after == c.VeinPositive.Raw && after != 0))) positiveOre++;
+                        else if (inPositive && (Lime(c.VeinPositive.Ore) || after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre || (after == c.VeinPositive.Raw && after != 0))) positiveOre++;
                         else if (inPositive && after == c.VeinPositive.Filler) positiveFill++;
-                        else if (inNegative && (after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre || (after == c.VeinNegative.Raw && after != 0))) negativeOre++;
+                        else if (inNegative && (Lime(c.VeinNegative.Ore) || after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre || (after == c.VeinNegative.Raw && after != 0))) negativeOre++;
                         else if (inNegative && after == c.VeinNegative.Filler) negativeFill++;
                         else Assert.Fail(where + " (not a vein voxel of its range)");
                     }
@@ -606,7 +615,7 @@ namespace Engine.Tests.EditMode{
                                 int k = col * Height + y;
                                 ushort after = veins.Voxels[k];
                                 if (plain.Voxels[k] == after) continue;
-                                bool isOre = after == third.Ore || after == third.DeepOre || (third.Raw != 0 && after == third.Raw);
+                                bool isOre = (third.Ore < c.LimeOre.Length && c.LimeOre[third.Ore] != 0 && after == c.LimeOre[third.Ore]) || after == third.Ore || after == third.DeepOre || (third.Raw != 0 && after == third.Raw);
                                 if (!isOre && after != third.Filler) continue;
                                 if (isOre) ore++;
                                 else filler++;

@@ -248,6 +248,7 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig cfg = _configs[seed];
                 Block b = Build(cfg, f.Centre, 40);
                 ushort rock = cfg.Caves.Decor.DolineRock, lava = cfg.Caves.LavaVoxel;
+                HashSet<ushort> limes = cfg.Caves.LimeOre.Where(v => v != 0).ToHashSet();
                 List<int> rim = new(), bowl = new();
                 int limestone = 0, ring = 0, wet = 0;
                 string other = "";
@@ -259,7 +260,7 @@ namespace Engine.Tests.EditMode{
                     if (r < f.Crater + 2f) bowl.Add(top);
                     if (!DolineShapes.Bare(f, x - f.Centre.x, z - f.Centre.y) || b.Solid[b.Column(x, z) * H + top] != 1) continue;
                     ring++;
-                    if (b.At(x, top, z) == rock) limestone++;
+                    if (b.At(x, top, z) == rock || limes.Contains(b.At(x, top, z))) limestone++;
                     else other = _ids.Name(b.At(x, top, z));
                 }
 
@@ -300,6 +301,46 @@ namespace Engine.Tests.EditMode{
 
             Assert.GreaterOrEqual(all, 12);
             Assert.GreaterOrEqual(open, .95f * all, "shafts that lead into a cave");
+        }
+
+        /// <summary>
+        ///     Against the same chunks without the dolines' limestone: an ore in a shaft's wall or a rib takes its limestone version, one
+        ///     that has it already stays, and everything else that changes becomes limestone.
+        /// </summary>
+        [Test]
+        public void Dolines_KeepTheirOres(){
+            WorldGenConfig cfg = _configs[DensityFixture.Seed], bare = cfg;
+            bare.Caves.Decor.DolineRock = 0;
+            ushort rock = cfg.Caves.Decor.DolineRock;
+            HashSet<ushort> versions = cfg.Caves.LimeOre.Where(v => v != 0).ToHashSet();
+            int limestone = 0, ores = 0, kept = 0;
+            List<string> wrong = new();
+            foreach (Feature f in _dolines[DensityFixture.Seed].Take(12)){
+                Block without = Build(bare, f.Centre, f.ShapeRadius), with = Build(cfg, f.Centre, f.ShapeRadius);
+                float wall = f.Crater + DolineShapes.ShaftPad;
+                for (int i = 0; i < with.Voxels.Length; i++){
+                    ushort was = without.Voxels[i], now = with.Voxels[i];
+                    int3 at = new(with.Lo.x + i / H / with.Size, i % H, with.Lo.y + i / H % with.Size);
+                    ushort version = was < cfg.Caves.LimeOre.Length ? cfg.Caves.LimeOre[was] : (ushort)0;
+                    if (was == now){
+                        // Counted near the shaft only: the rest of the chunk has its own.
+                        if (versions.Contains(was) && at.y >= f.Foot && math.distance(at.xz, f.Centre) < wall) kept++;
+                        continue;
+                    }
+
+                    // The plants on the walls ask for the rock under them, so other rock has other ones.
+                    if (!TreeRoots.Takes(was, cfg) && !TreeRoots.Takes(now, cfg)) continue;
+                    if (version != 0 && now == version) ores++;
+                    else if (version == 0 && !versions.Contains(was) && now == rock) limestone++;
+                    else wrong.Add($"{_ids.Name(was)} -> {_ids.Name(now)} at {at}");
+                }
+            }
+
+            TestContext.WriteLine($"{limestone} voxels to limestone, {ores} ores to their version, {kept} versions beside the shafts stay");
+            Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(12)));
+            Assert.Greater(limestone, 0);
+            Assert.Greater(ores, 0);
+            Assert.Greater(kept, 100, "the ores that stood in limestone already stay");
         }
 
         // ---- The rooted trees --------------------------------------------------------------------------------------------

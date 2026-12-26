@@ -101,7 +101,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The cave dressing (<see cref="Engine.Scripts.WorldGen.Caves.CaveDressing" />): rock hosts next to carved air it
         ///     tested, voxels its floor, ceiling and wall rows wrote, the pools' clay and ice voxels, and the rock swaps' voxels.
         /// </summary>
-        public long DressCandidates, DressFloor, DressCeiling, DressWall, DressNearLava, PoolDressVoxels, SwapVoxels;
+        public long DressCandidates, DressFloor, DressCeiling, DressWall, DressNearLava, DressLimeOres, PoolDressVoxels, SwapVoxels;
 
         /// <summary>
         ///     The cave decor (<see cref="Engine.Scripts.WorldGen.Caves.CaveDecor" />): columns, pairs of cones, clusters and
@@ -145,6 +145,7 @@ namespace Engine.Scripts.WorldGen.Density{
             TerraceWater += o.TerraceWater;
             RimVoxels += o.RimVoxels;
             DressCandidates += o.DressCandidates;
+            DressLimeOres += o.DressLimeOres;
             DressFloor += o.DressFloor;
             DressCeiling += o.DressCeiling;
             DressWall += o.DressWall;
@@ -245,7 +246,7 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}; doline shafts {DolineVoxels}; highlights {HighlightVoxels}, sealed {HighlightSealVoxels}, columns {HighlightColumns}; " +
                    $"pools by biome {PoolsStone}/{PoolsMossy}/{PoolsKarst}/{PoolsIce}/{PoolsVolcanic}; rimstone: candidates {RimstoneCandidates}, " +
                    $"terraces {Terraces} (sinter {SinterTerraces}), basins {TerraceBasins}, water {TerraceWater}, rims {RimVoxels}; dressing: candidates {DressCandidates}, " +
-                   $"floor {DressFloor}, ceiling {DressCeiling}, wall {DressWall} (near lava {DressNearLava}), pools {PoolDressVoxels}, swaps {SwapVoxels}";
+                   $"floor {DressFloor}, ceiling {DressCeiling}, wall {DressWall} (near lava {DressNearLava}), limestone ores {DressLimeOres}, pools {PoolDressVoxels}, swaps {SwapVoxels}";
         }
     }
 

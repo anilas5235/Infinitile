@@ -82,6 +82,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             ushort* vox = (ushort*)voxels.GetUnsafePtr();
             byte* hostClass = (byte*)c.HostClass.GetUnsafeReadOnlyPtr();
             int hostLength = c.HostClass.Length;
+            byte* limeRock = c.LimeRock.IsCreated ? (byte*)c.LimeRock.GetUnsafeReadOnlyPtr() : null;
+            ushort* limeOre = c.LimeOre.IsCreated ? (ushort*)c.LimeOre.GetUnsafeReadOnlyPtr() : null;
+            int limeRocks = limeRock != null ? c.LimeRock.Length : 0, limeOres = limeOre != null ? c.LimeOre.Length : 0;
             for (int cx = 0; cx < cellsXZ; cx++)
             for (int cz = 0; cz < cellsXZ; cz++)
             for (int cy = 0; cy < cellsY; cy++){
@@ -137,7 +140,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                         int i = column + y * sy;
                         ushort v = vox[i];
                         byte kind = v < hostLength ? hostClass[v] : (byte)0;
-                        if (kind == 0) continue;
+                        // In a pale lens the vein leaves only its ore: its filler would be a host, which a geode takes and a lens is not.
+                        // Before the geodes all calcite is a lens.
+                        if (kind == 0 && (v >= limeRocks || limeRock[v] != CaveConfig.LimeLens)) continue;
                         float fy = (y - cellY) / (float)VeinCellY;
                         float t = math.lerp(tLow, tHigh, fy);
                         bool positive = t > 0f;
@@ -158,9 +163,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                         float richness = math.lerp(type.Richness.x, type.Richness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
                         bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
                                    && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
-                        ushort put = !ore ? type.Filler
+                        ushort put = !ore ? kind != 0 ? type.Filler : (ushort)0
                             : type.Raw != 0 && Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x85EBCA6Bu, HashSalts.OreRibbon) < c.VeinRawChance ? type.Raw
-                            : type.DeepOre != 0 && OreVeins.Deep(kind, y, c) ? type.DeepOre : type.Ore;
+                            : OreVeins.InLime(type.DeepOre != 0 && OreVeins.Deep(kind, y, c) ? type.DeepOre : type.Ore, v, limeRock, limeRocks, limeOre, limeOres);
                         if (put != 0) vox[i] = put;
                     }
                 }
@@ -361,6 +366,23 @@ namespace Engine.Scripts.Jobs.Chunk{
             int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
             return new int3(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
                 cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
+        }
+
+        /// <summary>
+        ///     Whether a geode may reach world voxel <paramref name="p" />: one of the cells around it rolls a geode whose box holds
+        ///     it. It may be one that a highlight or its cave biome keeps away, so some calcite that is no geode's counts too.
+        /// </summary>
+        private static bool MayBeGeode(in CaveConfig c, int3 p, uint seed){
+            if (!c.Geodes) return false;
+            float chance = c.Dressing ? c.GeodeChance * math.max(1f, c.VolcanicGeodeFactor) : c.GeodeChance;
+            int2 first = FloorDiv(p.xz - GeodeReach - c.GeodeCellSize + 1, c.GeodeCellSize), last = FloorDiv(p.xz + GeodeReach, c.GeodeCellSize);
+            for (int gx = first.x; gx <= last.x; gx++)
+            for (int gz = first.y; gz <= last.y; gz++){
+                int3 at = GeodeOrigin(c, new int2(gx, gz), seed, out uint _, out float roll);
+                if (roll < chance && math.all(math.abs(p - at) <= GeodeReach)) return true;
+            }
+
+            return false;
         }
 
         private static int GeodeKind(in CaveConfig c, uint h){
