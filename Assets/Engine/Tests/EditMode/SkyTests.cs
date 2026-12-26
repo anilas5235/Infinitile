@@ -68,49 +68,135 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void CloudCells_AreDeterministicAndCoverAFewTenthsOfTheSky(){
-            byte[] a = VoxelClouds.CreateCells(VoxelClouds.MapSize, VoxelClouds.DefaultSeed);
-            byte[] b = VoxelClouds.CreateCells(VoxelClouds.MapSize, VoxelClouds.DefaultSeed);
-            CollectionAssert.AreEqual(a, b);
-            int cloud = 0;
-            foreach (byte cell in a){
-                Assert.IsTrue(cell == 0 || cell == 255, "cells are cloud or clear");
-                if (cell != 0) cloud++;
+        public void CloudLevels_AreDeterministicAndCoverAFifthOfTheSky(){
+            byte[] a = VoxelClouds.CreateLevels(VoxelClouds.MapSize, VoxelClouds.DefaultSeed);
+            CollectionAssert.AreEqual(a, VoxelClouds.CreateLevels(VoxelClouds.MapSize, VoxelClouds.DefaultSeed));
+            int cloud = 0, highest = 0;
+            foreach (byte level in a){
+                if (level != 0) cloud++;
+                highest = Mathf.Max(highest, level);
             }
 
             float share = cloud / (float)a.Length;
-            TestContext.WriteLine($"cloud share {share:P1}");
-            Assert.That(share, Is.InRange(0.1f, 0.45f));
+            TestContext.WriteLine($"cloud share {share:P1}, highest {highest} steps");
+            Assert.That(share, Is.InRange(0.15f, 0.3f));
+            Assert.AreEqual(VoxelClouds.MaxLevel, highest, "the shader's layer is as high as the highest dome");
         }
 
         [Test]
-        public void CloudCells_TileAcrossTheEdges(){
-            // A map that tiles has as many cloud/clear changes across its seam as across an inner line.
+        public void CloudLevels_AreSingleCloudsWithDomes(){
             int size = VoxelClouds.MapSize;
-            byte[] cells = VoxelClouds.CreateCells(size, VoxelClouds.DefaultSeed);
-            int Changes(int x0, int x1){
-                int n = 0;
-                for (int y = 0; y < size; y++)
-                    if (cells[y * size + x0] != cells[y * size + x1]) n++;
-                return n;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            var cloud = new bool[levels.Length];
+            for (int i = 0; i < cloud.Length; i++) cloud[i] = levels[i] != 0;
+            var pieces = VoxelClouds.Pieces(cloud, true, size);
+            long rimSum = 0, innerSum = 0;
+            int rim = 0, inner = 0;
+            foreach (var piece in pieces){
+                Assert.That(piece.Count, Is.InRange(VoxelClouds.SmallestCloud, VoxelClouds.LargestCloud));
+                foreach (int i in piece){
+                    int x = i % size, y = i / size, w = size - 1;
+                    bool atRim = !cloud[y * size + ((x + 1) & w)] || !cloud[y * size + ((x - 1) & w)] ||
+                                 !cloud[((y + 1) & w) * size + x] || !cloud[((y - 1) & w) * size + x];
+                    if (atRim){ rimSum += levels[i]; rim++; }
+                    else{ innerSum += levels[i]; inner++; }
+                }
             }
 
-            int seam = Changes(size - 1, 0);
-            int inner = 0;
-            for (int x = 0; x < size - 1; x++) inner = Mathf.Max(inner, Changes(x, x + 1));
-            Assert.LessOrEqual(seam, inner, "seam no rougher than the roughest inner line");
+            float rimMean = rimSum / (float)rim, innerMean = innerSum / (float)inner;
+            TestContext.WriteLine($"{pieces.Count} clouds, {(rim + inner) / (float)pieces.Count:F0} cells each, " +
+                                  $"rim {rimMean:F1} steps, inside {innerMean:F1}");
+            Assert.Greater(innerMean, rimMean + 1f, "the middle stands over the rim");
         }
 
         [Test]
-        public void CloudCells_RejectASizeThatCannotWrap(){
-            Assert.Throws<System.ArgumentException>(() => VoxelClouds.CreateCells(100, 1u));
+        public void ClearDistance_NamesTheNearestCloud(){
+            int size = VoxelClouds.MapSize, w = size - 1;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            byte[] red = VoxelClouds.WithClearDistance(levels, size);
+            long sum = 0;
+            int clear = 0;
+            for (int i = 0; i < red.Length; i++){
+                if (levels[i] != 0){
+                    Assert.AreEqual(levels[i], red[i], "a cloud keeps its steps");
+                    continue;
+                }
+
+                int x = i % size, y = i / size, distance = red[i] - VoxelClouds.MaxLevel;
+                Assert.Greater(distance, 0);
+                sum += distance;
+                clear++;
+                bool reached = false;
+                for (int dy = -distance; dy <= distance; dy++)
+                for (int dx = -distance; dx <= distance; dx++){
+                    if (levels[((y + dy) & w) * size + ((x + dx) & w)] == 0) continue;
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) < distance) Assert.Fail($"a cloud nearer than {distance} at {x}, {y}");
+                    reached = true;
+                }
+
+                if (!reached) Assert.Fail($"no cloud {distance} away at {x}, {y}");
+            }
+
+            TestContext.WriteLine($"clear cells are {sum / (float)clear:F1} cells from a cloud");
+            CollectionAssert.AreEqual(new byte[64 * 64], VoxelClouds.WithClearDistance(new byte[64 * 64], 64), "no cloud at all");
         }
 
         [Test]
-        public void CloudMap_IsAPointFilteredRepeatingR8Texture(){
+        public void CloudVeil_IsAFewConnectedFields(){
+            int size = VoxelClouds.MapSize;
+            bool[] veil = VoxelClouds.CreateVeil(size, VoxelClouds.DefaultSeed);
+            int cells = 0;
+            foreach (var field in VoxelClouds.Pieces(veil, true, size)){
+                Assert.GreaterOrEqual(field.Count, VoxelClouds.SmallestVeil);
+                cells += field.Count;
+            }
+
+            foreach (var hole in VoxelClouds.Pieces(veil, false, size))
+                Assert.GreaterOrEqual(hole.Count, VoxelClouds.SmallestVeilHole);
+            float share = cells / (float)veil.Length;
+            TestContext.WriteLine($"veil share {share:P1}");
+            Assert.That(share, Is.InRange(0.1f, 0.35f));
+        }
+
+        [Test]
+        public void CloudMap_TilesAcrossTheEdges(){
+            // A map that tiles has as many cloud/clear changes across its seam as across an inner line.
+            int size = VoxelClouds.MapSize;
+            byte[] levels = VoxelClouds.CreateLevels(size, VoxelClouds.DefaultSeed);
+            bool[] veil = VoxelClouds.CreateVeil(size, VoxelClouds.DefaultSeed);
+            AssertTiles(i => levels[i] != 0, "clouds");
+            AssertTiles(i => veil[i], "veil");
+
+            void AssertTiles(System.Func<int, bool> cell, string layer){
+                int Changes(int from, int to, bool columns){
+                    int n = 0;
+                    for (int k = 0; k < size; k++)
+                        if (cell(columns ? k * size + from : from * size + k) !=
+                            cell(columns ? k * size + to : to * size + k))
+                            n++;
+                    return n;
+                }
+
+                foreach (bool columns in new[]{ true, false }){
+                    int inner = 0;
+                    for (int k = 0; k < size - 1; k++) inner = Mathf.Max(inner, Changes(k, k + 1, columns));
+                    Assert.LessOrEqual(Changes(size - 1, 0, columns), inner,
+                        $"{layer}: seam no rougher than the roughest inner line");
+                }
+            }
+        }
+
+        [Test]
+        public void CloudMap_RejectsASizeThatCannotWrap(){
+            Assert.Throws<System.ArgumentException>(() => VoxelClouds.CreateLevels(100, 1u));
+            Assert.Throws<System.ArgumentException>(() => VoxelClouds.CreateVeil(32, 1u));
+        }
+
+        [Test]
+        public void CloudMap_IsAPointFilteredRepeatingTexture(){
             Texture2D map = VoxelClouds.CreateMap(64, 3u);
             try{
-                Assert.AreEqual(TextureFormat.R8, map.format);
+                Assert.AreEqual(TextureFormat.RG16, map.format);
                 Assert.AreEqual(FilterMode.Point, map.filterMode);
                 Assert.AreEqual(TextureWrapMode.Repeat, map.wrapMode);
                 Assert.AreEqual(1, map.mipmapCount);

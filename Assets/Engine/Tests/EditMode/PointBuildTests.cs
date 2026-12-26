@@ -73,7 +73,9 @@ namespace Engine.Tests.EditMode{
         // the flag masked out the hash was the old one)
         // Partition 3 re-recorded: plants shift by up to 1/6 of a block instead of 1/4, and the reeds shift too (same point
         // counts; with 1/4 and steady reeds the hash was the old one)
-        [TestCase(3, 12167, 1254, 398, 2993219892291767696UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: the loose stones are a model of 23 quads instead of two crossed planes (26 stones in the
+        // set, so 26 * 21 foliage points more; their two tiles shift the texture ids after them)
+        [TestCase(3, 12167, 1254, 944, 8393094259521600031UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -445,7 +447,8 @@ namespace Engine.Tests.EditMode{
         ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
         ///     MatYellow, MatOrange, SpringFloor) and the two parts of the tall reeds, in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
-        ///     the dry id's base and orientation, and the two forms map to each other.
+        ///     the dry id's base and orientation, and the two forms map to each other. It draws the dry quads and is
+        ///     targeted like the dry form; only the lower part of the tall reeds has a model of its own for the water.
         /// </summary>
         [Test]
         public void InLiquidVariants_AreTheSeaPlantsTheSpringSlabsAndTheTallReeds(){
@@ -493,7 +496,21 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(id, registry.InLiquidOf(id), $"in-liquid id {id} is its own in-liquid form");
                 Assert.AreEqual(registry.BaseOf(dry), registry.BaseOf(id), $"in-liquid id {id}");
                 Assert.AreEqual(registry.OrientationOf(dry), registry.OrientationOf(id), $"in-liquid id {id}");
-                Assert.AreEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws the dry quads");
+                Assert.IsTrue(registry.TryGet(id, out Voxel wetSo));
+                Assert.AreEqual(wetSo.name == "ReedsTall", (bool)wetSo.inLiquidModel, $"{wetSo.name}: a model of its own for the water");
+                if (wetSo.inLiquidModel) Assert.AreNotEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws quads of its own");
+                else{
+                    // Everything but the id, the liquid and the light is the dry form's
+                    Voxel.VoxelDef like = defs[id];
+                    like.Id = defs[dry].Id;
+                    like.InLiquid = defs[dry].InLiquid;
+                    like.LightAttenuation = defs[dry].LightAttenuation;
+                    like.SkyFallRate = defs[dry].SkyFallRate;
+                    Assert.AreEqual(defs[dry], like, $"in-liquid id {id} draws like the dry form");
+                    VoxelTarget wetTarget = registry.TargetOf(id), dryTarget = registry.TargetOf(dry);
+                    Assert.AreEqual((dryTarget.Min, dryTarget.Max, dryTarget.BoxCount), (wetTarget.Min, wetTarget.Max, wetTarget.BoxCount), $"in-liquid id {id} is targeted like the dry form");
+                }
+
                 Assert.GreaterOrEqual(defs[id].LightAttenuation, defs[water].LightAttenuation, $"in-liquid id {id}");
             }
 

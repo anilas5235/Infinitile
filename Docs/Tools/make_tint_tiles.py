@@ -87,9 +87,9 @@ def tiles(root):
     # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall (grass3,
     # one voxel on the tall cross), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds, ReedsTall, ReedsTallTop.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    # The two parts of the tall reeds take the short reed's scale.
+    # The parts of the tall reeds take the short reed's scale.
     import flora_shapes
-    plants = flora_shapes.draw(); like = {'reeds_tall_tint': 'reeds_tint', 'reeds_tall_top_tint': 'reeds_tint'}
+    plants = flora_shapes.draw(); like = dict.fromkeys(('reeds_tall_tint', 'reeds_tall_top_tint', 'reeds_tall_straps_tint'), 'reeds_tint')
     for name, im in plants.items():
         if name.endswith('_tint'): t[name], _ = grey(im, ANY, plants[like[name]] if name in like else None)
     return t

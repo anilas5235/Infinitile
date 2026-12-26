@@ -13,6 +13,8 @@ a PR body) are in [reference.md](reference.md). Three helpers sit next to this f
 - `test_wall_template.cs`: the in-game wall.
 
 Tool skills cover the rest; this skill doesn't repeat them:
+- `new-voxel-model`: the shape of a voxel that is a small solid body (stone, mushroom, crystal, column) instead of a full
+  block or a cross: JSON box models, UV layout, texture bleeding. Ask first whether the voxel should be one.
 - `unity-cli`: Editor commands and eval.
 - `unity-tests`: test runs and tiers.
 - `playtest-screenshots`: Play mode, the camera and captures.

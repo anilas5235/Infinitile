@@ -98,7 +98,7 @@ namespace Engine.Tests.EditMode{
             Assert.Less(inside, 160 * 160 / 2, "disks cover part of the floor");
         }
 
-        /// <summary>Whether a voxel's shape reaches above its own voxel (a two-block-tall plant).</summary>
+        /// <summary>Whether a voxel's dry shape reaches above its own voxel (a two-block-tall plant).</summary>
         private static bool DrawnTall(Voxel v){
             return v.model && Engine.Scripts.VoxelConfig.Data.Mesh.VoxelModel.Parse(v.model.text, v.model.name).Top > 1.001f;
         }

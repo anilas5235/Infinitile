@@ -260,6 +260,43 @@ _TALL_REED_LEAVES = ((40, 126, -1, 86, 21, 9.5, True), (88, 106, 1, 72, 21, 9.5,
                      (64, 88, 1, 48, 13, 9, False), (40, 95, -1, 37, 11, 8, False), (88, 126, 1, 62, 13, 9, False))
 
 
+# The strap leaves above the water, on a canvas two blocks high whose foot is the block below the top
+_TALL_REED_STRAPS = ((40, 254, -1, 186, 26, 10.5, True), (88, 250, 1, 162, 26, 10.5, True), (64, 254, -1, 166, 16, 10.5, False),
+                     (64, 230, 1, 158, 15, 10, False), (40, 212, -1, 92, 18, 10, False), (88, 198, 1, 88, 17, 10, False))
+
+
+def _reed_leaves(spec):
+    """{back: shapes}: leaves that part from their stem and lean out."""
+    leaves = {True: [], False: []}
+    for x, y, side, l, out, w, back in spec:
+        leaves[back] += leafy([(x, y), (x + side * out * .14, y - l * .16), (x + side * out * .56, y - l * .58),
+                               (x + side * out * .84, y - l * .87), (x + side * out, y - l)], [1, w * .8, w, w * .8, 0],
+                              G['d' if back else 'l'], G['b' if back else 'm'])
+    return leaves
+
+
+def _tall_reed_straps():
+    """The dry form of the lower part, on a cross two blocks high: the stems in the lower block and long strap leaves from its foot
+    over the joint into the top. The first 6 px above the joint repeat the top's own foot, stems and leaves: ending on the joint, the
+    stems left a hairline gap close up, and running on alone they cut the feet of the top's leaves. Each half is shaded like the part it stands in or in front of, so no step shows. Squeezed to
+    128 x 128, the quads stretch it back."""
+    leaves = _reed_leaves(_TALL_REED_STRAPS)
+    im = sprite(leaves[True] + [q for x in (40, 64, 88) for q in facet_bar(x, 2 * N + 8, x, N, 7, G['m'], G['d'])] + leaves[False], 2 * N)
+    foot = (0, N - 6, N, N); im.paste(sprite(leaves[True] + _tall_reed_top() + leaves[False], 2 * N).crop(foot), foot)
+    out = Image.new('RGBA', im.size)
+    out.paste(shade_base(im.crop((0, 0, N, N)), .93, .6), (0, 0)); out.paste(shade_base(im.crop((0, N, N, 2 * N)), .93, math.inf), (0, N))
+    return out.resize((N, N), Image.BOX)
+
+
+def _tall_reed_top():
+    """The shapes of the top part, on a canvas one block high."""
+    leaves = _reed_leaves(_TALL_REED_LEAVES)
+    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
+    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
+    for x, t in heads: s += _cattail(x, t)
+    return s + leaves[False]
+
+
 def _tall_reeds(top):
     """The short reed grown tall, on its three stems. The lower part repeats in y: bare stems, 7 px wide because the leaves still
     wrap them, as cattails look under water. In the top the leaves part from the stems one above the other and fan up
@@ -267,15 +304,7 @@ def _tall_reeds(top):
     to that tone at its foot."""
     if not top:
         return shade_base(sprite([q for x in (40, 64, 88) for q in facet_bar(x, N + 8, x, -8, 7, G['m'], G['d'])]), .93, math.inf)
-    leaves = {True: [], False: []}
-    for x, y, side, l, out, w, back in _TALL_REED_LEAVES:
-        leaves[back] += leafy([(x, y), (x + side * out * .14, y - l * .16), (x + side * out * .56, y - l * .58),
-                               (x + side * out * .84, y - l * .87), (x + side * out, y - l)], [1, w * .8, w, w * .8, 0],
-                              G['d' if back else 'l'], G['b' if back else 'm'])
-    heads = ((40, 12), (64, 4), (88, 18)); s = leaves[True]
-    for x, t in heads: s += leafy([(x, N + 8), (x, 118), (x, 92), (x, t + 34)], [7, 7, 5, 5], G['m'], G['d'])
-    for x, t in heads: s += _cattail(x, t)
-    return shade_base(sprite(s + leaves[False]), .93, .6)
+    return shade_base(sprite(_tall_reed_top()), .93, .6)
 
 
 def _dry_grass():  # thin strap blades and three seed stalks with small hexagon heads
@@ -546,14 +575,59 @@ def _hanging_moss(seed=4):
             'hanging_moss_tip': c.crop((0, 3 * N, N, 4 * N))}
 
 
+# Hanging roots (DEC-1105): one strand cut into three voxels like the hanging moss. W3: a strong root in the middle and
+# a thin one on each side go on from piece to piece; two fine ones end in the base; in the tip every root narrows to a
+# point at its own depth, with a few side roots. (Rejected: five even roots all the way down read as a bead curtain,
+# roots that cross each other as a net or a chain, straight stubs at the hold as icicles.)
+ROOT_BROWN = ((170, 124, 80, 255), (122, 86, 54, 255))  # tree-root brown, between the oak trunk and the dead bush
+# (x, width, sway ((amplitude, waves per block, phase), ...), end depth in the tip, side roots (piece b / m / t, y in the
+# piece, side, length), back); whole waves, so the body repeats. The strong root stands on the axis of the crossed quads
+# and sways less than half its width: seen from the front the two quads mirror each other, and a wider sway opens eyes
+# between them like a chain. The fine roots end at a depth in the base instead.
+HR_ROOTS = ((64, 9, ((1.9, 1, 3.2), (.9, 2, 2)), 122, (('t', 10, 1, 54), ('t', 40, -1, 40), ('m', 48, -1, 25), ('b', 70, -1, 36)), False),
+            (30, 4.6, ((3, 1, .6), (1.2, 2, 1)), 88, (('t', 26, -1, 34), ('b', 40, -1, 28)), True),
+            (97, 4.8, ((2.8, 1, 4.6), (1.2, 2, 0)), 100, (('t', 34, 1, 30), ('m', 92, 1, 26)), True))
+HR_FINE = ((46, 4.2, ((3, .8, 1.2),), 70, (), True), (80, 4.6, ((3, .7, 4),), 92, (('b', 40, 1, 22),), True))
+
+
+def _hr_root(x, w, sway, end, kids, back, fine):
+    """One root on the strand canvas (base 0..128, body 128..384, tip from 384); a back root is darker."""
+    t0 = 0 if fine else 3 * N
+    y1 = t0 + end; lit, dark = (sh(c, .86) if back else c for c in ROOT_BROWN)
+    cx = lambda y: x + sum(a * math.sin(2 * math.pi * k * y / N + p) for a, k, p in sway)
+
+    def width(y):  # a little wider at the hold, narrowing over its last piece
+        return w * (1 + .3 * max(0, 1 - max(y, 0) / 26)) * (1 - (1 - 1.4 / w) * max(0, (y - t0) / end) ** 1.25)
+
+    s = []
+    for piece, ky, side, l in kids:
+        out, bend = ((.52, .30), (.40, .52), (.30, .10))[(ky + l) % 3]  # how far out it goes, and how bent
+        for o in {'b': (0,), 'm': (1, 2), 't': (3,)}[piece]:
+            y = o * N + ky; px = cx(y)
+            s += pblade([(px + side * l * out * (t + bend * t * (1 - t)), y + l * t) for t in (0, .25, .5, .75, 1)],
+                        max(2.4, width(y) * .5), dark, lit, 1.0)
+    ys = list(range(-4, y1, 4)) + [y1]
+    return s + leafy([(cx(y), y) for y in ys], [width(y) for y in ys], dark, lit)  # drawn downwards, so the lit half is the left one
+
+
+def _hanging_roots():
+    """{'hanging_roots_base', 'hanging_roots', 'hanging_roots_tip'}, cropped from one strand like the hanging moss."""
+    roots = [(r, False) for r in HR_ROOTS] + [(r, True) for r in HR_FINE]; s = []
+    for r, fine in sorted(roots, key=lambda e: not e[0][5]): s += _hr_root(*r, fine)
+    c = sprite(s, 4 * N)
+    return {'hanging_roots_base': c.crop((0, 0, N, N)), 'hanging_roots': c.crop((0, 2 * N, N, 3 * N)),
+            'hanging_roots_tip': c.crop((0, 3 * N, N, 4 * N))}
+
+
 def draw():
     """Every cross-plant tile: {name: RGBA}; names ending in _tint are grey (biome tinted)."""
     t = {'grass4_tint': _grass(), 'grass3_tint': _tall_grass(), 'grass1_tint': _swamp_grass(),
-         'reeds_tint': _reeds(), 'reeds_tall_tint': _tall_reeds(False), 'reeds_tall_top_tint': _tall_reeds(True), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
+         'reeds_tint': _reeds(), 'reeds_tall_tint': _tall_reeds(False), 'reeds_tall_top_tint': _tall_reeds(True), 'reeds_tall_straps_tint': _tall_reed_straps(),
+         'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
          'grass_brown': _dead_grass(), 'dead_bush': _dead_bush(), 'rock': _rock(), 'rock_moss': _rock_moss(),
          'flowers_red': _poppy(), 'flowers_white': _daisy(), 'flowers_blue': _cornflower(), 'flowers_yellow': _sunflower(),
          'kelp': _kelp(False), 'kelp_top': _kelp(True)}
-    t.update(_hanging_moss())
+    t.update(_hanging_moss()); t.update(_hanging_roots())
     t['seagrass_stage1'], t['seagrass_stage2'], t['seagrass'], t['seagrass_tall'] = _seagrass_stages()
     t.update(_mushrooms()); t.update(_wheat())
     return t

@@ -1,5 +1,5 @@
 """Box-model voxels (ocean voxel session, 2026-12-09): small boxes standing on the block floor, such as sea pickles,
-tube sponges and the leaning tube worms, or growing out of the wall behind them (WALL: the gypsum crystal cluster, and the pointed clusters of the geode crystals, built of Point). Like the Torch, a box is five quads (four sides and a top) and the model is data only.
+tube sponges and the leaning tube worms, or growing out of the wall behind them (WALL: the gypsum crystal cluster, and the pointed clusters of the geode crystals, built of Point), and loose stones (Stone). Like the Torch, a box is five quads (four sides and a top) and the model is data only.
 
 One tile per voxel is the front view of its boxes, so it is also the flat inventory icon. Every box has its own
 rectangle in the tile: its x range in texels (1/16 block) and its height from the bottom. All four sides of a box show
@@ -73,6 +73,29 @@ class Point:
         self.twist = (twist - self.az + 45) % 90 - 45
         t = math.radians(self.twist); assert shaft > w / 2 * (abs(math.cos(t)) + abs(math.sin(t))) * math.tan(math.radians(deg)), 'the tip starts in front of the wall'
         assert -90 < self.az and tx + w <= 16 and self.tt <= 16, 'direction, rectangle inside the tile'
+
+
+class Stone:
+    """A loose stone lying on the block floor (LooseStones), in texels about its middle x, z: levels are (y, x0, x1, z0, z1)
+    from its foot (a little under the floor, so a tipped stone shows no gap) to its flat top, joined by four leaning sides
+    each. It is tipped by tx and tz degrees about x and z, then turned by yaw. a, b, t: the tile corners (u, v) of its x
+    sides (front and back), its z sides (left and right) and its top, one texel of stone per texel of tile. A side has
+    a rectangle as wide as the stone at its widest; the model shows the part of it inside its leaning edges."""
+
+    def __init__(self, x, z, levels, yaw, tx, tz, a, b, t):
+        self.x, self.z, self.levels, self.yaw, self.tx, self.tz, self.a, self.b, self.t = x, z, levels, yaw, tx, tz, a, b, t
+        self.x0, self.x1 = min(l[1] for l in levels), max(l[2] for l in levels)
+        self.z0, self.z1 = min(l[3] for l in levels), max(l[4] for l in levels)
+
+
+# Loose stones: a big and a middle one with bevelled edges and a small one, each its own form, size and turn.
+STONES = {
+    'LooseStones': [
+        Stone(6.2, 6.6, [(-.7, -4.1, 4.1, -3.5, 3.5), (2.5, -3.7, 4, -3.3, 3), (4.9, -1.2, 2.7, -2, .9)], 24, 6, -5, (.4, .4), (9, .4), (.4, 10.6)),
+        Stone(11.9, 10.9, [(-.6, -2.6, 2.6, -2.3, 2.3), (1.5, -2.3, 2.5, -2.2, 2), (2.9, -1.5, .8, -.6, 1.3)], -30, -6, 8, (.4, 6.4), (6, 6.4), (4.8, 10.6)),
+        Stone(5.6, 13, [(-.5, -1.8, 1.8, -1.6, 1.6), (1.8, -.8, 1.3, -1.1, .7)], 62, 7, 5, (11, 6.4), (11, 9.2), (7.6, 10.6)),
+    ],
+}
 
 
 # The layouts: shape name -> boxes. No two boxes of one layout share tile space, except copies (tx).
@@ -190,6 +213,43 @@ def _turn(q, rotations):
     return q
 
 
+def stone_parts(b):
+    """A Stone as its bands (from, to, top, {face: uv}, rotations): between two levels a box whose upper rectangle is the
+    next level's, so its sides lean and meet in shared edges; the last band has the stone's top. Opposite sides show the
+    same rectangle, u along +x or +z on both."""
+    n = lambda v: round(v, 3) + 0.0
+    whole = [((b.x, 0, b.z), a, v) for a, v in (('x', b.tx), ('z', b.tz), ('y', b.yaw)) if v]; out = []
+    for l, h in zip(b.levels, b.levels[1:]):
+        rect = lambda e: (n(b.x + e[1]), n(b.z + e[3]), n(b.x + e[2]), n(b.z + e[4]))
+        (x0, z0, x1, z1), top, uv = rect(l), rect(h), {}
+        for faces, (u, v), i, first in ((('south', 'north'), b.a, 1, b.x0), (('east', 'west'), b.b, 3, b.z0)):
+            u0, u1 = n(u + min(l[i], h[i]) - first), n(u + max(l[i + 1], h[i + 1]) - first)
+            for f in faces: uv[f] = (*((u1, u0) if f in ('south', 'west') else (u0, u1)), n(v + l[0] - b.levels[0][0]), n(v + h[0] - b.levels[0][0]))
+        uv = {f: (r[0], r[2], r[1], r[3]) for f, r in uv.items()}
+        if h is b.levels[-1]: uv['up'] = (*b.t, n(b.t[0] + h[2] - h[1]), n(b.t[1] + h[4] - h[3]))
+        out.append(((x0, l[0], z0), (x1, h[0], z1), top, uv, whole))
+    return out
+
+
+def stone_quads(b):
+    """The quads of a Stone like quads(), its feet lifted to the floor (the preview draws no ground over them). A side's
+    corner shows the tile at its own place in the side's rectangle, as VoxelModel.Bake does it."""
+    out = []
+    for (x0, y0, z0), (x1, y1, z1), (tx0, tz0, tx1, tz1), uvs, rotations in stone_parts(b):
+        c = lambda x, y, z: ((tx1 if x else tx0, y1, tz1 if z else tz0) if y else (x1 if x else x0, y0, z1 if z else z0))
+        for f, uv in uvs.items():
+            p = {'south': [c(0, 0, 1), c(1, 0, 1), c(0, 1, 1), c(1, 1, 1)], 'north': [c(0, 0, 0), c(0, 1, 0), c(1, 0, 0), c(1, 1, 0)],
+                 'west': [c(0, 0, 0), c(0, 0, 1), c(0, 1, 0), c(0, 1, 1)], 'east': [c(1, 0, 0), c(1, 1, 0), c(1, 0, 1), c(1, 1, 1)],
+                 'up': [c(0, 1, 0), c(0, 1, 1), c(1, 1, 0), c(1, 1, 1)]}[f]
+            at = [(q[0], q[2]) if f == 'up' else (q[0] if f in ('south', 'north') else q[2], q[1]) for q in p]
+            lo, hi = [min(q[k] for q in at) for k in (0, 1)], [max(q[k] for q in at) for k in (0, 1)]
+            u0, v0, u1, v1 = min(uv[0], uv[2]), uv[1], max(uv[0], uv[2]), uv[3]  # u runs along +x or +z on every face
+            t = [(u0 + (q[0] - lo[0]) / (hi[0] - lo[0]) * (u1 - u0), v0 + (q[1] - lo[1]) / (hi[1] - lo[1]) * (v1 - v0)) for q in at]
+            p = [_turn(q, rotations) for q in p]
+            out.append((f, [(x / 16, max(y, 0) / 16, z / 16) for x, y, z in p], [(u / 16, v / 16) for u, v in t]))
+    return out
+
+
 def point_quads(b):
     """The eight quads of a Point like quads(), turned from the wall onto the floor (z of the wall is up)."""
     out = []
@@ -277,14 +337,14 @@ def render(boxes, tex, px=128, light=1.0, bg=None, ground=None, turn=0):
         return q
 
     def near(b):
-        m = turned((b.x / 16, 0, 1 - b.y / 16) if isinstance(b, Point) else ((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32))
-        return round(m[0] + m[2], 6), 0 if isinstance(b, Point) else b.y0
+        m = turned((b.x / 16, 0, 1 - b.y / 16) if isinstance(b, Point) else (b.x / 16, 0, b.z / 16) if isinstance(b, Stone) else ((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32))
+        return round(m[0] + m[2], 6), 0 if isinstance(b, (Point, Stone)) else b.y0
 
     for b in sorted(boxes, key=near):  # far boxes first
-        for _, p, uv in point_quads(b) if isinstance(b, Point) else quads(b):
+        for _, p, uv in point_quads(b) if isinstance(b, Point) else stone_quads(b) if isinstance(b, Stone) else quads(b):
             p = [turned(q) for q in p]
             n = _normal(p)
-            if isinstance(b, Point) or b.lean:  # the view comes from (1, ~.8, 1); shade by the share of each axis in the normal
+            if isinstance(b, (Point, Stone)) or b.lean:  # the view comes from (1, ~.8, 1); shade by the share of each axis in the normal
                 if n[0] + n[2] + .8 * n[1] > 1e-6: face(p, uv, tex, sum(SHADE[a] * n[k] ** 2 for k, a in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1)))))
                 continue
             n = tuple(round(v) for v in n)
@@ -368,6 +428,19 @@ def model(boxes, turned=False):
             'its box\'s rectangle of the tile.",\n' + ('  "random_rotation": true,\n' if turned else '') + '  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
 
 
+def stone_model(stones):
+    """The JSON box model of a STONES layout: one box per band of a stone, all showing the voxel's texture slot "stones"; the
+    voxel's own texture stays the flat sprite of the inventory icon."""
+    els = []; nums = lambda v: ', '.join(_n(x) for x in v)
+    for b in stones:
+        for a, z, top, uvs, rotations in stone_parts(b):
+            rots = ',\n'.join('        {"origin": [%s], "axis": "%s", "angle": %s}' % (nums(o), axis, _n(deg)) for o, axis, deg in rotations)
+            faces = ',\n'.join('        "%s": {"uv": [%s], "texture": "#stones"}' % (f, nums(uv)) for f, uv in uvs.items())
+            els.append('    {\n      "from": [%s], "to": [%s], "top": [%s],\n      "rotation": [\n%s\n      ],\n      "faces": {\n%s\n      }\n    }' % (nums(a), nums(z), nums(top), rots, faces))
+    return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: loose stones on the block floor, their feet a little under it; every '
+            'box is one band of a stone, narrowed to its top.",\n  "random_rotation": true,\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
+
+
 def assets():
     """Every file of every layout: {file name: text}, under Standard/Models/. A model keeps the GUID of the shape
     asset it replaced, so the voxel assets that use it keep their reference."""
@@ -375,6 +448,8 @@ def assets():
     for shape, boxes in LAYOUTS.items():
         out[f'{shape}.json'] = wall_model(boxes, shape in SELF_LIT) if shape in WALL else model(boxes, shape in TURNED)
         out[f'{shape}.json.meta'] = META.format(guid(shape))
+    for shape, stones in STONES.items():
+        out[f'{shape}.json'] = stone_model(stones); out[f'{shape}.json.meta'] = META.format(guid(shape))
     return out
 
 

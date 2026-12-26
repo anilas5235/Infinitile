@@ -272,7 +272,7 @@ namespace Engine.Tests.EditMode{
                     if (v == d.GlowWorm) (wants, rock) = (CaveBiome.Mossy, y + 1);
                     else if (v == d.Ash || v == d.Column && b.Voxels[Index(x, y, z)] != 0) (wants, rock) = (CaveBiome.Volcanic, y);
                     else if (_ids.Name(v).StartsWith("std:Mushroom")) (wants, rock) = (CaveBiome.Mossy, y - 1);
-                    else if (_ids.Name(v) == "std:HangingRoots") (wants, rock) = (CaveBiome.Mossy, y + 1);
+                    else if (_ids.Name(v) == "std:HangingRootsTip") (wants, rock) = (CaveBiome.Mossy, y + 1);
                     else continue;
                     seen++;
                     CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, rock, at.y + z), _config.Seed));
@@ -489,7 +489,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>What the shot list shows: the voxels of each subject, the rich chunks to search round, and how many places.</summary>
         private static readonly (string name, int middle, int places, string[] voxels)[] Subjects ={
             ("karst-columns", 2, 3, new[]{ "Dripstone" }), ("karst-tips", 2, 3, new[]{ "PointedDripstoneTip" }), ("glow-worms", 0, 3, new[]{ "GlowWormThreads" }),
-            ("roots", 0, 1, new[]{ "HangingRoots" }), ("mushrooms", 0, 2, new[]{ "MushroomBrown", "MushroomTan", "MushroomRed" }), ("wall-moss", 0, 2, new[]{ "WallMoss" }),
+            ("roots", 0, 1, new[]{ "HangingRootsTip" }), ("mushrooms", 0, 2, new[]{ "MushroomBrown", "MushroomTan", "MushroomRed" }), ("wall-moss", 0, 2, new[]{ "WallMoss" }),
             ("magma", 6, 3, new[]{ "Magma" }), ("glowing", 6, 2, new[]{ "BasaltGlowing" }), ("column-field", 6, 3, new[]{ "BasaltColumnar" }), ("ash", 6, 2, new[]{ "Ash" }),
             ("basalt-tips", 6, 2, new[]{ "PointedBasaltTip" }), ("scoria", 6, 2, new[]{ "Scoria" }), ("ice-columns", 4, 2, new[]{ "PackedIce" }), ("icicles", 4, 2, new[]{ "IcicleTip" }),
             ("drifts", 4, 2, new[]{ "Snow", "SnowLayer" }), ("mouth", 0, 2, new[]{ "Fern", "Lichen" }), ("mouth-b", 6, 2, new[]{ "Fern", "Lichen" }), ("stone-column", 2, 1, new[]{ "Stone", "DeepSlate" }),

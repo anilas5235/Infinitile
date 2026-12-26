@@ -34,7 +34,11 @@ namespace Engine.Scripts.WorldGen.Flora{
             return species;
         }
 
-        /// <summary>How many voxels a species voxel's model is drawn over, from its highest box; 1 without a readable model.</summary>
+        /// <summary>
+        ///     How many voxels a species voxel's model is drawn over, from its highest box; 1 without a readable model. It
+        ///     reads the dry model only, so a rule in water that grows a voxel with an <see cref="VoxelSo.inLiquidModel" /> of
+        ///     another height would reckon with the wrong one; the in-liquid models are one block high.
+        /// </summary>
         private static byte DrawnHeight(VoxelSo voxel){
             float top = 1f;
             if (voxel && voxel.model)
