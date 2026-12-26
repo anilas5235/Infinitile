@@ -84,8 +84,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
     /// <summary>
     ///     The flags word of a <see cref="QuadDef" />, read by the point builder (PointBuilder.compute):
     ///     bits 0-7 glow (the point's glow is the larger of this and the voxel's), bits 8-11 the least block light of
-    ///     every corner (the part shines even in the dark), bit 12 no ambient occlusion, bit 13 inset (set by the
-    ///     baker, <see cref="Inset" />).
+    ///     every corner (the part shines even in the dark), bit 12 no ambient occlusion (from the model, or set by
+    ///     the baker, <see cref="NoAo" />), bit 13 inset (set by the baker, <see cref="Inset" />).
     /// </summary>
     public static class QuadFlags{
         /// <summary>Bits of the glow (QUAD_GLOW_MASK).</summary>
@@ -94,7 +94,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         /// <summary>First bit of the least block light, 4 bits (QUAD_EMISSION_SHIFT).</summary>
         public const int EmissionShift = 8;
 
-        /// <summary>No ambient occlusion: the quad skips the eight neighbour lookups (QUAD_FLAG_NO_AO).</summary>
+        /// <summary>
+        ///     No ambient occlusion: the quad skips the eight neighbour lookups (QUAD_FLAG_NO_AO). A model asks for it, and the
+        ///     baker sets it where the lookups would never leave the voxel's own cell.
+        /// </summary>
         public const uint NoAo = 4096u;
 
         /// <summary>

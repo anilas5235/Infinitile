@@ -456,7 +456,7 @@ namespace Engine.Tests.EditMode{
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("stones", b.Texture);
-                Assert.AreEqual(0u, b.Quad.flags);
+                Assert.AreEqual(QuadFlags.NoAo, b.Quad.flags, "normal, up and right cut to 0: no neighbour to look at");
                 foreach (float3 p in Corners(b.Quad)){
                     Assert.IsTrue(p.x >= 0f && p.x <= 1f && p.z >= 0f && p.z <= 1f && p.y <= 0.5f, $"corner {p} in the block");
                     Assert.GreaterOrEqual(p.y, -VoxelRenderConstants.PlantOffsetDownMax, "inside the page bounds");
@@ -773,6 +773,36 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(QuadFlags.AmbientOcclusion(up.flags), "the model's default");
             Assert.IsTrue(QuadFlags.AmbientOcclusion(south.flags), "the face's own ao");
             Assert.AreEqual(QuadFlags.NoAo, north.flags);
+        }
+
+        /// <summary>
+        ///     The baker switches ambient occlusion off for a quad whose normal, up and right all cut to zero, because its eight
+        ///     lookups would all hit its own voxel; every other quad keeps what its model says. Which quads these are follows
+        ///     from the float values: an axis that rounding leaves just under 1 cuts to zero as well.
+        /// </summary>
+        [Test]
+        public void AmbientOcclusion_IsOffForQuadsWithoutANeighbourStep(){
+            const string box = "{\"elements\": [{\"from\": [4,4,4], \"to\": [12,12,12], \"rotation\": [ROT], \"faces\": {\"up\": {}, \"south\": {}, \"west\": {}}}]}";
+            const string x = "{\"origin\": [8,8,8], \"axis\": \"x\", \"angle\": 30}", y = "{\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 40}",
+                z = "{\"origin\": [8,8,8], \"axis\": \"z\", \"angle\": 20}";
+            Assert.IsTrue(Bake(box.Replace("ROT", $"{x}, {y}, {z}")).TrueForAll(b => !QuadFlags.AmbientOcclusion(b.Quad.flags)), "tilted on every axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", y)).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "turned about the vertical axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", "")).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "unturned");
+
+            int off = 0, on = 0;
+            foreach (TextAsset asset in Resources.LoadAll<TextAsset>(ModelPath.TrimEnd('/'))){
+                if (asset.text.Contains("\"ao\"") || asset.text.Contains("\"ambientocclusion\"")) continue; // the model switches some off itself
+                foreach (BakedQuad b in VoxelModel.Parse(asset.text, asset.name).Bake()){
+                    QuadDef q = b.Quad;
+                    bool steps = math.any((int3)q.normal != 0) || math.any((int3)q.up != 0) || math.any((int3)q.right != 0);
+                    Assert.AreEqual(steps, QuadFlags.AmbientOcclusion(q.flags), $"{asset.name} {b.Face}: normal {q.normal}, up {q.up}, right {q.right}");
+                    if (steps) on++;
+                    else off++;
+                }
+            }
+
+            Assert.Greater(off, 100, "the stones and crystals");
+            Assert.Greater(on, 100, "cubes, crosses and other upright shapes");
         }
 
         #endregion
