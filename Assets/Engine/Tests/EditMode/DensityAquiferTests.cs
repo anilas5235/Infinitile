@@ -57,6 +57,14 @@ namespace Engine.Tests.EditMode{
         /// <summary>The Desert lake over a canyon (seed 1337): the lake and the canyon under and beside it.</summary>
         private static readonly int2[] LakeChunks ={ new(1504, -768), new(1536, -768) };
 
+        /// <summary>Chunks whose caves come near water, some of it in a neighbour chunk (seed 1337).</summary>
+        /// <summary>Mountain and cliff chunks of the benchmark fixture, and the same half a chunk on, as block origins: their borders cut steep walls.</summary>
+        private static IEnumerable<int2> FloodedWalls =>
+            new[]{ DensityChunkClass.Massif, DensityChunkClass.TallMassif, DensityChunkClass.CoastalCliff }
+                .SelectMany(c => DensityFixture.Chunks(c).Take(2)).SelectMany(c => new[]{ c * Size, c * Size + new int2(16, 12) });
+
+        private static readonly int2[] SeaChunks ={ new(192, 32), new(1376, 192), new(-1120, -1216), new(1248, -960) };
+
         /// <summary>Two chunks per class of the benchmark fixture, the hall chunks of the cave tests and the lake chunks, as block origins.</summary>
         private static IEnumerable<int2> TestChunks(){
             return DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)
@@ -102,6 +110,109 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(counters.AquiferVoxelBlocks, 0, "some blocks need the per-voxel substance");
             Assert.Greater(counters.AquiferUniformBlocks, 0, "some blocks take the uniform fast path");
             Assert.Greater(counters.HaloBlocks, 0, "border voxels read the halo");
+        }
+
+        /// <summary>
+        ///     The same without the rock skin and with every cell dry, so carved air lies right beside the sea: all rock is the
+        ///     seal against its water, in the chunk and across its borders, and no lava block hides a block taken as quiet.
+        /// </summary>
+        [Test]
+        public void Aquifer_BesideTheSea_EqualsTheReference(){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            on.Caves.WaterSkin = off.Caves.WaterSkin = float2.zero;
+            on.Caves.AquiferFloodThreshold = off.Caves.AquiferFloodThreshold = 2f;
+            long[] classes = new long[5];
+            CaveWorkCounters counters = default;
+            foreach (int2 origin in TestChunks().Concat(SeaChunks)) AgainstTheReference(on, off, origin, classes, ref counters);
+            TestContext.WriteLine($"air {classes[2]}, lava {classes[3]}, rock {classes[1]}\n{counters}");
+            Assert.AreEqual(0, classes[3], "no cell holds lava");
+            Assert.Greater(classes[1], 0, "the seal closes carved air beside the sea");
+        }
+
+        /// <summary>
+        ///     The same with the sea far up the mountains, whose steep walls then stand in water, some of them at a chunk's border.
+        /// </summary>
+        [Test]
+        public void Aquifer_BesideFloodedWalls_EqualsTheReference(){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            on.WaterLevel = off.WaterLevel = 230;
+            on.Caves.WaterSkin = off.Caves.WaterSkin = float2.zero;
+            on.Caves.AquiferFloodThreshold = off.Caves.AquiferFloodThreshold = 2f;
+            long[] classes = new long[5];
+            CaveWorkCounters counters = default;
+            foreach (int2 origin in FloodedWalls) AgainstTheReference(on, off, origin, classes, ref counters);
+            TestContext.WriteLine($"air {classes[2]}, rock {classes[1]}\n{counters}");
+            Assert.Greater(classes[1], 0, "the seal closes carved air beside the water");
+        }
+
+        /// <summary>
+        ///     The block states answer for the voxels: a block has rock around it exactly where none of its own voxels below the highest
+        ///     water level, nor any that touches them from the side or from above inside the chunk, lies in a block that is not all rock.
+        /// </summary>
+        [Test]
+        public unsafe void RockAround_AnswersForTheVoxels(){
+            const int cells = DensityLayout.CellColumns, blocks = Height / DensityLayout.BlockHeight;
+            Unity.Mathematics.Random random = new(77);
+            byte* states = stackalloc byte[cells * cells * blocks];
+            int rocks = 0;
+            for (int round = 0; round < 12; round++){
+                for (int i = 0; i < cells * cells * blocks; i++) states[i] = (byte)(random.NextInt(8) != 0 ? 1 : random.NextInt(2) * 2);
+                int maxLevel = random.NextInt(0, Height + 1);
+
+                // Terrain air or water may lie at (x, y, z).
+                bool Open(int x, int y, int z){
+                    return x >= 0 && x < Size && z >= 0 && z < Size && y < maxLevel && states[(z / 4 * cells + x / 4) * blocks + y / DensityLayout.BlockHeight] != 1;
+                }
+
+                for (int bx = 0; bx < cells; bx++)
+                for (int bz = 0; bz < cells; bz++)
+                for (int k = 0; k < blocks; k++){
+                    bool open = false;
+                    for (int v = 0; v < 4 * 4 * DensityLayout.BlockHeight && !open; v++){
+                        int x = bx * 4 + v % 4, z = bz * 4 + v / 4 % 4, y = k * DensityLayout.BlockHeight + v / 16;
+                        open = Open(x, y, z) || Open(x - 1, y, z) || Open(x + 1, y, z) || Open(x, y, z - 1) || Open(x, y, z + 1) || Open(x, y + 1, z);
+                    }
+
+                    bool rock = AquiferPass.RockAround(states, bx, k, bz, maxLevel);
+                    if (rock == open) Assert.Fail($"block ({bx}, {k}, {bz}), level {maxLevel}: rock around it {rock}, open voxels {open}");
+                    if (rock) rocks++;
+                }
+            }
+
+            Assert.Greater(rocks, 1000);
+        }
+
+        /// <summary>
+        ///     The border is closed exactly for a block that has no voxel below the highest water level beside a halo block at or above the
+        ///     first open one of its halo column. The halo's ranges are given, so no terrain is read.
+        /// </summary>
+        [Test]
+        public unsafe void ClosedBorder_AnswersForTheHalo(){
+            const int cells = DensityLayout.CellColumns, blocks = Height / DensityLayout.BlockHeight;
+            Unity.Mathematics.Random random = new(78);
+            int* first = stackalloc int[AquiferPass.HaloColumns];
+            DensityChunkBuffers b = default;
+            b.HaloFirst = first;
+            DensityTerrainGraph none = default;
+            int closed = 0, opened = 0;
+            for (int round = 0; round < 40; round++){
+                for (int h = 0; h < AquiferPass.HaloColumns; h++) first[h] = random.NextInt(0, blocks + 1);
+                int maxLevel = random.NextInt(0, Height + 1);
+                for (int bx = 0; bx < cells; bx++)
+                for (int bz = 0; bz < cells; bz++)
+                for (int k = 0; k < blocks; k++){
+                    // The halo columns lie west, east, south and north, eight each.
+                    bool open = bx == 0 && k >= first[bz] || bx == cells - 1 && k >= first[cells + bz] || bz == 0 && k >= first[2 * cells + bx] ||
+                                bz == cells - 1 && k >= first[3 * cells + bx];
+                    bool expected = !open || k * DensityLayout.BlockHeight >= maxLevel, got = AquiferPass.ClosedBorder(none, bx, k, bz, maxLevel, ref b);
+                    if (got != expected) Assert.Fail($"block ({bx}, {k}, {bz}), level {maxLevel}: closed {got}, expected {expected}");
+                    if (got) closed++;
+                    else opened++;
+                }
+            }
+
+            Assert.Greater(closed, 1000);
+            Assert.Greater(opened, 1000);
         }
 
         /// <summary>

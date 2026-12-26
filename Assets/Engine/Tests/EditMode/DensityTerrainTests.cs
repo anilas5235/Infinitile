@@ -324,6 +324,7 @@ namespace Engine.Tests.EditMode{
                     }
 
                     Assert.AreEqual(full.OccupiedPartitions, cut.OccupiedPartitions, $"chunk {chunk}: occupied partitions");
+                    ChunkDataTests.AssertPacksLikeVoxelByVoxel(p.Voxels, airFrom, $"chunk {chunk}");
                 }
                 finally{
                     full.Dispose();
