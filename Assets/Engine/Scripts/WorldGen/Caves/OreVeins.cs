@@ -40,8 +40,18 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary><see cref="Count(int3, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />, computed once for every rule.</summary>
         public static int Count(uint cellHash, int rule, in OreRuleDef def){
+            return CountFrom(CountPrefix(rule), cellHash, def);
+        }
+
+        /// <summary>What <see cref="Count(uint, int, in OreRuleDef)" />'s roll hashes of the rule, before the cell: the same for every cell.</summary>
+        public static uint CountPrefix(int rule){
+            return Hash.Prefix(rule, 0, HashSalts.OreCount);
+        }
+
+        /// <summary><see cref="Count(uint, int, in OreRuleDef)" /> from the rule's <see cref="CountPrefix" />.</summary>
+        public static int CountFrom(uint prefix, uint cellHash, in OreRuleDef def){
             float whole = math.floor(def.VeinsPerCell);
-            float roll = Hash.Hash01(rule, 0, cellHash, HashSalts.OreCount);
+            float roll = Hash.To01(Hash.Mix(prefix ^ cellHash));
             return (int)whole + (roll < def.VeinsPerCell - whole ? 1 : 0);
         }
 
@@ -58,12 +68,13 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary><see cref="Begin(int3, int, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />.</summary>
         public static OreVein Begin(uint cellHash, int3 cell, int rule, int index, in OreRuleDef def){
             uint hash = Hash.Hash32(rule, index, cellHash, HashSalts.OreVein);
-            int3 offset = new((int)(Roll(hash, RollSeedX) % CellSize), (int)(Roll(hash, RollSeedY) % CellSize),
-                (int)(Roll(hash, RollSeedZ) % CellSize));
+            // The four rolls at once.
+            uint4 rolls = SimplexLanes.Hash32(new int4(RollSeedX, RollSeedY, RollSeedZ, RollSize), 0, hash, HashSalts.OreVein);
+            int3 offset = (int3)(rolls.xyz % CellSize);
             int span = def.VeinSize.y - def.VeinSize.x + 1;
             return new OreVein{
                 Seed = cell * CellSize + offset,
-                Size = def.VeinSize.x + (int)(Roll(hash, RollSize) % (uint)span),
+                Size = def.VeinSize.x + (int)(rolls.w % (uint)span),
                 Hash = hash
             };
         }
@@ -109,13 +120,13 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Radius of sample <paramref name="i" /> of a blob vein: widest in the middle, ((sin πt + 1) · r · size / 16 + 1) / 2.</summary>
         public static float BlobRadius(in OreVein vein, int i, int samples){
-            return SphereRadius(vein, i, (i + .5f) / samples);
+            return SphereRadius(vein, i, math.sin(math.PI * ((i + .5f) / samples)));
         }
 
-        /// <summary>Radius of sample <paramref name="i" /> at <paramref name="t" /> along the segment: ((sin πt + 1) · U(0, size / 16) + 1) / 2.</summary>
-        public static float SphereRadius(in OreVein vein, int i, float t){
+        /// <summary>Radius of sample <paramref name="i" /> with <paramref name="sine" /> = sin πt at t along the segment: ((sin πt + 1) · U(0, size / 16) + 1) / 2.</summary>
+        public static float SphereRadius(in OreVein vein, int i, float sine){
             float spread = Roll01(Hash.Hash32(i, 1, vein.Hash, HashSalts.OreStep), 0) * vein.Size / 16f;
-            return ((math.sin(math.PI * t) + 1f) * spread + 1f) * .5f;
+            return ((sine + 1f) * spread + 1f) * .5f;
         }
 
         /// <summary>The vein's roll against <see cref="TriangleShare" /> (its own hash, so it never moves the vein).</summary>
