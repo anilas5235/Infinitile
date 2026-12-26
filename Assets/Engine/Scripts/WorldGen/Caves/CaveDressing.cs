@@ -25,7 +25,8 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///         </item>
     ///         <item>
     ///             Only rock hosts change (<see cref="CaveConfig.DressHost" />): never soil, sand, snow, a surface top or a
-    ///             stamp voxel, never an ore. The work stays in the cell columns the cut visited and the ones beside them.
+    ///             stamp voxel. An ore stays too, but where a row would put a pale rock (<see cref="CaveConfig.LimeRock" />) over it, it takes its
+    ///             limestone version. The work stays in the cell columns the cut visited and the ones beside them.
     ///         </item>
     ///         <item>
     ///             The open surface stays: nothing at or over a column's top terrain voxel, no floor whose air is open to the sky
@@ -633,6 +634,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int w = 0; w < Words; w++) zero[w] = 0;
             byte* host = (byte*)caves.DressHost.GetUnsafeReadOnlyPtr();
             int hosts = caves.DressHost.Length;
+            byte* limeRock = (byte*)caves.LimeRock.GetUnsafeReadOnlyPtr();
+            ushort* limeOre = (ushort*)caves.LimeOre.GetUnsafeReadOnlyPtr();
+            int limeRocks = caves.LimeRock.Length, limeOres = caves.LimeOre.Length;
             // The swaps' voxels (tuff, the volcanic lenses) are no hosts, but the rows near lava still take them.
             byte* swapped = stackalloc byte[lavaReach > 0 ? hosts : 1];
             if (lavaReach > 0){
@@ -724,10 +728,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                             int y = w * 64 + bit;
                             if (y < low || y > high || y >= columnTop) continue;
                             ushort id = column[y];
-                            if (id >= hosts) continue;
                             ulong m = 1ul << bit;
-                            bool lensOnly = host[id] == 0, nearLava = (shore & m) != 0;
-                            if (lensOnly && (!nearLava || swapped[id] == 0)) continue;
+                            bool rockHost = id < hosts && host[id] != 0, nearLava = (shore & m) != 0;
+                            // An ore a row passes: its limestone version, for the rows of pale rock.
+                            ushort lime = rockHost || id >= limeOres ? (ushort)0 : limeOre[id];
+                            bool lensOnly = !rockHost && lime == 0;
+                            if (lensOnly && (!nearLava || id >= hosts || swapped[id] == 0)) continue;
                             counters.DressCandidates++;
                             int floor = (f1 & m) != 0 ? 1 : (f2 & m) != 0 ? 2 : (f3 & m) != 0 ? 3 : 0;
                             if (y + floor > columnTop) floor = 0;
@@ -784,6 +790,15 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 if (value < d->PatchMin || value > d->PatchMax) continue;
                                 if (d->Chance < 1f && speck >= d->Chance) continue;
                                 if (d->NearVent != 0 && !vent) continue;
+                                if (lime != 0){
+                                    if (d->Voxel < limeRocks && limeRock[d->Voxel] != 0){
+                                        column[y] = lime;
+                                        counters.DressLimeOres++;
+                                    }
+
+                                    break;
+                                }
+
                                 column[y] = d->Voxel;
                                 if (d->NearLava != 0) counters.DressNearLava++;
                                 switch ((CaveDressFace)d->Face){
@@ -984,7 +999,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still a rock host or a rock
-        ///     lens (an ore or a geode's crystal stays), in the rimstone voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
+        ///     lens (a geode's crystal stays, an ore too, in its limestone version where the rim is pale rock), in the rimstone voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
         ///     rim (beside a rim voxel open to the air above: the floor's top rock host in the four columns beside it, level with
         ///     it or at most <see cref="ApronDrop" /> under it, so the crust never climbs a wall).
         /// </summary>
@@ -994,6 +1009,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int i = 0; i < b.RimVoxelCount; i++){
                 int record = b.RimVoxels[i], at = record & ~RimstonePass.SinterBit;
                 ushort id = v[at];
+                if (id != 0 && (record & RimstonePass.SinterBit) == 0 && id < worldGen.Caves.LimeOre.Length && worldGen.Caves.LimeOre[id] != 0 &&
+                    rim < worldGen.Caves.LimeRock.Length && worldGen.Caves.LimeRock[rim] != 0){
+                    v[at] = worldGen.Caves.LimeOre[id];
+                    counters.DressLimeOres++;
+                    continue;
+                }
+
                 // A voxel two basins share, or one in another rim's crust, is a rim voxel already.
                 if (id == 0 || id != rim && id != sinter && !Host(worldGen.Caves.DressHost, id) && !Lens(worldGen.Caves.SwapRows, id)) continue;
                 bool hot = (record & RimstonePass.SinterBit) != 0 && sinter != 0;

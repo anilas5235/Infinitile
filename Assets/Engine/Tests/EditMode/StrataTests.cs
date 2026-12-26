@@ -352,7 +352,7 @@ namespace Engine.Tests.EditMode{
                             ushort before = plain.Voxels[column + y];
                             if (before == full.Voxels[column + y]) continue;
                             oresBelow++;
-                            if (!(before < caves.HostClass.Length && caves.HostClass[before] != 0) && failures.Count < 20)
+                            if (!(before < caves.HostClass.Length && caves.HostClass[before] != 0) && !(before < caves.LimeRock.Length && caves.LimeRock[before] != 0) && failures.Count < 20)
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y}: no host rock {_ids.Name(before)} -> {_ids.Name(full.Voxels[column + y])}");
                         }
                     }
@@ -698,6 +698,21 @@ namespace Engine.Tests.EditMode{
                 if (ores.Contains(v))
                     onTop.Add(v);
             Assert.IsNotEmpty(onTop, "the shipped settings add ores on top in strata voxels");
+            // An ore in limestone counts as the ore: the strata bring the limestone, so its version alone can only rise.
+            Dictionary<ushort, ushort> plainOf = new();
+            for (int v = 1; v < _worldGen.Caves.LimeOre.Length; v++){
+                ushort lime = _worldGen.Caves.LimeOre[v];
+                if (lime != 0) plainOf.TryAdd(lime, (ushort)v);
+            }
+
+            // Without the deep variants apart: the limestone version stands for both.
+            ushort Ore(ushort v){
+                if (plainOf.TryGetValue(v, out ushort ore)) return ore;
+                return v < _worldGen.Caves.LimeOre.Length && _worldGen.Caves.LimeOre[v] != 0 ? plainOf[_worldGen.Caves.LimeOre[v]] : v;
+            }
+
+            ores = ores.Select(Ore).ToHashSet();
+            onTop = onTop.Select(Ore).ToHashSet();
             WorldGenConfig without = _worldGen;
             without.Strata = _noStrata;
             Dictionary<ushort, long> a = ores.ToDictionary(o => o, _ => 0L), b = ores.ToDictionary(o => o, _ => 0L);
@@ -705,8 +720,9 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
                 using DensityProbeResult layered = DensityProbe.Run(_graph, _worldGen, origin);
                 for (int i = 0; i < plain.Voxels.Length; i++){
-                    if (a.ContainsKey(plain.Voxels[i])) a[plain.Voxels[i]]++;
-                    if (b.ContainsKey(layered.Voxels[i])) b[layered.Voxels[i]]++;
+                    ushort was = Ore(plain.Voxels[i]), now = Ore(layered.Voxels[i]);
+                    if (a.ContainsKey(was)) a[was]++;
+                    if (b.ContainsKey(now)) b[now]++;
                 }
             }
 
