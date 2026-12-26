@@ -224,6 +224,38 @@ namespace Engine.Tests.EditMode{
             else Assert.Greater(past, 10000);
         }
 
+        /// <summary>The bound a blend is tested with is the highest one of the biomes in the padded map, wherever they lie in it, and of no other.</summary>
+        [Test]
+        public unsafe void Widest_IsTheHighestBoundInTheMap(){
+            const int span = DensityLayout.BiomeSpan;
+            FloraPass.Rolls bounds = FloraPass.Rolls.Allocate(_worldGen);
+            byte* hard = stackalloc byte[span * span];
+            DensityChunkBuffers b = default;
+            b.Hard = hard;
+            Unity.Mathematics.Random random = new(21);
+            HashSet<float> seen = new();
+            try{
+                for (int round = 0; round < 300; round++){
+                    // One biome everywhere, another in one column, now and then in the first or the last.
+                    int most = random.NextInt(_worldGen.BiomeCount), other = random.NextInt(_worldGen.BiomeCount), at = round % 3 == 0 ? 0 : round % 3 == 1 ? span * span - 1 : random.NextInt(span * span);
+                    for (int i = 0; i < span * span; i++) hard[i] = (byte)(i == at ? other : most);
+                    float expected = 0f;
+                    foreach (int biome in new[]{ most, other })
+                        if (_worldGen.Biomes[biome].floraRuleCount != 0) expected = math.max(expected, bounds.Of(biome, _worldGen).ShoreMultiBlock);
+                    FloraPass.Rolls rolls = FloraPass.Rolls.Allocate(_worldGen);
+                    float widest = rolls.Widest(_worldGen, b);
+                    rolls.Dispose();
+                    Assert.AreEqual(expected, widest, $"biomes {most} and {other}, the second at {at}");
+                    seen.Add(widest);
+                }
+            }
+            finally{
+                bounds.Dispose();
+            }
+
+            Assert.Greater(seen.Count, 5, "different bounds");
+        }
+
         /// <summary>Chunks beside a palm group of a desert shore, which stands close enough to their border to lie in their ring.</summary>
         private static readonly int2[] PalmGroupCentres ={ new(-65, -92), new(-66, -91), new(-76, 123) };
 
