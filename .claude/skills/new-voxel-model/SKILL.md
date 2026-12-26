@@ -220,7 +220,7 @@ Each face is one quad and one point in the buffers, always drawn. There is no fi
 |---|---|
 | 1 to 5 | cross, flat plants, torch, one sea pickle |
 | 8 to 30 | rock column pieces, mushrooms, loose stones [new] |
-| 32 to 61 | crystal clusters, corals [new] |
+| 32 to 65 | crystal clusters, corals and coral fans [new] |
 | 80 | tube worm, a few tufts per vent field |
 
 - **Count per chunk, not per voxel.** Rare voxels may be rich; what covers the ground of a biome may not. Multiply the

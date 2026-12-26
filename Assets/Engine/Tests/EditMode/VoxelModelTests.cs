@@ -391,32 +391,38 @@ namespace Engine.Tests.EditMode{
         ///     The coral fans of Docs/Tools/solid_shapes.py: closed boxes that stay in their block. Only the feet of the
         ///     standing ones reach into the floor, and those of the wall ones end on the wall they grow out of.
         /// </summary>
-        [TestCase("CoralFanPink", 42)]
-        [TestCase("CoralFanYellow", 45)]
-        [TestCase("CoralFanBlue", 35)]
-        [TestCase("CoralWallFanPink", 42)]
-        [TestCase("CoralWallFanYellow", 40)]
-        [TestCase("CoralWallFanBlue", 44)]
-        public void CoralFans_BakeToSolidsInTheirBlock(string name, int quads){
+        [TestCase("CoralFanPink", 45, 0)]
+        [TestCase("CoralFanYellow", 45, 0)]
+        [TestCase("CoralFanBlue", 35, 0)]
+        [TestCase("CoralWallFanPink", 45, 3)]
+        [TestCase("CoralWallFanYellow", 40, 8)]
+        [TestCase("CoralWallFanBlue", 44, 4)]
+        public void CoralFans_BakeToSolidsInTheirBlock(string name, int quads, int onTheWall){
             const float intoTheFloor = 1.5f / 16f, tolerance = 1e-4f;
             bool wall = name.Contains("Wall");
             List<BakedQuad> baked = BakeShipped(name);
             VoxelModel model = VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name);
             Assert.AreEqual(!wall, model.RandomRotation);
             Assert.AreEqual(quads, baked.Count);
-            float back = 1f;
+            int feet = 0;
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("body", b.Texture);
                 Assert.AreEqual(0u, b.Quad.flags);
-                foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 }){
+                int onWall = 0;
+                foreach (float3 p in Corners(b.Quad)){
                     Assert.IsTrue(math.all(p.xz >= -tolerance) && math.all(p.xz <= 1f + tolerance), $"{p} in the column");
                     Assert.IsTrue(p.y >= (wall ? 0f : -intoTheFloor) && p.y <= 1f, $"{p} between the floor and the top");
-                    back = math.min(back, p.z);
+                    if (math.abs(p.z) < tolerance) onWall++;
                 }
+
+                // A side of a part that grows out of the wall has its whole lower edge there; a corner alone would leave a gap
+                if (wall) Assert.IsTrue(onWall is 0 or 2, $"{onWall} corners of a side on the wall");
+                if (onWall == 2) feet++;
             }
 
-            if (wall) Assert.AreEqual(0f, back, tolerance, "it starts on the wall");
+            // Four sides of every arm, panel or leaf; only the twigs of the forked one grow out of an arm instead
+            if (wall) Assert.AreEqual(4 * onTheWall, feet, "sides that start on the wall");
         }
 
         /// <summary>
@@ -446,6 +452,32 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(0f, low, tolerance, piece);
                 Assert.AreEqual(1f, high, tolerance, piece);
             }
+        }
+
+        /// <summary>
+        ///     Two pieces of a column that can stand on each other share their outline: the edges at the foot of the upper
+        ///     one are those at the head of the lower one, so no slit shows between them. The icicle's neck has only six of
+        ///     its ten sides at its head, because the second cone ends inside it.
+        /// </summary>
+        [Test]
+        public void RockColumns_PiecesMeetInOneOutline(
+            [Values("PointedDripstone", "PointedBasalt", "Icicle")] string name,
+            [Values("Base>", "Base>Frustum", ">", ">Frustum", "Frustum>Tip")] string pair){
+            string[] pieces = pair.Split('>');
+            List<(float3 a, float3 b)> head = Edges(BakeShipped(name + pieces[0]), 1f), foot = Edges(BakeShipped(name + pieces[1]), 0f);
+            int sides = name == "Icicle" ? pieces[0] == "Frustum" ? 6 : 10 : 4;
+            Assert.AreEqual(sides, head.Count, "sides that end at the top of the lower piece");
+            Assert.AreEqual(sides, foot.Count, "sides that start at the bottom of the upper piece");
+            foreach ((float3 a, float3 b) in foot)
+                Assert.AreEqual(1, head.Count(e => Same(e.a, a) && Same(e.b, b) || Same(e.a, b) && Same(e.b, a)), $"the edge {a} to {b}");
+            return;
+
+            static bool Same(float3 p, float3 q) => math.distance(p.xz, q.xz) < 1e-3f;
+
+            // The edges of the sides that lie at a height of the block
+            static List<(float3, float3)> Edges(List<BakedQuad> quads, float height) => quads
+                .Select(q => Corners(q.Quad).Where(p => math.abs(p.y - height) < 1e-4f).ToArray())
+                .Where(e => e.Length == 2).Select(e => (e[0], e[1])).ToList();
         }
 
         private static bool IsSquare(QuadDef q) =>

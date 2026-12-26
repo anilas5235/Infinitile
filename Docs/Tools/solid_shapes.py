@@ -249,19 +249,22 @@ def _fork(p, tilt, az, length, w, twigs):
     return out
 
 
-def _outside(solids, i, h, wall):
+STEMS = ('coral_stem', 'fan_arm')
+
+
+def _outside(solids, i, h, wall, level=0, kinds=STEMS, at=(1, 2)):
     """How far the corners of solid i lie outside every other branch if it starts at height h; the floor (the wall) hides
-    those of a branch too."""
+    those of a branch too. level, kinds, at: the level whose outline is asked, what hides it, and the points along each side."""
     def frame(s):
         x, q = s.at; turns = bands(s)[0][3]; o = turned((x, s.y, q), turns)
         return o, [tuple(b - a for a, b in zip(o, turned((x + e[0], s.y + e[1], q + e[2]), turns))) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
 
-    (o, axes), l = frame(solids[i]), solids[i].levels[0]; worst = 0
-    for a in l[1:3]:
-        for b in l[3:]:
+    (o, axes), l = frame(solids[i]), solids[i].levels[level]; worst = 0; n = len(at) - 1
+    for a in (l[1] + (l[2] - l[1]) * k / n for k in range(n + 1)):
+        for b in (l[3] + (l[4] - l[3]) * k / n for k in range(n + 1)):
             c = tuple(o[k] + axes[0][k] * a + axes[1][k] * h + axes[2][k] * b for k in range(3)); out = c[2 if wall else 1] if solids[i].kind in STEMS else 99
             for j, s in enumerate(solids):
-                if j == i or out <= 0 or s.kind not in STEMS: continue
+                if j == i or out <= 0 or s.kind not in kinds: continue
                 p, ax = frame(s); u, v, w = (sum((c[k] - p[k]) * e[k] for k in range(3)) for e in ax); l0, l1 = s.levels
                 t = min(1, max(0, (v - l0[0]) / (l1[0] - l0[0]))); e = [m + (n - m) * t for m, n in zip(l0, l1)]
                 out = min(out, max(l0[0] - v, v - l1[0], e[1] - u, u - e[2], e[3] - w, w - e[4]))
@@ -269,12 +272,10 @@ def _outside(solids, i, h, wall):
     return worst
 
 
-STEMS = ('coral_stem', 'fan_arm')
-
-
 def _rooted(solids, wall=False):
     """Every branch starts where the corners of its open end are hidden, in another branch, the floor or the wall: a
-    corner that pokes out of the branch it grows from reads as a splinter. One that does so at any start gets a slimmer end."""
+    corner that pokes out of the branch it grows from reads as a splinter. One that does so at any start gets a slimmer end.
+    A part without a face at its far end must be closed by the parts that grow out of it."""
     starts = []
     for i, s in enumerate(solids):
         full, best = s.levels[0], None
@@ -286,6 +287,9 @@ def _rooted(solids, wall=False):
             if out <= .04: break
         s.levels[0] = full; starts.append(best[1])
     for s, l in zip(solids, starts): s.levels[0] = l
+    for i, s in enumerate(solids):
+        out = 0 if s.last else _outside(solids, i, s.levels[-1][0], wall, -1, {o.kind for o in solids}, range(9))
+        assert out <= .04, ('one can look into the open end of a part', s.kind, i, out)
     return solids
 
 
@@ -334,7 +338,7 @@ def _sea(foot, lean, yaw, arms, w, curve, foot_w=None):
     """A sea fan: arms (roll, length, its forks (roll, length)) in one plane that bends with the roll."""
     out = []
     for roll, l, forks in arms:
-        f = _Plane(foot, lean, yaw + roll * curve); out.append(f.part('fan_arm', [(-.8, w * (foot_w or (1.1 if abs(roll) < 30 else .7))), (l, w * .9)], w * .85, roll, last=False))
+        f = _Plane(foot, lean, yaw + roll * curve); out.append(f.part('fan_arm', [(-.8, w * (foot_w or (1.1 if abs(roll) < 30 else .7))), (l, w * .9)], w * .85, roll))
         u, v = (l - .7) * math.sin(math.radians(roll)), (l - .7) * math.cos(math.radians(roll))
         for (r, l2), t, off in zip(forks, (w * .62, w * .54), (.12, -.12)): out.append(f.part('fan_twig', [(-.3, w * .8), (l2 + .7, w * .52)], t, r, u, v, off))
     return out
@@ -552,7 +556,7 @@ def fan_colour(tones, paler=False):
     def paint_face(f, s, key, band):
         def g(v): return _mix(_mix(mid, sh if v > 0 else lit, min(1, abs(v))), sh, .16 if key == 'B' else 0)
         def line(p0, t0, p1, t1, d): f.poly([(p0 - d, t0), (p0 + d, t0), (p1 + d * .7, t1), (p1 - d * .7, t1)], g(-.7))
-        if key == 'L': f.fill(lit); return
+        if key == 'L': f.fill(g(ramps[s.kind][-1][1]) if s.kind == 'fan_arm' else lit); return  # an arm ends in a fork, not in a tip
         a, b, *rim = ramps[s.kind][band]; steps = 10; f.fill(g(a))
         for i in range(1, steps): f.poly([(0, i / steps), (1, i / steps), (1, 1), (0, 1)], g(a + (b - a) * i / (steps - 1)))
         if rim: f.poly([(0, rim[0]), (1, rim[0]), (1, 1), (0, 1)], g(rim[1]))
