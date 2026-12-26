@@ -402,7 +402,16 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             uint flags = QuadFlags.Make(face.Glow, face.LightEmission, face.AmbientOcclusion ?? AmbientOcclusion);
             if (IsInset(p)) flags |= QuadFlags.Inset;
             quad = QuadDef.FromCorners(p[0], p[1], p[2], p[3], uv[0], uv[1], uv[2], uv[3], flags);
+            if (StepsNowhere(quad)) quad.flags |= QuadFlags.NoAo;
             return true;
+        }
+
+        /// <summary>
+        ///     A tilted quad whose normal, up and right all cut to zero: every ambient occlusion lookup of the point builder
+        ///     stays in the voxel's own cell and finds nothing, so the quad skips them (DEC-1123).
+        /// </summary>
+        private static bool StepsNowhere(in QuadDef quad){
+            return math.all((int3)quad.normal == 0) && math.all((int3)quad.up == 0) && math.all((int3)quad.right == 0);
         }
 
         /// <summary>

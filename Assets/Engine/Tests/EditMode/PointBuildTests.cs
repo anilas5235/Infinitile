@@ -795,6 +795,106 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(points.Any(p => West(p) && p.X == eastX), "the one-layer has no face towards the three-layer");
         }
 
+        /// <summary>
+        ///     The voxels whose quads take different ways through <c>add_quads</c>, crowded among stone and water in cells
+        ///     of random light: tilted quads (loose stones, crystal clusters), axis-parallel inner quads (tube worm, sponge),
+        ///     self-lit ones without occlusion (gypsum), inset tops (slabs, stairs, snow layers) and plants, dry and in water.
+        /// </summary>
+        private static ushort[] PathSample(VoxelRegistry registry){
+            List<ushort> ids = new();
+            foreach (string name in new[]{ "Rock", "RockMossy", "AmethystCluster", "CelestineCluster", "CitrineCluster", "QuartzCluster",
+                         "GypsumCrystalCluster", "TubeWorm", "TubeSponge", "SeaPickle4", "Torch", "StoneSlab", "TravertineSlab", "TravertineStairs",
+                         "SnowLayer", "GrassF", "FlowersRed", "Seagrass", "ReedsTall", "ReedsTallTop" }){
+                ushort id = registry.GetIdOrThrow("std:" + name);
+                ids.Add(id);
+                if (registry.InLiquidOf(id) != 0) ids.Add(registry.InLiquidOf(id));
+            }
+
+            for (int layers = 2; layers < 8; layers++) ids.Add(registry.WithLayers(registry.GetIdOrThrow("std:SnowLayer"), layers));
+            Assert.IsFalse(ids.Contains(0), "every voxel of the sample exists");
+            return ids.ToArray();
+        }
+
+        /// <summary>
+        ///     The points of <see cref="PathSample" /> are the ones recorded before the inner quads skipped the smooth light
+        ///     and the tilted ones the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
+        ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
+        ///     voxels added to the package do not change it.
+        /// </summary>
+        [TestCase(1, 0UL)]
+        [TestCase(2, 0UL)]
+        public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);
+            Assert.AreEqual(hash, ShapeHash(registry, points), $"{points.Length} points");
+        }
+
+        /// <summary>
+        ///     The same over every voxel id of the package, printed only: run it on two versions of the point builder to compare
+        ///     them. The first hash is the one of the recorded test, the second takes the points word by word (quad and texture
+        ///     index too).
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void BuildPoints_EveryVoxel_Report(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort[] all = Ids(registry.GetVoxelGenData().VoxelRenderDefs, d => d.MeshLayer != MeshLayer.Air);
+            ulong shapes = 0UL, words = 0UL;
+            long count = 0;
+            HashSet<uint> quads = new();
+            for (int seed = 0; seed < 12; seed++){
+                RawPoint[] points = BuildCrowd(registry, all, seed);
+                count += points.Length;
+                shapes = shapes * 31UL + ShapeHash(registry, points);
+                foreach (RawPoint p in points){
+                    quads.Add(p.D & 0xFFFF);
+                    words += p.Words().Aggregate(14695981039346656037UL, (h, word) => Fnv(h, (int)word));
+                }
+            }
+
+            TestContext.WriteLine($"POINTS of {all.Length} voxel ids: {count} points, {quads.Count} of {registry.QuadArray.Length} quads, " +
+                                  $"shape hash {shapes}, word hash {words}");
+        }
+
+        /// <summary>
+        ///     The points of all layers of 16 × 16 × 16 cells: a third voxels of <paramref name="sample" />, the rest stone,
+        ///     water and air, every cell with its own light.
+        /// </summary>
+        private static RawPoint[] BuildCrowd(VoxelRegistry registry, ushort[] sample, int seed){
+            ushort stone = registry.GetIdOrThrow("std:Stone"), water = registry.GetIdOrThrow("std:Water");
+            List<(int, int, int, ushort)> blocks = new(), lights = new();
+            for (int x = 0; x < 16; x++)
+            for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++){
+                uint h = Hash(x + seed * 64, y, z), kind = h % 12;
+                ushort id = kind < 4 ? sample[Hash(z, x + seed * 64, y) % (uint)sample.Length] : kind < 7 ? stone : kind < 9 ? water : (ushort)0;
+                blocks.Add((x, y, z, id));
+                lights.Add((x, y, z, (ushort)Hash(y, z + seed * 64, x)));
+            }
+
+            RawPoint[][] layers = BuildRenderLayers(registry, lights.ToArray(), blocks.ToArray());
+            foreach (RawPoint[] layer in layers) Assert.Less(layer.Length, MaxPointsPerPartition, "a layer overflowed");
+            return layers.SelectMany(l => l).ToArray();
+        }
+
+        /// <summary>A hash of <paramref name="points" /> that does not depend on their order, nor on quad and texture ids.</summary>
+        private static ulong ShapeHash(VoxelRegistry registry, RawPoint[] points){
+            ulong sum = 0UL;
+            foreach (RawPoint p in points){
+                QuadDef q = registry.QuadArray[p.D & 0xFFFF];
+                ulong hash = 14695981039346656037UL;
+                foreach (float3 c in new[]{ q.position00, q.position01, q.position02, q.position03 })
+                    for (int i = 0; i < 3; i++)
+                        hash = Fnv(hash, Round(c[i] * 4096f));
+                foreach (float2 uv in new[]{ q.uv00, q.uv01, q.uv02, q.uv03 }) hash = Fnv(Fnv(hash, Round(uv.x * 4096f)), Round(uv.y * 4096f));
+                foreach (uint word in new[]{ p.A, p.B, p.C, p.D >> 30, p.E, p.F, p.G }) hash = Fnv(hash, (int)word);
+                sum += hash;
+            }
+
+            return sum;
+        }
+
         private static int Round(float value){
             return (int)math.round(value);
         }

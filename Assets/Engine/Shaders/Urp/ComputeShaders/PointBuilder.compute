@@ -424,6 +424,10 @@ bool goes_on_above(in VoxelDef def, uint cell_above)
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
                bool liquid_top, bool liquid_step, bool breaks_surface, float3 offset)
 {
+    // Caustics of the quads inside the voxel, the same for all of them: the voxel stands in water (a sea plant)
+    bool inner_caustics = false;
+    if (inner_light_value != NO_INNER_LIGHT) inner_caustics = casts_caustics(face_def(myDef));
+
     for (uint i = 0u; i < quadRange.y; i++)
     {
         uint quad_tex_pair = get_quad_tex_pair(quadRange.x + i);
@@ -437,16 +441,27 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         QuadData quad = _Quad_buffer[quadIndex];
         uint ao_mask = 0;
         bool inset = (quad.flags & QUAD_FLAG_INSET) != 0u;
-        bool own_front = inset && !is_opaque(get_voxel_safe(in_chunk_pos));
-        int3 front_in_chunk = own_front ? in_chunk_pos : in_chunk_pos + (int3)quad.normal;
-
-        uint4 corners = inner_light_value == NO_INNER_LIGHT || inset
-            ? face_corner_light(front_in_chunk, (int3)quad.up, (int3)quad.right)
-            : (uint4)inner_light_value;
+        int3 front_in_chunk = in_chunk_pos + (int3)quad.normal;
+        uint4 corners = (uint4)inner_light_value;
+        bool under_caustics = inner_caustics;
+        // Branches, not ?: or &&, which run the neighbour lookups of both sides: a model's many inner quads skip them
+        [branch]
+        if (inner_light_value == NO_INNER_LIGHT || inset)
+        {
+            [branch]
+            if (inset)
+            {
+                if (!is_opaque(get_voxel_safe(in_chunk_pos))) front_in_chunk = in_chunk_pos;
+            }
+            corners = face_corner_light(front_in_chunk, (int3)quad.up, (int3)quad.right);
+            // Caustics of a face: its front voxel is water or stands in it
+            under_caustics = casts_caustics(face_def(get_voxel_def(get_voxel_safe(front_in_chunk))));
+        }
         uint emission = quad.flags >> QUAD_EMISSION_SHIFT & 0xFu;
         if (emission != 0u) corners = raise_block_light(corners, emission);
         set_corner_light(packed, corners);
 
+        [branch]
         if ((quad.flags & QUAD_FLAG_NO_AO) == 0u)
         {
             // An inset top takes the neighbours of its own cell (also when its light comes from the cell above, a
@@ -465,11 +480,8 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
             if (ao_occludes(at + up - right, inset_top, top)) ao_mask |= 1 << 7; // UpLeft
         }
 
-        // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
-        // stands in water (a sea plant); never the liquid's own faces, nor a plant that breaks the surface
-        VoxelDef lit_from = face_def(myDef);
-        if (inner_light_value == NO_INNER_LIGHT || inset) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
-        set_caustics(packed, myDef.Liquid == 0u && !breaks_surface && casts_caustics(lit_from));
+        // Never on the liquid's own faces, nor on a plant that breaks the surface
+        set_caustics(packed, myDef.Liquid == 0u && !breaks_surface && under_caustics);
 
         set_ao(packed, ao_mask);
         set_volume_fog(packed, myDef.VolumeFog);
@@ -548,7 +560,8 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
         int3 above_pos = in_chunk_pos + int3(0, 1, 0);
         uint cell_above = get_voxel_safe(above_pos);
         bool breaks_surface = goes_on_above(myDef, cell_above);
-        uint light = breaks_surface ? inner_light(above_pos, cell_above) : inner_light(in_chunk_pos, cell);
+        int3 light_pos = breaks_surface ? above_pos : in_chunk_pos;
+        uint light = inner_light(light_pos, breaks_surface ? cell_above : cell);
         add_quads(in_chunk_pos, partitionWS, myDef, always, light, own_top, false, breaks_surface, offset);
     }
 

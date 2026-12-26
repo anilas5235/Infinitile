@@ -456,7 +456,7 @@ namespace Engine.Tests.EditMode{
             foreach (BakedQuad b in baked){
                 Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
                 Assert.AreEqual("stones", b.Texture);
-                Assert.AreEqual(0u, b.Quad.flags);
+                Assert.AreEqual(QuadFlags.NoAo, b.Quad.flags, "a tilted quad has no neighbour to look at");
                 foreach (float3 p in Corners(b.Quad)){
                     Assert.IsTrue(p.x >= 0f && p.x <= 1f && p.z >= 0f && p.z <= 1f && p.y <= 0.5f, $"corner {p} in the block");
                     Assert.GreaterOrEqual(p.y, -VoxelRenderConstants.PlantOffsetDownMax, "inside the page bounds");
@@ -773,6 +773,23 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(QuadFlags.AmbientOcclusion(up.flags), "the model's default");
             Assert.IsTrue(QuadFlags.AmbientOcclusion(south.flags), "the face's own ao");
             Assert.AreEqual(QuadFlags.NoAo, north.flags);
+        }
+
+        /// <summary>
+        ///     The baker switches ambient occlusion off for a quad whose normal, up and right all cut to zero, because its eight
+        ///     lookups would all hit its own voxel. A quad with one whole axis (a crossed plane, a box turned about one axis)
+        ///     keeps it, and so does everything a neighbour culls.
+        /// </summary>
+        [Test]
+        public void AmbientOcclusion_IsOffForQuadsWithoutANeighbourStep(){
+            const string box = "{\"elements\": [{\"from\": [4,4,4], \"to\": [12,12,12], \"rotation\": [ROT], \"faces\": {\"up\": {}, \"south\": {}, \"west\": {}}}]}";
+            const string x = "{\"origin\": [8,8,8], \"axis\": \"x\", \"angle\": 30}", y = "{\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 40}",
+                z = "{\"origin\": [8,8,8], \"axis\": \"z\", \"angle\": 20}";
+            Assert.IsTrue(Bake(box.Replace("ROT", $"{x}, {y}, {z}")).TrueForAll(b => !QuadFlags.AmbientOcclusion(b.Quad.flags)), "tilted on every axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", y)).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "turned about the vertical axis");
+            Assert.IsTrue(Bake(box.Replace("ROT", "")).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), "unturned");
+            foreach (string name in new[]{ "Cross", "CrossTall", "TubeWorm", "Cube", "Half", "Layer" })
+                Assert.IsTrue(BakeShipped(name).TrueForAll(b => QuadFlags.AmbientOcclusion(b.Quad.flags)), name);
         }
 
         #endregion
