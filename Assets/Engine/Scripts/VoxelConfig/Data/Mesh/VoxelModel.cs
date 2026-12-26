@@ -407,8 +407,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         }
 
         /// <summary>
-        ///     A tilted quad whose normal, up and right all cut to zero: every ambient occlusion lookup of the point builder
-        ///     stays in the voxel's own cell and finds nothing, so the quad skips them (DEC-1123).
+        ///     A quad whose normal, up and right all cut to zero: every ambient occlusion lookup of the point builder stays in
+        ///     the voxel's own cell and finds nothing, so the quad skips them (DEC-1123). That holds as long as the voxel is
+        ///     no occluder itself, a solid one that closes all six faces; no model with such quads is one.
         /// </summary>
         private static bool StepsNowhere(in QuadDef quad){
             return math.all((int3)quad.normal == 0) && math.all((int3)quad.up == 0) && math.all((int3)quad.right == 0);

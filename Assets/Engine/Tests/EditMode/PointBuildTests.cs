@@ -798,16 +798,23 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The voxels whose quads take different ways through <c>add_quads</c>, crowded among stone and water in cells
         ///     of random light: tilted quads (loose stones, crystal clusters), axis-parallel inner quads (tube worm, sponge),
-        ///     self-lit ones without occlusion (gypsum), inset tops (slabs, stairs, snow layers) and plants, dry and in water.
+        ///     self-lit ones without occlusion (gypsum), inset tops (slabs, stairs, snow layers), an inset underside (upper slabs),
+        ///     lava, and plants, dry and in water.
         /// </summary>
         private static ushort[] PathSample(VoxelRegistry registry){
             List<ushort> ids = new();
             foreach (string name in new[]{ "Rock", "RockMossy", "AmethystCluster", "CelestineCluster", "CitrineCluster", "QuartzCluster",
                          "GypsumCrystalCluster", "TubeWorm", "TubeSponge", "SeaPickle4", "Torch", "StoneSlab", "TravertineSlab", "TravertineStairs",
-                         "SnowLayer", "GrassF", "FlowersRed", "Seagrass", "ReedsTall", "ReedsTallTop" }){
+                         "SnowLayer", "Lava", "GrassF", "FlowersRed", "Seagrass", "ReedsTall", "ReedsTallTop" }){
                 ushort id = registry.GetIdOrThrow("std:" + name);
                 ids.Add(id);
                 if (registry.InLiquidOf(id) != 0) ids.Add(registry.InLiquidOf(id));
+            }
+
+            foreach (string slab in new[]{ "std:StoneSlab", "std:TravertineSlab" }){
+                ushort upper = registry.VariantOf(registry.GetIdOrThrow(slab), VoxelOrientation.Make(0, true));
+                Assert.AreNotEqual(registry.GetIdOrThrow(slab), upper, "an upper slab");
+                ids.Add(upper);
             }
 
             for (int layers = 2; layers < 8; layers++) ids.Add(registry.WithLayers(registry.GetIdOrThrow("std:SnowLayer"), layers));
@@ -817,7 +824,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The points of <see cref="PathSample" /> are the ones recorded before the inner quads skipped the smooth light
-        ///     and the tilted ones the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
+        ///     and those without a neighbour step the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
         ///     voxels added to the package do not change it.
         /// </summary>

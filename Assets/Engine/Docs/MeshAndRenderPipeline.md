@@ -1336,8 +1336,8 @@ which turn the baked quads.
   it (`raise_block_light`, sky light unchanged), so a glowing tip lights itself in a dark cave without giving light
   to the world (that is still `Voxel.lightEmission`); a no-AO quad skips the eight `ao_occludes` reads and gets AO 0, for
   inner quads that would otherwise darken where they touch the ground. The baker sets bit 12 by itself for a quad whose
-  normal, up and right all cut to 0 as integers (tilted on every axis: stones, crystals): its eight reads would all hit
-  its own cell (DEC-1123).
+  normal, up and right all cut to 0 as integers (stones, crystals and other shapes that lean in every direction, and an
+  axis that rounding leaves just under 1): its eight reads would all hit its own cell (DEC-1123).
 - **Cost of a quad.** One GPU thread builds all quads of its voxel in turn, so a model's quad count is the length of
   that thread, however few such voxels a partition holds. A quad inside the voxel therefore reads no neighbour for its
   light (`[branch]` in `add_quads`); a `?:` or `&&` around the lookups would run them all, because HLSL evaluates both
