@@ -120,17 +120,26 @@ namespace Engine.Scripts.WorldGen.Flora{
         private static int DenseRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg,
             ref float4 factor, ref int evaluated, bool shore = true){
             int start = def.floraRuleStart, end = def.floraRuleStart + def.floraRuleCount - (shore ? 0 : def.floraShoreRules);
-            float total = 0f;
             for (int r = start; r < end; r++){
                 FloraRuleDef d = cfg.FloraRules[r];
-                if (d.Influence > 0f && (evaluated & (1 << d.DensityNoise)) == 0){
-                    factor[d.DensityNoise] = DensityFactor(x, z, d.DensityNoise, cfg);
-                    evaluated |= 1 << d.DensityNoise;
-                }
-
-                total += ColumnProbability(d, factor, x, z, cfg.Seed);
+                if (!(d.Influence > 0f) || (evaluated & (1 << d.DensityNoise)) != 0) continue;
+                factor[d.DensityNoise] = DensityFactor(x, z, d.DensityNoise, cfg);
+                evaluated |= 1 << d.DensityNoise;
             }
 
+            return DenseRule(x, z, u, def, cfg, factor, true, shore);
+        }
+
+        /// <summary>
+        ///     <see cref="DenseRule(int,int,float,in Biome.BiomeDef,in WorldGenConfig,bool)" /> with the factors of all noises the rules
+        ///     read. Without <paramref name="mayExceed" /> the probabilities cannot sum to more than 1, whatever the factors, and
+        ///     their sum is not taken.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static int DenseRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg, float4 factor, bool mayExceed, bool shore){
+            int start = def.floraRuleStart, end = def.floraRuleStart + def.floraRuleCount - (shore ? 0 : def.floraShoreRules);
+            float total = 0f;
+            for (int r = start; r < end && mayExceed; r++) total += ColumnProbability(cfg.FloraRules[r], factor, x, z, cfg.Seed);
             float scale = total > 1f ? 1f / total : 1f;
             float cumulative = 0f;
             for (int r = start; r < end; r++){
@@ -212,6 +221,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary><see cref="DensityFactor(int,int,int,in WorldGenConfig)" /> from the noise's settings alone.</summary>
         public static float DensityFactor(int x, int z, uint seed, int noise, float wavelength, float contrast){
             float d = SeededSimplex.Noise(new float2(x, z) / wavelength, seed, HashSalts.FloraDensity(noise));
+            return math.clamp(1f + contrast * d, 0f, 2f);
+        }
+
+        /// <summary><see cref="DensityFactor(int,int,uint,int,float,float)" /> at the four columns (x, z) … (x, z + 3), the same bits.</summary>
+        internal static float4 DensityFactor4(int x, int z, uint seed, int noise, float wavelength, float contrast){
+            float4 d = SimplexLanes.Noise2((float4)(float)x / wavelength, (float4)(z + new int4(0, 1, 2, 3)) / wavelength, seed, HashSalts.FloraDensity(noise));
             return math.clamp(1f + contrast * d, 0f, 2f);
         }
 

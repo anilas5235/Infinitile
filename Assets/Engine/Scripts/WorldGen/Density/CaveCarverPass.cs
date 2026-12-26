@@ -1,4 +1,6 @@
 using Engine.Scripts.WorldGen.Caves;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
@@ -118,20 +120,32 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static void Queries(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, int3* queries, short* tops,
             byte* carved, int count, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver || count == 0) return;
+            float3* discs = stackalloc float3[MaxIslands];
+            int islands = Islands(ref b, discs), roof = caves.CarverRoofUnderWater;
+            float* slope = terrain.SlopeInput != 0 ? b.SurfaceSlope : null;
+            // The roof rules and the surface gate do not depend on the cave: a query they keep closed is none.
+            int* open = (int*)UnsafeUtility.Malloc(count * sizeof(int), 16, Allocator.Persistent);
+            int left = 0;
             int3 lo = int.MaxValue, hi = int.MinValue;
             for (int i = 0; i < count; i++){
-                lo = math.min(lo, queries[i]);
-                hi = math.max(hi, queries[i]);
+                int3 q = queries[i];
+                int top = tops[i];
+                lo = math.min(lo, q);
+                hi = math.max(hi, q);
+                if (carved[i] != 0 || roof > 0 && top < waterLevel && q.y > top - roof) continue;
+                if (slope != null && q.y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(slope, b.Lattice, terrain.River, q.x, q.z)) continue;
+                if (islands > 0 && q.y > top - IslandRoof && UnderIsland(discs, islands, chunk.x + q.x, chunk.y + q.z)) continue;
+                open[left++] = i;
+            }
+
+            if (left == 0){
+                UnsafeUtility.Free(open, Allocator.Persistent);
+                return;
             }
 
             float2 middle = new float2(chunk) + (new float2(lo.xz) + new float2(hi.xz) + 1f) * .5f;
             float half = math.length(new float2(hi.xz - lo.xz) + 1f) * .5f + 1f;
-            float3* discs = stackalloc float3[MaxIslands];
-            QuerySink sink = new(){
-                Islands = discs, IslandCount = Islands(ref b, discs), Queries = queries, Tops = tops, Carved = carved, Count = count, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi,
-                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Slope = terrain.SlopeInput != 0 ? b.SurfaceSlope : null,
-                Lattice = b.Lattice, River = terrain.River
-            };
+            QuerySink sink = new(){ Queries = queries, Open = open, Carved = carved, Count = left, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi };
             CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
             int2 cLo = ((chunk + lo.xz) >> 4) - cells, cHi = ((chunk + hi.xz) >> 4) + cells;
@@ -141,6 +155,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 CaveCarver.Run(new int2(cx, cz), seed, caves, main, gate, middle, half, ref sink);
                 CaveCarver.Run(new int2(cx, cz), seed, caves, deep, gate, middle, half, ref sink);
             }
+
+            UnsafeUtility.Free(open, Allocator.Persistent);
         }
 
         /// <summary>
@@ -153,29 +169,19 @@ namespace Engine.Scripts.WorldGen.Density{
             return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope && (river < 0 || SurfacePass.Lattice(lattice, river, x, z) <= 0f);
         }
 
-        /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds, roof rules and surface gate.</summary>
+        /// <summary>Tests the ellipsoids against the queries the roof rules, the surface gate and the island rule leave open, with <see cref="ChunkSink.Carve" />'s bounds.</summary>
         private struct QuerySink : CaveCarver.ISink{
-            /// <summary>The island discs of the chunk's list (<see cref="Islands" />), the same the owning chunk reads.</summary>
-            public float3* Islands;
-
-            public int IslandCount;
             public int3* Queries;
-            public short* Tops;
+
+            /// <summary>The <see cref="Count" /> open queries.</summary>
+            public int* Open;
+
             public byte* Carved;
             public int Count;
             public int2 Chunk;
             public float2 Middle;
             public float Half;
             public int3 Lo, Hi;
-            public int Roof, Water;
-
-            /// <summary>The surface slope on the lattice, null without the surface gate.</summary>
-            public float* Slope;
-
-            /// <summary>The lattice values and the river's slot in them.</summary>
-            public float* Lattice;
-
-            public int River;
 
             public bool Reaches(float3 p, int step, int steps, float width){
                 float reach = steps - step + width + 2f + Half;
@@ -189,7 +195,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 int ya = math.max(CavePass.FloorY + 1, (int)math.floor(centre.y - vertical)), yb = math.min(H - 1, (int)math.ceil(centre.y + vertical));
                 if (x1 < Chunk.x + Lo.x || x0 > Chunk.x + Hi.x || z1 < Chunk.y + Lo.z || z0 > Chunk.y + Hi.z || yb < Lo.y || ya > Hi.y) return;
                 float ih = 1f / horizontal, iv = 1f / vertical;
-                for (int i = 0; i < Count; i++){
+                for (int k = 0; k < Count; k++){
+                    int i = Open[k];
                     if (Carved[i] != 0) continue;
                     int3 q = Queries[i];
                     int wx = Chunk.x + q.x, wz = Chunk.y + q.z, y = q.y;
@@ -199,10 +206,6 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (flat >= 1f) continue;
                     float ey = (y + .5f - centre.y) * iv;
                     if (ey <= floor || flat + ey * ey >= 1f) continue;
-                    int top = Tops[i];
-                    if (Roof > 0 && top < Water && y > top - Roof) continue;
-                    if (Slope != null && y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(Slope, Lattice, River, q.x, q.z)) continue;
-                    if (IslandCount > 0 && y > top - IslandRoof && UnderIsland(Islands, IslandCount, wx, wz)) continue;
                     Carved[i] = 1;
                 }
             }
