@@ -153,7 +153,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[column output][z · 32 + x]: the graph's per-column outputs on the chunk's columns (<see cref="DensityPasses.ColumnOutputs{TPrograms}" />).</summary>
         public float* ColumnValues;
 
-        /// <summary>[cell column][block]: 0 all air, 1 all terrain, 2 mixed, after the terrain's classification (the cave pass reads it).</summary>
+        /// <summary>[cell column][block]: 0 all air, 1 all terrain, 2 mixed, after the terrain's classification. A block of 1 holds no terrain air or water up to the aquifer pass.</summary>
         public byte* BlockState;
 
         /// <summary>[marker][corner column][layer]: the corners of the markers the cave terms read (<see cref="CavePass" />).</summary>

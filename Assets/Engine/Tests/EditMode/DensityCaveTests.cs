@@ -1007,14 +1007,33 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void DensityChunkJob_Result_IsNotDomainAllocated(){
-            if (GraphEvaluator.HasGeneratedCode(_graph)) ScheduleOneChunk<ShippedNoiseGraphCode>();
-            else ScheduleOneChunk<InterpretedPrograms>();
+            Schedule(int2.zero, (_, data) => {
+                Assert.AreEqual(Allocator.Persistent, data.Data.Allocator, "voxels");
+                Assert.IsTrue(data.HasBiomes, "the shipped layout writes the column biomes");
+                Assert.AreEqual(Allocator.Persistent, data.Biomes.Allocator.ToAllocator, "biomes");
+                Assert.AreEqual(Allocator.Persistent, data.SurfaceBiomes.Allocator.ToAllocator, "surface biomes");
+            });
         }
 
-        private void ScheduleOneChunk<TPrograms>() where TPrograms : struct, IGraphPrograms{
+        /// <summary>The runs of the scheduled job, so of its compiled packing, are those of the chunk's voxels packed one by one.</summary>
+        [Test]
+        public void DensityChunkJob_Result_HoldsTheRunsOfTheVoxels(){
+            foreach (DensityChunkClass c in DensityFixture.Classes)
+                Schedule(DensityFixture.Chunks(c)[0], (chunk, data) => {
+                    using DensityProbeResult p = DensityProbe.Run(_graph, _worldGen, chunk * Size);
+                    ChunkDataTests.AssertRunsOf(p.Voxels, Height, data, $"{c} {chunk}");
+                });
+        }
+
+        private void Schedule(int2 chunk, System.Action<int2, ChunkVoxelData> check){
+            if (GraphEvaluator.HasGeneratedCode(_graph)) ScheduleOneChunk<ShippedNoiseGraphCode>(chunk, check);
+            else ScheduleOneChunk<InterpretedPrograms>(chunk, check);
+        }
+
+        private void ScheduleOneChunk<TPrograms>(int2 chunk, System.Action<int2, ChunkVoxelData> check) where TPrograms : struct, IGraphPrograms{
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             NativeList<int2> jobs = new(1, Allocator.TempJob);
-            jobs.Add(new int2(0, 0));
+            jobs.Add(chunk);
             NativeParallelHashMap<int2, ChunkVoxelData> results = new(1, Allocator.TempJob);
             NativeHashMap<FixedString32Bytes, Engine.Scripts.VoxelConfig.Data.Voxel.Voxel.VoxelDef> voxels = new(1, Allocator.TempJob);
             try{
@@ -1023,11 +1042,8 @@ namespace Engine.Tests.EditMode{
                     Config = new GeneratorConfig{ Voxels = voxels, WorldGen = _worldGen }, Terrain = terrain
                 }.Schedule(jobs.Length, 1).Complete();
 
-                Assert.IsTrue(results.TryGetValue(new int2(0, 0), out ChunkVoxelData data));
-                Assert.AreEqual(Allocator.Persistent, data.Data.Allocator, "voxels");
-                Assert.IsTrue(data.HasBiomes, "the shipped layout writes the column biomes");
-                Assert.AreEqual(Allocator.Persistent, data.Biomes.Allocator.ToAllocator, "biomes");
-                Assert.AreEqual(Allocator.Persistent, data.SurfaceBiomes.Allocator.ToAllocator, "surface biomes");
+                Assert.IsTrue(results.TryGetValue(chunk, out ChunkVoxelData data));
+                check(chunk, data);
             }
             finally{
                 foreach (KeyValue<int2, ChunkVoxelData> r in results) r.Value.Dispose();
