@@ -25,7 +25,8 @@ Per model and tile set:
   tiny          a UV area without the centre of any tile pixel: nothing to compare
   out           corners outside the block, in texels (page bounds: 2.67 to the sides, 3.2 down, nothing upwards; a random offset uses
                 up the same room)
-Not seen: slits and steps on a leaning edge that the tile cuts out of its rectangle; look at those in the game.
+Not seen: slits and steps on a leaning edge that the tile cuts out of its rectangle, and open ends one can look into; look at
+those in the game.
 Exit code 1 on an ERROR, 2 on a wrong call. Bleed and slit are hints: look at the place before you change anything."""
 import argparse
 import glob
