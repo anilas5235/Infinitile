@@ -37,6 +37,20 @@ namespace Engine.Scripts.Diagnostics{
             typeof(PlayerLoopPhases.PreLateUpdate), typeof(PlayerLoopPhases.PostLateUpdate)
         };
 
+        /// <summary>
+        ///     Systems inside the phases that are timed on their own: waiting for the last frame's present, the physics
+        ///     step, the canvases, the cameras' rendering, and handing the frame over.
+        /// </summary>
+        private static readonly Type[] LoopParts ={
+            typeof(PlayerLoopPhases.TimeUpdate.WaitForLastPresentationAndUpdateTime),
+            typeof(PlayerLoopPhases.FixedUpdate.PhysicsFixedUpdate),
+            typeof(PlayerLoopPhases.PostLateUpdate.PlayerUpdateCanvases),
+            typeof(PlayerLoopPhases.PostLateUpdate.UpdateAllRenderers),
+            typeof(PlayerLoopPhases.PostLateUpdate.PlayerEmitCanvasGeometry),
+            typeof(PlayerLoopPhases.PostLateUpdate.FinishFrameRendering),
+            typeof(PlayerLoopPhases.PostLateUpdate.PresentAfterDraw)
+        };
+
         private const int RowStart = 1;
 
         /// <summary>Marks the systems this class puts into the player loop.</summary>
@@ -55,11 +69,13 @@ namespace Engine.Scripts.Diagnostics{
         private struct Timing{
             internal ulong Start;
             internal float Cpu, Main, MainWait, Render, Gpu;
+            internal float Submit, Present, Done; // ms after the start
         }
 
         private readonly Row[] _rows;
         private readonly Timing[] _timings;
         private readonly float[] _loopMs; // capacity x phases
+        private readonly float[] _partMs; // capacity x parts
         private readonly float[] _markerMs; // capacity x markers
         private readonly ushort[] _markerCalls;
         private readonly int[] _counts; // capacity x StageCount
@@ -69,8 +85,9 @@ namespace Engine.Scripts.Diagnostics{
 
         private VoxelWorld _world;
         private bool _active, _frameTiming;
+        private double _msPerStamp;
         private int _rowCount, _timingCount, _current; // the row being filled, -1 before the first
-        private long _phaseStart;
+        private long _phaseStart, _partStart;
         private int _phase;
 
         /// <param name="capacity">Most frames of one measurement; later ones are counted, not kept.</param>
@@ -81,6 +98,7 @@ namespace Engine.Scripts.Diagnostics{
             _rows = new Row[capacity];
             _timings = new Timing[capacity];
             _loopMs = new float[capacity * LoopPhases.Length];
+            _partMs = new float[capacity * LoopParts.Length];
             _markerMs = new float[capacity * _markers];
             _markerCalls = new ushort[capacity * _markers];
             _counts = new int[capacity * (int)StageCount.Length];
@@ -116,11 +134,14 @@ namespace Engine.Scripts.Diagnostics{
             Array.Clear(_rows, 0, _rows.Length);
             Array.Clear(_timings, 0, _timings.Length);
             Array.Clear(_loopMs, 0, _loopMs.Length);
+            Array.Clear(_partMs, 0, _partMs.Length);
             Array.Clear(_markerMs, 0, _markerMs.Length);
             Array.Clear(_markerCalls, 0, _markerCalls.Length);
             Array.Clear(_counts, 0, _counts.Length);
             BeginPhase(phase);
             _frameTiming = FrameTimingManager.IsFeatureEnabled();
+            ulong frequency = _frameTiming ? FrameTimingManager.GetCpuTimerFrequency() : 0;
+            _msPerStamp = frequency > 0 ? 1000.0 / frequency : 0.0;
             SetHooks(true);
             StageClock.Start();
             _active = true;
@@ -150,6 +171,13 @@ namespace Engine.Scripts.Diagnostics{
                 List<PlayerLoopSystem> systems = new(phases[i].subSystemList ?? Array.Empty<PlayerLoopSystem>());
                 systems.RemoveAll(s => s.type == typeof(Hook));
                 int index = Array.IndexOf(LoopPhases, phases[i].type);
+                for (int s = on ? systems.Count - 1 : -1; s >= 0; s--){
+                    int part = Array.IndexOf(LoopParts, systems[s].type);
+                    if (part < 0) continue;
+                    systems.Insert(s + 1, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = () => EndPart(part) });
+                    systems.Insert(s, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = BeginPart });
+                }
+
                 if (on && index >= 0)
                     systems.Insert(0, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = () => OnPhase(index) });
                 phases[i].subSystemList = systems.ToArray();
@@ -169,6 +197,15 @@ namespace Engine.Scripts.Diagnostics{
             if (phase != RowStart) return;
             CloseRow();
             OpenRow(now);
+        }
+
+        private void BeginPart(){
+            _partStart = Stopwatch.GetTimestamp();
+        }
+
+        private void EndPart(int part){
+            if (_active && _current >= 0) // a phase can run more than once a frame
+                _partMs[_current * LoopParts.Length + part] += (Stopwatch.GetTimestamp() - _partStart) * (1000f / Stopwatch.Frequency);
         }
 
         private void OpenRow(long now){
@@ -227,8 +264,13 @@ namespace Engine.Scripts.Diagnostics{
             _timings[_timingCount++] = new Timing{
                 Start = t.frameStartTimestamp, Cpu = (float)t.cpuFrameTime, Main = (float)t.cpuMainThreadFrameTime,
                 MainWait = (float)t.cpuMainThreadPresentWaitTime, Render = (float)t.cpuRenderThreadFrameTime,
-                Gpu = (float)t.gpuFrameTime
+                Gpu = (float)t.gpuFrameTime, Submit = After(t.firstSubmitTimestamp), Present = After(t.cpuTimePresentCalled),
+                Done = After(t.cpuTimeFrameComplete)
             };
+
+            float After(ulong stamp){
+                return stamp > t.frameStartTimestamp ? (float)((stamp - t.frameStartTimestamp) * _msPerStamp) : 0f;
+            }
         }
 
         // ── The file ─────────────────────────────────────────────────────────
@@ -244,8 +286,9 @@ namespace Engine.Scripts.Diagnostics{
             using StreamWriter file = new(path, false, new UTF8Encoding(false), 1 << 16);
             StringBuilder line = new(2048);
             line.Append("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue," +
-                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms");
+                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
             foreach (Type phase in LoopPhases) line.Append(",loop ").Append(phase.Name);
+            foreach (Type part in LoopParts) line.Append(",loop ").Append(part.DeclaringType?.Name).Append('.').Append(part.Name);
             for (int c = 0; c < (int)StageCount.Length; c++) line.Append(",n ").Append((StageCount)c);
             for (int m = 0; m < _markers; m++)
                 line.Append(',').Append(StageClock.Names[m]).Append(" ms,").Append(StageClock.Names[m]).Append(" n");
@@ -277,7 +320,11 @@ namespace Engine.Scripts.Diagnostics{
                 Cell(line, timing.MainWait);
                 Cell(line, timing.Render);
                 Cell(line, timing.Gpu);
+                Cell(line, timing.Submit);
+                Cell(line, timing.Present);
+                Cell(line, timing.Done);
                 for (int p = 0; p < LoopPhases.Length; p++) Cell(line, _loopMs[i * LoopPhases.Length + p]);
+                for (int p = 0; p < LoopParts.Length; p++) Cell(line, _partMs[i * LoopParts.Length + p]);
                 for (int c = 0; c < (int)StageCount.Length; c++) Cell(line, _counts[i * (int)StageCount.Length + c]);
                 for (int m = 0; m < _markers; m++){
                     Cell(line, _markerMs[i * _markers + m]);

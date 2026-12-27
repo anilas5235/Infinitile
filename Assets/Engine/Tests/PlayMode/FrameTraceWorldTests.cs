@@ -105,6 +105,12 @@ namespace Engine.Tests.PlayMode{
             Debug.Log($"trace: cpu_ms is {Off(0):0.000} ms from its row's ms, {Off(-1):0.000} from the row before, {Off(1):0.000} from the next");
             Assert.Less(Off(0), Mathf.Min(Off(-1), Off(1)));
 
+            // a part is inside its phase, and the game renders in the one that is named after it
+            Assert.Greater(Sum("loop PostLateUpdate.FinishFrameRendering"), 0f);
+            Assert.LessOrEqual(Sum("loop PostLateUpdate.FinishFrameRendering"), Sum("loop PostLateUpdate"));
+            Assert.LessOrEqual(Sum("loop TimeUpdate.WaitForLastPresentationAndUpdateTime"), Sum("loop TimeUpdate"));
+            if (!Application.isBatchMode) Assert.Greater(Sum("present_at"), 0f); // nothing is presented without a window
+
             float Sum(string column){
                 int c = Array.IndexOf(rows[0], column);
                 Assert.GreaterOrEqual(c, 0, column);
