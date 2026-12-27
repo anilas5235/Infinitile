@@ -134,6 +134,8 @@ Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Edi
 - The name filter `Engine.Tests.EditMode` leaves out the benchmarks. Do not combine it with `--include-explicit true`: that
   runs the reports as well.
 - Explicit categories (`Slow…`, `Window`, `Gate`, `Report`) need `--include-explicit true`.
+- The benchmarks have parts of their own, explicit too: `PerfDetail` and `PerfFull` (`SystemOverview.md`). They are timing:
+  only with the owner's go (`editor-queue-timing`).
 
 DEC-72 ("flora tests without caves") was made for the old generator's flora tests; only `FloraFixture` still switches the
 caves off. Ask the coordinator before a new flora test relies on that. `V1BurstEntryPointTests` goes with the old

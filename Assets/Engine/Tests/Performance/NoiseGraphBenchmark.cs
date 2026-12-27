@@ -243,18 +243,10 @@ namespace Engine.Tests.Performance{
         public void GeneratedCode_IsUpToDate(){
             const string path = "Assets/Engine/Tests/Performance/NoiseGraphBenchmarkCode.cs";
             using CompiledNoiseGraph caves = CompileOrFail(TerrainCaves()), chain = CompileOrFail(ArithmeticChain());
-            using CompiledNoiseGraph fixture = CompileJsonOrFail(System.IO.File.ReadAllText(DensityFixture.GraphPath));
-            using CompiledNoiseGraph fixture4 = CompileJsonOrFail(DensityChunkBenchmark.Cell4Json());
             string expected = NoiseGraphCodeGenerator.Generate("Engine.Tests.Performance", "the noise graph benchmark", ("TerrainCavesBenchmarkCode", caves),
-                ("ArithmeticChainBenchmarkCode", chain), ("DensityFixtureCode", fixture), ("DensityFixtureCell4Code", fixture4));
+                ("ArithmeticChainBenchmarkCode", chain));
             if (!NoiseGraphCodeGenerator.IsUpToDate(path, expected, out string fresh))
                 Assert.Fail($"{path} is out of date: replace it with the generated text in {fresh}.");
-        }
-
-        private static CompiledNoiseGraph CompileJsonOrFail(string json){
-            GraphCompileResult r = GraphCompiler.Compile(json, DensityFixture.GraphPath);
-            if (!r.Succeeded) Assert.Fail("Compile failed: " + string.Join("; ", r.Messages));
-            return r.Graph;
         }
 
         private static CompiledNoiseGraph CompileOrFail(NoiseGraph graph){

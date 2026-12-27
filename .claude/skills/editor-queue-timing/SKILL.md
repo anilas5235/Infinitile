@@ -80,7 +80,8 @@ u"). Before the go, the coordinator tells every working session to stop.
 ## ABBA comparisons
 
 Compare two variants in the order **A B B A** (or A M B B M A for three), so drift hits both alike. Use the
-`*_Shipped_*` benchmark rows.
+`DensityChunkJob_Run_Game_*` rows. Rows with a part switched off, the `DensityChunk*_Shipped_*` rows and single places are explicit
+(category `PerfDetail`): add `--include-explicit true`, or the run times nothing.
 
 - Swap only the files that differ, with `git checkout <ref> -- <files>`, then Refresh, recompile and wait for
   `compilationFailed: false` (`unity-cli`). Check the swap by the file hash (`git hash-object`). A full

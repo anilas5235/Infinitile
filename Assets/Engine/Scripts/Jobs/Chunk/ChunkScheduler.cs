@@ -89,17 +89,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
                         UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
                                                      string.Join(", ", GraphOutputs.Aquifer) + "): caves get no aquifers and no seal.");
-                    string featureError = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(config.WorldGen.Features, _graph);
-                    if (featureError != null) throw new InvalidOperationException("The feature rows have errors: " + featureError);
-                    string strataError = Engine.Scripts.WorldGen.Geology.Strata.Bind(config.WorldGen.Strata, _graph);
-                    if (strataError != null) throw new InvalidOperationException("The strata rules have errors: " + strataError);
-                    if (config.WorldGen.Layout.HasBoxes && settings.WorldGen != null){
-                        SurfaceRules rules = CompileSurfaceRules(settings.WorldGen, config.WorldGen, _graph);
-                        _config.WorldGen.SurfaceRules.Dispose(); // the builder's empty set; this scheduler owns the config
-                        _config.WorldGen.SurfaceRules = rules;
-                        if (_config.WorldGen.PlantGround.IsCreated) _config.WorldGen.PlantGround.Dispose(); // the builder's empty table
-                        _config.WorldGen.PlantGround = PlantGround(Allocator.Persistent);
-                    }
+                    BindGraph(ref _config.WorldGen, settings.WorldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
                 }
                 catch{
                     _graph.Dispose();
@@ -113,6 +103,24 @@ namespace Engine.Scripts.Jobs.Chunk{
             );
         }
 
+
+        /// <summary>
+        ///     Completes the config that <see cref="WorldGenSettings.ToConfig(int, VoxelConfig.Registry.VoxelRegistry, Allocator)" /> built, as the density chunk
+        ///     job needs it: binds the feature rows and the strata to <paramref name="graph" /> and compiles the surface
+        ///     rules and the plant ground with the ids of <paramref name="registry" />. Throws with every error. The config stays the caller's.
+        /// </summary>
+        internal static void BindGraph(ref WorldGenConfig config, WorldGenSettings settings, CompiledNoiseGraph graph, VoxelConfig.Registry.VoxelRegistry registry){
+            string featureError = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(config.Features, graph);
+            if (featureError != null) throw new InvalidOperationException("The feature rows have errors: " + featureError);
+            string strataError = Engine.Scripts.WorldGen.Geology.Strata.Bind(config.Strata, graph);
+            if (strataError != null) throw new InvalidOperationException("The strata rules have errors: " + strataError);
+            if (!config.Layout.HasBoxes || settings == null) return;
+            SurfaceRules rules = CompileSurfaceRules(settings, config, graph, registry);
+            config.SurfaceRules.Dispose(); // the builder's empty set
+            config.SurfaceRules = rules;
+            if (config.PlantGround.IsCreated) config.PlantGround.Dispose(); // the builder's empty table
+            config.PlantGround = PlantGround(registry, Allocator.Persistent);
+        }
 
         /// <summary>The shipped noise graph with its terrain outputs; throws when it has errors or no terrain.</summary>
         private static CompiledNoiseGraph CompileDensityGraph(out DensityTerrainGraph terrain, out bool generatedCode){
@@ -146,8 +154,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     The shipped surface rules (§7) for the BiomeSet's biomes, with block ids from the voxel registry (none in
         ///     tests without one: named blocks then drop their rules). Throws with every validator error.
         /// </summary>
-        private static SurfaceRules CompileSurfaceRules(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph){
-            VoxelConfig.Registry.VoxelRegistry registry = VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null;
+        private static SurfaceRules CompileSurfaceRules(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph,
+            VoxelConfig.Registry.VoxelRegistry registry){
             Func<string, int> blockByName = registry == null ? null : name => name.Length <= FixedString32Bytes.UTF8MaxLengthInBytes && registry.TryGetId(new FixedString32Bytes(name), out ushort id) ? id : -1;
             using SurfaceRuleCompileResult result = SurfaceRuleCompiler.CompileShipped(BiomeLayout.FromBiomeSet(settings.Biomes), worldGen.Layout.Defs.ToArray(), graph,
                 blockByName, Allocator.Persistent);
@@ -156,8 +164,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>The plant ground per voxel id from the registry's assets; not created without a registry.</summary>
-        private static NativeArray<byte> PlantGround(Allocator allocator){
-            VoxelConfig.Registry.VoxelRegistry registry = VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null;
+        private static NativeArray<byte> PlantGround(VoxelConfig.Registry.VoxelRegistry registry, Allocator allocator){
             if (registry == null) return default;
             int count = 0;
             foreach (KeyValuePair<ushort, FixedString32Bytes> entry in registry.GetAllEntries()) count = math.max(count, entry.Key + 1);
