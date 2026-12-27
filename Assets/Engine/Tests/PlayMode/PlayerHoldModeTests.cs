@@ -19,7 +19,7 @@ namespace Engine.Tests.PlayMode{
         private const float PoseHeight = 40f;
 
         private Transform _player;
-        private CharacterController _body;
+        private PlayerBodyView _body;
         private MonoBehaviour _manager, _modes;
         private Type _modeType;
         private Vector3 _stood;
@@ -28,10 +28,9 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator SetUp(){
             yield return PlayModeFixtures.LoadGameScene();
             _player = PlayModeFixtures.GetPrivateField<Transform>(VoxelWorld.Instance, "focus").root;
-            _body = _player.GetComponent<CharacterController>();
+            _body = new PlayerBodyView(_player);
             _manager = (MonoBehaviour)_player.GetComponent("PlayerManager");
             _modes = (MonoBehaviour)_player.GetComponent("PlayerControllerManager");
-            Assert.IsNotNull(_body, "player CharacterController");
             Assert.IsNotNull(_manager, "PlayerManager on the player");
             Assert.IsNotNull(_modes, "PlayerControllerManager on the player");
             _modeType = _modes.GetType().GetNestedType("MovementMode");
@@ -47,11 +46,7 @@ namespace Engine.Tests.PlayMode{
             // back on the ground where the player stood, walking
             Switch("Walking");
             yield return WaitUntilReleased("the player was not released after the test");
-            bool bodyOn = _body.enabled;
-            _body.enabled = false;
-            _player.position = _stood;
-            Physics.SyncTransforms();
-            _body.enabled = bodyOn;
+            _body.MoveTo(_stood);
             Call(_manager, "HoldUntilGrounded");
             yield return WaitUntilReleased("the player was not set back down");
         }
@@ -99,7 +94,7 @@ namespace Engine.Tests.PlayMode{
             Call(_manager, "HoldUntilGrounded");
             yield return WaitUntilReleased("the player was not released");
             Assert.AreEqual("Walking", Mode, "a hold without a switch resumes the mode from before");
-            Assert.IsTrue(_body.enabled, "walking moves the body");
+            Assert.IsTrue(_body.Solid, "walking moves the body");
         }
 
         /// <summary>Moves the held player up into the air, as a shot script does.</summary>
@@ -112,7 +107,7 @@ namespace Engine.Tests.PlayMode{
 
         private IEnumerator AssertKeptThePose(Vector3 pose){
             Assert.AreEqual("Spectator", Mode, "spectator after the release");
-            Assert.IsFalse(_body.enabled, "a spectator has no body");
+            Assert.IsFalse(_body.Solid, "a spectator has no body");
             Assert.Less(Vector3.Distance(pose, _player.position), 1e-3f, "released at the pose");
 
             float until = Time.realtimeSinceStartup + 1.5f;

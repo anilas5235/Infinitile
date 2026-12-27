@@ -203,6 +203,15 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     True once the partition at <paramref name="pos" /> is built: its picture is requested, so a player set down
+        ///     there does not stand on ground that is not drawn yet. Moving on the voxel data needs no collider.
+        /// </summary>
+        /// <param name="pos">Partition position.</param>
+        public bool IsBuilt(int3 pos){
+            return _chunkPool.IsPartitionActive(pos);
+        }
+
+        /// <summary>
         ///     Constructs all engine components (chunk manager, pool and schedulers)
         ///     via the <see cref="VoxelEngineProvider" />.
         /// </summary>

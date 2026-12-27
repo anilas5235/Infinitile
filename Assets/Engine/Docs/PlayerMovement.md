@@ -1,0 +1,63 @@
+# Player Movement
+
+The player is a box that moves on the voxel data itself (DEC-1150). Unity's physics takes no part: no collider is read
+and no physics step runs. The CharacterController with the chunks' collider meshes is still there to compare the two;
+the console command `body box` or `body capsule` switches in the running game, and `body` says which one is on. A build
+started with `-body capsule` begins with the capsule.
+
+## Parts
+
+| Part | What it does |
+|---|---|
+| `CollisionShapes` | The boxes that stop a body, up to two per voxel id, in native memory. `VoxelRegistry.CollisionShapes` builds them once from the voxel assets |
+| `IVoxelSource` | Where the mover reads voxels from: `WorldVoxelSource` in the game, a hand-made grid in the tests |
+| `VoxelBoxMover` | Moves a box by a way and says what it met (`BodyMoveResult`). Also finds the ground under a place, tests whether a place is free, and whether voxels may be placed |
+| `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover |
+| `PlayerBody` | The player's body in the scene, box or capsule: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step |
+
+The first four are plain structs and static methods without managed memory; they also run in a Burst job.
+
+## What stops the player
+
+- A whole block, and a voxel up to its height (snow layers, slabs, the lily pad), as for the collider meshes.
+- Upper slabs and stairs in their real shape, in every turn (DEC-1152). The capsule still meets them as whole blocks.
+- Rock columns, icicles and crystal clusters with one box each (DEC-1155): `bodyFrom` and `bodyTo` on the voxel asset, in
+  texels, as authored; the registry turns it with the voxel. It is never larger than what is drawn. A cluster stands
+  out at most half a block, so on a floor one steps over it.
+- Nothing else: plants, corals, mushrooms, loose stones, torches, water.
+- A voxel that is not loaded and everything below the world are solid; above the world is air (AD-395).
+
+## A move
+
+The box is 0.6 wide and 1.8 high, the eye 1.7 over the feet (DEC-1151).
+
+1. A way is cut into parts of at most half the box's width (AD-396).
+2. A body that is in a box is first set free: a little deep in the ground it is lifted by up to a step, a shoulder in a wall goes
+   back into its cell, and a body that is buried comes out in the first room above that is high enough.
+3. Each part goes along y, then x and z (the longer one first), and stops at the first box on its way.
+4. When a wall stops it and the body is on the ground, it tries again half a block (0.55) higher and comes down on the step
+   (DEC-1153). In a jump there is no step up.
+5. A body on the ground follows the ground down by as much, so stairs down are walked, not fallen.
+
+A box closer than 0.01 does not count as met, more far from the centre of the world, where a float is coarser.
+
+`BodyWalk` splits a frame into parts of at most 0.02 s and uses the exact parabola, so a jump is 1.25 high at every frame
+rate. A jump starts only on the ground, and a ceiling ends it.
+
+## In the game
+
+- The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
+- A step moves the body at once; the eye catches up in about 0.04 s (AD-397). A teleport or a `pose` skips that.
+- A teleport and the start of the world look for the ground under the whole box, on the voxel data.
+- A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
+  or a block under the feet in a jump that is almost high enough.
+- With the box `Physics.simulationMode` is `Script` (AD-398). Switching to the capsule turns the physics back on and holds
+  the player until the colliders under it are known to it.
+
+## Tests
+
+`VoxelBoxMoverTests` (every shape from every side, steps, ceilings, buried, the edges of the world, far out, no
+allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random worlds against a slow reference; the long
+run is in the Slow tier), `BodyWalkTests` (the same jump at every frame rate), `CollisionShapeTests` (the boxes of every
+shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
+steps, teleports, placing, switching).

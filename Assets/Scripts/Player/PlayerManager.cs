@@ -5,21 +5,30 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Engine.Scripts.World.Collision;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace Player{
+    [RequireComponent(typeof(PlayerBody))]
     public class PlayerManager : MonoBehaviour{
-        /// <summary>Gap between the feet and the ground when a held player that reaches into the ground is set down.</summary>
+        /// <summary>
+        ///     Gap between the feet of a capsule and the ground when a held player that reaches into the ground is set
+        ///     down; a box is set right onto it.
+        /// </summary>
         private const float SetDownClearance = 0.25f;
 
         /// <summary>Free voxels above the ground a body needs to stand (the capsule is 1.8 high).</summary>
         private const int StandingRoom = 2;
 
-        private CharacterController _body;
+        /// <summary>Fixed updates a capsule waits at least: the physics step between them knows the new colliders.</summary>
+        private const int CapsuleHold = 2;
+
+        private PlayerBody _body;
         private PlayerControllerManager _controllerManager;
 
         private bool _holding;
+        private int _heldFor;
         private bool _playerEnabled = true;
         private VoxelPostProcessHandler _postProcessHandler;
         private bool _readyForPlayer;
@@ -42,16 +51,25 @@ namespace Player{
                 return;
             }
 
-            if (_playerEnabled || _readyForPlayer || !ReadyForPlayer(out int3 firstCollidableVoxel)) return;
-
+            if (_playerEnabled || _readyForPlayer) return;
             // a spectator flies through blocks and keeps the pose it was given while held
-            if (!Spectating) transform.position = firstCollidableVoxel.GetVector3() + new Vector3(0.5f, 4f, 0.5f);
+            if (_body.Kind == PlayerBodyKind.Box){
+                int3 column = transform.position.Int3();
+                Vector3 start = new(column.x + 0.5f, _body.Feet.y, column.z + 0.5f);
+                if (!TryStand(start, out Vector3 ground)) return;
+                if (!Spectating) _body.MoveFeetTo(ground);
+            }
+            else{
+                if (!ReadyForPlayer(out int3 firstCollidableVoxel)) return;
+                if (!Spectating) _body.MoveTo(firstCollidableVoxel.GetVector3() + new Vector3(0.5f, 4f, 0.5f));
+            }
+
             _readyForPlayer = true;
             EnablePlayer();
         }
 
         private void OnEnable(){
-            _body = GetComponent<CharacterController>();
+            _body = GetComponent<PlayerBody>();
             _controllerManager = GetComponent<PlayerControllerManager>();
             _voxelEditor = GetComponent<VoxelEditor>();
             _postProcessHandler = GetComponent<VoxelPostProcessHandler>();
@@ -61,7 +79,7 @@ namespace Player{
 
         /// <summary>
         ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and
-        ///     its collider is ready again, e.g. while the world is built anew at another draw distance, after
+        ///     it is built (for a capsule: its collider is ready) again, e.g. while the world is built anew at another draw distance, after
         ///     <see cref="VoxelWorld.Regenerate" /> or after a teleport. Then the player goes on from where it was; only
         ///     a body that reaches into the ground is set down just above it, and a spectator is never moved. A movement
         ///     mode switched to while held applies on release (<see cref="PlayerControllerManager.RequestedMode" />).
@@ -69,6 +87,15 @@ namespace Player{
         public void HoldUntilGrounded(){
             DisablePlayer();
             _holding = true;
+            _heldFor = 0;
+        }
+
+        /// <summary>Changes how the player moves through blocks and holds it until its ground is ready for that.</summary>
+        public void SwitchBody(PlayerBodyKind kind){
+            if (_body.Kind == kind) return;
+            _body.SetKind(kind);
+            // Before the first ground the start does the same
+            if (_readyForPlayer) HoldUntilGrounded();
         }
 
         private void OnDrawDistanceChanged(int drawDistance){
@@ -76,12 +103,24 @@ namespace Player{
         }
 
         private void TryReleaseHold(){
-            if (!TryFindGround(out float groundTop)) return;
+            _heldFor++;
+            if (_body.Kind == PlayerBodyKind.Box){
+                Vector3 at = _body.Feet;
+                if (!TryStand(at, out Vector3 ground)) return;
+                // over its ground it falls from where it is; in something it goes to the free room
+                bool free = ground.x == at.x && ground.z == at.z && ground.y <= at.y;
+                if (!free && !Spectating) _body.MoveFeetTo(ground);
+                _holding = false;
+                EnablePlayer();
+                return;
+            }
 
-            float feet = FeetY;
+            if (_heldFor <= CapsuleHold || !TryFindGround(out float groundTop)) return;
+
+            float feet = _body.Feet.y;
             if (feet < groundTop && !Spectating){
                 Vector3 position = transform.position;
-                transform.position = new Vector3(position.x, position.y + groundTop + SetDownClearance - feet, position.z);
+                _body.MoveTo(new Vector3(position.x, position.y + groundTop + SetDownClearance - feet, position.z));
             }
 
             _holding = false;
@@ -92,8 +131,23 @@ namespace Player{
         private bool Spectating =>
             _controllerManager && _controllerManager.RequestedMode == PlayerControllerManager.MovementMode.Spectator;
 
-        /// <summary>World height of the bottom of the player's capsule.</summary>
-        private float FeetY => transform.position.y + (_body.center.y - _body.height * 0.5f) * transform.lossyScale.y;
+        /// <summary>
+        ///     Where a box set down at <paramref name="feet" /> stands, once the voxels there are loaded and every partition
+        ///     under it is built.
+        /// </summary>
+        private bool TryStand(Vector3 feet, out Vector3 ground){
+            if (!_body.TryFindGround(feet, out ground)) return false;
+            // The block the feet are on, in all the columns under the box
+            int y = math.clamp((int)math.ceil(ground.y) - 1, 0, VoxelConstants.ChunkHeight - 1);
+            float reach = _body.halfWidth - VoxelBoxMover.Tolerance;
+            for (int corner = 0; corner < 4; corner++){
+                float x = ground.x + ((corner & 1) == 0 ? -reach : reach), z = ground.z + ((corner & 2) == 0 ? -reach : reach);
+                int3 cell = new((int)math.floor(x), y, (int)math.floor(z));
+                if (!_world.IsBuilt(VoxelConstants.WorldToPartitionPos(cell))) return false;
+            }
+
+            return true;
+        }
 
         /// <summary>
         ///     The top of the ground the player stands on or over, once the voxel data is loaded and the partition of
@@ -106,10 +160,10 @@ namespace Player{
             Vector3 position = transform.position;
             if (!_world.IsChunkLoaded(position.Int3())) return false;
 
-            float feet = FeetY;
+            float feet = _body.Feet.y;
             int top = VoxelConstants.ChunkHeight - 1;
             int3 ground = new((int)math.floor(position.x), 0, (int)math.floor(position.z));
-            ground.y = math.min((int)math.floor(feet + _body.height * transform.lossyScale.y), top);
+            ground.y = math.min((int)math.floor(feet + _body.Height), top);
             while (ground.y >= 0 && !IsSolid(ground)) ground.y--;
             if (ground.y < 0) return false;
 
