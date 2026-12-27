@@ -5,13 +5,16 @@
 Per file and phase (build, stand, flight 20, stop after 20, ...):
   - frame times p50, p95, p99, max, frames over 8.33 and 16.7 ms
   - slow frames against normal ones: the mean of every column in both, sorted by the milliseconds the slow ones have more
+  - how many frames have Unity's own CPU and GPU times, and whether those follow the frame times row by row; a warning
+    when most are missing or when they fit a row up to eight away better
   - which of the columns was the largest in how many slow frames
   - where the slow frames lie in the half second after the last focus check
   - the slowest frames one by one, with their largest parts
 
 A slow frame is one over --slow ms; when fewer than 10 are, the slowest 1 % of the phase count as slow too. The frame
-timings (cpu, main, render, gpu) arrive late and miss some frames; those frames stay out of their means. Needs only
-Python. test_goal_trace.py checks this script with made-up frames.
+timings (cpu, main, render, gpu) arrive late and miss some frames; those frames stay out of their means. submit_at,
+present_at and done_at are milliseconds after the frame's start: the first work for the GPU, the call of Present, the GPU
+done with the frame. A "loop A.B" is a part of the phase "loop A". Needs only Python. test_goal_trace.py checks this script with made-up frames.
 """
 import argparse
 import csv
@@ -20,7 +23,8 @@ from collections import Counter
 
 LOOP = "loop "
 FEW = 10
-TIMINGS = ("cpu_ms", "main_ms", "main_wait_ms", "render_ms", "gpu_ms")
+SHIFTS = 8  # how many rows away a better fit of the timings is looked for
+TIMINGS = ("cpu_ms", "main_ms", "main_wait_ms", "render_ms", "gpu_ms", "submit_at", "present_at", "done_at")
 
 
 def percentile(sorted_values, p):
@@ -45,6 +49,33 @@ def pick_slow(rows, ms, slow_ms):
     return slow, normal
 
 
+def timing_fit(rows, ms, cpu, shift):
+    """How far cpu_ms is from the ms of the row shift rows later, the mean over the frames that have one. No
+    median: among steady frames only the few slow ones tell."""
+    pairs = [(rows[i][cpu], rows[i + shift][ms]) for i in range(len(rows)) if 0 <= i + shift < len(rows) and rows[i][cpu] > 0]
+    return sum(abs(a - b) for a, b in pairs) / len(pairs) if pairs else 0.0
+
+
+def timings_line(col, rows):
+    """Can the CPU and GPU times of these frames be trusted? What to print about them."""
+    cpu = sum(r[col["cpu_ms"]] > 0 for r in rows)
+    gpu = sum(r[col["gpu_ms"]] > 0 for r in rows)
+    text = f"frame timings: CPU in {cpu}, GPU in {gpu} of {len(rows)} frames"
+    if len(rows) < 100:  # too few to tell; the last frames of a run miss theirs
+        return text
+    if cpu == gpu == 0:
+        return "no frame timings: the player was built without them, or none found its row; the run's report says which"
+    if min(cpu, gpu) < len(rows) / 2:
+        return "WARNING: only " + text + "; do not judge the waits from them"
+    fits = {shift: timing_fit(rows, col["ms"], col["cpu_ms"], shift)
+            for shift in sorted(range(-SHIFTS, SHIFTS + 1), key=abs)}
+    best = min(fits, key=fits.get)
+    text += f"; cpu_ms is {fits[0]:.3f} ms from ms (mean)"
+    if fits[best] < 0.8 * fits[0] and fits[0] - fits[best] > 0.05:  # steady frames fit every row alike
+        return f"WARNING: {text}, but only {fits[best]:.3f} from the row {best:+d}: the timings sit in the wrong rows"
+    return text
+
+
 def report(path, phase, head, rows, slow_ms, listed):
     col = {name: i for i, name in enumerate(head)}
     ms = col["ms"]
@@ -53,6 +84,7 @@ def report(path, phase, head, rows, slow_ms, listed):
     print(f"\n## {path}: {phase}, {len(rows)} frames in {total:.1f} s")
     print(f"p50 {percentile(times, .5):.2f}  p95 {percentile(times, .95):.2f}  p99 {percentile(times, .99):.2f}  "
           f"max {times[-1]:.2f} ms;  over 8.33 ms: {sum(t > 8.33 for t in times)}, over 16.7 ms: {sum(t > 16.7 for t in times)}")
+    print(timings_line(col, rows))
 
     slow, normal = pick_slow(rows, ms, slow_ms)
     if not normal:
@@ -60,18 +92,18 @@ def report(path, phase, head, rows, slow_ms, listed):
         return
     print(f"slow = the {len(slow)} slowest frames, from {slow[-1][ms]:.2f} ms on, {sum(r[ms] > slow_ms for r in slow)} of them "
           f"over {slow_ms:g} ms; normal = the {len(normal)} fastest")
-    timings = {col[n] for n in TIMINGS}
+    timings = {col[n] for n in TIMINGS if n in col}
     untimed = sum(r[col["cpu_ms"]] == 0 for r in slow)
     if untimed:
         print(f"{untimed} of {len(slow)} slow frames have no frame timing (cpu, main, render, gpu)")
 
     def mean(frames, i):
         if i in timings:  # an empty cell is a frame without a timing, not a frame of 0 ms
-            probe = i if head[i] == "gpu_ms" else col["cpu_ms"]
+            probe = i if head[i] in ("gpu_ms", "submit_at", "present_at", "done_at") else col["cpu_ms"]
             frames = [r for r in frames if r[probe] > 0]
         return sum(r[i] for r in frames) / len(frames) if frames else 0.0
 
-    timed = [i for i, n in enumerate(head) if n.endswith(" ms") or n.startswith(LOOP) or n.endswith("_ms")]
+    timed = [i for i, n in enumerate(head) if n.endswith(" ms") or n.startswith(LOOP) or n.endswith(("_ms", "_at"))]
     print("\n| part | slow, mean ms | normal, mean ms | more | slow, max |\n|---|---|---|---|---|")
     for i in sorted(timed, key=lambda i: mean(normal, i) - mean(slow, i))[:22]:
         a, b = mean(slow, i), mean(normal, i)
@@ -87,7 +119,7 @@ def report(path, phase, head, rows, slow_ms, listed):
             print(f"| {head[i]} | {a:.2f} | {b:.2f} | {max(r[i] for r in slow):.0f} |")
 
     # GC, GPU and the loop's phases say where; the markers say what
-    markers = [i for i in timed if not head[i].startswith(LOOP) and not head[i].endswith("_ms")]
+    markers = [i for i in timed if not head[i].startswith(LOOP) and not head[i].endswith(("_ms", "_at"))]
     largest = Counter(head[i] if r[i] > 0 else "none" for r in slow for i in [max(markers, key=lambda i: r[i])])
     print("\nlargest marker of the slow frames (a marker holds the ones opened inside it): " +
           ", ".join(f"{n} {c}x" for n, c in largest.most_common(6)))
@@ -104,7 +136,7 @@ def report(path, phase, head, rows, slow_ms, listed):
         print(f"\nslowest {min(listed, len(slow))}: seconds, ms, GPU, builds started/finished, then the largest parts")
         for r in sorted(sorted(slow, key=lambda r: -r[ms])[:listed], key=lambda r: r[col["seconds"]]):
             parts = sorted(timed, key=lambda i: -r[i])
-            parts = [i for i in parts if head[i] not in ("ms", "cpu_ms", "main_ms", "gpu_ms")][:6]
+            parts = [i for i in parts if head[i] not in ("ms", "cpu_ms", "main_ms", "gpu_ms") and not head[i].endswith("_at")][:6]
             gpu = f"{r[col['gpu_ms']]:5.2f}" if r[col["gpu_ms"]] > 0 else "    ?"
             print(f"  {r[col['seconds']]:8.2f}  {r[ms]:6.2f}  gpu {gpu}  "
                   f"{r[col['n BuildsStarted']]:.0f}/{r[col['n BuildsFinished']]:.0f}  " +

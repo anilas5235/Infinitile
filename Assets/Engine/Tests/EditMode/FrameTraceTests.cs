@@ -77,7 +77,9 @@ namespace Engine.Tests.EditMode{
             string before = Describe(PlayerLoop.GetCurrentPlayerLoop());
             FrameTrace trace = new(16);
             trace.Begin(null, "a");
-            Assert.AreNotEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()), "the hooks are in");
+            string hooked = Describe(PlayerLoop.GetCurrentPlayerLoop());
+            Assert.AreNotEqual(before, hooked, "the hooks are in");
+            StringAssert.Contains("(Hook)(FinishFrameRendering)(Hook)", hooked, "one before and one after a timed part");
             trace.Begin(null, "b");
             trace.End();
             Assert.AreEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()));
@@ -109,6 +111,47 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(new[]{ 3, 4, -1, 5, 6 }, FrameTrace.MatchTimings(rows, timings, 50));
             CollectionAssert.AreEqual(new[]{ -1, -1, -1, -1, -1 }, FrameTrace.MatchTimings(rows, Array.Empty<long>(), 50));
             CollectionAssert.IsEmpty(FrameTrace.MatchTimings(Array.Empty<long>(), timings, 50));
+        }
+
+        /// <summary>The times Unity stamps on a frame come from the system's clock, the rows' from Stopwatch.</summary>
+        [Test]
+        public void TheSystemClock_IsAheadByTheSameTicks(){
+            long first = FrameTrace.SystemClockAhead();
+            System.Threading.Thread.Sleep(50);
+            long second = FrameTrace.SystemClockAhead();
+            long tenthMs = System.Diagnostics.Stopwatch.Frequency / 10000;
+            Assert.That(second, Is.EqualTo(first).Within(tenthMs));
+#if UNITY_EDITOR_WIN
+            // the closest of some tries, as the thread may lose its core between the two reads
+            long off = long.MaxValue;
+            for (int i = 0; i < 16; i++)
+                off = Math.Min(off, Math.Abs(System.Diagnostics.Stopwatch.GetTimestamp() + second - FrameTrace.SystemClock()));
+            Assert.Less(off, tenthMs, "Stopwatch and the difference give the system's clock");
+#endif
+        }
+
+        [Test]
+        public void TimingsOneRowLate_AreSeen(){
+            float[] ms ={ 2f, 5f, 3f, 9f, 2.5f, 4f, 7f, 2f };
+            Assert.IsFalse(FrameTrace.SitOneRowLate(ms, new[]{ 2.01f, 5.01f, 3.01f, 0f, 2.51f, 4.01f, 7.01f, 0f }));
+            Assert.IsTrue(FrameTrace.SitOneRowLate(ms, new[]{ 0f, 2.01f, 5.01f, 3.01f, 0f, 2.51f, 4.01f, 7.01f }));
+            Assert.IsFalse(FrameTrace.SitOneRowLate(ms, new float[8]), "no timings");
+            Assert.IsFalse(FrameTrace.SitOneRowLate(new[]{ 2f, 2f, 2f }, new[]{ 2f, 2f, 2f }), "every frame alike");
+            float[] spike ={ 5f, 5f, 5f, 20f, 5f, 5f, 5f, 5f };
+            Assert.IsFalse(FrameTrace.SitOneRowLate(spike, spike));
+            Assert.IsTrue(FrameTrace.SitOneRowLate(spike, new[]{ 5f, 5f, 5f, 5f, 20f, 5f, 5f, 5f }), "one slow frame among steady ones");
+        }
+
+        [Test]
+        public void TooFewTimings_AreComplainedAbout(){
+            Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 0, 0).bad);
+            Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 990, 10).bad);
+            StringAssert.StartsWith("WARNING", FrameTrace.DescribeTimings(true, 1000, 0, 0).text);
+            Assert.IsFalse(FrameTrace.DescribeTimings(true, 1000, 990, 870).bad);
+            StringAssert.Contains("990", FrameTrace.DescribeTimings(true, 1000, 990, 870).text);
+            Assert.IsFalse(FrameTrace.DescribeTimings(true, 0, 0, 0).bad);
+            Assert.IsFalse(FrameTrace.DescribeTimings(false, 1000, 0, 0).bad, "a build without frame timing stats");
+            StringAssert.Contains("without frame timing stats", FrameTrace.DescribeTimings(false, 1000, 0, 0).text);
         }
 
         /// <summary>The render probe ends and says why when one of its coroutines throws, also a nested one.</summary>

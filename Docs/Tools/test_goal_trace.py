@@ -6,6 +6,7 @@ import contextlib
 import csv
 import io
 import os
+import random
 import re
 import sys
 import tempfile
@@ -16,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goal_trace  # noqa: E402
 
 HEAD = ("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue,light_queue,mesh_queue,"
-        "bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,loop Update,n BuildsStarted,n BuildsFinished,"
+        "bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,present_at,done_at,loop Update,loop Update.Part,n BuildsStarted,n BuildsFinished,"
         "Voxel.Focus.Check ms,Voxel.Focus.Check n,Voxel.Evict ms,Voxel.Evict n").split(",")
 
 
@@ -101,9 +102,56 @@ class GoalTraceTest(unittest.TestCase):
         self.assertIn("GPU time over 80 % of the frame in 0 of 20 slow frames with a GPU time", text)
         self.assertIn("gpu     ?", text)
 
+    def test_most_timings_missing_is_a_warning(self):
+        rows = frames("flight 20", 1000, {})
+        self.assertRegex(run(rows), r"\nframe timings: CPU in 666, GPU in 666 of 1000 frames; cpu_ms is 0.000 ms from ms")
+        for row in rows[100:]:
+            row[HEAD.index("gpu_ms")] = ""
+        self.assertIn("WARNING: only frame timings: CPU in 666, GPU in 66 of 1000", run(rows))
+
+    def test_timings_in_the_wrong_rows_are_a_warning(self):
+        slow = {i: 5 + (i * 7 % 11) for i in range(1000)}
+        rows = frames("flight 20", 1000, slow)
+        for i, row in enumerate(rows):
+            row[HEAD.index("gpu_ms")] = 4
+        for shift in (1, 5):
+            for i, row in enumerate(rows):
+                row[HEAD.index("cpu_ms")] = slow[max(i - shift, 0)]
+            self.assertIn(f"0.000 from the row -{shift}: the timings sit in the wrong rows", run(rows))
+        for i, row in enumerate(rows):
+            row[HEAD.index("cpu_ms")] = slow[i] - 0.1
+        self.assertNotIn("WARNING", run(rows))
+
+    def test_parts_and_times_after_the_start(self):
+        rows = frames("flight 20", 1000, {i: 20.0 for i in range(100, 130)})
+        for i, row in enumerate(rows):
+            slow = 100 <= i < 130
+            row[HEAD.index("loop Update.Part")] = 12 if slow else 1
+            if i % 2:  # every second frame has none
+                row[HEAD.index("present_at")] = 18 if slow else 4
+                row[HEAD.index("done_at")] = 30 if slow else 6
+        text = run(rows)
+        self.assertIn("| done_at | 30.00 | 6.00 | +24.00 |", text)
+        self.assertIn("| loop Update.Part | 12.00 | 1.00 | +11.00 |", text)
+        self.assertIn("Voxel.Evict ms 30x", text, "neither is a marker")
+        self.assertNotRegex(text.split("slowest 25")[1], "done_at|present_at")
+
+    def test_steady_frames_are_no_warning(self):
+        noise = random.Random(1)
+        rows = frames("flight 20", 100, {})
+        for _ in range(100):
+            for row in rows:
+                row[HEAD.index("ms")] = 16.67 + noise.uniform(-.02, .02)
+                row[HEAD.index("cpu_ms")] = 16.67 + noise.uniform(-.02, .02)
+                row[HEAD.index("gpu_ms")] = 4
+            col = {name: i for i, name in enumerate(HEAD)}
+            self.assertNotIn("WARNING", goal_trace.timings_line(col, rows))
+
     def test_a_build_without_timings(self):
         text = run(frames("flight 20", 1000, {i: 20.0 for i in range(100, 130)}, timed=False))
         self.assertNotIn("GPU time over", text)
+        self.assertIn("no frame timings: the player was built without them", text)
+        self.assertNotIn("WARNING", text)
         self.assertNotIn("| cpu_ms", text)
 
 
