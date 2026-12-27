@@ -1,6 +1,7 @@
 """Turns the passes of the full performance suite into one result file, and a result file into the owner's page.
 
     python Docs/Tools/perf_report.py collect <run folder> [--out Docs/Performance/runs]
+    python Docs/Tools/perf_report.py check <TestResults.xml>
     python Docs/Tools/perf_report.py report <result.json> [--against <result.json> | --alone] [--html <file>]
 
 A run folder is what Docs/Tools/perf_suite/run.sh leaves: run.json and one folder pass1, pass2 … per Editor start,
@@ -8,14 +9,16 @@ each with suite.json (the Performance Testing results of FullPerfSuite), suite.x
 samples.json (the chunks and what they hold), everyday.json and everyday.xml (the plain benchmarks), and from the
 player goal.txt (its goal run) and tour/tour.json (the frame times at every place). collect refuses a run with a failed
 test, a missing row or place, too few rounds or other chunks in its second pass, because a report on it would be wrong
-without a word.
+without a word. check does the first of these for one file.
 
-report compares with the newest other result in the same folder: results reach master only with the owner's yes, so
-the newest one there is the last accepted run. A row with other chunks than last time is "moved" and is not judged
+report compares with the last accepted run: results reach origin/master only with the owner's yes, so it is the newest
+older one that lies there, in the folder of this result. A pinned run is compared with the newest one that timed the same
+chunks, and is never the last accepted run itself. A row with other chunks than last time is "moved" and is not judged
 against it: its change may come from the place. A change smaller than the spread between the passes is no change.
 
-Red: a limit is broken. Yellow: a chunk over 12 ms, or a stage more than 10 % slower than in the last run on the same
-chunks, or a place where the player stutters in every pass. A yellow row wants a sentence of explanation: write it into the result file under "explained", with the name
+Red: a limit is broken. Yellow: a chunk over 12 ms, a stage more than 10 % slower than in the last run on the same
+chunks, passes so far apart that such a change could hide
+between them, or a place where the player stutters in every pass. A yellow row wants a sentence of explanation: write it into the result file under "explained", with the name
 the page shows ("Biome.Jungle/light"), and make the page again. Exit code of report: 0 green or explained, 1 not.
 """
 import argparse
@@ -26,6 +29,7 @@ import json
 import os
 import re
 import statistics
+import subprocess
 import sys
 from xml.etree import ElementTree
 
@@ -44,6 +48,7 @@ WARN_SLOWER = 0.10  # Engine spec PERF-03
 GOAL_FRAME_MS = 1000 / 120  # Engine spec PERF-13, on the p95
 LEAST_FRAME_CHANGE_MS = 0.5  # a tenth of a short frame is too little to feel or to explain
 PARTS = {"turn": "Full turn", "above": "From above", "flight": "Flight"}
+WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
 LEAST_CHANGE = 0.01  # below this a change is noise, however close the passes lie
 
 
@@ -67,12 +72,12 @@ def quantile(samples, q):
 
 
 def cases_of(path):
-    """The names of the tests of a TestResults.xml; every one of them has to have passed."""
+    """The names of the tests of a TestResults.xml that ran; every one of them has to have passed."""
     names = []
     for case in ElementTree.parse(path).iter("test-case"):
         if case.get("result") == "Passed":
             names.append(case.get("name"))
-        elif case.get("result") != "Skipped":
+        elif case.get("result") != "Skipped":  # an explicit test nobody asked for
             raise Refused(f"{os.path.basename(path)}: {case.get('name')} is {case.get('result')}")
     if not names:
         raise Refused(f"{os.path.basename(path)}: no test ran")
@@ -92,20 +97,23 @@ def groups_of(results):
 
 def collect(folder):
     run = read(os.path.join(folder, "run.json"))
-    passes = sorted((d for d in os.listdir(folder) if re.fullmatch(r"pass\d+", d)), key=lambda d: int(d[4:]))
-    if not passes:
-        raise Refused("no pass folder")
-    suites, everydays, samples, machine, unity = [], [], [], None, None
-    expected = set()
+    passes = [f"pass{n}" for n in range(1, run["passes"] + 1)]
     for name in passes:
-        expected |= set(re.findall(r'Row\("([^"]+)"\)', " ".join(cases_of(os.path.join(folder, name, "suite.xml")))))
+        if not os.path.exists(os.path.join(folder, name, "done")):
+            raise Refused(f"{name} is not finished")
+    suites, everydays, samples, machine, unity = [], [], [], None, None
+    for name in passes:
+        passed = set(re.findall(r'Row\("([^"]+)"\)', " ".join(cases_of(os.path.join(folder, name, "suite.xml")))))
         suite = read(os.path.join(folder, name, "suite.json"))
         suites.append(groups_of(suite))
         everyday = os.path.join(folder, name, "everyday.json")
         everydays.append(groups_of(read(everyday)) if os.path.exists(everyday) else {})
-        if everydays[-1]:
+        if os.path.exists(everyday):
             cases_of(os.path.join(folder, name, "everyday.xml"))
         samples.append(read(os.path.join(folder, name, "samples.json")))
+        expected = {run["only"]} if run.get("only") else set(samples[-1]["all"])
+        if not expected or passed != expected:
+            raise Refused(f"{name}: rows without a passed test, or unknown ones: {', '.join(sorted(passed ^ expected))}")
         hardware = suite["Hardware"]  # without DeviceName: it may hold a person's name
         here = {"cpu": hardware["ProcessorType"].strip(), "threads": hardware["ProcessorCount"], "gpu": hardware["GraphicsDeviceName"].strip(),
                 "memory_mb": hardware["SystemMemorySizeMB"], "os": re.sub(r"\s+", " ", hardware["OperatingSystem"]),
@@ -121,7 +129,7 @@ def collect(folder):
             other = next((s for s in others["samples"] if s["row"] == row), None)
             if other is None or other["chunks"] != sample["chunks"]:
                 raise Refused(f"{name} timed other chunks for {row}")
-        rows[row] = {"chunks": [[c["x"], c["z"]] for c in sample["chunks"]], "lost": sample.get("lost", []), "ms": {}, "counts": {}}
+        rows[row] = {"chunks": [[c["x"], c["z"]] for c in sample["chunks"]], "lost": sample.get("lost", []), "pinned": sample["pinned"], "ms": {}, "counts": {}}
         for stage in STAGES:
             timed = [suite.get(f"{row}/{stage}") for suite in suites]
             for name, times in zip(passes, timed):
@@ -138,9 +146,8 @@ def collect(folder):
     timed_rows = {name.split("/")[0] for suite in suites for name in suite}
     if timed_rows != set(rows):
         raise Refused(f"timed but not in the chunk list, or the other way round: {', '.join(sorted(timed_rows ^ set(rows)))}")
-    missing = sorted(expected - set(rows))
-    if missing:
-        raise Refused(f"rows without a result: {', '.join(missing)}")
+    if expected != set(rows):
+        raise Refused(f"rows without a result: {', '.join(sorted(expected ^ set(rows)))}")
 
     everyday = {}
     for group in sorted(set().union(*everydays)):
@@ -151,7 +158,7 @@ def collect(folder):
     return {"format": FORMAT, "date": run["date"], "commit": run["commit"], "branch": run.get("branch", ""), "unity": unity, "seed": samples[0]["seed"],
             "pinned": bool(run.get("pinned")), "workers": run.get("workers"), "passes": len(passes), "machine": machine,
             "checks": run.get("checks", []), "explained": {}, "rows": rows, "everyday": everyday,
-            **(player_of(folder, passes, samples[0], run.get("goal", True)) if run.get("player") else {})}
+            **(player_of(folder, passes, samples[0], with_goal=not run.get("only")) if run.get("player") else {})}
 
 
 def goal_of(path):
@@ -192,6 +199,9 @@ def tour_of(path, visible):
 
 def player_of(folder, passes, samples, with_goal):
     """The player's half: the goal run and, per row, the frame times of its place; every number once per pass."""
+    for name in passes:
+        if not os.path.exists(os.path.join(folder, name, "player-done")):
+            raise Refused(f"{name} has no finished player's half")
     goals = [goal_of(os.path.join(folder, name, "goal.txt")) for name in passes] if with_goal else [{}]
     visible = {s["row"]: s for s in samples["samples"] if s["visible"]}
     tours = [tour_of(os.path.join(folder, name, "tour", "tour.json"), visible) for name in passes]
@@ -252,6 +262,15 @@ def change(new, old):
     return 0.0 if old.ms <= 0 or abs(delta) <= max(new.spread, old.spread) or abs(delta) < LEAST_CHANGE * old.ms else delta / old.ms
 
 
+def wide(new, old):
+    """Whether the passes lie too far apart to say that nothing got slower, and in which words."""
+    if new.spread > WIDE * new.ms:
+        return f"the passes differ by {new.spread / new.ms:.0%}: a change could hide between them"
+    if old and new.ms - old.ms > WARN_SLOWER * old.ms and change(new, old) == 0.0:
+        return f"{(new.ms - old.ms) / old.ms:+.0%} against the last run, but its passes differ by {old.spread / old.ms:.0%}"
+    return None
+
+
 def frame_finding(key, part, old, explained):
     """Red over the goal; yellow when much slower than last time, or when every pass has a frame the player sees."""
     value, why = Value(part["p95"]), []
@@ -260,6 +279,8 @@ def frame_finding(key, part, old, explained):
     by = change(value, Value(old["p95"])) if old else None
     if by is not None and by > WARN_SLOWER and value.ms - Value(old["p95"]).ms > LEAST_FRAME_CHANGE_MS:
         why.append(f"p95 {value.ms:.2f} ms, {by:+.0%} against the last run")
+    if value.spread > max(WIDE * value.ms, LEAST_FRAME_CHANGE_MS):
+        why.append(f"p95 {value.ms:.2f} ms, but the passes differ by {value.spread:.2f} ms")
     if min(part["over_stutter"]) > 0:
         why.append(f"a stutter in every pass: up to {max(part['max']):.0f} ms")
     return Finding("yellow", key, " and ".join(why), explained.get(key)) if why else None
@@ -285,6 +306,9 @@ class Judged:
                     why.append(f"{value.ms:.2f} ms per chunk, over {WARN_GENERATION_MS:g} ms")
                 if by is not None and by > WARN_SLOWER:
                     why.append(f"{by:+.0%} against the last run")
+                apart = wide(value, Value(before["ms"][stage]["p50"]) if same else None)
+                if apart:
+                    why.append(apart)
                 if why:
                     key = f"{name}/{stage}"
                     self.findings.append(Finding("yellow", key, " and ".join(why), explained.get(key)))
@@ -320,6 +344,11 @@ class Judged:
         self.findings.sort(key=lambda f: (f.level != "red", f.explained is not None))
 
     @property
+    def compared(self):
+        """How many rows stand beside themselves of the last run."""
+        return sum(1 for name in self.run["rows"] if self.changes[name, STAGES[0]] is not None)
+
+    @property
     def level(self):
         if any(f.level == "red" for f in self.findings):
             return "red"
@@ -334,17 +363,30 @@ def comparable(run, old):
     return why
 
 
+def read_result(path):
+    result = read(path)
+    if result.get("format") != FORMAT:
+        raise Refused(f"{path} has the format {result.get('format')}, this script reads {FORMAT}")
+    return result
+
+
+def accepted(folder):
+    """The names of the results in this folder that lie on origin/master; outside a repository all of them."""
+    git = subprocess.run(["git", "-C", folder, "ls-tree", "--name-only", "origin/master", "./"], capture_output=True, text=True, check=False)
+    return {os.path.basename(line) for line in git.stdout.splitlines()} if git.returncode == 0 else set(os.listdir(folder))
+
+
 def last_accepted(path):
-    """The newest other result beside this one that is not newer than it."""
-    folder, me = os.path.dirname(os.path.abspath(path)), read(path)["date"]
+    """The accepted result to compare this one with, or None."""
+    folder, me = os.path.dirname(os.path.abspath(path)), read_result(path)
     older = []
-    for name in os.listdir(folder):
-        other = os.path.join(folder, name)
-        if name.endswith(".json") and not os.path.samefile(other, path):
-            date = read(other)["date"]
-            if date < me:
-                older.append((date, other))
-    return max(older)[1] if older else None
+    for name in sorted(accepted(folder) & set(os.listdir(folder)) - {os.path.basename(path)}):
+        if name.endswith(".json"):
+            other = read_result(os.path.join(folder, name))
+            if other["date"] < me["date"] and not other["pinned"]:
+                same = sum(other["rows"].get(n, {}).get("chunks") == row["chunks"] for n, row in me["rows"].items() if row["pinned"])
+                older.append((same, other["date"], os.path.join(folder, name)))
+    return max(older)[2] if older else None
 
 
 # ------------------------------------------------------------------------------------------------------------- page
@@ -370,12 +412,14 @@ ul{margin:0;padding-left:20px}
 
 SCRIPT = """
 document.querySelectorAll('table.rows').forEach(table=>{const body=table.tBodies[0],all=[...body.rows];
-document.querySelector('#'+table.dataset.find).addEventListener('input',e=>{const t=e.target.value.toLowerCase();all.forEach(r=>r.hidden=r.classList.contains('group')?!!t:!r.cells[0].textContent.toLowerCase().includes(t))});
+const find=document.querySelector('#'+table.dataset.find),heads=[...table.tHead.rows[0].cells];
 let last=-1,down=true;
+const show=()=>{const t=find.value.toLowerCase();all.forEach(r=>r.hidden=r.classList.contains('group')?!!t||last>=0:!r.cells[0].textContent.toLowerCase().includes(t))};
+find.addEventListener('input',show);
 table.tHead.querySelectorAll('button').forEach((b,i)=>b.addEventListener('click',()=>{
-  if(i===0){all.forEach(r=>body.append(r));all.filter(r=>r.classList.contains('group')).forEach(r=>r.hidden=false);last=-1;return}
-  down=last===i?!down:true;last=i;const v=r=>parseFloat(r.cells[i].dataset.v);
-  all.filter(r=>r.classList.contains('group')).forEach(r=>r.hidden=true);
+  heads.forEach(h=>h.removeAttribute('aria-sort'));
+  if(i===0){all.forEach(r=>body.append(r));last=-1;show();return}
+  down=last===i?!down:true;last=i;heads[i].setAttribute('aria-sort',down?'descending':'ascending');show();const v=r=>parseFloat(r.cells[i].dataset.v);
   all.filter(r=>!r.classList.contains('group')).sort((a,b)=>down?v(b)-v(a):v(a)-v(b)).forEach(r=>body.append(r))}))});
 """
 
@@ -525,6 +569,9 @@ def notes(judged, against):
     if judged.old:
         lines.append(f"Compared with the run of {judged.old['date'][:10]} on {judged.old['commit'][:8]} ({against}).")
         lines += [f"The two runs are hardly comparable: {why}." for why in comparable(run, judged.old)]
+        old_everyday, new_everyday = set(judged.old.get("everyday", {})), set(run.get("everyday", {}))
+        if new_everyday and old_everyday - new_everyday:
+            lines.append(f"Everyday benchmarks that are gone: {', '.join(sorted(old_everyday - new_everyday))}.")
         if judged.moved:
             lines.append(f"Moved, so not judged against the last run: {', '.join(judged.moved)}. The world changed there, so the suite took other chunks. "
                          "To see whether the code or the place made a difference, time the old chunk list on this version (a pinned run).")
@@ -541,8 +588,11 @@ def notes(judged, against):
         other = [n for n, before in judged.toured.items() if before is None and n in judged.old["places"]]
         if other:
             lines.append(f"The player stood or flew elsewhere than last time, so the frame times are not compared: {', '.join(other)}.")
+    if not run.get("everyday"):
+        lines.append("The everyday benchmarks did not run.")
     if run["pinned"]:
-        lines.append("The chunks were pinned: taken from an earlier run, not searched.")
+        searched = [n for n, row in run["rows"].items() if not row["pinned"]]
+        lines.append("The chunks were pinned: taken from an earlier run, not searched" + (f", but for the rows that one did not have: {', '.join(searched)}." if searched else "."))
     if run["passes"] < 2:
         lines.append("Only one pass: the spread is unknown, so small changes may be chance.")
     lines += run.get("checks", [])
@@ -560,6 +610,11 @@ def verdict(judged):
     red = sum(f.level == "red" for f in judged.findings)
     open_, told = sum(f.level == "yellow" and not f.explained for f in judged.findings), sum(bool(f.explained) for f in judged.findings)
     text = f"{len(judged.run['rows'])} rows timed" + (f", {len(judged.run['places'])} places visited in the game. " if "places" in judged.run else ". ") + (f"{red} red, {open_} yellow without an explanation, {told} explained." if judged.findings else "Nothing red, nothing yellow.")
+    if judged.old:
+        gone = len(set(judged.old["rows"]) - set(judged.run["rows"]))
+        text += f" {judged.compared} rows compared with the last run, {len(judged.moved)} moved" + (f", {gone} gone." if gone else ".")
+    else:
+        text += " Nothing to compare with."
     return f'<div class="card verdict {judged.level}"><span class="mark"></span><div><strong>{LABELS[judged.level]}</strong><br>{esc(text)}</div></div>'
 
 
@@ -578,6 +633,7 @@ def page(judged, against=""):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check").add_argument("xml")
     c = commands.add_parser("collect")
     c.add_argument("folder")
     c.add_argument("--out", default="Docs/Performance/runs")
@@ -588,10 +644,13 @@ def main(argv=None):
     r.add_argument("--html")
     args = parser.parse_args(argv)
     try:
+        if args.command == "check":
+            print(f"{len(cases_of(args.xml))} tests passed")
+            return 0
         if args.command == "collect":
             result = collect(args.folder)
             os.makedirs(args.out, exist_ok=True)
-            path = os.path.join(args.out, f"{result['date'][:10]}-{result['commit'][:8]}.json")
+            path = os.path.join(args.out, f"{result['date'][:10]}-{result['commit'][:8]}{'-pinned' if result['pinned'] else ''}.json")
             if os.path.exists(path):
                 raise Refused(f"{path} exists already; move it away first")
             with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -599,7 +658,7 @@ def main(argv=None):
             print(path)
             return 0
         against = None if args.alone else args.against or last_accepted(args.result)
-        judged = Judged(read(args.result), read(against) if against else None)
+        judged = Judged(read_result(args.result), read_result(against) if against else None)
         out = args.html or os.path.splitext(args.result)[0] + ".html"
         with open(out, "w", encoding="utf-8", newline="\n") as f:
             f.write(page(judged, os.path.basename(against) if against else ""))
@@ -607,8 +666,8 @@ def main(argv=None):
         for f in judged.findings:
             print(f"  {'explained' if f.explained else f.level}  {f.name}: {f.text}")
         return 0 if judged.level == "green" else 1
-    except (Refused, FileNotFoundError) as e:
-        print(f"refused: {e}", file=sys.stderr)
+    except (Refused, FileNotFoundError, KeyError, ElementTree.ParseError, json.JSONDecodeError) as e:
+        print(f"refused: {e if isinstance(e, Refused) else repr(e)}", file=sys.stderr)
         return 2
 
 

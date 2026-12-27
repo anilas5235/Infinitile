@@ -643,6 +643,7 @@ namespace Engine.Scripts.World{
                 requested >= MinDrawDistance && requested <= MaxDrawDistance && requested != settings.Chunk.DrawDistance
                     ? requested
                     : 0;
+            JobWorkers.LeaveFree(settings.Scheduler.freeWorkerThreads);
             ConstructEngineComponents();
 
             Focus = UnsetFocus;
@@ -675,7 +676,11 @@ namespace Engine.Scripts.World{
         /// </summary>
         protected override void OnDestroy(){
             _isShuttingDown = true;
-            if (Instance == this && settings) settings.Chunk.DrawDistanceOverride = 0; // the asset object outlives the world
+            if (Instance == this){ // a duplicate changed nothing
+                if (settings) settings.Chunk.DrawDistanceOverride = 0; // the asset object outlives the world
+                JobWorkers.PutBack();
+            }
+
             DisposePool();
             base.OnDestroy();
             _scheduler?.Dispose();
