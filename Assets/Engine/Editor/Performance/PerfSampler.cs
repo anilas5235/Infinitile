@@ -168,7 +168,9 @@ namespace Engine.Editor.Performance{
             int top = math.max(facts[0].Top, _world.Config.WorldGen.WaterLevel);
             Vector3 eye = default;
             if (row.Visible){
-                Vector3? found = chosen.Select(c => PerfPlaces.Eye(_world, row, c.Chunk, c.Place)).FirstOrDefault(e => e != null);
+                // On open ground the chunk with the most of what the row wants seen comes first.
+                IEnumerable<Candidate> order = row.Look == null || row.Underground ? chosen : chosen.OrderByDescending(c => row.Look.Split('|').Sum(v => _facts[c.Chunk][v]));
+                Vector3? found = order.Select(c => PerfPlaces.Eye(_world, row, c.Chunk, c.Place)).FirstOrDefault(e => e != null);
                 // Pinned chunks may have lost their hollows: their times still count, and the player goes where it stood before.
                 if (found == null && pin?.eye.y > 0f) found = pin.eye;
                 eye = found ?? throw new InvalidOperationException($"{row.Name}: no place to stand in any of its chunks");

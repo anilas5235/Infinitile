@@ -126,7 +126,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "geothermal", 2, false, ("Springs.Parts", 1), ("SpringFloor|SpringFloorSlab|MatYellow|MatOrange|Sinter|Travertine", 20));
             yield return Place("Volcanic", "cone_terraces", 14, false, "dormant_volcano", true, ("TravertineSlab|SpringFloorSlab", 10));
             yield return Place("Volcanic", "shield_island", 8, false, ("island:shield_island", 1));
-            yield return Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1));
+            yield return Look(Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1)), "LeavesPalm|LogPalm");
             yield return SeaFloor(Place("Volcanic", "guyot", 6, true, ("island:guyot", 1)));
             yield return SeaFloor(Place("Volcanic", "vent", 3, true, ("Sulfide|TubeWorm", 1)));
 
