@@ -28,6 +28,11 @@ namespace Engine.Scripts.Data{
 
         internal readonly bool IsCreated => _flags.IsCreated;
 
+        /// <summary>The flags of the ids below <see cref="Length" />, for a loop over many voxels.</summary>
+        internal readonly unsafe byte* Ptr => _flags.Ptr;
+
+        internal readonly int Length => _flags.Length;
+
         /// <summary>The flags of an id; an unknown id lets the view pass.</summary>
         internal readonly byte this[ushort id] => id < _flags.Length ? _flags[id] : (byte)0;
 
@@ -124,12 +129,15 @@ namespace Engine.Scripts.Data{
 
             int from = first * PartitionHeight, to = (first + count) * PartitionHeight;
             UnsafeList<UnsafeIntervalList<ushort>.Node>.ReadOnly nodes = voxels.Internal;
-            int start = 0;
+            UnsafeIntervalList<ushort>.Node* runs = nodes.Ptr;
+            byte* flagsOf = table.Ptr;
+            int known = table.Length;
             for (int n = 0; n < nodes.Length; n++){
-                UnsafeIntervalList<ushort>.Node node = nodes.Ptr[n];
-                byte flags = table[node.Value];
+                UnsafeIntervalList<ushort>.Node node = runs[n];
+                byte flags = node.Value < known ? flagsOf[node.Value] : (byte)0;
+                if (flags == VoxelViewTable.Blocks) continue;
                 // a run may go on over the top of its column
-                for (int at = start; flags != VoxelViewTable.Blocks && at < node.Count;){
+                for (int at = n == 0 ? 0 : runs[n - 1].Count; at < node.Count;){
                     int column = at / ChunkHeight, y = at - column * ChunkHeight;
                     int end = math.min(ChunkHeight, y + node.Count - at);
                     at += end - y;
@@ -138,8 +146,6 @@ namespace Engine.Scripts.Data{
                     if ((flags & VoxelViewTable.Blocks) == 0) Pass(open, column, low - from, high - from);
                     if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(reach, column, low - from, high - from, flags);
                 }
-
-                start = node.Count;
             }
 
             for (int p = 0; p < count; p++)
@@ -180,14 +186,31 @@ namespace Engine.Scripts.Data{
             if (all == uint.MaxValue) return Open;
             if (any == 0) return 0;
 
+            // The sides with an open cell: no fill can touch more, so the first that touches them all ends the search
+            uint minusX = 0, plusX = 0, minusZ = 0, plusZ = 0;
+            for (int i = 0; i < PartitionDepth; i++){
+                minusX |= open[i];
+                plusX |= open[Columns - PartitionDepth + i];
+            }
+
+            for (int x = 0; x < PartitionWidth; x++){
+                minusZ |= open[x * PartitionDepth];
+                plusZ |= open[x * PartitionDepth + PartitionDepth - 1];
+            }
+
+            int touchable = (plusX != 0 ? 1 : 0) | (minusX != 0 ? 2 : 0) | (int)(any >> 31) << 2 | (int)(any & 1) << 3 |
+                            (plusZ != 0 ? 16 : 0) | (minusZ != 0 ? 32 : 0);
+            if (touchable == 0) return 0;
+            ulong most = LinksOf(touchable);
+
             // Only ways from side to side count, so the fills start at the border
             ulong links = 0;
             for (int c = 0; c < Columns; c++){
                 int x = c / PartitionDepth, z = c % PartitionDepth;
                 uint border = x == 0 || x == PartitionWidth - 1 || z == 0 || z == PartitionDepth - 1 ? uint.MaxValue : 0x80000001u;
                 for (uint cells = open[c] & border; cells != 0; cells = open[c] & border){
-                    links |= LinksOf(Fill(open, pending, stack, c, cells & (~cells + 1)));
-                    if (links == Open) return links;
+                    links |= LinksOf(Fill(open, pending, stack, c, cells & (~cells + 1), touchable));
+                    if (links == most) return links;
                 }
             }
 
@@ -204,9 +227,9 @@ namespace Engine.Scripts.Data{
 
         /// <summary>
         ///     Closes the cells joined with <paramref name="seed" /> of column <paramref name="from" /> and returns the sides
-        ///     they touch. It stops at all six, for then everything is joined and nobody asks for the other cells.
+        ///     they touch. It stops when they are all of <paramref name="touchable" />, for then nobody asks for the other cells.
         /// </summary>
-        private static int Fill(uint* open, uint* pending, ushort* stack, int from, uint seed){
+        private static int Fill(uint* open, uint* pending, ushort* stack, int from, uint seed, int touchable){
             int sides = 0, top = 0;
             pending[from] = seed;
             stack[top++] = (ushort)from;
@@ -227,7 +250,7 @@ namespace Engine.Scripts.Data{
                 else Push(open, pending, stack, ref top, c + 1, cells);
                 if (z == 0) sides |= 32;
                 else Push(open, pending, stack, ref top, c - 1, cells);
-                if (sides != (1 << Sides) - 1) continue;
+                if (sides != touchable) continue;
                 while (top > 0) pending[stack[--top]] = 0; // the next partition starts with an empty list
             }
 
