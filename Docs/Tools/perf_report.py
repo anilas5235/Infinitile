@@ -41,7 +41,7 @@ ROUNDS = 20
 MEAN_GENERATION_MS = 10.0  # DEC-235, on the mean of the six classes
 MEAN_LIGHT_MS = 3.0  # DEC-805, on the same mean
 WARN_GENERATION_MS = 12.0  # DEC-1142
-WARN_SLOWER = 0.10  # Engine spec PERF-03
+WARN_SLOWER = 0.10  # DEC-1142
 WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
 LEAST_CHANGE = 0.01  # below this a change is noise, however close the passes lie
 
