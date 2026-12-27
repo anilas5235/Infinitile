@@ -172,7 +172,7 @@ namespace Engine.Editor.Performance{
             Carry("pools of the karst caves", "Cave.cave_karst", "Caves.PoolsKarst", 1), Carry("pools of the volcanic caves", "Cave.cave_volcanic", "Caves.PoolsVolcanic", 1),
             Carry("water of the rimstone terraces", "Cave.cave_karst", "Caves.TerraceWater", 1, "Caves.Terraces"), Carry("ores in limestone", "Cave.cave_karst", "Caves.DressLimeOres", 1),
             Carry("dripstone columns", "Cave.cave_karst", "Caves.SpeleoColumns", 1), Carry("dripstone pairs", "Cave.cave_karst", "Caves.SpeleoPairs", 1), Carry("dripstone clusters", "Cave.cave_karst", "Caves.SpeleoClusters", 1),
-            Carry("cave plants", "Cave.cave_mossy", "Caves.CavePlants", 1), Carry("ground of the sea caves", "Cave.sea_cave", "Caves.SeaCaveGround", 1), Carry("plants of the sea caves", "Cave.sea_cave", "Caves.SeaCavePlants", 1)
+            Carry("cave plants", "Cave.cave_mossy", "Caves.CavePlants", 1), Carry("ground of the sea caves", "Cave.sea_cave", "Caves.SeaCaveGround", 1), Carry("plants of the sea caves", "Cave.sea_grotto", "Caves.SeaCavePlants", 1)
         };
 
         /// <summary>Content the suite does not time, with the reason.</summary>
