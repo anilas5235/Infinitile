@@ -519,7 +519,7 @@ namespace Engine.Scripts.World{
                 ReMeshPartitions(position);
                 OnChunkChange?.Invoke(chunk);
             }
-            else if (result) chunk.ViewLinks.Write(blockPos.y / PartitionHeight, ++_version);
+            else if (result) OpenLinks(chunk, blockPos, 1);
 
             return result;
         }

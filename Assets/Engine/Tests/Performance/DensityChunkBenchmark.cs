@@ -18,6 +18,7 @@ using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -212,6 +213,59 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void DensityChunkJob_Run_Shipped_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run shipped graph {c} ms/chunk", _rules);
+        }
+
+        /// <summary>
+        ///     What the end of the chunk job pays for the joined sides (AD-400), over chunks of the game's config: every
+        ///     voxel but air and water blocks the view, so caves and trees are filled round as in the game.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void PartitionLinks_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
+            AssertFits<ShippedNoiseGraphCode>(_shipped);
+            DensityTerrainGraph.TryCreate(_shipped, out DensityTerrainGraph terrain, out _);
+            IReadOnlyList<int2> chunks = DensityFixture.Chunks(c);
+            NativeList<int2> jobs = new(8, Allocator.Persistent);
+            NativeParallelHashMap<int2, ChunkVoxelData> results = new(math.max(8, chunks.Count), Allocator.Persistent);
+            VoxelViewTable table = new(ushort.MaxValue + 1, Allocator.Persistent);
+            NativeReference<int> closed = new(Allocator.Persistent);
+            try{
+                for (int id = 1; id <= ushort.MaxValue; id++)
+                    if (id != _game.WorldGen.WaterVoxel) table.Set((ushort)id, VoxelViewTable.Blocks);
+                foreach (int2 chunk in chunks) jobs.Add(chunk);
+                new DensityChunkJob<ShippedNoiseGraphCode>{ Jobs = jobs, Results = results.AsParallelWriter(), Config = _game, Terrain = terrain }.Run(jobs.Length);
+                SampleGroup group = new($"PartitionLinks.OfChunk game config {c} ms/chunk", SampleUnit.Millisecond);
+                for (int i = 0; i < WarmupCount + MeasurementCount; i++){
+                    Stopwatch watch = Stopwatch.StartNew();
+                    foreach (int2 chunk in chunks) new LinksJob{ Data = results[chunk], Table = table, Closed = closed }.Run();
+                    watch.Stop();
+                    if (i >= WarmupCount) Measure.Custom(group, watch.Elapsed.TotalMilliseconds / chunks.Count);
+                }
+
+                Assert.Greater(closed.Value, 0, "partitions with a side that is not joined");
+            }
+            finally{
+                DisposeChunks(results);
+                results.Dispose();
+                jobs.Dispose();
+                table.Dispose();
+                closed.Dispose();
+            }
+        }
+
+        [BurstCompile(CompileSynchronously = true)]
+        private struct LinksJob : IJob{
+            public ChunkVoxelData Data;
+            public VoxelViewTable Table;
+            public NativeReference<int> Closed;
+
+            public void Execute(){
+                Data.CreateLinks(Table);
+                for (int y = 0; y < Data.Links.Length; y++)
+                    if ((Data.Links[y] & PartitionLinks.Open) != PartitionLinks.Open)
+                        Closed.Value++;
+                Data.Links.Dispose();
+            }
         }
 
         /// <summary>

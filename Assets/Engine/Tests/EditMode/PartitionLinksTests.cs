@@ -279,6 +279,30 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void TheFirstVoxelOfAPartition_KeepsTheOnesItTouchesOpenUntilItIsDrawn(){
+            CreateManager();
+            _manager.OnChunkChange += c => _manager.VoxelsUploaded(c.Position);
+            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(31, 5 * 32, 5)));
+            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(32, 4 * 32 + 31, 5)));
+            _manager.PartitionDrawn(new int3(1, 4, 0), _manager.BuildVersion(int2.zero), _table);
+            Assert.AreEqual(PartitionLinks.Open, _manager.ViewLinksOf(new int3(1, 4, 0)), "nothing beside it was written at its border");
+            _manager.PartitionDrawn(new int3(0, 5, 0), -1, _table);
+            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(32, 5 * 32, 5)));
+            _manager.PartitionDrawn(new int3(1, 5, 0), _manager.BuildVersion(int2.zero), _table);
+            Assert.IsTrue(IsOpen(1, 5, 0), "the build beside it may have missed a write");
+            Draw();
+            Assert.IsFalse(IsOpen(1, 5, 0));
+        }
+
+        [Test]
+        public void AWriteWithoutARebuild_OpensThePartitionsItTouchesToo(){
+            CreateManager();
+            Assert.IsTrue(_manager.SetVoxel(0, new int3(31, 40, 5), false));
+            Assert.IsTrue(IsOpen(0, 1, 0));
+            Assert.IsTrue(IsOpen(1, 1, 0));
+        }
+
+        [Test]
         public void ABigFill_OpensThePartitionsItTouchesAtOnce(){
             CreateManager();
             System.Collections.Generic.List<(int3, int, ushort)> changed = new();
