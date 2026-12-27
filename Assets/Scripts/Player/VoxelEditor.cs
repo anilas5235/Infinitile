@@ -30,9 +30,6 @@ namespace Player{
         /// </summary>
         public ushort voxelId = 1;
 
-        /// <summary>The chunk colliders' layers: placing ignores them when it checks the cell for the player.</summary>
-        public LayerMask voxelLayerMask;
-
         /// <summary>Shader of the frame drawn around the targeted voxel (Hidden/Engine/TargetOutline).</summary>
         [SerializeField] private Shader outlineShader;
 
@@ -88,19 +85,9 @@ namespace Player{
 
         /// <summary>Places the selected voxel where the player looks; false when it cannot go there.</summary>
         private bool TryPlace(){
-            if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return false;
+            if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 _)) return false;
             // Not into the player
-            if (_body && _body.Kind == PlayerBodyKind.Box)
-                return _body.AllowsPlacing(_edit.Writes) && VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0;
-            // Every collider but the chunks' counts. What floats lies flat at the cell's floor
-            Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
-            if (Floats()){
-                middle.y = cell.y;
-                half.y = 0.05f;
-            }
-
-            return !Physics.CheckBox(middle, half, Quaternion.identity, ~voxelLayerMask,
-                QueryTriggerInteraction.Ignore) && VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0;
+            return (!_body || _body.AllowsPlacing(_edit.Writes)) && VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0;
         }
 
         /// <summary>Works out in <see cref="_edit" /> what placing the voxel changes; false when it cannot be placed.</summary>

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
@@ -7,25 +6,11 @@ using Unity.Mathematics;
 using UnityEngine;
 
 namespace Player{
-    /// <summary>How the player moves through the blocks.</summary>
-    public enum PlayerBodyKind{
-        /// <summary>A box moved on the voxel data (<see cref="VoxelBoxMover" />); Unity's physics does not step.</summary>
-        Box,
-
-        /// <summary>The CharacterController against the chunk colliders.</summary>
-        Capsule
-    }
-
     /// <summary>
-    ///     The player's body: where its feet are, whether it stands on something, and the moves the walk and the fly
-    ///     controller ask for. It keeps the two kinds of body (<see cref="PlayerBodyKind" />) behind one interface; the
-    ///     start option <c>-body capsule</c> begins with the CharacterController.
+    ///     The player's body: a box moved on the voxel data (<see cref="VoxelBoxMover" />). It knows where its feet are and
+    ///     whether it stands on something, and makes the moves the walk and the fly controller ask for.
     /// </summary>
-    [RequireComponent(typeof(CharacterController))]
     public class PlayerBody : MonoBehaviour{
-        /// <summary>The start option that picks the kind of body: <c>-body box</c> or <c>-body capsule</c>.</summary>
-        public const string StartOption = "-body";
-
         // The picture catches up with a step in about a tenth of a second, and lags no further than one step
         private const float EaseTime = 0.04f, MaxLag = 0.6f;
 
@@ -45,13 +30,8 @@ namespace Player{
         [Tooltip("How far the player's position lies above the feet of the box")]
         public float feetToPosition = 1f;
 
-        // The body that switched Unity's physics steps off, so that a second player (a test's) leaves them alone
-        private static PlayerBody _stepOwner;
-
         private Camera _camera;
         private float _cameraRest;
-        private CharacterController _controller;
-        private PlayerBodyKind? _kind;
         private bool _solid;
 
         // The feet exactly as the mover gave them; the position rounds them. Valid while the position is the one set here
@@ -62,22 +42,10 @@ namespace Player{
         private BodyWalk _walk;
         private float _lag; // height the eye still has to catch up
 
-        private CharacterController Controller => _controller ? _controller : _controller = GetComponent<CharacterController>();
-
-        public PlayerBodyKind Kind => _kind ??= StartKind(Environment.GetCommandLineArgs());
-
         /// <summary>The size of the box.</summary>
         public BodyBox Box => new(halfWidth, height, stepHeight);
 
         private static CollisionShapes Shapes => DataImporter.Instance.VoxelRegistry.CollisionShapes;
-
-        /// <summary>The kind the command line asks for, a box without the option.</summary>
-        public static PlayerBodyKind StartKind(IReadOnlyList<string> arguments){
-            for (int i = 0; i + 1 < arguments.Count; i++)
-                if (arguments[i] == StartOption && Enum.TryParse(arguments[i + 1], true, out PlayerBodyKind kind))
-                    return kind;
-            return PlayerBodyKind.Box;
-        }
 
         /// <summary>
         ///     Blocks stop the player and it can move (walking, flying); off for a spectator and while the player is held.
@@ -87,17 +55,11 @@ namespace Player{
             set{
                 if (_solid != value) Rest();
                 _solid = value;
-                Controller.enabled = value && Kind == PlayerBodyKind.Capsule;
             }
         }
 
         /// <summary>The body stood on something after its last move.</summary>
-        public bool Grounded => Kind == PlayerBodyKind.Box ? _walk.Grounded : Controller.isGrounded;
-
-        /// <summary>Height of the feet over the player's position (negative).</summary>
-        public float FeetOffset => Kind == PlayerBodyKind.Box
-            ? -feetToPosition
-            : (Controller.center.y - Controller.height * 0.5f) * transform.lossyScale.y;
+        public bool Grounded => _walk.Grounded;
 
         /// <summary>The middle of the body's bottom, in world space.</summary>
         public Vector3 Feet{
@@ -105,51 +67,11 @@ namespace Player{
                 Vector3 position = transform.position;
                 // Exact comparison: anything else that moved the player counts
                 if (_feetKnown && position.x == _placed.x && position.y == _placed.y && position.z == _placed.z) return _feet;
-                return position + Vector3.up * FeetOffset;
+                return position - Vector3.up * feetToPosition;
             }
         }
 
-        /// <summary>Height of the body from the feet up.</summary>
-        public float Height => Kind == PlayerBodyKind.Box ? height : Controller.height * transform.lossyScale.y;
-
-        private void OnEnable(){
-            ApplyPhysics();
-        }
-
-        private void OnDestroy(){
-            if (_stepOwner != this) return;
-            _stepOwner = null;
-            Physics.simulationMode = SimulationMode.FixedUpdate;
-        }
-
-        /// <summary>Nothing in the game asks Unity's physics while the player is a box, so it need not step.</summary>
-        private void ApplyPhysics(){
-            if (Kind == PlayerBodyKind.Box){
-                if (_stepOwner) return;
-                _stepOwner = this;
-                Physics.simulationMode = SimulationMode.Script;
-            }
-            else if (_stepOwner == this){
-                _stepOwner = null;
-                Physics.simulationMode = SimulationMode.FixedUpdate;
-                Physics.SyncTransforms(); // the colliders built meanwhile
-            }
-        }
-
-        /// <summary>
-        ///     Changes the kind of body where the player is. A capsule needs the ground's collider and a physics step first:
-        ///     go through <see cref="PlayerManager.SwitchBody" />, which holds the player until then.
-        /// </summary>
-        internal void SetKind(PlayerBodyKind kind){
-            if (kind == Kind) return;
-            Rest();
-            _kind = kind;
-            _feetKnown = false;
-            ApplyPhysics();
-            Solid = _solid;
-        }
-
-        /// <summary>Walks for a frame: sideways at <paramref name="speed" /> (x, z), with gravity and jumps. Box only.</summary>
+        /// <summary>Walks for a frame: sideways at <paramref name="speed" /> (x, z), with gravity and jumps.</summary>
         internal void Walk(Vector2 speed, bool jump, float jumpHeight, float gravity, float time){
             if (!VoxelWorld.Instance) return;
             WorldVoxelSource world = new(VoxelWorld.Instance);
@@ -159,11 +81,6 @@ namespace Player{
 
         /// <summary>Moves by <paramref name="way" /> as far as the blocks allow, without gravity.</summary>
         internal void Fly(Vector3 way){
-            if (Kind == PlayerBodyKind.Capsule){
-                Controller.Move(way);
-                return;
-            }
-
             if (!VoxelWorld.Instance) return;
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
@@ -180,7 +97,7 @@ namespace Player{
         }
 
         private void SetFeet(float3 feet){
-            transform.position = (Vector3)feet - Vector3.up * FeetOffset;
+            transform.position = (Vector3)feet + Vector3.up * feetToPosition;
             _feet = feet;
             _placed = transform.position;
             _feetKnown = true;
@@ -188,20 +105,15 @@ namespace Player{
 
         /// <summary>Puts the player at a position at once, whatever is there; it is at rest afterwards.</summary>
         public void MoveTo(Vector3 position){
-            // a character controller that is on puts the body back where it was; move it while it is off
-            bool on = Controller.enabled;
-            if (on) Controller.enabled = false;
             transform.position = position;
             _feetKnown = false;
             Rest();
-            if (Kind == PlayerBodyKind.Capsule) Physics.SyncTransforms();
-            if (on) Controller.enabled = true;
         }
 
         /// <summary>Puts the feet at a place at once.</summary>
         public void MoveFeetTo(Vector3 feet){
-            MoveTo(feet - Vector3.up * FeetOffset);
-            if (Kind == PlayerBodyKind.Box) SetFeet(feet);
+            Rest();
+            SetFeet(feet);
         }
 
         /// <summary>No speed, not on the ground yet, and the eye at its height.</summary>

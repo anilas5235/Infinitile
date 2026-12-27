@@ -240,8 +240,7 @@ every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererF
    compiled. Run one inline eval per folder (each under 5 s):
    `UnityEditor.AssetDatabase.ImportAsset("Assets/Engine/Scripts", UnityEditor.ImportAssetOptions.ImportRecursive | UnityEditor.ImportAssetOptions.ForceUpdate); return "ok";`
    Do `Assets/Engine/Scripts` and `Assets/Scripts`, then wait for the recompile. Then do `Assets/EngineSettings`,
-   `Assets/Settings`, `Assets/Engine/Resources/VoxelDataPackages`, `Assets/Scripts/UI/Hud` and
-   `Assets/Engine/Prefabs`. To check,
+   `Assets/Settings`, `Assets/Engine/Resources/VoxelDataPackages` and `Assets/Scripts/UI/Hud`. To check,
    `UnityEditor.AssetDatabase.GetMainAssetTypeAtPath("Assets/EngineSettings/VoxelEngineSettings.asset")` must not
    be null.
 4. Before the tests, strip the extra line from the three generated files (`ShippedNoiseGraphCode.cs`,

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perf_report as pr  # noqa: E402
 
 ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert", "Volcanic.maar", "Cave.geode", "Land.river"]
-MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
+MS = {"generation": 7.0, "light": 2.5, "points": 2.0}
 
 
 def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False, everyday=True, others=()):

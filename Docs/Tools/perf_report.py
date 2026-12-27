@@ -34,8 +34,8 @@ import sys
 from xml.etree import ElementTree
 
 FORMAT = 1
-STAGES = ["generation", "light", "colliders", "points"]
-STAGE_NAMES = {"generation": "Generation", "light": "Light", "colliders": "Colliders", "points": "Point build"}
+STAGES = ["generation", "light", "points"]
+STAGE_NAMES = {"generation": "Generation", "light": "Light", "points": "Point build"}
 COUNTS = ["solid points", "transparent points", "foliage points", "cut-out points", "partitions with voxels",
           "partitions with points", "pages", "runs per column"]
 CLASS = "Class."
@@ -395,7 +395,7 @@ def tiles(judged):
             old = class_mean(judged.old, stage) if judged.old and not any(n.startswith(CLASS) for n in judged.moved) else None
             out.append((f"{STAGE_NAMES[stage]}, mean of the six classes", f"{mean.ms:.2f} ms", f"limit {limit:g} ms · {percent(change(mean, old)) if old else 'nothing to compare with'}"))
     if "Typical" in run["rows"]:
-        out.append(("A typical chunk, all four stages", f"{sum(judged.values['Typical', s].ms for s in STAGES):.2f} ms", "one thread, for information"))
+        out.append(("A typical chunk, all three stages", f"{sum(judged.values['Typical', s].ms for s in STAGES):.2f} ms", "one thread, for information"))
     apart = [v.spread / v.ms for v in judged.values.values() if v.ms > 0]
     if run["passes"] > 1:
         out.append((f"Spread between the {run['passes']} passes", f"{statistics.median(apart):.1%}", f"in the middle; at most {max(apart):.1%}"))

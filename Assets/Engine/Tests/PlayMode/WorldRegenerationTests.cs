@@ -36,7 +36,7 @@ namespace Engine.Tests.PlayMode{
                 PlayModeFixtures.GetPrivateField<Dictionary<int2, IntervalRange>>(renderer, "_voxelLists");
             ChunkPool pool = PlayModeFixtures.GetPrivateField<ChunkPool>(world, "_chunkPool");
 
-            // The player must not fall while the colliders under it are gone; its controllers stay off until the
+            // The player must stay where it is while the world under it is gone; its controllers stay off until the
             // original terrain is back. The focus is the player's camera, so the scripts of the whole player object
             // are paused, not only the camera's.
             Transform focus = PlayModeFixtures.GetPrivateField<Transform>(world, "focus");
@@ -84,12 +84,12 @@ namespace Engine.Tests.PlayMode{
                 yield return WaitForChunk(world, buffers, centre);
                 Assert.AreEqual(original, ColumnHashes(world, centre, out _), "regenerating with the asset must reproduce it");
 
-                // Courtesy for later tests: release the player once the ground under it is collidable again (or
-                // after the timeout; a water surface has no collider of its own).
+                // Courtesy for later tests: release the player once the ground under it is built again (or
+                // after the timeout).
                 int3 under = focus.position.Int3();
                 under.y = originalHeights[(under.z - centre.y * ChunkDepth) * ChunkWidth + under.x - centre.x * ChunkWidth];
                 float deadline = Time.realtimeSinceStartup + LoadTimeout;
-                while (WorldToChunkPos(under).Equals(centre) && !world.IsCollidable(WorldToPartitionPos(under))){
+                while (WorldToChunkPos(under).Equals(centre) && !world.IsBuilt(WorldToPartitionPos(under))){
                     if (Time.realtimeSinceStartup > deadline) break;
                     yield return null;
                 }

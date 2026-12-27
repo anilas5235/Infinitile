@@ -262,18 +262,6 @@ namespace Engine.Scripts.Commands{
         void ResetSpeed();
     }
 
-    /// <summary>How the player moves through blocks: on the voxel data or with Unity's physics, for comparing.</summary>
-    public interface ICommandBody{
-        /// <summary>The names <see cref="TrySetBody" /> takes.</summary>
-        IReadOnlyList<string> Bodies{ get; }
-
-        /// <summary>The current body, one of <see cref="Bodies" />.</summary>
-        string Body{ get; }
-
-        /// <summary>Switches; the player is held for a moment until its ground is ready for the other body.</summary>
-        bool TrySetBody(string body);
-    }
-
     /// <summary>The player's blocks: puts one into the hotbar.</summary>
     public interface ICommandInventory{
         /// <summary>

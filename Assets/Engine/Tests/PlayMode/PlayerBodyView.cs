@@ -22,9 +22,9 @@ namespace Engine.Tests.PlayMode{
 
         public bool Grounded => (bool)Get("Grounded");
         public Vector3 Feet => (Vector3)Get("Feet");
-        public string Kind => Get("Kind").ToString();
 
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
+        public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
         public void Walk(Vector2 speed, bool jump, float time) => Call("Walk", speed, jump, 1.25f, -25f, time);
 
         private object Get(string property){

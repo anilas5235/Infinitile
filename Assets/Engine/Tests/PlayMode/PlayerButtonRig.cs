@@ -111,10 +111,6 @@ namespace Engine.Tests.PlayMode{
             return (MonoBehaviour)_player.AddComponent(type);
         }
 
-        public void AddComponent<T>() where T : Component{
-            _player.AddComponent<T>();
-        }
-
         public void Press(int bit){
             _held |= 1 << bit;
             InputState.Change(_device, new PlayerButtonTestState{ buttons = _held });

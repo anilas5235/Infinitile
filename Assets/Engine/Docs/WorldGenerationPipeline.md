@@ -214,12 +214,12 @@ the density generator.
   chunk lists per class (`Editor/WorldGen/DensityFixture.cs`), so tuning the shipped graph does not move the fixture's
   hashes and counters (spec [§17.5](../../../Docs/WorldGenV2/plan.html#s17-5)). The timing rows of the
   game's job use the chunk lists with the shipped graph: they follow the game, and tuning moves them. Only
-  `BiomePassBenchmark` and `ColliderMeshBenchmark` stay on the frozen graph.
+  `BiomePassBenchmark` stays on the frozen graph.
 - **Rows:** `Tests/Performance/DensityChunkBenchmark.cs`. The row for a change to the game's job is
   `DensityChunkJob_Run_Game_MsPerChunk`. On request (category `PerfDetail`, `--include-explicit true`):
   `DensityChunkJob_Run_Game_CaveParts_MsPerChunk` with `None` (no caves), `WithoutOres` and `All`, and the `*_Shipped_*` rows,
   which time single passes on the shipped graph. Every biome and feature has its row in `FullPerfSuite` (`SystemOverview.md`). Also `BiomePassBenchmark`, `NoiseGraphBenchmark`, `LightJobBenchmark`,
-  `ColliderMeshBenchmark`, and the `P6ProfileReport`.
+  and the `P6ProfileReport`.
 - **Procedure:** ask the owner first (the Editor must be focused), one Editor, ABBA order against master, report
   p50 and p95 per class (project skill `editor-queue-timing`). Each phase's measured rows and the running budget are
   in spec [§2.4](../../../Docs/WorldGenV2/design.html#s2-4) and the phase rows of [§16](../../../Docs/WorldGenV2/plan.html#s16); every accepted cost increase is its own DEC.

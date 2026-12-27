@@ -3,8 +3,8 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.World{
     /// <summary>
-    ///     A set of partitions that also counts its entries per chunk column, so the scans of the mesh and bake
-    ///     stages can skip a column without one in a single lookup instead of one per partition (DEC-232). Adding
+    ///     A set of partitions that also counts its entries per chunk column, so the scan of the mesh
+    ///     stage can skip a column without one in a single lookup instead of one per partition (DEC-232). Adding
     ///     and removing do not allocate once the capacity is reserved.
     /// </summary>
     internal sealed class PartitionSet{

@@ -9,13 +9,10 @@ namespace Player{
     ///     target until the ground there is loaded (<see cref="PlayerManager.HoldUntilGrounded" />), so it does not
     ///     fall through ground that is not built yet.
     /// </summary>
-    public sealed class PlayerCommands : ICommandPlayer, ICommandMovement, ICommandView, ICommandBody{
+    public sealed class PlayerCommands : ICommandPlayer, ICommandMovement, ICommandView{
         public const string Walk = "walk", Fly = "fly", Spectator = "spectator";
 
         private static readonly string[] ModeNames = { Walk, Fly, Spectator };
-
-        /// <summary>The names of <see cref="PlayerBodyKind" />, in its order.</summary>
-        private static readonly string[] BodyNames = { "box", "capsule" };
 
         private readonly PlayerBody _body;
         private readonly Camera _camera;
@@ -102,17 +99,6 @@ namespace Player{
             if (target == null) return false;
             // a player held until the ground is loaded takes the mode once it is released
             _controllers.SwitchMovementMode(target.Value);
-            return true;
-        }
-
-        public IReadOnlyList<string> Bodies => BodyNames;
-
-        public string Body => _body ? BodyNames[(int)_body.Kind] : "none";
-
-        public bool TrySetBody(string body){
-            int kind = System.Array.IndexOf(BodyNames, body);
-            if (kind < 0 || !_body) return false;
-            _manager.SwitchBody((PlayerBodyKind)kind);
             return true;
         }
 

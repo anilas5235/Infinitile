@@ -1,9 +1,7 @@
 # Player Movement
 
-The player is a box that moves on the voxel data itself (DEC-1150). Unity's physics takes no part: no collider is read
-and no physics step runs. The CharacterController with the chunks' collider meshes is still there to compare the two;
-the console command `body box` or `body capsule` switches in the running game, and `body` says which one is on. A build
-started with `-body capsule` begins with the capsule.
+The player is a box that moves on the voxel data itself (DEC-1150). Unity's physics takes no part: chunks have no
+colliders and no physics step runs.
 
 ## Parts
 
@@ -13,15 +11,15 @@ started with `-body capsule` begins with the capsule.
 | `IVoxelSource` | Where the mover reads voxels from: `WorldVoxelSource` in the game, a hand-made grid in the tests |
 | `VoxelBoxMover` | Moves a box by a way and says what it met (`BodyMoveResult`). Also finds the ground under a place, tests whether a place is free, and whether voxels may be placed |
 | `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover |
-| `PlayerBody` | The player's body in the scene, box or capsule: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step |
+| `PlayerBody` | The player's body in the scene: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step |
 
 The shapes, the mover and the walk are plain structs and static methods without managed memory; with a source of native
 memory they also run in a Burst job. `WorldVoxelSource` reads the world and belongs to the main thread.
 
 ## What stops the player
 
-- A whole block, and a voxel up to its height (snow layers, slabs, the lily pad), as for the collider meshes.
-- Upper slabs and stairs in their real shape, in every turn (DEC-1152). The capsule still meets them as whole blocks.
+- A whole block, and a voxel up to its height (snow layers, slabs, the lily pad).
+- Upper slabs and stairs in their real shape, in every turn (DEC-1152).
 - Rock columns, icicles and crystal clusters with one box each (DEC-1155, DEC-1156): `bodyFrom` and `bodyTo` on the voxel asset, in
   texels, as authored; the registry turns it with the voxel. It is never larger than what is drawn. A cluster stands
   out at most half a block, so on a floor one steps over it.
@@ -59,8 +57,7 @@ rate. A jump starts only on the ground, and a ceiling ends it.
   then held until that is built.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
   or a block under the feet in a jump that is almost high enough.
-- With the box `Physics.simulationMode` is `Script` (AD-398). Switching to the capsule turns the physics back on and holds
-  the player until the colliders under it are known to it.
+- `Physics.simulationMode` is `Script` in the project settings (AD-398), so no physics step runs.
 
 ## Tests
 
@@ -68,4 +65,10 @@ rate. A jump starts only on the ground, and a ceiling ends it.
 allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random worlds against a slow reference; the long
 run is in the Slow tier), `BodyWalkTests` (the same jump at every frame rate), `CollisionShapeTests` (the boxes of every
 shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
-steps, teleports, placing, switching).
+steps, teleports, placing, no collider in the scene).
+
+The awkward cases are in `BodyEdgeCaseTests` (EditMode: doorways, gaps, ceilings, slopes of blocks and blocks that change
+around the body, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
+worlds that are not loaded yet or built anew, the camera in a hole; long walks and flights once a day). `BodyWatch` checks
+every body after every frame: never in something solid, never below the world, never held for long. They run for changes
+to the mover, the shapes, the voxel queries and edits, and the player (area `Body`, skill `unity-tests`).

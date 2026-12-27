@@ -36,6 +36,9 @@ tell the session that waits; also check that its Unity is gone (`Get-Process Uni
 | world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
 | something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
 
+The edge cases of the player's body (area `Body`, about half a minute more) run only when a rule names them: for the mover, the
+collision shapes, the voxel queries and edits, and the player's own scripts. Nothing else picks them, not even `All`.
+
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
 rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.
 
@@ -45,7 +48,7 @@ The times are from 2026-12-27; the longer ones are with three other Unitys runni
 - **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
 - **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
 - **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches what they
-  check: the UI, the player, the inventory, picking and placing, chunk objects and colliders. They open a window: ask the coordinator, then
+  check: the UI, the player, the inventory, picking and placing, collision on the voxel data. They open a window: ask the coordinator, then
   `--run --window`. If there is no moment for it, leave them to the daily run and write that into the PR.
 
 ### When a result stays valid
@@ -110,13 +113,15 @@ For a new part of the game (items, mobs, far terrain, save games) or a part that
    version (a random walk of 100,000 steps, a whole world) gets `[SlowTest]`: it runs for changes to the area and once a day.
 
 Only an area whose plain tests take minutes belongs into `"world"` at the top of the map: then only changes to the world
-run it. Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
+run it. An area in `"only_named"` runs only for the files whose rule names it, not for "every code change" or `All`; its
+PlayMode tests carry the same category (`PlayModeTestTiers.Body`). Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
 
 | Category | Meaning |
 |---|---|
 | `Area…` | the fixture's area, plain |
 | `Smoke` | the voxel and asset fixtures, plain |
 | `Slow`, `Slow<Area>` | from `[SlowTest]`, explicit: daily run, and PRs in that area |
+| `SlowPlayMode` | long PlayMode tests, explicit: daily run only |
 | `Window` | PlayMode, explicit: needs a visible window |
 | `Gate` | PlayMode timing gates, explicit: daily run |
 | `Report` | prints values for tuning, explicit: on request |
@@ -236,7 +241,6 @@ if it does not.
 |---|---|---|
 | `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
 | Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
-| `Move called on inactive controller` | A teleport or capture script disabled the CharacterController | Ignore it in captures. A test that logs it fails |
 | `PipelineThroughputTests` frame count over its limit (887 > 860, 889 > 860) or flight mesh share under 0.5 (0.42) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |

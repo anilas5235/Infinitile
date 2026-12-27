@@ -28,7 +28,7 @@ namespace Engine.Editor.WorldGen{
     /// <summary>
     ///     The benchmark fixture of WorldGen v2 (DEC-147, §17.5): a frozen copy of the noise graph under Tests/ that does
     ///     not move with tuning, a seed, and a fixed list of chunks per class. The work-counter tests, the voxel
-    ///     hash, <c>BiomePassBenchmark</c> and <c>ColliderMeshBenchmark</c> read it; the timing rows of the game's job use
+    ///     hash and <c>BiomePassBenchmark</c> read it; the timing rows of the game's job use
     ///     the chunk lists with the shipped graph (DEC-1140). The chunk lists come from <see cref="Classify" /> (DensityFixtureTests'
     ///     explicit finder) and are not recomputed.
     /// </summary>
@@ -134,7 +134,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly int2[] CloudForest ={ new int2(27, -14), new int2(35, -23), new int2(94, 115) };
 
         /// <summary>
-        ///     The surface hints' chunks (§10.19) on the shipped world with Seed, eight each (the light and collider rows time no
+        ///     The surface hints' chunks (§10.19) on the shipped world with Seed, eight each (the light rows time no
         ///     more): the shafts of the dolines nearest the origin, and chunks with rooted trees over a mossy cave. Fixed, so a
         ///     world without the hints times the same chunks. Outside the six-class mean.
         /// </summary>

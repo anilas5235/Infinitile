@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Engine.Scripts.Settings{
     /// <summary>
-    ///     Configuration for per-update batch sizes of individual schedulers (meshing, streaming, collider).
+    ///     Configuration for per-update batch sizes of individual schedulers (meshing, streaming, light).
     ///     Higher values increase parallel work per frame but may cause frame spikes.
     /// </summary>
     [Serializable]
@@ -39,14 +39,6 @@ namespace Engine.Scripts.Settings{
         /// </summary>
         [Tooltip("GPU build slots at the reference draw distance; scaled with the draw window")]
         public int partitionBuildBatchSize = 8;
-
-        /// <summary>
-        ///     Number of partitions baked per update for collider generation. Read once when the world is built; at
-        ///     least 1 (a smaller value is taken as 1).
-        /// </summary>
-        [Tooltip("Number of partitions to bake per update for collider generation")]
-        [Min(1)]
-        public int colliderBatchSize = 8;
 
         /// <summary>
         ///     Number of chunks lit per light job batch. Read once when the world is built; at least 1 (a smaller
@@ -92,7 +84,7 @@ namespace Engine.Scripts.Settings{
         ///     6.17 ms), so a capped game builds the world about as fast as without the limit.
         ///     2 ms is the owner's pick from a comparison of 2, 3 and 4 ms in a sprint flight at draw
         ///     distance 12 (Editor): the shortest frames of the three, with the columns around the focus fully
-        ///     meshed; the far edge of the draw window and the collider queue fill later than with a larger value.
+        ///     meshed; the far edge of the draw window fills later than with a larger value.
         /// </summary>
         [Tooltip("Main-thread milliseconds per frame for the pipeline's stages (collect, scan, dispatch); 0 = no limit")]
         public float mainThreadBudgetMs = 2f;

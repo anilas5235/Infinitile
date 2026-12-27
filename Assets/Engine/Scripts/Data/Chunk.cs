@@ -145,7 +145,7 @@ namespace Engine.Scripts.Data{
 
         /// <summary>
         ///     Bit p is set when partition p of the chunk (its layers p x 32 to p x 32 + 31) may hold a voxel that
-        ///     is not air. A partition whose bit is clear holds only air: it has no geometry and no collider, so
+        ///     is not air. A partition whose bit is clear holds only air: it has no geometry, so
         ///     the mesh stage does not build it. The bit is set when a voxel is added or placed and never cleared;
         ///     a partition that edits emptied again is still built (to an empty mesh).
         /// </summary>

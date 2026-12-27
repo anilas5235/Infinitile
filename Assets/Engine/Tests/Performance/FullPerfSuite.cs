@@ -6,11 +6,9 @@ using System.Linq;
 using Engine.Editor.Performance;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Light;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
-using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
 using Unity.Burst;
@@ -28,8 +26,8 @@ using Debug = UnityEngine.Debug;
 namespace Engine.Tests.Performance{
     /// <summary>
     ///     The full performance suite: every biome and every feature of the shipped world, one row each
-    ///     (<see cref="PerfSamples.Rows" />), and for each row the time a chunk takes in every stage: generation, light,
-    ///     colliders and point build, on one thread, with the counts the renderer pays for. The chunks are the game's own:
+    ///     (<see cref="PerfSamples.Rows" />), and for each row the time a chunk takes in every stage: generation, light
+    ///     and point build, on one thread, with the counts the renderer pays for. The chunks are the game's own:
     ///     its registry, its settings, its config.
     ///     <para>
     ///         It runs on request only: <c>--filter PerfFull --filter-type category --include-explicit true</c>, or one row by
@@ -93,7 +91,6 @@ namespace Engine.Tests.Performance{
             try{
                 TimeGeneration(name, jobs);
                 light = TimeLight(name, jobs, chunks);
-                TimeColliders(name, centers, chunks);
                 TimePoints(name, centers, chunks, light);
             }
             finally{
@@ -149,31 +146,6 @@ namespace Engine.Tests.Performance{
             Time(Ms(row, "light"), jobs.Length, () => job.Run(jobs.Length), Clear);
             job.Run(jobs.Length);
             return results;
-        }
-
-        private void TimeColliders(string row, int2[] centers, NativeParallelHashMap<int2, ChunkVoxelData> chunks){
-            int count = centers.Length * PartitionsPerChunk;
-            using NativeArray<VertexAttributeDescriptor> layout = CVertex.CreateLayout(Allocator.Persistent);
-            using NativeList<int3> jobs = new(count, Allocator.Persistent);
-            using NativeParallelHashMap<int3, CMeshBuildJob.PartitionJobResult> results = new(count, Allocator.Persistent);
-            foreach (int2 c in centers)
-                for (int p = 0; p < PartitionsPerChunk; p++)
-                    jobs.Add(new int3(c.x, p, c.y));
-            SampleGroup group = Ms(row, "colliders");
-            for (int i = 0; i < WarmupCount + MeasurementCount; i++){
-                Mesh.MeshDataArray meshes = Mesh.AllocateWritableMeshData(count);
-                CMeshBuildJob job = new(){
-                    ColliderVertexParams = layout, Accessor = new ChunkAccessor(chunks.AsReadOnly()), Jobs = jobs, RenderGenData = _world.Registry.GetVoxelGenData(), Results = results.AsParallelWriter(),
-                    ColliderMeshDataArray = meshes
-                };
-                Stopwatch watch = Stopwatch.StartNew();
-                job.Run(count);
-                watch.Stop();
-                meshes.Dispose();
-                Assert.AreEqual(count, results.Count(), "every partition is meshed");
-                results.Clear();
-                if (i >= WarmupCount) Measure.Custom(group, watch.Elapsed.TotalMilliseconds / centers.Length);
-            }
         }
 
         /// <summary>

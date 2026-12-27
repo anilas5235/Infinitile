@@ -48,8 +48,6 @@ namespace Engine.Tests.PlayMode{
             _block = new int3((int)math.floor(_start.x), 400, (int)math.floor(_start.z));
             Assert.IsTrue(CommandConsole.Active.Submit("mode spectator"));
             _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent("Player.VoxelEditor"));
-            FieldInfo mask = _editor.GetType().GetField("voxelLayerMask", Fields);
-            mask!.SetValue(_editor, mask.GetValue(game));
             Select("Stone");
             Clear();
             // In front of the row, looking along it

@@ -20,7 +20,6 @@ namespace Engine.Tests.PlayMode{
         [SetUp]
         public void SetUp(){
             _rig = new PlayerButtonRig(rig => {
-                rig.AddComponent<CharacterController>();
                 _editor = rig.AddGameComponent("Player.VoxelEditor");
                 _walking = rig.AddGameComponent("Player.WalkingController");
                 _flying = rig.AddGameComponent("Player.FlyController");

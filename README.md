@@ -39,9 +39,9 @@ Owns chunk data, partition state, and world events. Provides high-level APIs for
 
 ### 2. Job Layer
 
-Turns generation requests and edit operations into background work. Schedules and manages parallel jobs for chunk data generation, lighting, collider mesh building, and collider baking.
+Turns generation requests and edit operations into background work. Schedules and manages parallel jobs for chunk data generation and lighting, and requests the geometry of partitions from the renderer.
 
-**Key Classes**: `VoxelEngineScheduler`, `ChunkScheduler`, `LightScheduler`, `CMeshBuildScheduler`, `ColliderBakeScheduler`
+**Key Classes**: `VoxelEngineScheduler`, `ChunkScheduler`, `LightScheduler`, `PartitionBuilder`
 
 ### 3. Render Layer
 
@@ -57,8 +57,7 @@ Assets/
 │   ├── Docs/                  # Pipeline documentation (see below)
 │   ├── Editor/                # Editor tooling (inspectors, world generation preview, render debugging)
 │   ├── Scripts/
-│   │   ├── Behaviour/         # Pooled chunk and partition GameObject components
-│   │   ├── Data/              # Chunk voxel and light data, chunk accessor
+│   │   ├── Data/              # Chunk voxel and light data
 │   │   ├── Inventory/         # Player block inventory model (hotbar + backpack, save by block name)
 │   │   ├── Jobs/              # Schedulers and job definitions
 │   │   ├── Render/            # GPU rendering pipeline (Post/: underwater fog, post-processing)
@@ -68,7 +67,6 @@ Assets/
 │   │   ├── VoxelConfig/       # Voxel definitions and registries
 │   │   ├── World/             # VoxelWorld, chunk store (ChunkManager) and pool (ChunkPool)
 │   │   └── WorldGen/          # World generator: sampler, noise, biomes, height, blending, flora
-│   ├── Prefabs/               # Engine prefabs (world manager, renderer, etc.)
 │   ├── Resources/             # Voxel data packages and runtime assets
 │   ├── Shaders/               # Compute shaders and render shaders
 │   └── Tests/                 # EditMode, PlayMode and performance tests
@@ -101,7 +99,6 @@ The engine follows a consistent pipeline for world updates:
    - Voxel edits update the light incrementally
 
 3. **Mesh Generation Phase**
-   - Collider mesh jobs build greedy collider meshes on the CPU; bake jobs cook them for physics
    - World publishes partition build requests for the GPU
 
 4. **Rendering Phase**
@@ -118,7 +115,7 @@ For detailed information on how the engine works, read the pipeline documentatio
 1. **[System Overview](Assets/Engine/Docs/SystemOverview.md)** — High-level architecture, folder layout, and core systems
 2. **[World Generation Pipeline](Assets/Engine/Docs/WorldGenerationPipeline.md)** — Procedural terrain generation stages
 3. **[Chunk Pipeline](Assets/Engine/Docs/ChunkPipeline.md)** — Chunk lifecycle and edit flow
-4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)** — Mesh generation, collider baking, and GPU rendering (its "Current state" section first)
+4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)** — Partition builds and GPU rendering (its "Current state" section first)
 
 Which document holds what, and where new decisions and as-built text go, is indexed in
 [Docs/README.md](Docs/README.md). The specifications live in `Docs/`, outside `Assets` so Unity does not import
