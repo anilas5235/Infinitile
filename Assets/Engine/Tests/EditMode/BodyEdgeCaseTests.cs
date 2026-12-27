@@ -14,7 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     <see cref="BodyWatch" /> looks at each after every frame. A failure names its lane.
     /// </summary>
     [Category(TestAreas.Body)]
-    public class BodyEdgeCaseTests{
+    public partial class BodyEdgeCaseTests{
         private const float Walk = 6f, Sprint = 9f, Sneak = 2f, Jump = 1.25f, Gravity = -25f;
         private const int Apart = 32;
 
@@ -22,6 +22,10 @@ namespace Engine.Tests.EditMode{
         private struct Keys{
             public float Yaw, Speed, Up;
             public bool Jump;
+
+            // Only for a lane that swims: the view's angle to the level, up positive, sprinting ahead, and the key for down
+            public float Pitch;
+            public bool Ahead, Down;
         }
 
         private sealed class Lane{
@@ -30,6 +34,8 @@ namespace Engine.Tests.EditMode{
             public readonly string Name;
             public bool Flies;
             public bool Sneaks; // low, and held at edges
+            public bool Swims; // takes the stance its keys ask for, and swims where there is a liquid
+            public BodyStance Stance;
             public Func<float, Keys> Keys; // by the time since the start
             public float Seconds = 3f;
             public Func<Lane, string> End; // what is wrong at the end, or null
@@ -46,7 +52,7 @@ namespace Engine.Tests.EditMode{
                 Name = name;
             }
 
-            private BodyBox Box => Sneaks ? Sneaker : Player;
+            private BodyBox Box => Swims ? Sizes.Of(Stance) : Sneaks ? Sneaker : Player;
             private float3 Middle => new(0f, Floor, _z);
 
             public Lane Put(int x, int y, int z, ushort kind){
@@ -63,6 +69,7 @@ namespace Engine.Tests.EditMode{
             public void Start(){
                 Highest = Feet.y;
                 Body = default;
+                Stance = default;
                 Watch = new BodyWatch(_world.Shapes, Box, 1f);
                 Watch.Placed(Middle + Feet);
             }
@@ -76,11 +83,24 @@ namespace Engine.Tests.EditMode{
                     move = VoxelBoxMover.Move(ref _world.World, _world.Shapes, feet, new float3(x * keys.Speed, keys.Up, z * keys.Speed) * time, Player, Body.Grounded, false);
                     Body.Grounded = move.Grounded;
                 }
+                else if (Swims) move = Swim(keys, new float2(x, z), feet, time);
                 else move = Body.Walk(ref _world.World, _world.Shapes, feet, new float2(x, z) * keys.Speed, keys.Jump, Jump, Gravity, time, Box, Sneaks);
 
                 Feet = move.Feet - Middle;
                 Highest = math.max(Highest, Feet.y);
                 Fault ??= Watch.See(ref _world.World, move.Feet, move.Waiting, time);
+            }
+
+            private BodyMoveResult Swim(Keys keys, float2 ahead, float3 feet, float time){
+                float eye = Stance switch{ BodyStance.Standing => 1.7f, BodyStance.Sneaking => 1.4f, _ => 0.4f };
+                Stance = Sizes.Change(ref _world.World, _world.Shapes, ref feet, Stance, BodySizes.Wanted(Body, Stance, keys.Down, keys.Ahead, eye));
+                Watch.Resized(Box);
+                bool moves = keys.Speed > 0f;
+                math.sincos(math.radians(keys.Pitch), out float up, out float level);
+                BodySwim swim = Swimming.For(Stance == BodyStance.Lying && keys.Ahead, moves ? new float3(ahead.x * level, up, ahead.y * level) : float3.zero,
+                    moves ? ahead : float2.zero, keys.Jump, keys.Down);
+                return Body.Walk(ref _world.World, _world.Shapes, feet, ahead * (moves && Stance != BodyStance.Standing ? Sneak : keys.Speed), keys.Jump, Jump, Gravity,
+                    time, Box, keys.Down && !Body.Swims, swim);
             }
 
             public string Finish(){

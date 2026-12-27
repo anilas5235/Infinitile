@@ -1,7 +1,13 @@
+using System.Collections.Generic;
 using Engine.Scripts.World.Collision;
 using NUnit.Framework;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
+using UnityEngine.TestTools.Constraints;
 using static Engine.Tests.EditMode.BodyWorld;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -166,6 +172,126 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(move.Waiting);
             Assert.AreEqual(new float3(-2f, Floor, 0.5f), move.Feet);
             Assert.AreEqual(-3f, _walk.VerticalSpeed, "no speed gained while it waits");
+        }
+
+        // ── In a liquid ──────────────────────────────────────────────────────
+
+        private void Swim(float time, in BodySwim swim, in BodyBox body){
+            _feet = _walk.Walk(ref _world.World, _world.Shapes, _feet, swim.Speed.xz, false, Jump, Gravity, time, body, false, swim).Feet;
+        }
+
+        /// <summary>From rest to a speed along the exact curve: the way after a second is the same however it is cut.</summary>
+        [Test]
+        public void Swimming_IsEquallyFarAtEveryFrameRate([Values(1, 7, 30, 60, 144, 500)] int framesPerSecond, [Values] bool lava){
+            _world.Fill(new int3(-4, Floor - 12, -2), new int3(8, Floor - 1, 2), lava ? Lava : Water);
+            float3 start = new(-2f, Floor - 6f, 0.5f), speed = new(3f, -2f, 0.5f);
+            _feet = start;
+            _walk = default;
+            for (int i = 0; i < framesPerSecond; i++) Swim(1f / framesPerSecond, new BodySwim{ Speed = speed }, Player);
+            float3 expected = start + speed * (lava ? 0.5f : 1f) * (1f - (1f - math.exp(-BodyWalk.Drag)) / BodyWalk.Drag);
+            Assert.Less(math.cmax(math.abs(expected - _feet)), 2e-3f, $"expected {expected}, was {_feet}");
+            Assert.IsTrue(_walk.Swims);
+        }
+
+        [Test]
+        public void Rising_ItRestsAtTheSurface([Values(1, 7, 30, 60, 144, 500)] int framesPerSecond, [Values] BodyStance stance){
+            _world.Fill(new int3(-4, Floor - 8, -2), new int3(2, Floor - 1, 2), Water);
+            BodyBox body = Sizes.Of(stance);
+            _feet = new float3(-2f, Floor - 6f, 0.5f);
+            _walk = default;
+            float top = float.MinValue;
+            for (int i = 0; i < 5 * framesPerSecond; i++){
+                Swim(1f / framesPerSecond, new BodySwim{ Speed = new float3(0f, 3f, 0f) }, body);
+                top = math.max(top, _feet.y);
+            }
+
+            float rest = Floor - 0.1f - BodyWalk.RestDepth(body);
+            Assert.AreEqual(rest, _feet.y, 1e-2f);
+            Assert.Less(top, rest + 0.1f, "it does not leap out");
+        }
+
+        /// <summary>The liquid counts in the column under the middle, up to its drawn surface or the block that closes it.</summary>
+        [Test]
+        public void Liquid_DepthAndSurface(){
+            BodyLiquid At(float x, float y) => VoxelBoxMover.LiquidAt(ref _world.World, _world.Shapes, new float3(x, Floor + y, 0.5f), 1.8f, 2.5f);
+
+            void Check(float x, float y, float depth, float surface, float speed, string what){
+                BodyLiquid liquid = At(x, y);
+                Assert.AreEqual(depth, liquid.Depth, 1e-4f, what + ": depth");
+                Assert.AreEqual(surface, liquid.Surface, 1e-4f, what + ": surface");
+                Assert.AreEqual(speed, liquid.Speed, what + ": speed");
+            }
+
+            _world.Fill(new int3(0, 0 + Floor, 0), new int3(0, 5 + Floor, 0), Water);
+            Check(0.5f, 5f, 0.9f, 0.9f, 1f, "one block of water");
+            Check(0.5f, 4.5f, 1.4f, 1.4f, 1f, "at rest");
+            Check(0.5f, 0f, 1.8f, float.PositiveInfinity, 1f, "far below the surface");
+            Check(0.5f, 5.95f, 0f, 0f, 0f, "above the surface, in the top cell");
+            Check(1.01f, 4f, 0f, 0f, 0f, "beside it, though the body reaches into it");
+            _world[0, Floor + 6, 0] = Stone;
+            Check(0.5f, 5f, 1f, 1f, 1f, "under a block");
+            _world[0, Floor + 6, 0] = Carpet;
+            Check(0.5f, 5f, 0.9f, 0.9f, 1f, "under a carpet");
+            _world[0, Floor + 4, 0] = Slab;
+            Check(0.5f, 4.5f, 0.9f, 1.4f, 1f, "on a dry slab in it");
+            _world[0, Floor + 4, 0] = WetSlab;
+            Check(0.5f, 4.5f, 1.4f, 1.4f, 1f, "on a slab that stands in it");
+            _world[0, Floor + 5, 0] = Lava;
+            Check(0.5f, 4.5f, 1.4f, 1.4f, 0.5f, "partly in lava");
+            Check(0.5f, 1e9f, 0f, 0f, 0f, "far above the world");
+            Check(0.5f, -1e9f, 0f, 0f, 0f, "far below the world");
+        }
+
+        [Test]
+        public void SwimmingAndClimbing_AllocatesNothing(){
+            _world.Fill(new int3(-4, Floor - 3, -2), new int3(0, Floor - 1, 2), Water);
+            _feet = new float3(-2f, Floor - 3f, 0.5f);
+            BodySwim swim = new(){ Speed = new float3(3f, 3f, 0f), WadeSpeed = 3f, Climbs = true };
+            Swim(0.1f, swim, Player);
+            Assert.That(() => {
+                for (int i = 0; i < 100; i++) Swim(0.02f, swim, Player);
+            }, Is.Not.AllocatingGCMemory());
+            Assert.Greater(_feet.x, 1f, "it got out");
+        }
+
+        [BurstCompile]
+        private struct SwimJob : IJob{
+            [ReadOnly] public CollisionShapes Shapes;
+            [ReadOnly] public NativeHashMap<int3, ushort> Cells;
+            public NativeReference<float3> Feet;
+            public BodySwim Swim;
+            public BodyBox Body;
+
+            public void Execute(){
+                Source source = new(){ Cells = Cells };
+                BodyWalk walk = default;
+                for (int i = 0; i < 100; i++)
+                    Feet.Value = walk.Walk(ref source, Shapes, Feet.Value, Swim.Speed.xz, false, Jump, Gravity, 0.02f, Body, false, Swim).Feet;
+            }
+
+            private struct Source : IVoxelSource{
+                [ReadOnly] public NativeHashMap<int3, ushort> Cells;
+
+                public bool TryGetVoxel(int3 position, out ushort id){
+                    if (!Cells.TryGetValue(position, out id)) id = position.y < Floor ? Stone : Air;
+                    return true;
+                }
+            }
+        }
+
+        [Test]
+        public void InABurstJob_ItSwimsAndClimbsTheSame(){
+            _world.Fill(new int3(-4, Floor - 3, -2), new int3(0, Floor - 1, 2), Water);
+            _feet = new float3(-2f, Floor - 3f, 0.5f);
+            _walk = default;
+            BodySwim swim = new(){ Speed = new float3(3f, 3f, 0f), WadeSpeed = 3f, Climbs = true };
+            using NativeHashMap<int3, ushort> cells = new(_world.World.Cells.Count, Allocator.TempJob);
+            foreach (KeyValuePair<int3, ushort> cell in _world.World.Cells) cells.Add(cell.Key, cell.Value);
+            using NativeReference<float3> feet = new(_feet, Allocator.TempJob);
+            new SwimJob{ Shapes = _world.Shapes, Cells = cells, Feet = feet, Swim = swim, Body = Player }.Schedule().Complete();
+            for (int i = 0; i < 100; i++) Swim(0.02f, swim, Player);
+            Assert.Less(math.cmax(math.abs(_feet - feet.Value)), 1e-3f, $"{_feet} and {feet.Value}");
+            Assert.Greater(_feet.x, 1f, "it got out");
         }
 
         private BodyMoveResult Frame0(float time){
