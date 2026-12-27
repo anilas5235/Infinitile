@@ -42,7 +42,8 @@ The box is 0.6 wide and 1.8 high, the eye 1.7 over the feet (DEC-1151).
 
 A box closer than 0.01 does not count as met. From 131,072 blocks out a float's step is larger than that, and the
 tolerance is that step, up to 0.12. From about a million blocks on the player only gets forward in jerks, because the
-position is a float, but the ground holds.
+position is a float, but the ground holds. Sneaking is slower, so its ways get too short for a float earlier: at 120 frames a
+second from about half a million blocks on, at 240 from about 260,000.
 
 `BodyWalk` splits a frame into parts of at most 0.02 s and uses the exact parabola, so a jump is 1.25 high at every frame
 rate. A jump starts only on the ground, and a ceiling ends it.
@@ -55,8 +56,8 @@ same button goes down.
 - **Speed** 2 blocks/s, a third of walking, also with the sprint key held. A jump is as high as always.
 - **Height** 1.5 instead of 1.8, the eye 1.4 instead of 1.7; the eye follows in about 0.1 s. So a sneaking player fits
   through a gap of a block and a half.
-- **Standing up** waits until there is room for 1.8. Until then the player stays low and slow without the key, in
-  flight too. A spectator always stands.
+- **Standing up** waits until there is room for 1.8. Until then the player stays low and slow without the key; in
+  flight it stays low, but flies as fast as ever. A spectator always stands.
 - **Edges.** On the ground each axis of a move ends where the body would lose the last box it could stand on (`ToEdge`): 0.02 of
   it stay on the block, so the eye is 0.28 past the edge and sees the block's side. The way along the edge stays free. What the
   body can step down (0.55) is no edge. Only the key holds the body back: without it, or in a jump, it goes over.

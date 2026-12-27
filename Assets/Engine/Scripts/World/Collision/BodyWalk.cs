@@ -27,6 +27,13 @@ namespace Engine.Scripts.World.Collision{
             if (time <= 0f) return all;
             int steps = math.max(1, (int)math.ceil(time / MaxStep - 1e-3f));
             float t = time / steps;
+            if (holdEdges && !Grounded && VerticalSpeed == 0f){
+                // Set down at an edge it does not know yet that it stands: feel for the ground before the first step
+                all = VoxelBoxMover.Move(ref world, shapes, feet, float3.zero, body, false, true);
+                if (all.Waiting) return all;
+                Grounded = all.Grounded;
+            }
+
             for (int i = 0; i < steps; i++){
                 if (Grounded) VerticalSpeed = jump ? math.sqrt(math.max(0f, -2f * gravity * jumpHeight)) : 0f;
                 float up = VerticalSpeed * t + 0.5f * gravity * t * t;

@@ -24,13 +24,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A body that is held at edges and stands on something still stands after every move without a jump, and goes no further than one
-        ///     that is not held.
+        ///     A body that is held at edges and stands on something still stands after every move without a jump; and where it
+        ///     is held, nothing would have carried it.
         /// </summary>
         [Test]
         public void HeldAtEdges_NeverFalls(){
             Random random = new(1157);
-            int held = 0, down = 0, walked = 0;
+            int held = 0, down = 0, moves = 0;
             for (int w = 0; w < 40; w++){
                 using BodyWorld world = new();
                 for (int x = -6; x <= 6; x++)
@@ -48,15 +48,27 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(move.Grounded, $"off an edge: {what}");
                     Assert.GreaterOrEqual(move.Feet.y - feet.y, -2f * (Sneaker.StepHeight + VoxelBoxMover.Tolerance), $"more than a step down per part: {what}");
                     Assert.Less(world.Depth(move.Feet, Sneaker), VoxelBoxMover.Tolerance + 1e-3f, $"in a box: {what}");
-                    if (math.distance(move.Feet.xz, feet.xz) > 0.01f) walked++;
-                    if (!move.HitWall && math.distance(move.Feet.xz - feet.xz, way.xz) > 0.01f) held++;
                     if (move.Feet.y < feet.y - 0.05f) down++;
+                    moves++;
+
+                    // Along one axis and in one part: held means that at the wanted end, and a little on, nothing is below
+                    int axis = random.NextInt(2) * 2;
+                    float3 single = float3.zero;
+                    single[axis] = random.NextFloat(-0.27f, 0.27f);
+                    BodyMoveResult one = VoxelBoxMover.Move(ref world.World, world.Shapes, move.Feet, single, Sneaker, true, true, true);
+                    if (!one.HitWall && math.abs(one.Feet[axis] - move.Feet[axis] - single[axis]) > 1e-3f){
+                        held++;
+                        float3 further = single;
+                        further[axis] += math.sign(single[axis]) * 2.5f * VoxelBoxMover.Tolerance;
+                        BodyMoveResult free = VoxelBoxMover.Move(ref world.World, world.Shapes, move.Feet, further, Sneaker, true, true);
+                        Assert.IsFalse(free.Grounded && !free.HitWall, $"held without an edge: world {w}, move {m}, feet {move.Feet}, way {single}, to {one.Feet}");
+                    }
                     feet = move.Feet;
                 }
             }
 
-            TestContext.WriteLine($"{walked} moves, {held} held at an edge, {down} steps down");
-            Assert.Greater(held, 500, "enough edges");
+            TestContext.WriteLine($"{moves} moves, {held} held at an edge, {down} steps down");
+            Assert.Greater(held, 300, "enough edges");
             Assert.Greater(down, 100, "enough steps down");
         }
 

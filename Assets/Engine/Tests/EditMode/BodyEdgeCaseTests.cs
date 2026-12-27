@@ -175,6 +175,15 @@ namespace Engine.Tests.EditMode{
                 .Put(0, 0, 0, Stone).Put(1, 0, 1, Stone).Put(2, 0, 2, Stone).Put(3, 0, 3, Stone);
             NewSneak("against a wall at an edge", new float3(0.5f, 1f, 0.5f), _ => To(60f, Sneak), 2f, Ends(l => math.abs(l.Feet.x - 0.7f) < 0.012f && math.abs(l.Feet.z - 1f - over) < 1e-3f && l.Feet.y > 0.999f, "it stands between both"))
                 .Put(0, 0, 0, Stone).Fill(new int3(1, 0, -2), new int3(1, 3, 4), Stone);
+            NewSneak("from the edge it was set down at", new float3(1f + over, 1f, 0.5f), _ => To(90f, Sneak), 1f, Ends(l => math.abs(l.Feet.x - 1f - over) < 1e-3f && l.Feet.y > 0.999f, "it still stands there"))
+                .Put(0, 0, 0, Stone);
+            foreach ((ushort piece, string name) in new[]{ (Layer, "a layer"), (Slab, "a slab"), (Stair, "a stair") })
+            foreach (float outward in new[]{ 30f, 45f, 60f, 75f }){
+                float to = 90f - outward;
+                NewSneak($"along an edge, {outward} degrees outward, up {name}", new float3(-0.5f, 1f, 1f + over), _ => To(to, Sneak), 5f, Ends(l => l.Feet.x > 0.5f && l.Feet.y > (piece == Stair ? 1.999f : piece == Slab ? 1.499f : 1.124f), "it gets up"))
+                    .Fill(new int3(-3, 0, 0), new int3(12, 0, 0), Stone).Put(0, 1, 0, piece).Fill(new int3(1, 1, 0), new int3(12, 1, 0), piece == Stair ? Stone : piece);
+            }
+
             NewSneak("off a slab", new float3(0.5f, 0.5f, 0.5f), _ => To(90f, Sneak), 1f, Ends(l => l.Feet.x > 1.8f && l.Feet.y < 0.01f, "a slab is no edge"))
                 .Put(0, 0, 0, Slab);
             NewSneak("down stairs", new float3(4.5f, 2f, 0.5f), _ => To(270f, Sneak), 3f, Ends(l => l.Feet.x < -0.5f && l.Feet.y < 0.01f, "it walks down"))

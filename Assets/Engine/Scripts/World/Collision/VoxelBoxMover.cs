@@ -96,9 +96,10 @@ namespace Engine.Scripts.World.Collision{
             float3 part = way / parts;
             for (int i = 0; i < parts; i++){
                 float3 next = p;
-                bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps, holdEdges && grounded);
+                bool hold = holdEdges && grounded;
+                bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps, hold);
                 if (math.any(blocked) && grounded && body.StepHeight > 0f &&
-                    TryStepUp(ref world, shapes, origin, p, ref next, part, body, eps, ref blocked))
+                    TryStepUp(ref world, shapes, origin, p, ref next, part, body, eps, hold, ref blocked))
                     result.Stepped += next.y - p.y;
                 result.HitWall |= math.any(blocked);
                 p = next;
@@ -281,14 +282,16 @@ namespace Engine.Scripts.World.Collision{
         ///     The sideways way once more from a step higher, then down onto what is there; taken when it leads further than
         ///     <paramref name="next" />. Where something hangs too low for a whole step, only as high as what is in the way.
         ///     The way over the edge is at least so long that the body stands on the step afterwards: at a high frame rate a
-        ///     single way is shorter than the tolerance, and no step would ever hold it.
+        ///     single way is shorter than the tolerance, and no step would ever hold it. With <paramref name="holdEdges" /> the
+        ///     other axis goes no further than it went below, or a body at an edge would lose the step it is about to take.
         /// </summary>
         private static bool TryStepUp<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, ref float3 next,
-            float3 way, in BodyBox body, float3 eps, ref bool3 blocked) where T : struct, IVoxelSource{
+            float3 way, in BodyBox body, float3 eps, bool holdEdges, ref bool3 blocked) where T : struct, IVoxelSource{
             float up = Clip(ref world, shapes, origin, p, body, 1, body.StepHeight, eps);
             if (up <= eps.y) return false;
             float3 over = way;
             for (int axis = 0; axis <= 2; axis += 2){
+                if (holdEdges && !blocked[axis]) over[axis] = next[axis] - p[axis];
                 // A way along the wall whose rounding points into it does not climb it
                 if (!blocked[axis] || math.abs(way[axis]) < 0.01f * math.cmax(math.abs(way.xz))) continue;
                 over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(next[axis] - p[axis]) + 2f * eps[axis]);

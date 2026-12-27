@@ -179,6 +179,13 @@ namespace Engine.Tests.PlayMode{
             Assert.IsTrue(_body.Sneaking);
             yield return new WaitForSeconds(0.3f);
             Assert.AreEqual(sneakEye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "the eye stays low");
+            Submit("mode fly");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_body.Sneaking, "flying it stays low as well");
+            Near(new float3(1.5f, 0.5f, 0.5f), Feet, "still in the gap");
+            Submit("mode walk");
+            _walking.enabled = false;
 
             _body.Walk(new Vector2(-2f, 0f), false, 0.5f, true);
             Assert.IsFalse(_body.Sneak(false), "up again in the open");
@@ -196,26 +203,47 @@ namespace Engine.Tests.PlayMode{
             Assert.IsFalse(_body.Grounded, "without the key it goes over the edge");
 
             // The controller asks for it by itself while the key is held
-            Teleport(new float3(0.5f, 0f, 0.5f));
+            Teleport(new float3(0.5f, 0f, -3.5f));
             yield return Released();
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-            FieldInfo key = _walking.GetType().GetField("_sneakInput", fields), move = _walking.GetType().GetField("_moveInput", fields);
+            FieldInfo key = _walking.GetType().GetField("_sneakInput", fields), sprint = _walking.GetType().GetField("_sprintInput", fields), move = _walking.GetType().GetField("_moveInput", fields);
             try{
+                Submit("look 0 0"); // to +z
+                yield return Released();
                 key!.SetValue(_walking, true);
+                sprint!.SetValue(_walking, true);
                 move!.SetValue(_walking, new Vector2(0f, 1f));
+                yield return null;
+                float from = Feet.z, since = Time.time;
+                yield return new WaitForSeconds(1f);
+                Assert.AreEqual(2f, (Feet.z - from) / (Time.time - since), 0.02f, "blocks a second, with the sprint key as well");
+
+                move.SetValue(_walking, Vector2.zero);
+                Teleport(new float3(0.5f, 0f, 0.5f));
                 Submit("look 270 0"); // to -x
+                yield return Released();
+                move.SetValue(_walking, new Vector2(0f, 1f));
                 yield return new WaitForSeconds(1.5f);
                 Assert.IsTrue(_body.Sneaking);
                 Near(new float3(-1.28f, 0f, 0.5f), Feet, "the player at the end of the bridge");
             }
             finally{
                 key!.SetValue(_walking, false);
+                sprint!.SetValue(_walking, false);
                 move!.SetValue(_walking, Vector2.zero);
             }
 
             yield return null;
             yield return null;
             Assert.IsFalse(_body.Sneaking, "it stands up when the key is let go");
+
+            _body.Sneak(true);
+            Submit("mode spectator");
+            yield return null;
+            yield return null;
+            Assert.IsFalse(_body.Sneaking, "a spectator stands");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(Eye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "with the eye at its place");
         }
 
         [UnityTest]
