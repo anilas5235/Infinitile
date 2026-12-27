@@ -24,10 +24,12 @@ stopped itself.
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
 | only documents, skills, review tools | nothing, and no Editor slot | – |
-| only voxels, models, tiles, the tile tools | the `Smoke` fixtures and the shipped chunk hashes | @SMOKE@ |
-| rendering, UI, player, commands, tools | every engine and light test, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | @ENGINE@ |
-| world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area, PlayMode without a window | @WORLD@ |
-| something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | the same with the slow tests of every area | @ALL@ |
+| only voxels, models, tiles, the tile tools | the `Smoke` fixtures and the shipped chunk hashes | 1 min |
+| rendering, UI, player, commands, tools | every engine and light test, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | 5 min |
+| world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area, PlayMode without a window | 13 to 17 min |
+| something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | the same with the slow tests of every area | 15 to 20 min |
+
+The times are from 2026-12-27; the longer ones are with three other Unitys running. A first compile adds about a minute.
 
 - **What a green PR has not proven:** the script prints a line "Left to the daily run". Put it into the PR.
 - **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
@@ -61,8 +63,9 @@ git fetch && git switch --detach origin/master      # in a clean worktree of its
 python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
 ```
 
-- Run it in the background. It takes about @BIG@ and one slot. `--window` opens an Editor window for its last part (it takes the focus), so use it
-  only when nobody sits at the PC; without it the log line says PARTIAL.
+- Run it in the background. It takes one slot and about 36 min (16 for the tests, 20 for the benchmarks) plus the window part.
+  `--window` opens an Editor window for that last part and takes the focus, so use it only when nobody sits at the PC;
+  without it the log line says PARTIAL.
 - **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
   green run, failures.
 - **RED:** the line names the failed tests and the PRs that can have done it. Run one failed test again alone first (known

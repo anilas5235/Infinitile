@@ -24,7 +24,7 @@ coordinator's messages.
 - Before you open an Editor, check that `Get-Process Unity` shows no Editor of your worktree already open.
 - An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
   its slot is over and it is still open.
-- **The daily test run** (`unity-tests`, "The daily run") takes one slot for about @BIG@, and the screen for its last part. Book it
+- **The daily test run** (`unity-tests`, "The daily run") takes one slot for about 40 min, and the screen for its last part. Book it
   like any other run; it is not a timing run, so a second Editor may be open.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.
@@ -101,8 +101,7 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   against the 28f1 baselines in `Assets/Engine/Tests/Performance/Baselines/`.
 - If you cannot check out a branch for its own baseline, say so in the PR. Every accepted regression gets a
   `DEC-nn` with the measured percentage. Unmeasured cost is not accepted cost.
-- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %), and every generation change
-  is benchmarked.
+- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %).
 
 ## Reporting against the performance goal
 

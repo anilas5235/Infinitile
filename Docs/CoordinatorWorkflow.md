@@ -175,8 +175,8 @@ Rules that sit in no skill:
 
 - Order work as edit → recompile → EditMode → PlayMode → slow tests → play-test, so crashes and hangs hit
   as late as possible.
-- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %), and every generation change
-  is benchmarked. Look-neutral optimisations need a bit-identical hash proof.
+- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %). When a
+  change is timed says `editor-queue-timing`. Look-neutral optimisations need a bit-identical hash proof.
 - Never allocate, grow or free `Allocator.Domain` memory inside a job (engine spec PERF-19); use
   `Allocator.Persistent` there.
 - For small gameplay or UI edits, say it is ready to try and let the owner check it in the Editor, instead of
