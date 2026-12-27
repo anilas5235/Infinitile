@@ -12,5 +12,6 @@ $lock = Join-Path $Project 'Temp\UnityLockfile'
 if (-not $here -and (Test-Path $lock)) { # an open Editor holds this file; one that crashed left it behind
   try { [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None').Close() } catch { $here = $true }
 }
-$mine = @($editors | Where-Object { $Mark -and "$($_.CommandLine)".Contains($Mark) } | ForEach-Object { $_.ProcessId })
+# Both sides with one kind of slash: run.sh writes the mark with /, the command line has it with \.
+$mine = @($editors | Where-Object { $Mark -and "$($_.CommandLine)".Replace('/', '\').Contains($Mark.Replace('/', '\')) } | ForEach-Object { $_.ProcessId })
 Write-Output ("{0};{1};{2}" -f $editors.Count, $(if ($here) { 'open' } else { 'closed' }), ($mine -join ' '))
