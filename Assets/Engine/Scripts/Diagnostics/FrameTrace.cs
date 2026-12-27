@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
@@ -36,6 +37,20 @@ namespace Engine.Scripts.Diagnostics{
             typeof(PlayerLoopPhases.PreLateUpdate), typeof(PlayerLoopPhases.PostLateUpdate)
         };
 
+        /// <summary>
+        ///     Systems inside the phases that are timed on their own: waiting for the last frame's present, the physics
+        ///     step, the canvases, the renderers' update, the cameras' rendering, and handing the frame over.
+        /// </summary>
+        private static readonly Type[] LoopParts ={
+            typeof(PlayerLoopPhases.TimeUpdate.WaitForLastPresentationAndUpdateTime),
+            typeof(PlayerLoopPhases.FixedUpdate.PhysicsFixedUpdate),
+            typeof(PlayerLoopPhases.PostLateUpdate.PlayerUpdateCanvases),
+            typeof(PlayerLoopPhases.PostLateUpdate.UpdateAllRenderers),
+            typeof(PlayerLoopPhases.PostLateUpdate.PlayerEmitCanvasGeometry),
+            typeof(PlayerLoopPhases.PostLateUpdate.FinishFrameRendering),
+            typeof(PlayerLoopPhases.PostLateUpdate.PresentAfterDraw)
+        };
+
         private const int RowStart = 1;
 
         /// <summary>Marks the systems this class puts into the player loop.</summary>
@@ -54,11 +69,13 @@ namespace Engine.Scripts.Diagnostics{
         private struct Timing{
             internal ulong Start;
             internal float Cpu, Main, MainWait, Render, Gpu;
+            internal float Submit, Present, Done; // ms after the start
         }
 
         private readonly Row[] _rows;
         private readonly Timing[] _timings;
         private readonly float[] _loopMs; // capacity x phases
+        private readonly float[] _partMs; // capacity x parts
         private readonly float[] _markerMs; // capacity x markers
         private readonly ushort[] _markerCalls;
         private readonly int[] _counts; // capacity x StageCount
@@ -68,8 +85,9 @@ namespace Engine.Scripts.Diagnostics{
 
         private VoxelWorld _world;
         private bool _active, _frameTiming;
+        private double _msPerStamp;
         private int _rowCount, _timingCount, _current; // the row being filled, -1 before the first
-        private long _phaseStart;
+        private long _phaseStart, _partStart;
         private int _phase;
 
         /// <param name="capacity">Most frames of one measurement; later ones are counted, not kept.</param>
@@ -80,6 +98,7 @@ namespace Engine.Scripts.Diagnostics{
             _rows = new Row[capacity];
             _timings = new Timing[capacity];
             _loopMs = new float[capacity * LoopPhases.Length];
+            _partMs = new float[capacity * LoopParts.Length];
             _markerMs = new float[capacity * _markers];
             _markerCalls = new ushort[capacity * _markers];
             _counts = new int[capacity * (int)StageCount.Length];
@@ -90,6 +109,15 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>Frames after the capacity was used up.</summary>
         internal int Lost{ get; private set; }
+
+        /// <summary>True when Unity takes frame timings here: a player needs to be built with them.</summary>
+        internal bool TakesTimings => _frameTiming;
+
+        /// <summary>Frame timings Unity handed out since <see cref="Begin" />.</summary>
+        internal int TimingsTaken => _timingCount;
+
+        /// <summary>Rows with a CPU and with a GPU time in the file <see cref="Write" /> wrote last.</summary>
+        internal (int cpu, int gpu) TimedRows{ get; private set; }
 
         /// <summary>True between <see cref="Begin" /> and <see cref="End" />.</summary>
         internal bool Active => _active;
@@ -106,11 +134,14 @@ namespace Engine.Scripts.Diagnostics{
             Array.Clear(_rows, 0, _rows.Length);
             Array.Clear(_timings, 0, _timings.Length);
             Array.Clear(_loopMs, 0, _loopMs.Length);
+            Array.Clear(_partMs, 0, _partMs.Length);
             Array.Clear(_markerMs, 0, _markerMs.Length);
             Array.Clear(_markerCalls, 0, _markerCalls.Length);
             Array.Clear(_counts, 0, _counts.Length);
             BeginPhase(phase);
             _frameTiming = FrameTimingManager.IsFeatureEnabled();
+            ulong frequency = _frameTiming ? FrameTimingManager.GetCpuTimerFrequency() : 0;
+            _msPerStamp = frequency > 0 ? 1000.0 / frequency : 0.0;
             SetHooks(true);
             StageClock.Start();
             _active = true;
@@ -140,6 +171,13 @@ namespace Engine.Scripts.Diagnostics{
                 List<PlayerLoopSystem> systems = new(phases[i].subSystemList ?? Array.Empty<PlayerLoopSystem>());
                 systems.RemoveAll(s => s.type == typeof(Hook));
                 int index = Array.IndexOf(LoopPhases, phases[i].type);
+                for (int s = on ? systems.Count - 1 : -1; s >= 0; s--){
+                    int part = Array.IndexOf(LoopParts, systems[s].type);
+                    if (part < 0) continue;
+                    systems.Insert(s + 1, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = () => EndPart(part) });
+                    systems.Insert(s, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = BeginPart });
+                }
+
                 if (on && index >= 0)
                     systems.Insert(0, new PlayerLoopSystem{ type = typeof(Hook), updateDelegate = () => OnPhase(index) });
                 phases[i].subSystemList = systems.ToArray();
@@ -159,6 +197,15 @@ namespace Engine.Scripts.Diagnostics{
             if (phase != RowStart) return;
             CloseRow();
             OpenRow(now);
+        }
+
+        private void BeginPart(){
+            _partStart = Stopwatch.GetTimestamp();
+        }
+
+        private void EndPart(int part){
+            if (_active && _current >= 0) // a phase can run more than once a frame
+                _partMs[_current * LoopParts.Length + part] += (Stopwatch.GetTimestamp() - _partStart) * (1000f / Stopwatch.Frequency);
         }
 
         private void OpenRow(long now){
@@ -217,8 +264,13 @@ namespace Engine.Scripts.Diagnostics{
             _timings[_timingCount++] = new Timing{
                 Start = t.frameStartTimestamp, Cpu = (float)t.cpuFrameTime, Main = (float)t.cpuMainThreadFrameTime,
                 MainWait = (float)t.cpuMainThreadPresentWaitTime, Render = (float)t.cpuRenderThreadFrameTime,
-                Gpu = (float)t.gpuFrameTime
+                Gpu = (float)t.gpuFrameTime, Submit = After(t.firstSubmitTimestamp), Present = After(t.cpuTimePresentCalled),
+                Done = After(t.cpuTimeFrameComplete)
             };
+
+            float After(ulong stamp){
+                return stamp > t.frameStartTimestamp ? (float)((stamp - t.frameStartTimestamp) * _msPerStamp) : 0f;
+            }
         }
 
         // ── The file ─────────────────────────────────────────────────────────
@@ -226,7 +278,7 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>
         ///     Writes the rows as CSV; empty cells are 0. The counters that only grow (cut frames, collections, store
         ///     grows) are written as the row's own share. A frame of the frame timing stats goes to the row that starts
-        ///     next after it, because Unity stamps a frame before the loop's first phase.
+        ///     where Unity stamped it.
         /// </summary>
         internal void Write(string path){
             int[] timingOf = MatchTimings();
@@ -234,13 +286,15 @@ namespace Engine.Scripts.Diagnostics{
             using StreamWriter file = new(path, false, new UTF8Encoding(false), 1 << 16);
             StringBuilder line = new(2048);
             line.Append("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue," +
-                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms");
+                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
             foreach (Type phase in LoopPhases) line.Append(",loop ").Append(phase.Name);
+            foreach (Type part in LoopParts) line.Append(",loop ").Append(part.DeclaringType?.Name).Append('.').Append(part.Name);
             for (int c = 0; c < (int)StageCount.Length; c++) line.Append(",n ").Append((StageCount)c);
             for (int m = 0; m < _markers; m++)
                 line.Append(',').Append(StageClock.Names[m]).Append(" ms,").Append(StageClock.Names[m]).Append(" n");
             file.WriteLine(line);
 
+            int cpuRows = 0, gpuRows = 0;
             for (int i = 0; i < _rowCount; i++){
                 Row row = _rows[i], before = i > 0 ? _rows[i - 1] : row;
                 line.Clear();
@@ -259,12 +313,18 @@ namespace Engine.Scripts.Diagnostics{
                 Cell(line, row.MeshQueue);
                 Cell(line, row.BakeQueue);
                 Timing timing = timingOf[i] >= 0 ? _timings[timingOf[i]] : default;
+                if (timing.Cpu > 0f) cpuRows++;
+                if (timing.Gpu > 0f) gpuRows++;
                 Cell(line, timing.Cpu);
                 Cell(line, timing.Main);
                 Cell(line, timing.MainWait);
                 Cell(line, timing.Render);
                 Cell(line, timing.Gpu);
+                Cell(line, timing.Submit);
+                Cell(line, timing.Present);
+                Cell(line, timing.Done);
                 for (int p = 0; p < LoopPhases.Length; p++) Cell(line, _loopMs[i * LoopPhases.Length + p]);
+                for (int p = 0; p < LoopParts.Length; p++) Cell(line, _partMs[i * LoopParts.Length + p]);
                 for (int c = 0; c < (int)StageCount.Length; c++) Cell(line, _counts[i * (int)StageCount.Length + c]);
                 for (int m = 0; m < _markers; m++){
                     Cell(line, _markerMs[i * _markers + m]);
@@ -273,15 +333,96 @@ namespace Engine.Scripts.Diagnostics{
 
                 file.WriteLine(line);
             }
+
+            TimedRows = (cpuRows, gpuRows);
+        }
+
+        /// <summary>
+        ///     What to say about the frame timings of a trace: how many rows have them, and a warning when fewer than
+        ///     half do although Unity takes them. Some frames always miss one, but never most of them.
+        /// </summary>
+        internal static (string text, bool bad) DescribeTimings(bool taken, int rows, int cpu, int gpu){
+            if (!taken) return ("no CPU and GPU times, the player was built without frame timing stats", false);
+            string text = string.Format(Inv, "CPU time in {0} and GPU time in {1} of {2} rows", cpu, gpu, rows);
+            bool bad = rows > 0 && (cpu < 0.5f * rows || gpu < 0.5f * rows);
+            return (bad ? "WARNING: only " + text + "; do not judge the waits from this trace" : text, bad);
         }
 
         /// <summary>Per row the index of its frame timing, or -1.</summary>
         private int[] MatchTimings(){
-            double toTicks = _frameTiming ? Stopwatch.Frequency / (double)FrameTimingManager.GetCpuTimerFrequency() : 1.0;
-            long[] rows = new long[_rowCount], timings = new long[_timingCount];
-            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start;
+            ulong frequency = _frameTiming ? FrameTimingManager.GetCpuTimerFrequency() : 0;
+            // without a frequency the stamps cannot be placed; no timing is better than one in the wrong row
+            long[] rows = new long[_rowCount], timings = new long[frequency > 0 ? _timingCount : 0];
+            double toTicks = frequency > 0 ? Stopwatch.Frequency / (double)frequency : 0.0;
+            long ahead = SystemClockAhead();
+            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start + ahead;
             for (int t = 0; t < timings.Length; t++) timings[t] = (long)(_timings[t].Start * toTicks);
-            return MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+            int[] match = MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+            float[] ms = new float[rows.Length], cpu = new float[rows.Length];
+            for (int r = 0; r < rows.Length; r++){
+                ms[r] = _rows[r].Ms;
+                cpu[r] = match[r] >= 0 ? _timings[match[r]].Cpu : 0f;
+            }
+
+            if (!SitOneRowLate(ms, cpu)) return match;
+            for (int r = 0; r < match.Length; r++) match[r] = r + 1 < match.Length ? match[r + 1] : -1;
+            return match;
+        }
+
+        /// <summary>
+        ///     True when the timings' CPU times follow the row before theirs better than their own. Unity stamps a frame
+        ///     right at the start of its row, in the Editor a moment before it and in a player with a window a moment after
+        ///     it, so by the stamp alone a player's timings all come one row late.
+        /// </summary>
+        /// <param name="ms">Per row its time.</param>
+        /// <param name="cpu">Per row the CPU time of its timing, 0 without one.</param>
+        internal static bool SitOneRowLate(float[] ms, float[] cpu){
+            double own = 0.0, before = 0.0; // sums, not medians: among steady frames only the few slow ones tell
+            for (int r = 1; r < ms.Length; r++){
+                if (cpu[r] <= 0f) continue;
+                own += Math.Abs(cpu[r] - ms[r]);
+                before += Math.Abs(cpu[r] - ms[r - 1]);
+            }
+
+            return before < own;
+        }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        [DllImport("kernel32.dll")]
+        private static extern bool QueryPerformanceCounter(out long count);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool QueryPerformanceFrequency(out long perSecond);
+
+        /// <summary>The system's clock in <see cref="Stopwatch" />'s ticks, or -1.</summary>
+        internal static long SystemClock(){
+            if (!QueryPerformanceFrequency(out long perSecond) || perSecond <= 0 || !QueryPerformanceCounter(out long count)) return -1;
+            return perSecond == Stopwatch.Frequency ? count : (long)(count * (Stopwatch.Frequency / (double)perSecond));
+        }
+#endif
+
+        /// <summary>
+        ///     How many of its own ticks <see cref="Stopwatch" /> is behind the system's clock, with which Unity stamps a
+        ///     frame. On Windows Mono's Stopwatch starts at 0 with the program and the system's clock with the machine.
+        ///     Elsewhere both are taken as the same clock.
+        /// </summary>
+        internal static long SystemClockAhead(){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            long ahead = 0, shortest = long.MaxValue;
+            for (int i = 0; i < 16; i++){ // the closest pair of reads: the thread may lose its core between two
+                long before = Stopwatch.GetTimestamp();
+                long system = SystemClock();
+                if (system < 0) return 0;
+                long after = Stopwatch.GetTimestamp();
+                if (after - before >= shortest) continue;
+                shortest = after - before;
+                ahead = system - before - shortest / 2;
+            }
+
+            return ahead;
+#else
+            return 0;
+#endif
         }
 
         /// <summary>

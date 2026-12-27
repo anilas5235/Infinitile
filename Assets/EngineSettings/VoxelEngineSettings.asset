@@ -42,6 +42,7 @@ MonoBehaviour:
     partitionBuildBatchSize: 8
     colliderBatchSize: 8
     lightBatchSize: 8
+    freeWorkerThreads: 2
     referenceDrawDistance: 12
     mainThreadBudgetMs: 2
     cappedFrameSpareShare: 0.5
