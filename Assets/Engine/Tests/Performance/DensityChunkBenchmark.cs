@@ -227,11 +227,9 @@ namespace Engine.Tests.Performance{
             IReadOnlyList<int2> chunks = DensityFixture.Chunks(c);
             NativeList<int2> jobs = new(8, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkVoxelData> results = new(math.max(8, chunks.Count), Allocator.Persistent);
-            VoxelViewTable table = new(ushort.MaxValue + 1, Allocator.Persistent);
+            VoxelViewTable table = RockTable();
             NativeReference<int> closed = new(Allocator.Persistent);
             try{
-                for (int id = 1; id <= ushort.MaxValue; id++)
-                    if (id != _game.WorldGen.WaterVoxel) table.Set((ushort)id, VoxelViewTable.Blocks);
                 foreach (int2 chunk in chunks) jobs.Add(chunk);
                 new DensityChunkJob<ShippedNoiseGraphCode>{ Jobs = jobs, Results = results.AsParallelWriter(), Config = _game, Terrain = terrain }.Run(jobs.Length);
                 SampleGroup group = new($"PartitionLinks.OfChunk game config {c} ms/chunk", SampleUnit.Millisecond);
@@ -250,6 +248,54 @@ namespace Engine.Tests.Performance{
                 jobs.Dispose();
                 table.Dispose();
                 closed.Dispose();
+            }
+        }
+
+        /// <summary>Every voxel but air and water blocks the view.</summary>
+        private VoxelViewTable RockTable(){
+            VoxelViewTable table = new(ushort.MaxValue + 1, Allocator.Persistent);
+            for (int id = 1; id <= ushort.MaxValue; id++)
+                if (id != _game.WorldGen.WaterVoxel) table.Set((ushort)id, VoxelViewTable.Blocks);
+            return table;
+        }
+
+        /// <summary>
+        ///     The game's chunk job without and with the joined sides (AD-400), in turns within one run (without, with, with,
+        ///     without), so a drift of the machine hits both alike.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Links_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
+            AssertFits<ShippedNoiseGraphCode>(_shipped);
+            DensityTerrainGraph.TryCreate(_shipped, out DensityTerrainGraph terrain, out _);
+            IReadOnlyList<int2> chunks = DensityFixture.Chunks(c);
+            NativeList<int2> jobs = new(8, Allocator.Persistent);
+            NativeParallelHashMap<int2, ChunkVoxelData> results = new(math.max(8, chunks.Count), Allocator.Persistent);
+            VoxelViewTable table = RockTable();
+            try{
+                foreach (int2 chunk in chunks) jobs.Add(chunk);
+                GeneratorConfig without = _game, with = _game;
+                with.View = table;
+                SampleGroup groupWithout = new($"DensityChunkJob.Run game config, links off {c} ms/chunk", SampleUnit.Millisecond);
+                SampleGroup groupWith = new($"DensityChunkJob.Run game config, links on {c} ms/chunk", SampleUnit.Millisecond);
+                for (int i = 0; i < 2 * (WarmupCount + MeasurementCount); i++){
+                    bool links = i % 4 is 1 or 2;
+                    DensityChunkJob<ShippedNoiseGraphCode> job = new(){
+                        Jobs = jobs, Results = results.AsParallelWriter(), Config = links ? with : without, Terrain = terrain
+                    };
+                    Stopwatch watch = Stopwatch.StartNew();
+                    job.Run(jobs.Length);
+                    watch.Stop();
+                    foreach (KeyValue<int2, ChunkVoxelData> kv in results) Assert.AreEqual(links, kv.Value.Links.IsCreated);
+                    DisposeChunks(results);
+                    if (i >= 2 * WarmupCount) Measure.Custom(links ? groupWith : groupWithout, watch.Elapsed.TotalMilliseconds / jobs.Length);
+                }
+            }
+            finally{
+                DisposeChunks(results);
+                results.Dispose();
+                jobs.Dispose();
+                table.Dispose();
             }
         }
 
