@@ -271,6 +271,19 @@ namespace Engine.Tests.EditMode{
                 return ((p.x - Lo.x) * Size + p.z - Lo.z) * Rows + p.y - Lo.y;
             }
 
+            /// <summary>The index of the voxel beside <paramref name="i" /> on <paramref name="side" /> of <see cref="Sides" />; -1 outside the block.</summary>
+            public int Beside(int i, int side){
+                int column = i / Rows;
+                return side switch{
+                    0 => column / Size < Size - 1 ? i + Size * Rows : -1,
+                    1 => column / Size > 0 ? i - Size * Rows : -1,
+                    2 => column % Size < Size - 1 ? i + Rows : -1,
+                    3 => column % Size > 0 ? i - Rows : -1,
+                    4 => i % Rows < Rows - 1 ? i + 1 : -1,
+                    _ => i % Rows > 0 ? i - 1 : -1
+                };
+            }
+
             public bool Has(int3 p){
                 return math.all(p >= Lo) && p.x < Lo.x + Size && p.z < Lo.z + Size && p.y < Lo.y + Rows;
             }
@@ -318,36 +331,44 @@ namespace Engine.Tests.EditMode{
 
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, 1, 0), new(0, -1, 0) };
 
+        /// <summary>The voxels of the block that are the highlight's by its shape, without those on the block's outside; column by column from the lowest up.</summary>
+        private static List<int3> Shape(in HighlightShapes.Space space, Block b){
+            List<int3> shape = new();
+            for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
+            for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++){
+                if (!space.At(x, z, out HighlightShapes.Column c)) continue;
+                for (int y = math.max(b.Lo.y + 1, c.Low); y <= math.min(b.Lo.y + b.Rows - 2, c.High); y++)
+                    if (space.Takes(c, y))
+                        shape.Add(new int3(x, y, z));
+            }
+
+            return shape;
+        }
+
         /// <summary>
         ///     The voxels through which a highlight opens to the surface: its own open voxels beside the air or the sea over the
         ///     ground, and voxels of its shape under too little rock that are open only because of it.
         /// </summary>
-        private int Holes(in WorldGenConfig cfg, in Feature f, Block b, out string where){
-            HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+        private int Holes(in WorldGenConfig cfg, in Feature f, Block b, List<int3> shape, out string where){
             Block without = null;
             int holes = 0, sideways = 0;
             where = "";
-            for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
-            for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++){
-                if (!space.At(x, z, out HighlightShapes.Column c)) continue;
-                int top = b.Top[(x - b.Lo.x) * b.Size + z - b.Lo.z];
-                for (int y = math.max(b.Lo.y + 1, c.Low); y <= math.min(b.Lo.y + b.Rows - 2, c.High); y++){
-                    int3 p = new(x, y, z);
-                    int i = b.Index(p);
-                    if (b.Solid[i] is 0 or 1 || !space.Takes(c, y)) continue;
-                    string how = null;
-                    if (y > top - HighlightShapes.ColumnRoof){
-                        without ??= Build(Without(cfg), f);
-                        if (without.Solid[i] == 1) how = $"{top - y} under the ground";
-                    }
-                    else
-                        foreach (int3 d in Sides)
-                            if (how == null && b.Solid[b.Index(p + d)] == 0){
-                                how = $"open toward {d}";
-                                if (d.y == 0) sideways++;
-                            }
-                    if (how != null && holes++ < 3) where += $"{p} {how}; ";
+            foreach (int3 p in shape){
+                int i = b.Index(p);
+                if (b.Solid[i] is 0 or 1) continue;
+                int top = b.Top[(p.x - b.Lo.x) * b.Size + p.z - b.Lo.z];
+                string how = null;
+                if (p.y > top - HighlightShapes.ColumnRoof){
+                    without ??= Build(Without(cfg), f);
+                    if (without.Solid[i] == 1) how = $"{top - p.y} under the ground";
                 }
+                else
+                    for (int d = 0; d < Sides.Length; d++)
+                        if (how == null && b.Solid[b.Beside(i, d)] == 0){
+                            how = $"open toward {Sides[d]}";
+                            if (Sides[d].y == 0) sideways++;
+                        }
+                if (how != null && holes++ < 3) where += $"{p} {how}; ";
             }
 
             if (holes > 0) where += $"{sideways} of them sideways";
@@ -368,9 +389,13 @@ namespace Engine.Tests.EditMode{
         /// <summary>Whether two free blocks over each other lead from the far end of the tube into the room.</summary>
         private static bool WayIn(in HighlightShapes.Space space, Block b){
             Queue<int3> queue = new();
-            HashSet<int3> seen = new();
-            bool Free(int3 p){
-                return b.Has(p) && b.Has(p + new int3(0, 1, 0)) && b.Voxels[b.Index(p)] == 0 && b.Voxels[b.Index(p + new int3(0, 1, 0))] == 0;
+            bool[] seen = new bool[b.Voxels.Length];
+            // Marks the voxel, so that the shape is asked once about each.
+            bool FreeAndNew(int3 p){
+                if (!b.Has(p) || p.y + 1 >= b.Lo.y + b.Rows) return false;
+                int i = b.Index(p);
+                if (seen[i] || b.Voxels[i] != 0 || b.Voxels[i + 1] != 0) return false;
+                return seen[i] = true;
             }
 
             for (int x = b.Lo.x; x < b.Lo.x + b.Size; x++)
@@ -379,7 +404,7 @@ namespace Engine.Tests.EditMode{
                 if (along < space.TubeLength - 3f || !space.At(x, z, out HighlightShapes.Column c) || !c.Tube) continue;
                 for (int y = c.Low; y <= c.High; y++){
                     int3 p = new(x, y, z);
-                    if (space.Takes(c, y) && Free(p) && seen.Add(p)) queue.Enqueue(p);
+                    if (space.Takes(c, y) && FreeAndNew(p)) queue.Enqueue(p);
                 }
             }
 
@@ -388,7 +413,7 @@ namespace Engine.Tests.EditMode{
                 if (space.At(q.x, q.z, out HighlightShapes.Column c) && c.Room && !c.Tube) return true;
                 foreach (int3 d in Sides){
                     int3 n = q + d;
-                    if (space.At(n.x, n.z, out c) && space.Takes(c, n.y) && Free(n) && seen.Add(n)) queue.Enqueue(n);
+                    if (FreeAndNew(n) && space.At(n.x, n.z, out c) && space.Takes(c, n.y)) queue.Enqueue(n);
                 }
             }
 
@@ -433,7 +458,7 @@ namespace Engine.Tests.EditMode{
             List<string> bad = new();
             foreach ((float rock, uint seed, Feature f) in tight.OrderBy(t => t.rock).GroupBy(t => t.f.BaseY > _configs[t.seed].WaterLevel + 10).SelectMany(g => g.Take(g.Key ? 9 : 3))){
                 Block b = Build(_configs[seed], f);
-                int holes = Holes(_configs[seed], f, b, out string where);
+                int holes = Holes(_configs[seed], f, b, Shape(HighlightShapes.Space.Of(f), b), out string where);
                 TestContext.WriteLine($"{At(seed, f)}: about {rock:0} blocks of rock, {holes} openings {where}");
                 if (holes > 0) bad.Add($"{At(seed, f)}: {holes} openings to the surface: {where}");
             }
@@ -707,46 +732,45 @@ namespace Engine.Tests.EditMode{
                 Block b = Build(cfg, f);
                 HighlightShapes.Space space = HighlightShapes.Space.Of(f);
                 ushort water = cfg.WaterVoxel, lava = cfg.Caves.LavaVoxel;
-                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, pools = 0, leaks = 0, roof = int.MaxValue, holes = Holes(cfg, f, b, out string hole);
+                List<int3> shape = Shape(space, b);
+                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, pools = 0, leaks = 0, roof = int.MaxValue, holes = Holes(cfg, f, b, shape, out string hole);
                 string leak = "";
-                HashSet<int3> seen = new();
-                Queue<int3> queue = new();
+                bool[] seen = new bool[b.Voxels.Length];
+                bool any = false;
+                Queue<int> queue = new();
                 bool[] mine = new bool[b.Voxels.Length];
                 Dictionary<ushort, int> held = new();
-                for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
-                for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++){
-                    if (!space.At(x, z, out HighlightShapes.Column c)) continue;
-                    int top = b.Top[(x - b.Lo.x) * b.Size + z - b.Lo.z];
-                    for (int y = math.max(b.Lo.y + 1, c.Low); y <= math.min(b.Lo.y + b.Rows - 2, c.High); y++){
-                        if (!space.Takes(c, y) || y > top - HighlightShapes.ColumnRoof || y <= CavePass.FloorY) continue;
-                        int3 p = new(x, y, z);
-                        int i = b.Index(p);
-                        mine[i] = true;
-                        own++;
-                        roof = math.min(roof, top - y);
-                        ushort v = b.Voxels[i];
-                        if (v != 0 && v != water && v != lava) held[v] = held.GetValueOrDefault(v) + 1;
-                        if (b.Solid[i] == 1){
-                            rock++;
-                            continue;
-                        }
+                foreach (int3 p in shape){
+                    int i = b.Index(p), top = b.Top[(p.x - b.Lo.x) * b.Size + p.z - b.Lo.z];
+                    if (p.y > top - HighlightShapes.ColumnRoof || p.y <= CavePass.FloorY) continue;
+                    mine[i] = true;
+                    own++;
+                    roof = math.min(roof, top - p.y);
+                    ushort v = b.Voxels[i];
+                    if (v != 0 && v != water && v != lava) held[v] = held.GetValueOrDefault(v) + 1;
+                    if (b.Solid[i] == 1){
+                        rock++;
+                        continue;
+                    }
 
-                        if (v == water) wet++;
-                        else if (v == lava) hot++;
-                        else{
-                            air++;
-                            if (b.Voxels[b.Index(p - new int3(0, 1, 0))] == water && !mine[b.Index(p - new int3(0, 1, 0))]) pools++;
-                            if (seen.Count == 0 && seen.Add(p)) queue.Enqueue(p);
+                    if (v == water) wet++;
+                    else if (v == lava) hot++;
+                    else{
+                        air++;
+                        if (b.Voxels[i - 1] == water && !mine[i - 1]) pools++;
+                        if (!any){
+                            any = seen[i] = true;
+                            queue.Enqueue(i);
                         }
+                    }
 
-                        for (int d = 0; d < 6; d++){
-                            ushort o = b.Voxels[b.Index(p + Sides[d])];
-                            // Fluid beside or over air, seen from either side.
-                            bool out1 = (v == water || v == lava) && o == 0 && d != 4, in1 = v == 0 && (o == water || o == lava) && d != 5;
-                            if (!out1 && !in1) continue;
-                            leaks++;
-                            if (leaks <= 4) leak += $" {_ids.Name(v)} at {p} by {_ids.Name(o)} (side {d});";
-                        }
+                    for (int d = 0; d < 6; d++){
+                        ushort o = b.Voxels[b.Beside(i, d)];
+                        // Fluid beside or over air, seen from either side.
+                        bool out1 = (v == water || v == lava) && o == 0 && d != 4, in1 = v == 0 && (o == water || o == lava) && d != 5;
+                        if (!out1 && !in1) continue;
+                        leaks++;
+                        if (leaks <= 4) leak += $" {_ids.Name(v)} at {p} by {_ids.Name(o)} (side {d});";
                     }
                 }
 
@@ -755,13 +779,13 @@ namespace Engine.Tests.EditMode{
                 // Everything the highlight opens to.
                 int beyond = 0;
                 while (queue.Count > 0 && beyond < 4000){
-                    int3 q = queue.Dequeue();
-                    if (!mine[b.Index(q)]) beyond++;
-                    foreach (int3 d in Sides){
-                        int3 n = q + d;
-                        if (!b.Has(n)) continue;
-                        int i = b.Index(n);
-                        if (b.Solid[i] != 1 && b.Voxels[i] != water && b.Voxels[i] != lava && seen.Add(n)) queue.Enqueue(n);
+                    int q = queue.Dequeue();
+                    if (!mine[q]) beyond++;
+                    for (int d = 0; d < Sides.Length; d++){
+                        int i = b.Beside(q, d);
+                        if (i < 0 || seen[i] || b.Solid[i] == 1 || b.Voxels[i] == water || b.Voxels[i] == lava) continue;
+                        seen[i] = true;
+                        queue.Enqueue(i);
                     }
                 }
 

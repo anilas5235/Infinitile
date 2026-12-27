@@ -213,18 +213,21 @@ namespace Engine.Tests.EditMode{
             return default;
         }
 
-        private List<(uint seed, Feature f)> _flowShields;
+        private readonly Dictionary<uint, (uint seed, Feature f)[]> _flowShields = new();
 
-        /// <summary>Active shields with a lava flow, at most one per seed; they are rare, so in a wider square than the other tests'.</summary>
-        private List<(uint seed, Feature f)> FlowShields(){
+        /// <summary>
+        ///     Active shields with a lava flow, at most one per seed; they are rare, so in a wider square than the other tests'. The
+        ///     search takes a second per seed: it runs when that seed is asked for.
+        /// </summary>
+        private IEnumerable<(uint seed, Feature f)> FlowShields(){
             const int wide = 32768;
-            return _flowShields ??= BiomeWorldReport.Seeds.SelectMany(seed => Enumerable.Range(0, 4)
+            return BiomeWorldReport.Seeds.SelectMany(seed => _flowShields.TryGetValue(seed, out (uint, Feature)[] known) ? known : _flowShields[seed] = Enumerable.Range(0, 4)
                 .SelectMany(q => {
                     int2 lo = new(q % 2 == 0 ? -wide : 0, q / 2 == 0 ? -wide : 0), hi = lo + wide - 1;
                     return FeatureList.Find(_graph, _configs[seed], lo, hi).Where(f => math.all(f.Centre >= lo) && math.all(f.Centre <= hi));
                 })
                 .Where(f => f.Type == _hotspot && f.ShapeRadius > 0 && f.Fluid == (byte)LocalFluidKind.Lava && IslandShapes.HasFlow(f))
-                .OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1).Select(f => (seed, f))).ToList();
+                .OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1).Select(f => (seed, f)).ToArray());
         }
 
         /// <summary>
@@ -233,7 +236,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void ShieldFlow_RunsOutOfItsLake(){
-            Assert.Greater(FlowShields().Count, 1, "shields with a flow");
+            Assert.Greater(FlowShields().Count(), 1, "shields with a flow");
             foreach ((uint seed, Feature f) in FlowShields()){
                 WorldGenConfig cfg = _configs[seed];
                 ushort lava = cfg.Caves.LavaVoxel;
@@ -565,15 +568,20 @@ namespace Engine.Tests.EditMode{
                 places.Add(("flow at the coast", way * f.ShapeRadius));
             }
 
+            int2[] shifts ={ new(16, 0), new(-16, 0), new(0, 16), new(0, -16), new(16, 16) };
+            int2 Origin(float2 offset) => ((int2)math.round((float2)f.Centre + offset) & ~3) - N / 2;
+            using ProbeMap chunks = Probes.Map(_graph, cfg, places.SelectMany(p => shifts.Prepend(int2.zero).Select(shift => Origin(p.Item2) + shift)));
             foreach ((string what, float2 offset) in places){
-                int2 at = ((int2)math.round((float2)f.Centre + offset) & ~3) - N / 2;
-                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
-                foreach (int2 shift in new[]{ new int2(16, 0), new int2(-16, 0), new int2(0, 16), new int2(0, -16), new int2(16, 16) }){
-                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, at + shift);
+                int2 at = Origin(offset);
+                DensityProbeResult a = chunks[at];
+                foreach (int2 shift in shifts){
+                    DensityProbeResult b = chunks[at + shift];
                     int2 from = math.max(0, shift), to = math.min(N, N + shift);
                     for (int x = from.x; x < to.x; x++)
                     for (int z = from.y; z < to.y; z++)
                     for (int y = 0; y < H; y++){
+                        int ca = x * N + z, cb = (x - shift.x) * N + z - shift.y;
+                        if (y == 0 && Probes.SameSolid(a, ca, b, cb) && Probes.SameVoxels(a, ca, b, cb)) break;
                         int ia = (x * N + z) * H + y, ib = ((x - shift.x) * N + z - shift.y) * H + y;
                         if (a.Solid[ia] == b.Solid[ib] && (a.Voxels[ia] == b.Voxels[ib] || x < from.x + 2 || z < from.y + 2 || x >= to.x - 2 || z >= to.y - 2)) continue;
                         differ.Add($"seed {seed} {Name(f)}, {what}, shift {shift}: ({at.x + x}, {y}, {at.y + z}) class {a.Solid[ia]} {_ids.Name(a.Voxels[ia])} from {at}, " +
