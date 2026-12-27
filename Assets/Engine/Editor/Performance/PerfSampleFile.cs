@@ -1,0 +1,71 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Engine.Editor.Performance{
+    // The field names are the names in the JSON file.
+    [Serializable]
+    public struct PerfChunk{
+        public int x, z;
+    }
+
+    [Serializable]
+    public struct PerfCount{
+        public string name;
+        public long count;
+    }
+
+    /// <summary>The chunks the suite took for one row, and what they hold.</summary>
+    [Serializable]
+    public sealed class PerfSample{
+        public string row;
+        public PerfChunk[] chunks;
+
+        /// <summary>The <see cref="PerfFacts" /> of all chunks together.</summary>
+        public PerfCount[] content;
+
+        /// <summary>What a pinned list's chunks no longer hold; empty for chunks the sampler found.</summary>
+        public string[] lost;
+
+        /// <summary>Where a player looks at the row's place: a free block over its ground.</summary>
+        public Vector3Int place;
+
+        public bool underground, visible;
+
+        public long Count(string fact) => content.FirstOrDefault(c => c.name == fact).count;
+    }
+
+    /// <summary>
+    ///     The chunks of a suite run as a file. Two versions of the generator are only comparable on the same chunks, so a run can
+    ///     take those of an earlier one (<see cref="PinnedPath" />); the player's tour visits the same places.
+    /// </summary>
+    [Serializable]
+    public sealed class PerfSampleFile{
+        /// <summary>The list every run writes, and the list a run takes its chunks from when it is there.</summary>
+        public const string WrittenPath = "Temp/perf-samples.json", PinnedPath = "Temp/perf-samples-pinned.json";
+
+        public uint seed = PerfWorld.Seed;
+        public PerfSample[] samples = Array.Empty<PerfSample>();
+
+        public PerfSample Of(string row) => samples.FirstOrDefault(s => s.row == row);
+
+        /// <summary>Puts <paramref name="sample" /> in, in place of an older one of its row.</summary>
+        public void Set(PerfSample sample){
+            samples = samples.Where(s => s.row != sample.row).Append(sample).ToArray();
+        }
+
+        public static PerfSampleFile Parse(string json){
+            PerfSampleFile file = JsonUtility.FromJson<PerfSampleFile>(json);
+            if (file?.samples == null || file.samples.Any(s => string.IsNullOrEmpty(s.row) || s.chunks == null || s.chunks.Length == 0)) throw new FormatException("not a sample list");
+            if (file.seed != PerfWorld.Seed) throw new FormatException($"the sample list is for seed {file.seed}, the suite runs on {PerfWorld.Seed}");
+            return file;
+        }
+
+        /// <summary>The list at <paramref name="path" />, null when there is none.</summary>
+        public static PerfSampleFile Read(string path) => File.Exists(path) ? Parse(File.ReadAllText(path)) : null;
+
+        public string ToJson() => JsonUtility.ToJson(this, true);
+        public void Write(string path) => File.WriteAllText(path, ToJson());
+    }
+}
