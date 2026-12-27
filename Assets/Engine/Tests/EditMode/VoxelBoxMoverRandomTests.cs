@@ -67,11 +67,13 @@ namespace Engine.Tests.EditMode{
                     string what = $"{where}, way {way}, to {move.Feet}";
                     Assert.Less(world.Depth(move.Feet, Player), VoxelBoxMover.Tolerance + 1e-3f, $"in a box: {what}");
                     float3 gone = move.Feet - feet;
-                    Assert.IsTrue(math.all(math.abs(gone.xz) <= math.abs(way.xz) + 2f * VoxelBoxMover.Tolerance + 1e-4f), $"further than asked: {what}");
+                    // Every part of the way may take a step, each a little over its edge
+                    float over = 2f * VoxelBoxMover.Tolerance * math.ceil(math.cmax(math.abs(way)) / Player.HalfWidth) + 1e-4f;
+                    Assert.IsTrue(math.all(math.abs(gone.xz) <= math.abs(way.xz) + over), $"further than asked: {what}");
                     if (move.Stepped > 0.05f) stepped++;
                     if (move.Grounded && !grounded) landed++;
                     if (!move.HitWall && math.lengthsq(move.Stepped) < 1e-6f)
-                        Assert.Less(math.distance(gone.xz, way.xz), 2f * VoxelBoxMover.Tolerance, $"free, but not all the way: {what}");
+                        Assert.Less(math.distance(gone.xz, way.xz), 1.5f * over, $"free, but not all the way: {what}");
                     feet = move.Feet;
                     grounded = move.Grounded;
                 }

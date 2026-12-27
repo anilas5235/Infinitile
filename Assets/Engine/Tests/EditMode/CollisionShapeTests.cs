@@ -22,7 +22,6 @@ namespace Engine.Tests.EditMode{
     ///     no box larger than what is drawn, and a player set anywhere into a geode of the shipped world can move.
     /// </summary>
     [Category("AreaPlayer")]
-    [Category(TestTiers.Smoke)]
     public class CollisionShapeTests{
         private static readonly string[] Columns = { "PointedDripstone", "PointedBasalt", "Icicle" };
         private static readonly string[] Pieces = { "", "Base", "Frustum", "Tip" };
@@ -81,6 +80,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [Category(TestTiers.Smoke)]
         public void EveryId_HasTheShapeOfItsKind(){
             NativeArray<Voxel.VoxelDef> defs = _registry.GetVoxelGenData().VoxelRenderDefs;
             int none = 0, full = 0, floor = 0, others = 0;
@@ -117,6 +117,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [Category(TestTiers.Smoke)]
         public void Slabs_BothHalves(){
             int slabs = 0;
             for (ushort id = 1; id < _registry.BaseCount; id++){
@@ -131,6 +132,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Stairs in every turn: a half block and a quarter on the side the drawn stair has it.</summary>
         [Test]
+        [Category(TestTiers.Smoke)]
         public void Stairs_AreTheirTwoParts_InEveryTurn(){
             int stairs = 0;
             for (int i = 1; i < _registry.CollisionShapes.Count; i++){
@@ -153,6 +155,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The box of a cluster sits on the face it grows from, whichever that is.</summary>
         [Test]
+        [Category(TestTiers.Smoke)]
         public void Clusters_SitOnTheirFloorWallOrCeiling(){
             foreach (string name in Clusters){
                 ushort dry = Id(name);
@@ -177,6 +180,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [Category(TestTiers.Smoke)]
         public void Columns_AreOneSmoothPost(){
             foreach (string column in Columns){
                 CollisionBox middle = Boxes(Id(column)).Single();
@@ -196,6 +200,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [Category(TestTiers.Smoke)]
         public void LooseStonesCoralsAndPlants_StopNobody(){
             foreach (string name in new[]{ "Rock", "RockMossy", "CoralBranchBlue", "CoralFanPink", "TubeSponge", "SeaPickle4", "MushroomRed", "GrassF", "Reeds", "Torch", "Kelp", "Water", "Lava" })
                 Assert.IsEmpty(Boxes(Id(name)), name);
@@ -217,41 +222,53 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Two geodes of the shipped world (seed 1337). From every block of their hollows the player is set down as after
-        ///     a teleport: it ends in free room. From every such place it can walk or jump away.
+        ///     a teleport: it ends in free room. No crystal holds it there: from every such place it can walk or jump away,
+        ///     or could not without the crystals either (a narrow crack in the rock).
         /// </summary>
         [TestCase(0, 18, "std:CitrineCluster")]
         [TestCase(11, 49, "std:CelestineCluster")]
         public void InAGeode_NobodyGetsStuck(int chunkX, int chunkZ, string cluster){
-            Voxels world = Generate(new int2(chunkX, chunkZ), out HashSet<int3> hollow, cluster);
+            Voxels world = Generate(new int2(chunkX, chunkZ), out HashSet<int3> hollow, out HashSet<ushort> clusters, cluster);
+            Voxels bare = world;
+            bare.Ids = world.Ids.Select(id => clusters.Contains(id) ? (ushort)0 : id).ToArray();
             CollisionShapes shapes = _registry.CollisionShapes;
             BodyBox body = BodyWorld.Player;
             HashSet<int3> places = new();
-            int stuck = 0, outside = 0;
+            int stuck = 0, cracks = 0, outside = 0;
             string first = "";
             foreach (int3 cell in hollow){
                 Assert.IsTrue(VoxelBoxMover.TryFindGround(ref world, shapes, cell + new float3(0.5f, 0f, 0.5f), body, out float3 ground), $"no ground from {cell}");
                 Assert.IsTrue(VoxelBoxMover.IsFree(ref world, shapes, ground, body), $"no free room from {cell}");
                 if (!places.Add((int3)math.round(ground * 16f))) continue;
                 if (!hollow.Contains((int3)math.floor(ground + new float3(0f, 0.01f, 0f)))) outside++;
-                float furthest = 0f;
-                for (int d = 0; d < 8 && furthest < 1f; d++){
-                    math.sincos(d * math.PI / 4f, out float z, out float x);
-                    BodyWalk walk = new(){ Grounded = true };
-                    float3 feet = ground;
-                    for (int frame = 0; frame < 60; frame++){
-                        feet = walk.Walk(ref world, shapes, feet, new float2(x, z) * 6f, true, 1.25f, -25f, 1f / 60f, body).Feet;
-                        furthest = math.max(furthest, math.distance(feet.xz, ground.xz));
-                    }
+                if (CanLeave(ref world, ground)) continue;
+                if (!CanLeave(ref bare, ground)){
+                    cracks++;
+                    continue;
                 }
 
-                if (furthest >= 1f) continue;
                 stuck++;
-                if (stuck <= 5) first += $" {ground} ({furthest:F2})";
+                if (stuck <= 5) first += $" {ground}";
             }
 
-            TestContext.WriteLine($"{hollow.Count} blocks of hollow, {places.Count} places to stand, {outside} of them outside the hollow, {stuck} without a way:{first}");
+            TestContext.WriteLine($"{hollow.Count} blocks of hollow, {places.Count} places to stand, {outside} of them outside the hollow, {cracks} in cracks of the rock, {stuck} held by crystals:{first}");
             Assert.Greater(places.Count, 20);
-            Assert.AreEqual(0, stuck, $"places one cannot leave:{first}");
+            Assert.AreEqual(0, stuck, $"places the crystals hold one in:{first}");
+        }
+
+        // Whether a player gets a block away in one of eight directions, jumping, within a second
+        private bool CanLeave(ref Voxels world, float3 start){
+            for (int d = 0; d < 8; d++){
+                math.sincos(d * math.PI / 4f, out float z, out float x);
+                BodyWalk walk = new(){ Grounded = true };
+                float3 feet = start;
+                for (int frame = 0; frame < 60; frame++){
+                    feet = walk.Walk(ref world, _registry.CollisionShapes, feet, new float2(x, z) * 6f, true, 1.25f, -25f, 1f / 60f, BodyWorld.Player).Feet;
+                    if (math.distance(feet.xz, start.xz) >= 1f) return true;
+                }
+            }
+
+            return false;
         }
 
         // The registry's id for a name of the generator tests' own id table: std:Name, then #layers or ~liquid, then @orientation
@@ -275,7 +292,7 @@ namespace Engine.Tests.EditMode{
         ///     Three by three chunks with real ids, and the open voxels around the clusters of <paramref name="cluster" />
         ///     (the hollow): what is reached from a cluster through air and clusters, up to 16 blocks from it.
         /// </summary>
-        private Voxels Generate(int2 middle, out HashSet<int3> hollow, string cluster){
+        private Voxels Generate(int2 middle, out HashSet<int3> hollow, out HashSet<ushort> clusters, string cluster){
             const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
             GraphCompileResult compile = ShippedNoiseGraph.Compile();
             Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
@@ -288,7 +305,7 @@ namespace Engine.Tests.EditMode{
             Voxels world = new(){ Origin = new int3((middle.x - 1) * n, 0, (middle.y - 1) * n), Size = new int3(3 * n, h, 3 * n) };
             world.Ids = new ushort[9 * n * n * h];
             Dictionary<ushort, ushort> real = new(){ [0] = 0 };
-            HashSet<ushort> clusters = new();
+            clusters = new HashSet<ushort>();
             List<int3> found = new();
             try{
                 for (int cx = 0; cx < 3; cx++)
