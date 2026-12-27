@@ -362,6 +362,14 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public byte AnyRaised;
 
+        /// <summary>
+        ///     The chunk's pond or dry pan (<see cref="Engine.Scripts.WorldGen.Geology.Ponds" />): how many blocks deep it is per column,
+        ///     0 outside it; valid only with <see cref="AnyPond" /> 1.
+        /// </summary>
+        public byte* PondDepth;
+
+        public byte AnyPond;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -441,6 +449,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 LavaFlows = (Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxFlows * sizeof(Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 Raised = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                PondDepth = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 FaultDistance = Floats(DensityLayout.Columns, allocator),
@@ -550,6 +559,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(LavaFlows, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(Raised, _allocator);
+            UnsafeUtility.Free(PondDepth, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);
             UnsafeUtility.Free(FaultDistance, _allocator);
