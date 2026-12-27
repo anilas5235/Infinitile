@@ -480,9 +480,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     P6b (§10.10, AD-70, AD-82): the strata rules over the host voxels of every column, between the deep slate and
         ///     the large veins. Per chunk the rules that cannot hold are dropped (blend biomes, provinces); per column each
         ///     rule gives a y interval (or a repeat), and the first rule that covers a voxel and accepts its host writes it.
-        ///     Strata stay at y ≥ DeepSlateFull; the rock-only default host gives the deep slate's hashed fade (AD-88). A
+        ///     Strata stay at y ≥ DeepSlateFull; the rock-only default host keeps the deep slate's border (AD-88). A
         ///     rule that writes the deep slate's host (the Badlands' Stone under the terracotta) is the basement: it reaches
-        ///     down to the bottom and takes the deep slate's gradient there, as PlaceDeepSlate would have given it.
+        ///     down to the bottom and becomes deep slate below the same border, as PlaceDeepSlate would have given it.
         ///     The bodies of the chunk's features go first (§10.10), so the rules wrap around them and the datum bends
         ///     up near a salt dome; the ribbons go last and cut through every layer and body.
         ///     Needs P1g and the blend: the caller runs it only with a layout and the geology outputs.
@@ -571,10 +571,12 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             NativeArray<byte> hostClass = cfg.Caves.HostClass;
             int floor = cfg.Caves.DeepSlateTop > 0 ? cfg.Caves.DeepSlateFull : 0;
-            Slate slate = new(){
-                Host = cfg.Caves.DeepSlateVoxel != 0 ? cfg.Caves.DeepSlateHost : (ushort)0, Voxel = cfg.Caves.DeepSlateVoxel, Top = cfg.Caves.DeepSlateTop,
-                Full = cfg.Caves.DeepSlateFull, Span = math.max(1, cfg.Caves.DeepSlateTop - cfg.Caves.DeepSlateFull), Seed = cfg.Seed
-            };
+            // The deep slate layer as the basement rules need it (host 0: none).
+            ushort slateHost = cfg.Caves.DeepSlateVoxel != 0 ? cfg.Caves.DeepSlateHost : (ushort)0, slate = cfg.Caves.DeepSlateVoxel;
+            bool anyBasement = false;
+            for (int k = 0; k < count; k++) anyBasement |= slateHost != 0 && s.Rules[active[k]].Voxel == slateHost;
+            int* slateHeights = stackalloc int[DensityLayout.Columns];
+            if (anyBasement) DeepSlateBorder.Heights(slateHeights, origin, cfg.Caves.DeepSlateFull, cfg.Caves.DeepSlateTop, cfg.Seed);
             uint* written = stackalloc uint[(h + 31) / 32];
             for (int x = 0; x < n; x++)
             for (int z = 0; z < n; z++){
@@ -615,7 +617,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     float reference = d.Reference == StrataReference.Surface ? top : d.Reference == StrataReference.Datum ? datum : 0f;
                     float rTop = reference + d.Top + (d.Tilt > 0f ? d.Tilt * At(rn + 2 * LatticePoints, x, z) : 0f);
                     float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f) * lensFade;
-                    bool basement = slate.Host != 0 && d.Voxel == slate.Host;
+                    bool basement = slateHost != 0 && d.Voxel == slateHost;
+                    int slateTo = basement ? slateHeights[c] : -1;
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
                     // The unconformity: the old layers end at the cut, the young cover starts right above it.
@@ -628,7 +631,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     lo = math.max(lo, 0);
                     if (lo > hi) continue;
                     if (d.Period == 0){
-                        Write(voxels, column, math.max(lo, (int)math.floor(rTop - thick) + 1), hi, d, s.Hosts, hostClass, written, basement, slate, origin + new int2(x, z));
+                        Write(voxels, column, math.max(lo, (int)math.floor(rTop - thick) + 1), hi, d, s.Hosts, hostClass, written, slate, slateTo);
                         continue;
                     }
 
@@ -648,7 +651,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         }
 
                         Write(voxels, column, math.max(lo, (int)math.floor(bandTop - bandThick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
-                            written, basement, slate, origin + new int2(x, z));
+                            written, slate, slateTo);
                     }
                 }
 
@@ -889,29 +892,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             k = default;
         }
 
-        /// <summary>The deep slate layer as P6b's basement rules need it (<see cref="CaveConfig.DeepSlateHost" />; Host 0: none).</summary>
-        private struct Slate{
-            public ushort Host, Voxel;
-            public int Top, Full;
-            public float Span;
-            public uint Seed;
-        }
-
         /// <summary>
         ///     The rule's voxel over its hosts at y in [<paramref name="lo" />, <paramref name="hi" />] not yet written by an
-        ///     earlier rule; a basement rule writes the deep slate where PlaceDeepSlate would have (same hash, AD-88).
+        ///     earlier rule; a basement rule writes the deep slate up to <paramref name="slateTo" />, where PlaceDeepSlate would
+        ///     have (the same border, AD-88), any other rule passes −1.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Write(NativeArray<ushort> voxels, int column, int lo, int hi, in StrataRuleDef d, in NativeArray<ushort> hosts,
-            in NativeArray<byte> hostClass, uint* written, bool basement, in Slate slate, int2 world){
+            in NativeArray<byte> hostClass, uint* written, ushort slate, int slateTo){
             for (int y = lo; y <= hi; y++){
                 if ((written[y >> 5] & (1u << (y & 31))) != 0) continue;
                 if (!Hosts(voxels[column + y], d, hosts, hostClass)) continue;
-                ushort v = d.Voxel;
-                if (basement && y < slate.Top &&
-                    (y <= slate.Full || Hash.Hash01(world.x, y, world.y, slate.Seed, HashSalts.DeepSlate) < (slate.Top - y) / slate.Span))
-                    v = slate.Voxel;
-                voxels[column + y] = v;
+                voxels[column + y] = y <= slateTo ? slate : d.Voxel;
                 written[y >> 5] |= 1u << (y & 31);
             }
         }
@@ -927,7 +919,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return true;
         }
 
-        /// <summary>The rule's explicit hosts, or the rock class (never the deep rock, so the deep slate keeps its fade).</summary>
+        /// <summary>The rule's explicit hosts, or the rock class (never the deep rock, so the deep slate keeps its border).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Hosts(ushort v, in StrataRuleDef d, in NativeArray<ushort> hosts, in NativeArray<byte> hostClass){
             if (v == 0) return false;

@@ -6,6 +6,7 @@ using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -51,6 +52,21 @@ namespace Engine.Tests.EditMode{
                     foreach (DensityProbeResult p in made) p.Dispose();
                 }
             }
+        }
+
+        /// <summary>
+        ///     Whether column <paramref name="ca" /> of <paramref name="a" /> holds the same voxels as column <paramref name="cb" /> of
+        ///     <paramref name="b" />, up to before <paramref name="height" />: a test that looks for differences skips such a column.
+        /// </summary>
+        public static unsafe bool SameVoxels(DensityProbeResult a, int ca, DensityProbeResult b, int cb, int height = DensityLayout.Height){
+            return UnsafeUtility.MemCmp((ushort*)a.Voxels.GetUnsafeReadOnlyPtr() + ca * DensityLayout.Height, (ushort*)b.Voxels.GetUnsafeReadOnlyPtr() + cb * DensityLayout.Height,
+                height * sizeof(ushort)) == 0;
+        }
+
+        /// <summary><see cref="SameVoxels" /> for the terrain classes of a whole column.</summary>
+        public static unsafe bool SameSolid(DensityProbeResult a, int ca, DensityProbeResult b, int cb){
+            return UnsafeUtility.MemCmp((byte*)a.Solid.GetUnsafeReadOnlyPtr() + ca * DensityLayout.Height, (byte*)b.Solid.GetUnsafeReadOnlyPtr() + cb * DensityLayout.Height,
+                DensityLayout.Height) == 0;
         }
 
         /// <summary>The chunks at <paramref name="origins" /> by origin, all held at once.</summary>

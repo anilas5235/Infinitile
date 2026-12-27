@@ -15,7 +15,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestAreas.Body)]
     public class BodyEdgeCaseTests{
-        private const float Walk = 6f, Sprint = 9f, Jump = 1.25f, Gravity = -25f;
+        private const float Walk = 6f, Sprint = 9f, Sneak = 2f, Jump = 1.25f, Gravity = -25f;
         private const int Apart = 32;
 
         /// <summary>What a body is asked to do in a frame; the direction in degrees, 0 to +z and 90 to +x.</summary>
@@ -29,6 +29,7 @@ namespace Engine.Tests.EditMode{
             private readonly int _z;
             public readonly string Name;
             public bool Flies;
+            public bool Sneaks; // low, and held at edges
             public Func<float, Keys> Keys; // by the time since the start
             public float Seconds = 3f;
             public Func<Lane, string> End; // what is wrong at the end, or null
@@ -45,6 +46,7 @@ namespace Engine.Tests.EditMode{
                 Name = name;
             }
 
+            private BodyBox Box => Sneaks ? Sneaker : Player;
             private float3 Middle => new(0f, Floor, _z);
 
             public Lane Put(int x, int y, int z, ushort kind){
@@ -61,7 +63,7 @@ namespace Engine.Tests.EditMode{
             public void Start(){
                 Highest = Feet.y;
                 Body = default;
-                Watch = new BodyWatch(_world.Shapes, Player, 1f);
+                Watch = new BodyWatch(_world.Shapes, Box, 1f);
                 Watch.Placed(Middle + Feet);
             }
 
@@ -74,7 +76,7 @@ namespace Engine.Tests.EditMode{
                     move = VoxelBoxMover.Move(ref _world.World, _world.Shapes, feet, new float3(x * keys.Speed, keys.Up, z * keys.Speed) * time, Player, Body.Grounded, false);
                     Body.Grounded = move.Grounded;
                 }
-                else move = Body.Walk(ref _world.World, _world.Shapes, feet, new float2(x, z) * keys.Speed, keys.Jump, Jump, Gravity, time, Player);
+                else move = Body.Walk(ref _world.World, _world.Shapes, feet, new float2(x, z) * keys.Speed, keys.Jump, Jump, Gravity, time, Box, Sneaks);
 
                 Feet = move.Feet - Middle;
                 Highest = math.max(Highest, Feet.y);
@@ -154,6 +156,47 @@ namespace Engine.Tests.EditMode{
                 Ends(l => math.abs(l.Feet.x - 3.7f) < 0.012f && math.abs(l.Feet.z - 4.7f) < 0.012f && math.abs(l.Feet.y) < 0.012f && l.Highest > 30f, "it was up and comes down in the corner"));
             flight.Flies = true;
             flight.Fill(new int3(4, 0, -6), new int3(4, 80, 6), Stone).Fill(new int3(-6, 0, 5), new int3(4, 80, 5), Stone);
+
+            Lane NewSneak(string name, float3 start, Func<float, Keys> keys, float seconds, Func<Lane, string> end){
+                Lane lane = New("sneaking " + name, start, keys, seconds, end);
+                lane.Sneaks = true;
+                return lane;
+            }
+
+            // The body reaches over an edge until two tolerances of it are left on the block
+            const float over = 0.3f - 2f * VoxelBoxMover.Tolerance;
+            NewSneak("over the edge of a block", new float3(0.5f, 1f, 0.5f), _ => To(90f, Sneak), 1.5f, Ends(l => math.abs(l.Feet.x - 1f - over) < 1e-3f && l.Feet.y > 0.999f && l.Body.Grounded, "it stands at the edge"))
+                .Put(0, 0, 0, Stone);
+            NewSneak("into the corner of a block", new float3(0.5f, 1f, 0.5f), _ => To(215f, Sneak), 2f, Ends(l => math.cmax(math.abs(l.Feet.xz + over)) < 1e-3f && l.Feet.y > 0.999f, "it stands at the corner"))
+                .Put(0, 0, 0, Stone);
+            NewSneak("along an edge", new float3(0.5f, 1f, -3f), _ => To(30f, Sneak), 2f, Ends(l => math.abs(l.Feet.x - 1f - over) < 1e-3f && l.Feet.z > 0.4f && l.Feet.y > 0.999f, "it slides along"))
+                .Fill(new int3(0, 0, -5), new int3(0, 0, 5), Stone);
+            NewSneak("across blocks that touch at their corners", new float3(0.5f, 1f, 0.5f), _ => To(45f, Sneak), 2f, Ends(l => l.Feet.x > 2.5f && l.Feet.z > 2.5f && l.Feet.y > 0.999f, "it goes across"))
+                .Put(0, 0, 0, Stone).Put(1, 0, 1, Stone).Put(2, 0, 2, Stone).Put(3, 0, 3, Stone);
+            NewSneak("against a wall at an edge", new float3(0.5f, 1f, 0.5f), _ => To(60f, Sneak), 2f, Ends(l => math.abs(l.Feet.x - 0.7f) < 0.012f && math.abs(l.Feet.z - 1f - over) < 1e-3f && l.Feet.y > 0.999f, "it stands between both"))
+                .Put(0, 0, 0, Stone).Fill(new int3(1, 0, -2), new int3(1, 3, 4), Stone);
+            NewSneak("from the edge it was set down at", new float3(1f + over, 1f, 0.5f), _ => To(90f, Sneak), 1f, Ends(l => math.abs(l.Feet.x - 1f - over) < 1e-3f && l.Feet.y > 0.999f, "it still stands there"))
+                .Put(0, 0, 0, Stone);
+            foreach ((ushort piece, string name) in new[]{ (Layer, "a layer"), (Slab, "a slab"), (Stair, "a stair") })
+            foreach (float outward in new[]{ 30f, 45f, 60f, 75f }){
+                float to = 90f - outward;
+                NewSneak($"along an edge, {outward} degrees outward, up {name}", new float3(-0.5f, 1f, 1f + over), _ => To(to, Sneak), 5f, Ends(l => l.Feet.x > 0.5f && l.Feet.y > (piece == Stair ? 1.999f : piece == Slab ? 1.499f : 1.124f), "it gets up"))
+                    .Fill(new int3(-3, 0, 0), new int3(12, 0, 0), Stone).Put(0, 1, 0, piece).Fill(new int3(1, 1, 0), new int3(12, 1, 0), piece == Stair ? Stone : piece);
+            }
+
+            NewSneak("off a slab", new float3(0.5f, 0.5f, 0.5f), _ => To(90f, Sneak), 1f, Ends(l => l.Feet.x > 1.8f && l.Feet.y < 0.01f, "a slab is no edge"))
+                .Put(0, 0, 0, Slab);
+            NewSneak("down stairs", new float3(4.5f, 2f, 0.5f), _ => To(270f, Sneak), 3f, Ends(l => l.Feet.x < -0.5f && l.Feet.y < 0.01f, "it walks down"))
+                .Put(0, 0, 0, Stair).Put(1, 0, 0, Stone).Put(1, 1, 0, Stair).Fill(new int3(2, 0, 0), new int3(5, 1, 0), Stone);
+            NewSneak("up a layer, a slab and a block", new float3(-1f, 0f, 0.5f), _ => To(90f, Sneak), 3f, Ends(l => l.Feet.y > 0.999f && l.Feet.x > 2f, "it walks up all three"))
+                .Put(0, 0, 0, Layer).Put(1, 0, 0, Slab).Fill(new int3(2, 0, 0), new int3(9, 0, 0), Stone);
+            NewSneak("off a block with a jump", new float3(0.5f, 1f, 0.5f), t => To(90f, Sneak, t > 0.7f), 2.5f, Ends(l => l.Feet.x > 2f && l.Feet.y < 1.3f, "it jumps off"))
+                .Put(0, 0, 0, Stone);
+            NewSneak("in the air over an edge", new float3(0.9f, 5.9f, 0.5f), _ => To(90f, Sneak), 1f, Ends(l => l.Feet.x > 2f && l.Feet.y < 0.01f, "nothing holds it"))
+                .Put(0, 4, 0, Stone);
+            foreach ((ushort low, ushort high, string name, bool through) in new[]{ (Slab, Air, "over a slab", true), (Air, UpperSlab, "under an upper slab", true), (Slab, UpperSlab, "between two slabs", false), (Air, Stone, "1 high", false) })
+                NewSneak("through a gap " + name, new float3(-1.5f, 0f, 0.5f), _ => To(90f, Sneak), 2.5f, Ends(l => l.Feet.x > 1.5f == through, through ? "it gets through" : "it does not get through"))
+                    .Fill(new int3(0, 0, -4), new int3(1, 4, 4), Stone).Fill(new int3(0, 0, 0), new int3(1, 0, 0), low).Fill(new int3(0, 1, 0), new int3(1, 1, 0), high);
             return lanes;
         }
 
@@ -211,6 +254,26 @@ namespace Engine.Tests.EditMode{
 
             Assert.IsNull(lane.Finish());
             Assert.Greater(inside, 50, "enough blocks appear in the body");
+        }
+
+        /// <summary>A block goes away under a sneaking body: it falls. One put in front of it carries it on, as when building a bridge.</summary>
+        [Test]
+        public void SneakingOnABridge(){
+            using BodyWorld world = new();
+            Lane lane = new(world, 0, "bridge"){ Sneaks = true, Feet = new float3(0.5f, 3f, 0.5f), Keys = _ => To(90f, Sneak) };
+            lane.Put(0, 2, 0, Stone).Start();
+            for (int length = 1; length <= 5; length++){
+                for (int i = 0; i < 60; i++) lane.Move(0f, 1f / 60f);
+                Assert.AreEqual(length + 0.28f, lane.Feet.x, 1e-3f, $"at the end of {length} blocks");
+                Assert.AreEqual(3f, lane.Feet.y, 1e-4f);
+                Assert.IsTrue(lane.Body.Grounded);
+                lane.Put(length, 2, 0, Stone);
+            }
+
+            lane.Put(5, 2, 0, Air).Put(4, 2, 0, Air);
+            for (int i = 0; i < 60; i++) lane.Move(0f, 1f / 60f);
+            Assert.IsNull(lane.Finish());
+            Assert.AreEqual(0f, lane.Feet.y, 1e-3f, "it falls when the blocks go away");
         }
 
         /// <summary>The check itself finds a body in a block, in a slab, in what is not loaded and below the world, and none beside them.</summary>

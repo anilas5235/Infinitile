@@ -203,15 +203,14 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, id, out int2 at, out _, out _), biome);
             int2 o = (int2)math.floor((float2)at / Size) * Size;
             List<(int2 origin, int inside)> found = new();
-            for (int i = -6; i <= 6; i++)
-            for (int j = -6; j <= 6; j++){
-                int2 origin = o + new int2(i, j) * Size;
-                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin, Engine.Scripts.Jobs.Chunk.DensityChunk.PassBlend);
+            const int side = 13;
+            IEnumerable<int2> around = Enumerable.Range(0, side * side).Select(k => o + (new int2(k / side, k % side) - side / 2) * Size);
+            foreach (DensityProbeResult r in Probes.Each(_graph, _worldGen, around, Engine.Scripts.Jobs.Chunk.DensityChunk.PassBlend)){
                 int inside = 0;
                 for (int c = 0; c < DensityLayout.Columns; c++)
                     if (math.dot(math.select(float4.zero, r.BlendWeights[c], r.BlendBiomes[c] == id), 1f) >= .6f)
                         inside++;
-                found.Add((origin, inside));
+                found.Add((r.Origin, inside));
             }
 
             List<int2> best = found.OrderByDescending(f => f.inside).Take(3).Where(f => f.inside > 0).Select(f => f.origin).ToList();
@@ -253,10 +252,14 @@ namespace Engine.Tests.EditMode{
             Dictionary<ushort, long> written = new();
             List<string> failures = new();
             try{
-                foreach (int2 origin in ChunksOf(biome)){
-                    using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
-                    using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
+                foreach ((DensityProbeResult a, DensityProbeResult b) in Probes.Pairs(_graph, without, with, ChunksOf(biome))){
+                    int2 origin = a.Origin;
                     for (int i = 0; i < a.Voxels.Length && failures.Count < 20; i++){
+                        if (i % Height == 0 && Probes.SameVoxels(a, i / Height, b, i / Height)){
+                            i += Height - 1;
+                            continue;
+                        }
+
                         ushort before = a.Voxels[i], after = b.Voxels[i];
                         if (before == after) continue;
                         // The salt pans belong to the surface rules and read the datum, which the world without strata
@@ -265,14 +268,14 @@ namespace Engine.Tests.EditMode{
                         changed++;
                         written[after] = written.TryGetValue(after, out long seen) ? seen + 1 : 1;
                         int y = i % Height;
-                        string where = $"chunk {origin} column {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        void Fail(string why) => failures.Add($"chunk {origin} column {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)} ({why})");
                         bool basement = after == caves.DeepSlateHost || after == caves.DeepSlateVoxel;
-                        if (!ruleVoxels.Contains(after) && !basement) failures.Add(where + " (not a strata voxel)");
+                        if (!ruleVoxels.Contains(after) && !basement) Fail("not a strata voxel");
                         bool rock = before < caves.HostClass.Length && caves.HostClass[before] == CaveConfig.RockHost;
-                        if (!rock && !explicitHosts.Contains(before)) failures.Add(where + " (not a host)");
-                        if (tops.Contains(before)) failures.Add(where + " (a surface-top voxel)");
-                        if (y < caves.DeepSlateFull && !basement) failures.Add(where + " (below the deep slate)");
-                        if (after == caves.DeepSlateVoxel && y >= caves.DeepSlateTop) failures.Add(where + " (deep slate above its top)");
+                        if (!rock && !explicitHosts.Contains(before)) Fail("not a host");
+                        if (tops.Contains(before)) Fail("a surface-top voxel");
+                        if (y < caves.DeepSlateFull && !basement) Fail("below the deep slate");
+                        if (after == caves.DeepSlateVoxel && y >= caves.DeepSlateTop) Fail("deep slate above its top");
                     }
 
                     for (int x = 0; x < Size; x++)
@@ -755,8 +758,8 @@ namespace Engine.Tests.EditMode{
                 caves.DeepSlateFull = 64;
                 OreRuleDef rule = new(){ Ore = ore, DeepOre = deep, Hosts = OreHosts.Rock };
                 Assert.AreEqual(ore, OreVeins.OreAt(tuff, 100, rule, caves), "tuff above the deep-slate top");
-                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff in the deep-slate gradient");
-                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone in the deep-slate gradient");
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff between DeepSlateFull and DeepSlateTop");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone between DeepSlateFull and DeepSlateTop");
                 Assert.AreEqual(deep, OreVeins.OreAt(stone, 63, rule, caves), "stone below the full deep slate");
                 Assert.AreEqual(0, OreVeins.OreAt(3, 10, rule, caves), "no host");
                 caves.DeepSlateTop = 0;

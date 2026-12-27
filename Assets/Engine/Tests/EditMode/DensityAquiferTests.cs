@@ -378,10 +378,21 @@ namespace Engine.Tests.EditMode{
                 return c.Kind != 0 && y < c.Level ? (byte)c.Kind : (byte)0;
             }
 
+            /// <summary>From where up <see cref="SubstanceOnce" /> is air all the way in a column, whatever its cells hold.</summary>
+            public int DryFrom(int x, int z){
+                return _c.AquiferSurfaceDepth > 0 ? math.clamp(Cap(4 * FloorDiv(x, 4), 4 * FloorDiv(z, 4)), 0, Height) : Height;
+            }
+
             /// <summary>0 air, 2 lava, 3 barrier at chunk-relative (x, y, z).</summary>
             public byte Substance(int x, int y, int z){
                 int3 p = new(x, y, z);
-                if (_substance.TryGetValue(p, out byte known)) return known;
+                if (!_substance.TryGetValue(p, out byte s)) _substance[p] = s = SubstanceOnce(x, y, z);
+                return s;
+            }
+
+            /// <summary><see cref="Substance" /> for a caller that asks for each voxel once: its result is not remembered.</summary>
+            public byte SubstanceOnce(int x, int y, int z){
+                int3 p = new(x, y, z);
                 int x0 = 4 * FloorDiv(x, 4), z0 = 4 * FloorDiv(z, 4), y0 = 8 * (y / 8);
                 int3 block = new(x0, y0, z0);
                 if (!_blocks.TryGetValue(block, out (List<Cell> Cells, AquiferPass.WarpBox Warp) entry)){
@@ -396,10 +407,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 // The band under the surface stays dry.
-                if (_c.AquiferSurfaceDepth > 0 && y >= Cap(x0, z0)){
-                    _substance[p] = 0;
-                    return 0;
-                }
+                if (_c.AquiferSurfaceDepth > 0 && y >= Cap(x0, z0)) return 0;
 
                 List<Cell> cells = entry.Cells;
                 // The geometry at the warped position q = p + warp, in doubles: the warp is in 1 / 64 block, so every
@@ -430,7 +438,6 @@ namespace Engine.Tests.EditMode{
                     break;
                 }
 
-                _substance[p] = s;
                 return s;
             }
 
@@ -598,18 +605,22 @@ namespace Engine.Tests.EditMode{
 
                     // The voxels on both sides of the seam, which each chunk's seal reads from the other.
                     for (int k = 0; k < Size; k++)
-                    for (int side = Size - 1; side <= Size; side++)
-                    for (int y = lavaLevel + 1; y < Height; y++){
-                        byte sa = alongX ? ra.Substance(side, y, k) : ra.Substance(k, y, side);
-                        byte sb = alongX ? rb.Substance(side - Size, y, k) : rb.Substance(k, y, side - Size);
-                        if (sa != sb) Assert.Fail($"chunk {origin}, {(alongX ? "+x" : "+z")} seam, k {k}, y {y}, side {side}: substance {sa} from this chunk, {sb} from the neighbour");
-                        voxels++;
-                        if (sa == 1 || sa == 2) fluid++;
+                    for (int side = Size - 1; side <= Size; side++){
+                        int2 inA = alongX ? new int2(side, k) : new int2(k, side), inB = inA - step;
+                        // Over both columns' bands both chunks say air.
+                        int dry = math.max(ra.DryFrom(inA.x, inA.y), rb.DryFrom(inB.x, inB.y));
+                        for (int y = lavaLevel + 1; y < dry; y++){
+                            byte sa = ra.SubstanceOnce(inA.x, y, inA.y), sb = rb.SubstanceOnce(inB.x, y, inB.y);
+                            if (sa != sb) Assert.Fail($"chunk {origin}, {(alongX ? "+x" : "+z")} seam, k {k}, y {y}, side {side}: substance {sa} from this chunk, {sb} from the neighbour");
+                            voxels++;
+                            if (sa == 1 || sa == 2) fluid++;
+                        }
                     }
                 }
             }
 
-            TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: {cells} shared cells, {voxels} seam voxels, {fluid} of them fluid");
+            TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: {cells} shared cells, {voxels} seam voxels under the dry band, {fluid} of them fluid");
+            Assert.Greater(voxels, 0);
             if (floodAll) Assert.Greater(fluid, 0, "fluid reaches the seams");
         }
 

@@ -1,0 +1,12 @@
+{
+ "date": "2026-12-30T01:00:00", "build": "one", "window": "1920 x 1080, FullScreenWindow", "problem": "",
+ "draw": 12, "workers": 13, "seed": 1337, "errors": 0, "first_error": "", "finished": true, "shortened": false,
+ "stops": [
+  {"row": "Biome.Jungle", "problem": "", "load_seconds": 3.5, "load_max": 12.0, "load_cut": 3, "store_pages": 60000, "buffers": 9, "points": 9000000, "flight_share": 0.8,
+   "parts": [
+    {"kind": "flight", "frames": 3000, "p50": 2.0, "p95": 4.0, "p99": 4.8, "max": 9.0, "over_goal": 1, "over_stutter": 0, "cut": 0, "gc": 0, "unfocused": 0,
+     "worst_yaw": 0.0, "worst_ms": 0.0, "near_low": 1.0, "window_avg": 0.995}
+   ],
+   "shot": "Biome.Jungle.png"}
+ ]
+}

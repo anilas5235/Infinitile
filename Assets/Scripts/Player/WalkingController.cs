@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace Player{
     /// <summary>
-    ///     Character controller that handles grounded walking, sprinting and jumping with the player's
+    ///     Character controller that handles grounded walking, sprinting, sneaking and jumping with the player's
     ///     <see cref="PlayerBody" />.
     /// </summary>
     [RequireComponent(typeof(PlayerBody))]
@@ -12,6 +12,11 @@ namespace Player{
         ///     Base walking speed in units per second.
         /// </summary>
         [Range(1f, 100f)] public float moveSpeed = 20f;
+
+        /// <summary>
+        ///     Speed in units per second while sneaking.
+        /// </summary>
+        [Range(0.1f, 100f)] public float sneakSpeed = 2f;
 
         /// <summary>
         ///     Jump height in world units.
@@ -34,9 +39,12 @@ namespace Player{
 
         private bool _jumpInput;
         private Vector2 _moveInput;
+        private bool _sneakInput;
         private bool _sprintInput;
 
         private void Update(){
+            // Without room to stand up the body stays low and slow, but only the key holds it back at an edge
+            bool sneaks = _body.Sneak(_sneakInput);
             float speedModifier = _sprintInput ? 1.5f : 1.0f;
 
             // Create movement vector relative to camera orientation
@@ -49,22 +57,24 @@ namespace Player{
             // Create movement direction
             Vector3 moveDirection = forward * _moveInput.y + right * _moveInput.x;
 
-            Vector3 speed = moveDirection.normalized * (moveSpeed * speedModifier);
-            _body.Walk(new Vector2(speed.x, speed.z), _jumpInput, jumpHeight, gravity, Time.deltaTime);
+            Vector3 speed = moveDirection.normalized * (sneaks ? sneakSpeed : moveSpeed * speedModifier);
+            _body.Walk(new Vector2(speed.x, speed.z), _jumpInput, jumpHeight, gravity, Time.deltaTime, _sneakInput);
             isGrounded = _body.Grounded;
         }
 
-        private InputAction _sprintAction, _jumpAction;
+        private InputAction _sprintAction, _jumpAction, _crouchAction;
 
         private void Awake(){
             // Hooked for the whole life, not only while enabled: the messages reach a disabled controller as well
             _sprintAction = ButtonCancel.Hook(this, "Player/Sprint", OnSprintCanceled);
             _jumpAction = ButtonCancel.Hook(this, "Player/Jump", OnJumpCanceled);
+            _crouchAction = ButtonCancel.Hook(this, "Player/Crouch", OnCrouchCanceled);
         }
 
         private void OnDestroy(){
             ButtonCancel.Unhook(_sprintAction, OnSprintCanceled);
             ButtonCancel.Unhook(_jumpAction, OnJumpCanceled);
+            ButtonCancel.Unhook(_crouchAction, OnCrouchCanceled);
         }
 
         private void OnEnable(){
@@ -77,6 +87,10 @@ namespace Player{
 
         private void OnJumpCanceled(InputAction.CallbackContext context){
             _jumpInput = false;
+        }
+
+        private void OnCrouchCanceled(InputAction.CallbackContext context){
+            _sneakInput = false;
         }
 
         /// <summary>
@@ -101,6 +115,14 @@ namespace Player{
         /// <param name="value">Button state indicating whether jump is pressed.</param>
         public void OnJump(InputValue value){
             _jumpInput = value.isPressed;
+        }
+
+        /// <summary>
+        ///     Input System callback for crouch: the player sneaks while it is held. In flight the same button goes down.
+        /// </summary>
+        /// <param name="value">Button state indicating whether sneak is active.</param>
+        public void OnCrouch(InputValue value){
+            _sneakInput = value.isPressed;
         }
     }
 }

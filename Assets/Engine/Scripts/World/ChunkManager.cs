@@ -22,6 +22,10 @@ namespace Engine.Scripts.World{
         private readonly int _chunkStoreSize;
         private readonly Dictionary<int2, Chunk> _chunks;
         private readonly PartitionSet _reMeshPartitions;
+
+        /// <summary>Chunks a voxel was asked of or set in while they were not loaded; each is reported once.</summary>
+        private readonly HashSet<int2> _reportedMissing = new();
+
         private readonly EvictionQueue _unloadingQueue;
         private readonly Stack<Chunk> _chunkObjectPool; // unloaded chunk objects are reused
         internal Action<Chunk> OnChunkChange;
@@ -449,15 +453,21 @@ namespace Engine.Scripts.World{
         #region API
 
         /// <summary>
-        ///     Reads a voxel at world position. Returns 0 if chunk or Y out of range.
+        ///     Reads a voxel at world position. Returns 0 if chunk or Y out of range. For a place that is known to be
+        ///     loaded: a chunk that is not is reported as a mistake of the caller, who asks <see cref="TryGetVoxel" /> otherwise.
         /// </summary>
         internal ushort GetVoxel(int3 position){
             int2 chunkPos = GetChunkCoords(position);
             int3 blockPos = GetLocalVoxelCoords(position);
             if (blockPos.y < 0 || blockPos.y >= ChunkSize.y) return 0;
             if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) return chunk.VoxelData.GetVoxel(blockPos);
-            VoxelEngineLogger.Warn<ChunkManager>($"Chunk : {chunkPos} not loaded");
+            ReportMissing(chunkPos);
             return 0;
+        }
+
+        private void ReportMissing(int2 chunkPos){
+            if (_reportedMissing.Add(chunkPos))
+                VoxelEngineLogger.Warn<ChunkManager>($"A voxel was read or set in chunk {chunkPos}, which is not loaded (reported once per chunk)");
         }
 
         /// <summary>
@@ -473,7 +483,7 @@ namespace Engine.Scripts.World{
             // Reject Y outside the chunk; the flat index would otherwise wrap into a neighbouring column
             if (blockPos.y < 0 || blockPos.y >= ChunkHeight) return false;
             if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)){
-                VoxelEngineLogger.Warn<ChunkManager>($"Chunk : {chunkPos} not loaded");
+                ReportMissing(chunkPos);
                 return false;
             }
 

@@ -33,7 +33,7 @@ namespace Engine.Tests.EditMode{
             Array.Empty<CollisionBox>()
         };
 
-        public static readonly BodyBox Player = new(0.3f, 1.8f, 0.55f);
+        public static readonly BodyBox Player = new(0.3f, 1.8f, 0.55f), Sneaker = new(0.3f, 1.5f, 0.55f);
 
         public CollisionShapes Shapes = new(Boxes, Allocator.Persistent);
         public Source World = new(){ Cells = new Dictionary<int3, ushort>(), LoadedTo = int.MaxValue };
