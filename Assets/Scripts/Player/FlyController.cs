@@ -56,8 +56,14 @@ namespace Player{
 
             float speed = (PassThrough ? spectatorSpeed : moveSpeed) * speedModifier;
             Vector3 delta = moveDirection.normalized * (speed * Time.deltaTime);
-            if (PassThrough) transform.position += delta;
-            else _body.Fly(delta);
+            if (PassThrough){
+                _body.StandUp();
+                transform.position += delta;
+            }
+            else{
+                _body.Sneak(false); // still low where a gap leaves no room
+                _body.Fly(delta);
+            }
         }
 
         private InputAction _sprintAction, _jumpAction, _crouchAction;

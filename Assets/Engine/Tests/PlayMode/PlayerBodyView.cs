@@ -21,11 +21,13 @@ namespace Engine.Tests.PlayMode{
         public bool Solid => (bool)Get("Solid");
 
         public bool Grounded => (bool)Get("Grounded");
+        public bool Sneaking => (bool)Get("Sneaking");
         public Vector3 Feet => (Vector3)Get("Feet");
 
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
         public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
-        public void Walk(Vector2 speed, bool jump, float time) => Call("Walk", speed, jump, 1.25f, -25f, time);
+        public void Walk(Vector2 speed, bool jump, float time, bool holdEdges = false) => Call("Walk", speed, jump, 1.25f, -25f, time, holdEdges);
+        public bool Sneak(bool sneak) => (bool)Call("Sneak", sneak);
 
         private object Get(string property){
             PropertyInfo info = _body.GetType().GetProperty(property, Members);
@@ -33,11 +35,11 @@ namespace Engine.Tests.PlayMode{
             return info.GetValue(_body);
         }
 
-        private void Call(string method, params object[] arguments){
+        private object Call(string method, params object[] arguments){
             MethodInfo info = _body.GetType().GetMethod(method, Members);
             Assert.IsNotNull(info, $"PlayerBody.{method}");
             try{
-                info.Invoke(_body, arguments);
+                return info.Invoke(_body, arguments);
             }
             catch (TargetInvocationException e){
                 throw e.InnerException ?? (Exception)e;

@@ -156,6 +156,69 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        public IEnumerator Sneaking_LowerSlowerAndHeldAtEdges(){
+            const float sneakEye = 1.4f;
+            _walking.enabled = false;
+            // A gap 1.5 high towards +x, an edge towards -x
+            Set(1, 0, 0, "StoneSlab");
+            Set(1, 2, 0, "Stone");
+            for (int x = -Half; x < 0; x++)
+            for (int z = -Half; z <= Half; z++)
+                Set(x, -1, z, null);
+            yield return null;
+            _body.Walk(new Vector2(6f, 0f), false, 0.5f);
+            Assert.Less(Feet.x, 0.71f, "too high for the gap");
+
+            Assert.IsTrue(_body.Sneak(true));
+            Assert.AreEqual(Eye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "the eye does not jump");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(sneakEye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "the eye while sneaking");
+            _body.Walk(new Vector2(2f, 0f), false, 0.4f, true);
+            Near(new float3(1.5f, 0.5f, 0.5f), Feet, "in the gap");
+            Assert.IsTrue(_body.Sneak(false), "no room to stand up");
+            Assert.IsTrue(_body.Sneaking);
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(sneakEye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "the eye stays low");
+
+            _body.Walk(new Vector2(-2f, 0f), false, 0.5f, true);
+            Assert.IsFalse(_body.Sneak(false), "up again in the open");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(Eye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "the eye standing");
+
+            _body.Sneak(true);
+            _body.Walk(new Vector2(-2f, 0f), false, 1f, true);
+            Near(new float3(-0.28f, 0f, 0.5f), Feet, "at the edge");
+            Set(-1, -1, 0, "Stone"); // a block put on in front carries at once
+            _body.Walk(new Vector2(-2f, 0f), false, 1f, true);
+            Near(new float3(-1.28f, 0f, 0.5f), Feet, "at the end of the bridge");
+            _body.Sneak(false);
+            _body.Walk(new Vector2(-2f, 0f), false, 0.1f);
+            Assert.IsFalse(_body.Grounded, "without the key it goes over the edge");
+
+            // The controller asks for it by itself while the key is held
+            Teleport(new float3(0.5f, 0f, 0.5f));
+            yield return Released();
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            FieldInfo key = _walking.GetType().GetField("_sneakInput", fields), move = _walking.GetType().GetField("_moveInput", fields);
+            try{
+                key!.SetValue(_walking, true);
+                move!.SetValue(_walking, new Vector2(0f, 1f));
+                Submit("look 270 0"); // to -x
+                yield return new WaitForSeconds(1.5f);
+                Assert.IsTrue(_body.Sneaking);
+                Near(new float3(-1.28f, 0f, 0.5f), Feet, "the player at the end of the bridge");
+            }
+            finally{
+                key!.SetValue(_walking, false);
+                move!.SetValue(_walking, Vector2.zero);
+            }
+
+            yield return null;
+            yield return null;
+            Assert.IsFalse(_body.Sneaking, "it stands up when the key is let go");
+        }
+
+        [UnityTest]
         public IEnumerator Teleport_EndsInFreeRoom(){
             // A block in a corner of the platform's middle: the middle of the box is beside it, its edge in it
             Set(1, 0, 0, "Stone");

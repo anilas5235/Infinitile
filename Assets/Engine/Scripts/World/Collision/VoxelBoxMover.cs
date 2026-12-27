@@ -66,8 +66,12 @@ namespace Engine.Scripts.World.Collision{
         /// </summary>
         /// <param name="grounded">The body stood on something before; only then it takes steps.</param>
         /// <param name="follow">A body on the ground goes down steps with it instead of falling off each edge.</param>
+        /// <param name="holdEdges">
+        ///     A body on the ground goes no further over an edge than it still stands, see <see cref="ToEdge{T}" />. What it
+        ///     can step down is no edge; the way along the edge stays free.
+        /// </param>
         public static BodyMoveResult Move<T>(ref T world, in CollisionShapes shapes, float3 feet, float3 way,
-            in BodyBox body, bool grounded, bool follow) where T : struct, IVoxelSource{
+            in BodyBox body, bool grounded, bool follow, bool holdEdges = false) where T : struct, IVoxelSource{
             BodyMoveResult result = new(){ Feet = feet, Grounded = grounded };
             if (!math.all(math.isfinite(feet)) || !math.all(math.isfinite(way))) return result;
 
@@ -92,7 +96,7 @@ namespace Engine.Scripts.World.Collision{
             float3 part = way / parts;
             for (int i = 0; i < parts; i++){
                 float3 next = p;
-                bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps);
+                bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps, holdEdges && grounded);
                 if (math.any(blocked) && grounded && body.StepHeight > 0f &&
                     TryStepUp(ref world, shapes, origin, p, ref next, part, body, eps, ref blocked))
                     result.Stepped += next.y - p.y;
@@ -210,9 +214,12 @@ namespace Engine.Scripts.World.Collision{
             return math.min(math.max(Tolerance, step), 0.4f * body.HalfWidth);
         }
 
-        /// <summary>Moves sideways, the longer axis first; true for an axis on which something was in the way.</summary>
+        /// <summary>
+        ///     Moves sideways, the longer axis first; true for an axis on which something was in the way. With
+        ///     <paramref name="holdEdges" /> each axis also ends where nothing would hold the body any more; that is no wall.
+        /// </summary>
         private static bool3 Slide<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, float3 way,
-            in BodyBox body, float3 eps) where T : struct, IVoxelSource{
+            in BodyBox body, float3 eps, bool holdEdges = false) where T : struct, IVoxelSource{
             int first = math.abs(way.x) >= math.abs(way.z) ? 0 : 2;
             bool3 blocked = false;
             for (int k = 0; k < 2; k++){
@@ -220,10 +227,54 @@ namespace Engine.Scripts.World.Collision{
                 if (way[axis] == 0f) continue;
                 float free = Clip(ref world, shapes, origin, p, body, axis, way[axis], eps);
                 blocked[axis] = free != way[axis];
+                if (holdEdges) free = ToEdge(ref world, shapes, origin, p, body, axis, free, eps);
                 p[axis] += free;
             }
 
             return blocked;
+        }
+
+        /// <summary>
+        ///     How much of a free <paramref name="way" /> along a sideways axis a standing body goes until it only just stands:
+        ///     two tolerances of it stay over the last box it could stand on, up to a step below its feet. The whole way when
+        ///     there is something to stand on at its end, and when nothing holds the body where it is.
+        /// </summary>
+        private static float ToEdge<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, in BodyBox body, int axis,
+            float way, float3 eps) where T : struct, IVoxelSource{
+            if (way == 0f) return 0f;
+            Bounds(p, body, out float3 min, out float3 max);
+            float lowest = p.y - body.StepHeight - eps.y, highest = p.y + eps.y;
+            int3 from = (int3)math.floor(min + eps), to = (int3)math.floor(max - eps);
+            from[axis] = (int)math.floor(min[axis] + math.min(way, 0f));
+            to[axis] = (int)math.floor(max[axis] + math.max(way, 0f));
+            // The cells whose boxes end between the two heights: a box's top belongs to the cell below it
+            from.y = (int)math.ceil(lowest) - 1;
+            to.y = (int)math.ceil(highest) - 1;
+
+            int other = 2 - axis;
+            float length = math.abs(way), far = 0f;
+            bool stands = false;
+            for (int y = from.y; y <= to.y; y++)
+            for (int z = from.z; z <= to.z; z++)
+            for (int x = from.x; x <= to.x; x++){
+                int3 cell = new(x, y, z);
+                int2 range = BoxesAt(ref world, shapes, origin + cell, out _);
+                for (int b = range.x; b < range.x + range.y; b++){
+                    CollisionBox box = shapes.Box(b);
+                    float3 lo = cell + box.Min, hi = cell + box.Max;
+                    if (hi.y < lowest || hi.y > highest) continue;
+                    if (math.min(max[other], hi[other]) - math.max(min[other], lo[other]) <= eps[other]) continue;
+                    // Along the way, where the body begins to reach over the box and where it ends to
+                    float enters = way > 0f ? lo[axis] - max[axis] : min[axis] - hi[axis];
+                    float leaves = way > 0f ? hi[axis] - min[axis] : max[axis] - lo[axis];
+                    if (length >= enters + 2f * eps[axis] && length <= leaves - 2f * eps[axis]) return way;
+                    if (enters >= -eps[axis] || leaves <= eps[axis]) continue; // not under the body where it is
+                    stands = true;
+                    far = math.max(far, leaves - 2f * eps[axis]);
+                }
+            }
+
+            return stands ? math.sign(way) * math.min(far, length) : way;
         }
 
         /// <summary>

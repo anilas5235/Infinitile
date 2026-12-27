@@ -47,6 +47,20 @@ position is a float, but the ground holds.
 `BodyWalk` splits a frame into parts of at most 0.02 s and uses the exact parabola, so a jump is 1.25 high at every frame
 rate. A jump starts only on the ground, and a ceiling ends it.
 
+## Sneaking
+
+While left Ctrl (gamepad: east button, the action `Crouch`) is held, a walking player sneaks (DEC-1157…1159). In flight the
+same button goes down.
+
+- **Speed** 2 blocks/s, a third of walking, also with the sprint key held. A jump is as high as always.
+- **Height** 1.5 instead of 1.8, the eye 1.4 instead of 1.7; the eye follows in about 0.1 s. So a sneaking player fits
+  through a gap of a block and a half.
+- **Standing up** waits until there is room for 1.8. Until then the player stays low and slow without the key, in
+  flight too. A spectator always stands.
+- **Edges.** On the ground each axis of a move ends where the body would lose the last box it could stand on (`ToEdge`): 0.02 of
+  it stay on the block, so the eye is 0.28 past the edge and sees the block's side. The way along the edge stays free. What the
+  body can step down (0.55) is no edge. Only the key holds the body back: without it, or in a jump, it goes over.
+
 ## In the game
 
 - The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
@@ -68,7 +82,7 @@ shipped voxel; nobody gets stuck in two geodes of the shipped world) and `Player
 steps, teleports, placing, no collider in the scene).
 
 The awkward cases are in `BodyEdgeCaseTests` (EditMode: doorways, gaps, ceilings, slopes of blocks and blocks that change
-around the body, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
+around the body, sneaking at edges and through gaps, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
 worlds that are not loaded yet or built anew, the camera in a hole; long walks and flights once a day). `BodyWatch` checks
 every body after every frame: never in something solid, never below the world, never held for long. They run for changes
 to the mover, the shapes, the voxel queries and edits, and the player (area `Body`, skill `unity-tests`).
