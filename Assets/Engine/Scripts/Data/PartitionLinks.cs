@@ -98,15 +98,13 @@ namespace Engine.Scripts.Data{
         }
 
         /// <summary>
-        ///     Writes the runs of the chunk's columns as one word per column and partition, bit y set where a view passes,
-        ///     then joins the cells of each partition word by word.
+        ///     Writes the runs a view passes as one word per column and partition, bit y set, then joins the cells of each partition word by word.
         /// </summary>
         private static void Compute(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, int first, int count, ulong* links){
-            NativeArray<uint> words = new(count * Columns, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<uint> words = new(count * Columns, Allocator.Temp);
             NativeArray<uint> pending = new(Columns, Allocator.Temp);
             NativeArray<ushort> stack = new(Columns, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             uint* open = (uint*)words.GetUnsafePtr();
-            UnsafeUtility.MemSet(open, 0xFF, (long)count * Columns * sizeof(uint));
             for (int p = 0; p < count; p++) links[p] = 0;
 
             int from = first * PartitionHeight, to = (first + count) * PartitionHeight;
@@ -116,13 +114,13 @@ namespace Engine.Scripts.Data{
                 UnsafeIntervalList<ushort>.Node node = nodes.Ptr[n];
                 byte flags = table[node.Value];
                 // a run may go on over the top of its column
-                for (int at = start; flags != 0 && at < node.Count;){
+                for (int at = start; flags != VoxelViewTable.Blocks && at < node.Count;){
                     int column = at / ChunkHeight, y = at - column * ChunkHeight;
                     int end = math.min(ChunkHeight, y + node.Count - at);
                     at += end - y;
                     int low = math.max(y, from), high = math.min(end, to);
                     if (low >= high) continue;
-                    if ((flags & VoxelViewTable.Blocks) != 0) Close(open, column, low - from, high - from);
+                    if ((flags & VoxelViewTable.Blocks) == 0) Pass(open, column, low - from, high - from);
                     if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(links, column, low - from, high - from, flags);
                 }
 
@@ -136,12 +134,12 @@ namespace Engine.Scripts.Data{
             stack.Dispose();
         }
 
-        private static void Close(uint* open, int column, int low, int high){
+        private static void Pass(uint* open, int column, int low, int high){
             for (int y = low; y < high;){
                 int p = y / PartitionHeight, bottom = y - p * PartitionHeight;
                 int height = math.min(PartitionHeight - bottom, high - y);
                 uint run = height == PartitionHeight ? uint.MaxValue : ((1u << height) - 1) << bottom;
-                open[p * Columns + column] &= ~run;
+                open[p * Columns + column] |= run;
                 y += height;
             }
         }
@@ -189,7 +187,10 @@ namespace Engine.Scripts.Data{
             return links;
         }
 
-        /// <summary>Closes every cell joined with <paramref name="seed" /> of column <paramref name="from" /> and returns the sides they touch.</summary>
+        /// <summary>
+        ///     Closes the cells joined with <paramref name="seed" /> of column <paramref name="from" /> and returns the sides
+        ///     they touch. It stops at all six, for then everything is joined and nobody asks for the other cells.
+        /// </summary>
         private static int Fill(uint* open, uint* pending, ushort* stack, int from, uint seed){
             int sides = 0, top = 0;
             pending[from] = seed;
@@ -211,6 +212,8 @@ namespace Engine.Scripts.Data{
                 else Push(open, pending, stack, ref top, c + 1, cells);
                 if (z == 0) sides |= 32;
                 else Push(open, pending, stack, ref top, c - 1, cells);
+                if (sides != (1 << Sides) - 1) continue;
+                while (top > 0) pending[stack[--top]] = 0; // the next partition starts with an empty list
             }
 
             return sides;
