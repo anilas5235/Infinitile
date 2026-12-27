@@ -22,7 +22,7 @@ memory they also run in a Burst job. `WorldVoxelSource` reads the world and belo
 
 - A whole block, and a voxel up to its height (snow layers, slabs, the lily pad), as for the collider meshes.
 - Upper slabs and stairs in their real shape, in every turn (DEC-1152). The capsule still meets them as whole blocks.
-- Rock columns, icicles and crystal clusters with one box each (DEC-1155): `bodyFrom` and `bodyTo` on the voxel asset, in
+- Rock columns, icicles and crystal clusters with one box each (DEC-1155, DEC-1156): `bodyFrom` and `bodyTo` on the voxel asset, in
   texels, as authored; the registry turns it with the voxel. It is never larger than what is drawn. A cluster stands
   out at most half a block, so on a floor one steps over it.
 - Nothing else: plants, corals, mushrooms, loose stones, torches, water.
