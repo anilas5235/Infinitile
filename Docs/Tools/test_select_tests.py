@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -240,6 +241,98 @@ class Runs(unittest.TestCase):
                 text = file.read()
             self.assertIn(b"old\xe4\r\n", text)
             self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
+
+    def test_benchmarks_and_gates_are_timed_and_nothing_else(self):
+        self.assertEqual(["Performance", "Window"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
+        self.assertEqual([], [r[0] for r in st.unity_runs(picked(CAVES, UI)) if st.is_timed(r)])
+        self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", True)))
+
+    def test_a_waiting_timing_lets_others_finish_and_nobody_begin(self):
+        def why(state, line=None, alone=False, unitys=0):
+            return st.why_not_start(f"EDITOR: TAKEN by me: x\nEDITOR2: {state}", False, unitys, 0, 10, line, alone)
+
+        waits, runs = f"TAKEN by x: daily run, {st.WAITS}", "TAKEN by x: daily run, timing, runs now"
+        self.assertTrue(st.is_timing(waits))
+        self.assertIn("EDITOR2", why(waits))
+        self.assertIsNone(why(waits, "EDITOR"))
+        self.assertIn("EDITOR2", why(runs, "EDITOR"))
+        self.assertIn("EDITOR2", why(waits, "EDITOR", True))
+        self.assertIn("still taken", why("TAKEN by x: tests, no timing", "EDITOR", True))
+        self.assertIsNone(why(f"TAKEN by x: y, {st.SECOND} EDITOR, no Unity open, no timing", "EDITOR", True))
+        self.assertIsNone(why("FREE", "EDITOR", True))
+        self.assertIn("1 other Unity", why("FREE", "EDITOR", True, 1))
+
+    def test_a_timing_says_so_on_its_line_and_waits_until_it_is_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue, unitys, seen, steps = os.path.join(folder, "queue.md"), {7}, [], []
+
+            def lines(**states):
+                with open(queue, "w") as file:
+                    file.write("".join(f"{name}: {state}\n" for name, state in states.items()))
+
+            def step(_):
+                seen.append(st.line_state(queue, "EDITOR"))
+                if steps:
+                    steps.pop(0)()
+
+            def time_it(patience=60):
+                seen.clear()
+                return st.may_time(queue, False, patience, "EDITOR", "me", "daily run")
+
+            mine = "TAKEN since 10:00 2026-01-01 by me: daily run, no timing"
+            with mock.patch.object(st.time, "sleep", step), mock.patch.object(st, "running_unitys", lambda: unitys), mock.patch.object(st, "free_gb", lambda: 10.0):
+                # Another run finishes: first its Unity goes, then its line.
+                lines(EDITOR=mine, EDITOR2="TAKEN by x: tests, no timing", EDITOR3="FREE")
+                steps += [unitys.clear, lambda: st.write_line(queue, "EDITOR2", "FREE", "done")]
+                self.assertIsNone(time_it())
+                self.assertEqual(2, len(seen))
+                self.assertTrue(all(st.WAITS in s and st.is_timing(s) for s in seen), seen)
+                self.assertRegex(st.line_state(queue, "EDITOR"), "timing, runs now$")
+                self.assertIn("timing run", st.take_line(queue, "EDITOR3", "late", "tests", 0)[1])
+                # With everything free it still looks a second time after it wrote the line.
+                lines(EDITOR=mine, EDITOR2="FREE")
+                self.assertIsNone(time_it())
+                self.assertEqual(1, len(seen))
+                # Another timing goes first, and it sees that this one holds no Unity.
+                lines(EDITOR=mine, EDITOR2="TAKEN by x: ABBA")
+                steps += [lambda: self.assertIsNone(st.look(queue, False, "EDITOR2", True)), lambda: st.write_line(queue, "EDITOR2", "FREE", "done")]
+                self.assertIsNone(time_it())
+                self.assertIn(st.SECOND + " EDITOR2", seen[0])
+                self.assertFalse(st.is_timing(seen[0]))
+                self.assertIn(st.WAITS, seen[-1])
+                # It gives up in the end, and stops when the line went to somebody else.
+                lines(EDITOR=mine, EDITOR2="TAKEN by x: tests, no timing")
+                self.assertIn("EDITOR2", time_it(0))
+                steps.append(lambda: lines(EDITOR="TAKEN by y: tests, no timing", EDITOR2="FREE"))
+                self.assertIn("not held", time_it())
+                self.assertEqual("TAKEN by y: tests, no timing", st.line_state(queue, "EDITOR"))
+                # A line that was held before says afterwards what it said before.
+                lines(EDITOR=mine, EDITOR2="FREE")
+                args = type("A", (), {"queue": queue, "line": "EDITOR", "name": "me"})
+                st.on_the_line(args, "daily run", lambda: self.assertIsNone(time_it()))
+                self.assertEqual(mine, st.line_state(queue, "EDITOR"))
+                # Without queue.md only the other Unitys count.
+                unitys.add(7)
+                steps.append(unitys.clear)
+                self.assertIsNone(st.may_time(None, False, 60))
+
+    def test_a_part_that_found_no_place_is_missing_and_not_broken(self):
+        class Green:
+            cases = [0]
+            count, failed = lambda self, _: 1, lambda self: []
+
+        with tempfile.TemporaryDirectory() as folder:
+            args = type("A", (), {"log": os.path.join(folder, "log.md"), "window": True, "queue": None, "line": None, "name": None, "any_commit": False})
+            names = [r[0] for r in st.big_runs(True)]
+            for done, state in (([(n, 60.0, Green(), None) for n in names], "GREEN"),
+                                ([(n, 60.0, Green(), None) for n in names[:-2]] + [(names[-2], 0.0, None, "EDITOR2 is still taken")], "PARTIAL"),
+                                ([(names[0], 60.0, None, "does not compile")], "RED")):
+                with mock.patch.object(st, "execute", lambda *_: done), mock.patch.object(st, "git", lambda *_: "a" * 40), mock.patch.object(st, "uncommitted", list):
+                    self.assertEqual(state != "GREEN", bool(st.big(args, folder)))
+                with open(args.log) as file:
+                    line = file.read().splitlines()[-1]
+                self.assertIn(f" {state} ", line)
+                self.assertEqual(state == "PARTIAL", "not started: Performance, Window" in line)
 
     def test_the_numbers_for_the_start_can_be_read(self):
         self.assertGreater(st.free_gb(), 0)
