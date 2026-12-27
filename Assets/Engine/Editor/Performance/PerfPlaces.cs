@@ -120,7 +120,12 @@ namespace Engine.Editor.Performance{
                 }
             }
 
-            return best;
+            if (best is not{ } stand || row.OnSeaFloor) return best;
+            // A river or a lake with air over it: at the surface, not on its bed.
+            int top = stand.y;
+            while (top + 1 < ChunkHeight && defs[voxels[Index(stand.x, top + 1, stand.z)]].Liquid) top++;
+            if (top > stand.y && top + 2 < ChunkHeight && defs[voxels[Index(stand.x, top + 1, stand.z)]].IsAir && defs[voxels[Index(stand.x, top + 2, stand.z)]].IsAir) stand.y = top;
+            return stand;
         }
 
         private static int Seen(ushort[] voxels, bool[] shown, int3 at){
