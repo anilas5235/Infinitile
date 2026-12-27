@@ -153,12 +153,12 @@ namespace Engine.Editor.Performance{
 
         /// <summary>Facts of fixed or pinned chunks, and how the row's content stands in them.</summary>
         public PerfSample Pinned(PerfRow row, PerfSample pin){
-            PerfSample sample = Make(row, pin.chunks.Select(c => new Candidate{ Chunk = new int2(c.x, c.z), Place = pin.place }).ToList());
+            PerfSample sample = Make(row, pin.chunks.Select(c => new Candidate{ Chunk = new int2(c.x, c.z), Place = pin.place }).ToList(), pin);
             sample.pinned = true;
             return sample;
         }
 
-        private PerfSample Make(PerfRow row, List<Candidate> chosen){
+        private PerfSample Make(PerfRow row, List<Candidate> chosen, PerfSample pin = null){
             Probe(chosen);
             PerfFacts[] facts = chosen.Select(c => _facts[c.Chunk]).ToArray();
             List<string> lost = row.Needs.Where(n => !facts.All(n.Met)).Select(n => n.ToString()).ToList();
@@ -166,6 +166,16 @@ namespace Engine.Editor.Performance{
             Candidate first = chosen[0];
             int2 middle = first.Chunk * VoxelLimits.ChunkWidth + VoxelLimits.ChunkWidth / 2;
             int top = math.max(facts[0].Top, _world.Config.WorldGen.WaterLevel);
+            Vector3 eye = default;
+            if (row.Visible){
+                // On open ground the chunk with the most of what the row wants seen comes first.
+                IEnumerable<Candidate> order = row.Look == null || row.Underground ? chosen : chosen.OrderByDescending(c => row.Look.Split('|').Sum(v => _facts[c.Chunk][v]));
+                Vector3? found = order.Select(c => PerfPlaces.Eye(_world, row, c.Chunk, c.Place)).FirstOrDefault(e => e != null);
+                // Pinned chunks may have lost their hollows: their times still count, and the player goes where it stood before.
+                if (found == null && pin?.eye.y > 0f) found = pin.eye;
+                eye = found ?? throw new InvalidOperationException($"{row.Name}: no place to stand in any of its chunks");
+            }
+
             return new PerfSample{
                 row = row.Name,
                 chunks = chosen.Select(c => new PerfChunk{ x = c.Chunk.x, z = c.Chunk.y }).ToArray(),
@@ -173,6 +183,8 @@ namespace Engine.Editor.Performance{
                     .OrderBy(k => k, StringComparer.Ordinal).Select(k => new PerfCount{ name = k, count = facts.Sum(f => f[k]) }).ToArray(),
                 lost = lost.ToArray(),
                 place = first.Place ?? new Vector3Int(middle.x, top + 1, middle.y),
+                eye = eye,
+                flight = row.Visible && row.Area == PerfArea.Biome && !row.Underground ? PerfPlaces.Flight(_world, row, chosen.Select(c => c.Chunk)) : default,
                 underground = row.Underground,
                 visible = row.Visible
             };

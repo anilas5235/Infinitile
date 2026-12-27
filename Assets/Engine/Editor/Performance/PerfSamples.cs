@@ -60,8 +60,17 @@ namespace Engine.Editor.Performance{
         /// <summary>What every chunk of the row holds.</summary>
         public PerfNeed[] Needs = Array.Empty<PerfNeed>();
 
-        /// <summary>Whether the place lies under the ground: a camera belongs into the cave, not above it.</summary>
+        /// <summary>Whether the place lies under the ground or the water: a camera belongs into it, not above it.</summary>
         public bool Underground;
+
+        /// <summary>For a place under the water: whether its floor is open to the sea, as a reef is, and not a cave under the sea floor.</summary>
+        public bool OnSeaFloor;
+
+        /// <summary>
+        ///     The voxels that show the row's content to a player standing under the ground, separated by <c>|</c>, a <c>*</c> at the end for
+        ///     every name with this start; null: the voxels of <see cref="Needs" />.
+        /// </summary>
+        public string Look;
 
         /// <summary>Whether the player can see the place at all; false gives it no stop on the player's tour.</summary>
         public bool Visible = true;
@@ -108,7 +117,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "dormant_volcano", 8, false, ("volcano:dormant_volcano", 1));
             yield return Place("Volcanic", "active_volcano", 8, false, ("volcano:active_volcano", 1));
             yield return Place("Volcanic", "volcano_pipe", 2, true, "active_volcano", false, ("Caves.PipeVoxels|Caves.ChamberVoxels", 200));
-            yield return Place("Volcanic", "lava_tube", 14, true, "active_volcano", true, ("Caves.TubeVoxels", 200));
+            yield return Look(Place("Volcanic", "lava_tube", 14, true, "active_volcano", true, ("Caves.TubeVoxels", 200)), "ScoriaDark");
             yield return new PerfRow{ Name = "Volcanic.lava_channel", Area = PerfArea.Lava, Target = "active_volcano", Needs = Needs(("lava.open", 10)) };
             yield return new PerfRow{ Name = "Volcanic.island_lava_flow", Chunks = 5, Area = PerfArea.Lava, Target = "shield_island", Needs = Needs(("lava.open", 10)) };
             yield return Place("Volcanic", "cinder_cone", 2, false, ("ScoriaDark", 100));
@@ -117,9 +126,9 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "geothermal", 2, false, ("Springs.Parts", 1), ("SpringFloor|SpringFloorSlab|MatYellow|MatOrange|Sinter|Travertine", 20));
             yield return Place("Volcanic", "cone_terraces", 14, false, "dormant_volcano", true, ("TravertineSlab|SpringFloorSlab", 10));
             yield return Place("Volcanic", "shield_island", 8, false, ("island:shield_island", 1));
-            yield return Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1));
-            yield return Place("Volcanic", "guyot", 6, false, ("island:guyot", 1));
-            yield return Place("Volcanic", "vent", 3, false, ("Sulfide|TubeWorm", 1));
+            yield return Look(Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1)), "LeavesPalm|LogPalm");
+            yield return SeaFloor(Place("Volcanic", "guyot", 6, true, ("island:guyot", 1)));
+            yield return SeaFloor(Place("Volcanic", "vent", 3, true, ("Sulfide|TubeWorm", 1)));
 
             yield return Place("Cave", "cave", 1, true, ("Caves.CarvedVoxels", 500));
             yield return Place("Cave", "cave_mossy", 3, true, ("MossBlock", 50));
@@ -127,14 +136,15 @@ namespace Engine.Editor.Performance{
             yield return Place("Cave", "cave_ice", 3, true, ("Icicle|IcicleBase|IcicleFrustum|IcicleTip", 5));
             yield return Place("Cave", "cave_volcanic", 3, true, ("PointedBasalt|PointedBasaltBase|PointedBasaltFrustum|PointedBasaltTip|Caves.FieldColumns|Caves.AshVoxels", 5));
             foreach (string kind in new[]{ "giant_hall", "dripstone_dome", "cave_lake", "ravine" }) yield return Place("Cave", kind, 3, true, ("Caves.HighlightVoxels", 500), ("highlight:" + kind, 1));
-            yield return Place("Cave", "crystal_cave", 3, true, ("Caves.CrystalVoxels|Caves.CrystalClusters", 20));
+            yield return Look(Place("Cave", "crystal_cave", 3, true, ("Caves.CrystalVoxels|Caves.CrystalClusters", 20)), "GypsumCrystal*");
             yield return Place("Cave", "cave_river", 4, true, ("Caves.RiverColumns", 50));
             yield return new PerfRow{
                 Name = "Cave.geode", Area = PerfArea.Anywhere, Needs = Needs(("AmethystCluster|CitrineCluster|CelestineCluster|QuartzCluster", 5)), Underground = true, Visible = false
             };
-            yield return Place("Cave", "rooted_trees", 6, true, "cave_mossy", true, ("Flora.RootedTrunks", 1));
+            yield return Look(Place("Cave", "rooted_trees", 6, true, "cave_mossy", true, ("Flora.RootedTrunks", 1)), "HangingRoots*|Roots*");
             yield return Place("Cave", "sea_cave", 3, true, ("Caves.SeaCaveVoxels", 200));
-            foreach (string kind in new[]{ "surf_cave", "blue_hole", "sea_grotto" }) yield return Place("Cave", kind, 2, true, ("Caves.SeaRoomVoxels", 200));
+            foreach (string kind in new[]{ "surf_cave", "sea_grotto" }) yield return Place("Cave", kind, 2, true, ("Caves.SeaRoomVoxels", 200));
+            yield return SeaFloor(Place("Cave", "blue_hole", 2, true, ("Caves.SeaRoomVoxels", 200)));
 
             yield return Place("Land", "river", 1, false, ("river.points", 5));
             yield return Place("Land", "frozen_river", 2, false, ("river.frozen", 50));
@@ -144,7 +154,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Land", "salt_dome", 6, true, "salt_dome", false, ("RockSalt", 1000));
             yield return Place("Land", "pluton", 6, true, "pluton", false, ("feature:pluton", 1), ("Granite", 5000));
             yield return new PerfRow{ Name = "Land.desert_shore", Area = PerfArea.BiomeWater, Target = "Desert", Needs = Needs(("ReedsTall", 3)) };
-            yield return new PerfRow{ Name = "Land.close_reef", Area = PerfArea.Biome, Target = "CoralReef", Needs = Needs(("coral.high", 30)) };
+            yield return new PerfRow{ Name = "Land.close_reef", Area = PerfArea.Biome, Target = "CoralReef", Needs = Needs(("coral.high", 30)), Underground = true, OnSeaFloor = true, Look = "Coral*" };
         }
 
         /// <summary>Content the chunks of a row hold. The sampler looks for a chunk with it when the row's first chunks have none.</summary>
@@ -240,6 +250,16 @@ namespace Engine.Editor.Performance{
 
         private static PerfRow Place(string group, string name, int reach, bool underground, string target, bool visible, params (string, long)[] needs){
             return new PerfRow{ Name = group + "." + name, Area = PerfArea.Place, Target = target, Reach = reach, Needs = Needs(needs), Underground = underground, Visible = visible };
+        }
+
+        private static PerfRow SeaFloor(PerfRow row){
+            row.OnSeaFloor = true;
+            return row;
+        }
+
+        private static PerfRow Look(PerfRow row, string voxels){
+            row.Look = voxels;
+            return row;
         }
 
         private static PerfNeed[] Needs(params (string Facts, long Least)[] needs) => needs.Select(n => new PerfNeed(n.Facts, n.Least)).ToArray();

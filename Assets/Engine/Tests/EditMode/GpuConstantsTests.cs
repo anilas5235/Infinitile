@@ -76,6 +76,11 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(m.Success, "LIQUID_SURFACE_DROP not found");
             Assert.AreEqual(LiquidSurfaceDrop, float.Parse(m.Groups[1].Value,
                 System.Globalization.CultureInfo.InvariantCulture), 1e-6f);
+            m = Regex.Match(File.ReadAllText("Assets/Engine/Shaders/Urp/Shaders/VoxelShaderCommon.hlsl"),
+                @"static const float LIQUID_STEP_OFFSET = ([\d.]+)f;");
+            Assert.IsTrue(m.Success, "LIQUID_STEP_OFFSET not found");
+            Assert.AreEqual(LiquidStepOffset, float.Parse(m.Groups[1].Value,
+                System.Globalization.CultureInfo.InvariantCulture), 1e-6f);
         }
 
         [Test]

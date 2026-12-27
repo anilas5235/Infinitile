@@ -296,7 +296,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const byte RockHost = 1;
         public const byte DeepRockHost = 2;
 
-        /// <summary>The deep rock layer: <see cref="DeepSlateHost" /> becomes <see cref="DeepSlateVoxel" /> at y ≤ DeepSlateFull, with a linear share up to DeepSlateTop. 0: off.</summary>
+        /// <summary>The deep rock layer: <see cref="DeepSlateHost" /> becomes <see cref="DeepSlateVoxel" /> at y ≤ DeepSlateFull, and up to a wavy border below DeepSlateTop. 0: off.</summary>
         public ushort DeepSlateVoxel;
 
         public ushort DeepSlateHost;

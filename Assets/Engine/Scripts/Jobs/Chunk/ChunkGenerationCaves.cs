@@ -5,6 +5,7 @@ using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
@@ -657,33 +658,24 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     The deep rock layer (§10.6, Minecraft's deepslate gradient): the host (stone) becomes deep slate at
-        ///     y ≤ DeepSlateFull, and between there and DeepSlateTop with a share falling linearly to none, rolled per
-        ///     voxel. Runs after the fill, before the ores, so the ores take their deep variants there.
+        ///     The deep rock layer (§10.6): the host (stone) becomes deep slate at y ≤ DeepSlateFull, and between there and
+        ///     DeepSlateTop up to the column's height of the border (<see cref="DeepSlateBorder" />). Runs after the fill,
+        ///     before the ores, so the ores take their deep variants there.
         /// </summary>
         internal static unsafe void PlaceDeepSlate(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (c.DeepSlateVoxel == 0 || c.DeepSlateHost == 0) return;
             int top = math.min(c.DeepSlateTop - 1, topY);
             if (top < 0) return;
-            float span = math.max(1, c.DeepSlateTop - c.DeepSlateFull);
-            // The solid layers need no roll; the layers of the gradient roll four at a time.
-            int solid = math.clamp(c.DeepSlateFull + 1, 0, top + 1);
             ushort host = c.DeepSlateHost, slate = c.DeepSlateVoxel;
-            int slateTop = c.DeepSlateTop;
+            int* heights = stackalloc int[ChunkWidth * ChunkDepth];
+            DeepSlateBorder.Heights(heights, origin.xz, c.DeepSlateFull, c.DeepSlateTop, cfg.Seed);
             ushort* vox = (ushort*)voxels.GetUnsafePtr();
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++){
                 ushort* column = vox + ChunkSize.Flatten(x, 0, z);
-                for (int y = 0; y < solid; y++) column[y] = column[y] == host ? slate : column[y];
-                for (int from = solid; from <= top; from += 4){
-                    int4 y = from + new int4(0, 1, 2, 3);
-                    float4 roll = (float4)(SimplexLanes.Hash32(origin.x + x, y, origin.z + z, cfg.Seed, HashSalts.DeepSlate) >> 8) * (1f / 16777216f);
-                    bool4 deep = roll < (float4)(slateTop - y) / span;
-                    for (int l = 0; l < 4 && from + l <= top; l++)
-                        if (deep[l] && column[from + l] == host)
-                            column[from + l] = slate;
-                }
+                int last = math.min(top, heights[x * ChunkDepth + z]);
+                for (int y = 0; y <= last; y++) column[y] = column[y] == host ? slate : column[y];
             }
         }
 

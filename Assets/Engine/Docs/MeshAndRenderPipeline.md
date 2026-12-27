@@ -2180,7 +2180,9 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   view (`PartitionLinksJob`); from the camera's partition a walk goes through joined sides (`PartitionWalk`). The plain
   walk takes every way, the straight one never turns back along an axis and stays in the frustum. Only a solid full cube
   blocks. A partition behind an open side counts even when its own border is rock, for its faces show there. A camera in
-  rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. The count stops the main thread for a moment, so it says nothing about time.
+  rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. Two more
+  straight walks start from any cell of the camera's partition, one in a frustum 15° wider above and below and one in all
+  directions: they would have to run less often in the game. The count stops the main thread for a moment, so it says nothing about time.
 - **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387, category `PerfDetail`). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
   (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
@@ -2210,3 +2212,34 @@ colliders. So the CPU half of a meshed partition is gone.
   version.
 - **Physics steps are off** in the project settings (`Physics.simulationMode` = Script): no body and no collider is left
   in the scene. The physics module stays, because URP needs it.
+
+# Version 1.34 (What Is Joined for the View)
+
+## Description
+
+Every partition knows which of its six sides are joined by cells a view passes. Nothing uses it for drawing yet; it is the
+base for leaving out what the camera cannot reach, and it changes no picture.
+
+- **The links** (`PartitionLinks`, AD-400). 36 bits, side a joined with side b, and 6 bits "something this partition draws
+  reaches out over side a" (a tall plant in the top layer, a plant shifted over the border, the side of a step in a liquid). Only a solid full cube blocks a
+  view; leaves, glass, liquids and models let it pass. `VoxelViewTable` holds both per voxel id, from the quads the voxel
+  draws and its random offset. The runs of the chunk become one 32 bit word per column and partition, and the fill joins
+  whole words. A partition of air or of rock needs no fill, and a fill ends when it touches every side that has an open cell.
+- **Where they are made.** At the end of the density chunk job, into `ChunkVoxelData.Links` (16 numbers per chunk). After an
+  edit they are made again on the main thread when the new mesh of an edited partition is drawn, for all partitions of the
+  chunk that still have old ones, in one walk over its runs. The old height field generator makes none; such a chunk stays open.
+- **What it costs.** 0.06 to 0.10 ms per chunk in the job, 0.03 to 0.05 ms on the main thread after a single edit, up to 0.10 ms
+  per chunk after a big fill (`PartitionLinks_Game_MsPerChunk`; `PartitionLinks_Game_Redrawn_MsPerChunk` and
+  `DensityChunkJob_Run_Game_Links_MsPerChunk` in `PerfDetail`).
+- **When they count** (`ChunkViewLinks`, AD-401). Open at once, closed only together with the new mesh. Every write to a
+  voxel gets a number that grows. A write opens its partition and each neighbour whose faces it may change; a build notes
+  the last write it has seen, and only a drawn mesh that has seen the partition's last change lets the links count. The
+  partitions beside it must show such a write too: a block placed against a rock face takes that face away, and while the
+  block itself is not drawn, a view passes there. A build
+  that starts while a big fill has not reached the renderer notes that it may have missed something. A released mesh, a chunk
+  that is not loaded and the chunks beside an unloaded one are open. `ChunkManager.ViewLinksOf` gives the links as they count now.
+- **Tests.** `PartitionLinksTests`: the word fill against the cell by cell fill of the reach count over hand-made and random
+  chunks, the bits for shapes that reach out, the order of writes, builds and meshes, also with
+  the mesh of a neighbour late, during a big fill and after a reload. `FrameTraceWorldTests`: the same
+  comparison for every chunk of the game's world, the bits of shipped voxels, and a block broken and placed at a partition border.
+  `ReachCount_AtTheRenderPoses_Report` (explicit) counts what the walks leave out at the six places.

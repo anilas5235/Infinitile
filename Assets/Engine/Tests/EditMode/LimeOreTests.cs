@@ -115,15 +115,20 @@ namespace Engine.Tests.EditMode{
             StringBuilder wrong = new();
             int failures = 0, pale = 0, deep = 0;
             try{
-                foreach (int2 at in Around(caves switch{ Caves.Karst => Karst, Caves.Ice => Ice, _ => Mossy }, 5)){
-                    using DensityProbeResult rock = DensityProbe.Run(_graph, bare, at);
-                    using DensityProbeResult ores = DensityProbe.Run(_graph, full, at);
+                IEnumerable<int2> chunks = Around(caves switch{ Caves.Karst => Karst, Caves.Ice => Ice, _ => Mossy }, 5);
+                foreach ((DensityProbeResult rock, DensityProbeResult ores) in Probes.Pairs(_graph, bare, full, chunks)){
+                    int2 at = rock.Origin;
                     for (int i = 0; i < DensityLayout.Voxels; i++){
+                        if (i % H == 0 && Probes.SameVoxels(rock, i / H, ores, i / H)){
+                            i += H - 1;
+                            continue;
+                        }
+
                         ushort was = rock.Voxels[i], now = ores.Voxels[i];
-                        bool version = versions.Contains(now);
-                        if (!version && Lime(now) == 0) continue;
                         // A coal seam of the strata is there without the ores too.
                         if (was == now) continue;
+                        bool version = versions.Contains(now);
+                        if (!version && Lime(now) == 0) continue;
                         string key = $"{_ids.Name(was)} -> {_ids.Name(now)}";
                         into[key] = into.TryGetValue(key, out int n) ? n + 1 : 1;
                         if (version){

@@ -5,7 +5,6 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.VoxelConfig;
-using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
 using Unity.Burst;
@@ -33,7 +32,7 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>The chunk's voxels, y first, then z, then x.</summary>
         [ReadOnly] internal NativeArray<ushort> Voxels;
 
-        /// <summary>1 per voxel id that no view passes (<see cref="ReachCount.Blocks" />).</summary>
+        /// <summary>1 per voxel id that no view passes (<see cref="VoxelViewTable.BlocksView" />).</summary>
         [ReadOnly] internal NativeArray<byte> Blocking;
 
         /// <summary>One entry per partition of the chunk, bottom first.</summary>
@@ -163,10 +162,20 @@ namespace Engine.Scripts.Diagnostics{
             return (p.x * _size.z + p.z) * _size.y + p.y;
         }
 
+        /// <summary>The sides of a partition with these links that some cell of it reaches, one bit each.</summary>
+        internal static int SidesFromAnyCell(ulong links){
+            int sides = 0;
+            for (int a = 0; a < Sides; a++) sides |= (int)(links >> (a * Sides + a) & 1) << a;
+            return sides;
+        }
+
         /// <summary>
         ///     Marks in <paramref name="reached" /> every partition a view from <paramref name="start" /> can come to.
         /// </summary>
-        /// <param name="start">The camera's partition; above the box (y = size.y) every top side is an entry.</param>
+        /// <param name="start">
+        ///     The camera's partition. Above the box (y = size.y) the top sides are the entries, for a straight walk only
+        ///     those of the columns that lie in the octant's direction.
+        /// </param>
         /// <param name="startSides">The sides of its partition the camera's cell reaches.</param>
         /// <param name="straight">
         ///     True: a way never turns back along an axis, as a straight view cannot; one walk per octant of directions.
@@ -182,8 +191,12 @@ namespace Engine.Scripts.Diagnostics{
                 _queue.Clear();
                 if (start.y >= _size.y){
                     if ((allowed & 8) == 0) continue;
-                    for (int x = 0; x < _size.x; x++)
-                    for (int z = 0; z < _size.z; z++)
+                    bool4 back = new(!straight || (allowed & 1) == 0, !straight || (allowed & 2) == 0,
+                        !straight || (allowed & 16) == 0, !straight || (allowed & 32) == 0);
+                    int fromX = back.x ? 0 : math.max(start.x, 0), toX = back.y ? _size.x - 1 : math.min(start.x, _size.x - 1);
+                    int fromZ = back.z ? 0 : math.max(start.z, 0), toZ = back.w ? _size.z - 1 : math.min(start.z, _size.z - 1);
+                    for (int x = fromX; x <= toX; x++)
+                    for (int z = fromZ; z <= toZ; z++)
                         Enter(new int3(x, _size.y - 1, z), 2, inside, reached);
                 }
                 else{
@@ -223,16 +236,26 @@ namespace Engine.Scripts.Diagnostics{
 
     /// <summary>
     ///     Counts how full the render pages are and how many of the points the culling lets through no view from the
-    ///     camera can come to (AD-386): with the plain walk through the partitions and with one that only follows straight
-    ///     views inside the frustum. A count for a standing world, not a measurement: it stops the main thread for a while.
+    ///     camera can come to (AD-386): with the plain walk through the partitions, and with walks that only follow
+    ///     straight views: from the camera's cell inside the frustum, from any cell of its partition inside a wider
+    ///     frustum (<see cref="TurnMargin" />), and from any cell in all directions. A count for a standing world, not a
+    ///     measurement: it stops the main thread for a while.
     /// </summary>
     internal static class ReachCount{
+        /// <summary>
+        ///     Degrees the wider frustum shows more above and below, and at most as much sideways. It stands at the camera, so
+        ///     in the game that walk would have to run again after a turn by the margin and after a longer move.
+        /// </summary>
+        internal const float TurnMargin = 15f;
+
         /// <summary>Pages and points of one render layer.</summary>
         internal struct Layer{
             internal long Pages, Points;
             internal long ViewPages, ViewPoints;
             internal long PlainPages, PlainPoints;
             internal long StraightPages, StraightPoints;
+            internal long WidePages, WidePoints;
+            internal long PartitionPages, PartitionPoints;
 
             /// <summary>Points per room for points in the allocated pages.</summary>
             internal readonly float Fill => Pages > 0 ? Points / (float)(Pages * VoxelRenderConstants.PointsPerPage) : 0f;
@@ -240,38 +263,37 @@ namespace Engine.Scripts.Diagnostics{
 
         internal sealed class Result{
             internal readonly Layer[] Layers = new Layer[VoxelRenderConstants.RenderLayerCount];
-            internal int Partitions, InView, PlainReached, StraightReached;
+            internal int Partitions, InView, PlainReached, StraightReached, WideReached, PartitionReached;
 
             /// <summary>The camera is inside a blocking voxel or below the world: nothing may be left out.</summary>
             internal bool NoView;
 
             private PartitionWalk _walk;
             private int3 _origin, _size;
-            private bool[] _plain, _straight;
+            private bool[] _plain, _straight, _wide, _partition;
 
-            internal void Keep(PartitionWalk walk, int3 origin, int3 size, bool[] plain, bool[] straight){
+            internal void Keep(PartitionWalk walk, int3 origin, int3 size, bool[] plain, bool[] straight,
+                bool[] wide, bool[] partition){
                 _walk = walk;
                 _origin = origin;
                 _size = size;
                 _plain = plain;
                 _straight = straight;
+                _wide = wide;
+                _partition = partition;
             }
 
             /// <summary>Whether a walk reached the partition; one outside the counted box counts as reached.</summary>
-            internal (bool plain, bool straight) Reached(int3 partition){
+            /// <remarks>
+            ///     plain: any way; straight: straight views in the frustum; wide: in the wider frustum from any cell of the camera's
+            ///     partition; partition: from any cell in all directions.
+            /// </remarks>
+            internal (bool plain, bool straight, bool wide, bool partition) Reached(int3 partition){
                 int3 p = partition - _origin;
-                if (math.any(p < 0) || math.any(p >= _size)) return (true, true);
+                if (math.any(p < 0) || math.any(p >= _size)) return (true, true, true, true);
                 int i = _walk.Index(p);
-                return (_plain[i], _straight[i]);
+                return (_plain[i], _straight[i], _wide[i], _partition[i]);
             }
-        }
-
-        /// <summary>
-        ///     True for a voxel no view passes: solid and a full cube. Light says nothing about it, lava lets no light
-        ///     through and is still drawn see-through.
-        /// </summary>
-        internal static bool Blocks(in Voxel.VoxelDef def){
-            return def.MeshLayer == MeshLayer.Solid && def.HidesNeighbourFaces;
         }
 
         internal static Result Count(VoxelWorld world, VoxelWorldRenderer renderer, Camera camera){
@@ -287,7 +309,7 @@ namespace Engine.Scripts.Diagnostics{
 
             NativeArray<Voxel.VoxelDef> defs = DataImporter.Instance.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs;
             NativeArray<byte> blocking = new(ushort.MaxValue + 1, Allocator.Persistent);
-            for (int i = 0; i < defs.Length; i++) blocking[i] = (byte)(Blocks(defs[i]) ? 1 : 0);
+            for (int i = 0; i < defs.Length; i++) blocking[i] = (byte)(VoxelViewTable.BlocksView(defs[i]) ? 1 : 0);
             NativeArray<ushort> voxels = new(VoxelsPerChunk, Allocator.Persistent);
             NativeArray<ulong> chunkLinks = new(PartitionsPerChunk, Allocator.Persistent);
             NativeArray<byte> closed = new(PartitionWidth * PartitionHeight * PartitionDepth, Allocator.Persistent);
@@ -317,6 +339,7 @@ namespace Engine.Scripts.Diagnostics{
                 }
 
                 bool[] plain = new bool[links.Length], straight = new bool[links.Length];
+                bool[] wide = new bool[links.Length], partition = new bool[links.Length];
                 FrustumPlanes planes = FrustumPlanes.FromCamera(camera, new Plane[FrustumPlanes.Count]);
                 int3 origin = new(corner.x, 0, corner.y);
                 bool InFrustum(int3 p){
@@ -326,14 +349,29 @@ namespace Engine.Scripts.Diagnostics{
                 if (result.NoView){
                     Array.Fill(plain, true);
                     Array.Fill(straight, true);
+                    Array.Fill(wide, true);
+                    Array.Fill(partition, true);
                 }
                 else{
                     int3 start = new(radius, math.clamp((int)math.floor(eye.y / PartitionHeight), 0, size.y), radius);
                     walk.Run(start, fromSides.Value, false, null, plain);
                     walk.Run(start, fromSides.Value, true, InFrustum, straight);
+                    int anySides = start.y < size.y ? PartitionWalk.SidesFromAnyCell(links[walk.Index(start)]) : 0;
+                    walk.Run(start, anySides, true, null, partition);
+                    float fov = camera.fieldOfView;
+                    FrustumPlanes widePlanes;
+                    try{
+                        camera.fieldOfView = math.min(fov + 2f * TurnMargin, 170f);
+                        widePlanes = FrustumPlanes.FromCamera(camera, new Plane[FrustumPlanes.Count]);
+                    }
+                    finally{
+                        camera.fieldOfView = fov;
+                    }
+
+                    walk.Run(start, anySides, true, p => FrustumCulling.IsVisible(PageBounds.FromPartition(origin + p), widePlanes), wide);
                 }
 
-                result.Keep(walk, origin, size, plain, straight);
+                result.Keep(walk, origin, size, plain, straight, wide, partition);
                 result.Partitions = links.Length;
                 for (int x = 0; x < size.x; x++)
                 for (int z = 0; z < size.z; z++)
@@ -342,6 +380,8 @@ namespace Engine.Scripts.Diagnostics{
                     if (InFrustum(new int3(x, y, z))) result.InView++;
                     if (plain[i]) result.PlainReached++;
                     if (straight[i]) result.StraightReached++;
+                    if (wide[i]) result.WideReached++;
+                    if (partition[i]) result.PartitionReached++;
                 }
 
                 for (int l = 0; l < result.Layers.Length; l++)
@@ -374,7 +414,7 @@ namespace Engine.Scripts.Diagnostics{
                     layer.ViewPages++;
                     layer.ViewPoints += points;
                     int3 p = (int3)math.floor((box.Min + box.Max) * 0.5f / (float3)PartitionSize);
-                    (bool plain, bool straight) = result.Reached(p);
+                    (bool plain, bool straight, bool wide, bool partition) = result.Reached(p);
                     if (plain){
                         layer.PlainPages++;
                         layer.PlainPoints += points;
@@ -383,6 +423,16 @@ namespace Engine.Scripts.Diagnostics{
                     if (straight){
                         layer.StraightPages++;
                         layer.StraightPoints += points;
+                    }
+
+                    if (wide){
+                        layer.WidePages++;
+                        layer.WidePoints += points;
+                    }
+
+                    if (partition){
+                        layer.PartitionPages++;
+                        layer.PartitionPoints += points;
                     }
                 }
             }

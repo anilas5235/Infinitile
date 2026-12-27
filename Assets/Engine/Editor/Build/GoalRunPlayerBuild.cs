@@ -27,6 +27,7 @@ namespace Engine.Editor.Build{
         private const string MenuRoot = "Infinitile/Goal Run/";
         private const string BackendArgument = "-goalrunBackend";
         private const string FrameTimingArgument = "-goalrunFrameTiming";
+        private const string FolderArgument = "-goalrunFolder";
         internal const string BuildInfoFile = "build-info.txt";
 
         // The Windows player's CPU architecture is an Editor user setting (it may be ARM64); the build pins x64.
@@ -54,7 +55,10 @@ namespace Engine.Editor.Build{
             EditorApplication.update += Run;
         }
 
-        /// <summary>Entry point for <c>-executeMethod</c>; exits with 1 when the build fails.</summary>
+        /// <summary>
+        ///     Entry point for <c>-executeMethod</c>; exits with 1 when the build fails. <c>-goalrunFolder &lt;folder&gt;</c> builds
+        ///     into that folder instead of <see cref="OutputFolder" />.
+        /// </summary>
         internal static void BuildFromCommandLine(){
             string[] args = Environment.GetCommandLineArgs();
             int index = Array.FindIndex(args, a => string.Equals(a, BackendArgument, StringComparison.OrdinalIgnoreCase));
@@ -64,7 +68,8 @@ namespace Engine.Editor.Build{
                 : ScriptingImplementation.Mono2x;
             bool frameTiming = Array.Exists(args,
                 a => string.Equals(a, FrameTimingArgument, StringComparison.OrdinalIgnoreCase));
-            BuildReport report = Build(backend, frameTiming);
+            int at = Array.FindIndex(args, a => string.Equals(a, FolderArgument, StringComparison.OrdinalIgnoreCase));
+            BuildReport report = Build(backend, frameTiming, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
             if (Application.isBatchMode) EditorApplication.Exit(report != null && report.summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
@@ -83,9 +88,10 @@ namespace Engine.Editor.Build{
         ///     True turns the frame timing stats on for this build only, so <see cref="FrameTimingManager" /> gives GPU
         ///     times (the render probe, <c>-renderprobe</c>); goal-run builds leave them as the project has them.
         /// </param>
-        internal static BuildReport Build(ScriptingImplementation backend, bool frameTiming = false){
+        /// <param name="folder">The folder to build into; null: <see cref="OutputFolder" />.</param>
+        internal static BuildReport Build(ScriptingImplementation backend, bool frameTiming = false, string folder = null){
             string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-            string folder = OutputFolder(backend);
+            folder ??= OutputFolder(backend);
             Directory.CreateDirectory(folder);
             string infoPath = Path.Combine(folder, BuildInfoFile);
             if (File.Exists(infoPath)) File.Delete(infoPath); // a stale one would read as this build's
