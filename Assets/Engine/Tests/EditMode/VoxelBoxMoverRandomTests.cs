@@ -56,7 +56,7 @@ namespace Engine.Tests.EditMode{
                     float3 single = float3.zero;
                     single[axis] = random.NextFloat(-0.27f, 0.27f);
                     BodyMoveResult one = VoxelBoxMover.Move(ref world.World, world.Shapes, move.Feet, single, Sneaker, true, true, true);
-                    if (!one.HitWall && math.abs(one.Feet[axis] - move.Feet[axis] - single[axis]) > 1e-3f){
+                    if (!one.HitWall && math.abs(single[axis]) - math.abs(one.Feet[axis] - move.Feet[axis]) > 1e-3f){
                         held++;
                         float3 further = single;
                         further[axis] += math.sign(single[axis]) * 2.5f * VoxelBoxMover.Tolerance;
