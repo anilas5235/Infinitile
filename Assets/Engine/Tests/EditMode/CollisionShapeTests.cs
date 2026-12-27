@@ -21,6 +21,8 @@ namespace Engine.Tests.EditMode{
     ///     What stops the player in every shipped voxel id (<see cref="VoxelRegistry.CollisionShapes" />): the kinds by hand,
     ///     no box larger than what is drawn, and a player set anywhere into a geode of the shipped world can move.
     /// </summary>
+    [Category("AreaPlayer")]
+    [Category(TestTiers.Smoke)]
     public class CollisionShapeTests{
         private static readonly string[] Columns = { "PointedDripstone", "PointedBasalt", "Icicle" };
         private static readonly string[] Pieces = { "", "Base", "Frustum", "Tip" };

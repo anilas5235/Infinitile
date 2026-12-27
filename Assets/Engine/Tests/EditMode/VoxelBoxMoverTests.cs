@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     written by hand: walls, steps up and down, ceilings, gaps, being buried, the edge of the loaded world, far from
     ///     the centre, and that it allocates nothing and runs in a Burst job.
     /// </summary>
+    [Category("AreaPlayer")]
     public class VoxelBoxMoverTests{
         private const float Near = 1e-4f;
         private BodyWorld _world;

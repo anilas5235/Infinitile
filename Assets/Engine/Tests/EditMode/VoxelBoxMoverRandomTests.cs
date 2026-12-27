@@ -8,6 +8,7 @@ namespace Engine.Tests.EditMode{
     ///     The mover on random moves in random small worlds of every shape: never in a box, never further than asked, and along one
     ///     axis exactly as far as a slow reference that creeps forward and tests every box around it.
     /// </summary>
+    [Category("AreaPlayer")]
     public class VoxelBoxMoverRandomTests{
         private const float Creep = 1f / 256f;
 
