@@ -191,8 +191,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     True once the partition at <paramref name="pos" /> is built: its picture is requested, so a player set down
-        ///     there does not stand on ground that is not drawn yet.
+        ///     True once the partition at <paramref name="pos" /> is claimed: its picture is requested in the same frame or a few
+        ///     later, so a player set down there does not stand on ground nobody draws.
         /// </summary>
         /// <param name="pos">Partition position.</param>
         public bool IsBuilt(int3 pos){

@@ -93,8 +93,7 @@ flight (the mesh stage starts no job, so none of its batches is ever in flight).
   of the workers (`JobWorkers.CountFor`: 15 → 13, 11 → 9, 7 → 6, 3 stay 3), and puts it back when it ends. The number
   holds for every job in the process. The batch sizes do not depend on it, and the benchmarks run on a single thread;
   measurements with a running world (goal run, render probe, PlayMode reports) do not compare with those made with all
-  workers. The physics step waits longer for a worker with two fewer: while a data and a light batch run together, 28 to
-  29 % of the steps took over 1 ms instead of 10 to 18 % (all other steps: about 0.2 ms).
+  workers.
 - **A partition without a voxel is not meshed.** `ChunkVoxelData.OccupiedPartitions` has one bit per partition of
   the chunk, set when generation or `SetVoxel` puts a voxel that is not air into it, and never cleared. The mesh
   stage takes a partition whose bit is clear from the queue and makes it active at once, without geometry

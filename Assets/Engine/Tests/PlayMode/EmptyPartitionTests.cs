@@ -543,6 +543,13 @@ namespace Engine.Tests.PlayMode{
             for (int i = 0; i < fillers; i++) rig.Pool.TryReclaimChunk(new int2(-60 - i % 10, i / 10));
             foreach (int2 chunk in evicted)
                 if (math.cmax(math.abs(chunk)) <= Grid && !rig.Manager.IsChunkLoaded(chunk)) rig.LoadChunk(chunk, PartitionHeight);
+            // An unload takes the light of its neighbours, which the light stage of the game gives back
+            for (int x = -Grid; x <= Grid; x++)
+            for (int z = -Grid; z <= Grid; z++){
+                Assert.IsTrue(rig.Manager.TryGetChunk(new int2(x, z), out Chunk chunk), $"chunk ({x}, {z}) is loaded");
+                if (!chunk.LightReady) rig.Manager.ApplyLight(new int2(x, z), new ChunkLightData(16), out _);
+            }
+
             evicted.Clear();
             yield return rig.MeshUntilAsleep(rig.FocusAt(1), budget);
             Assert.AreEqual(0, evicted.Count, "the pool has room now");
