@@ -46,6 +46,12 @@ namespace Engine.Scripts.World{
         /// <summary>Raised when a lit chunk lost its light and must be lit again.</summary>
         internal Action OnLightInvalidated;
 
+        /// <summary>
+        ///     Raised when the links of a chunk's partitions, or whether they count, may have changed
+        ///     (<see cref="ViewLinksOf(int3)" />); those of the four chunks beside it hang on it too.
+        /// </summary>
+        internal Action<int2> ViewLinksChanged;
+
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
         private int _version; // grows with every write to any chunk (ChunkViewLinks)
 
@@ -168,6 +174,7 @@ namespace Engine.Scripts.World{
             chunk.ViewLinks.Load(++_version, data.Links.IsCreated, data.OccupiedPartitions);
             _chunks.Add(position, chunk);
             _unloadingQueue.Enqueue(position);
+            ViewLinksChanged?.Invoke(position);
             return true;
         }
 
@@ -208,6 +215,7 @@ namespace Engine.Scripts.World{
                     for (int y = 0; y < PartitionsPerChunk; y++) next.ViewLinks.WriteNextTo(y, _version);
             }
 
+            ViewLinksChanged?.Invoke(position);
             OnChunkUnloaded?.Invoke(position);
             return true;
         }
@@ -322,6 +330,7 @@ namespace Engine.Scripts.World{
             _reMeshPartitions.Add(pCoords);
             _version++;
             if (_chunks.TryGetValue(pCoords.xz, out Chunk chunk)) chunk.ViewLinks.Write(pCoords.y, _version);
+            ViewLinksChanged?.Invoke(pCoords.xz);
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
@@ -361,6 +370,7 @@ namespace Engine.Scripts.World{
             if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
             _reMeshPartitions.Add(partition);
             chunk.ViewLinks.WriteNextTo(partition.y, _version);
+            ViewLinksChanged?.Invoke(partition.xz);
         }
 
         /// <summary>The renderer has the chunk's voxels as they are now.</summary>
@@ -385,7 +395,9 @@ namespace Engine.Scripts.World{
         ///     an edit this is the moment its new links may count, so they are made here, from the same voxels.
         /// </summary>
         internal void PartitionDrawn(int3 partition, int version, in VoxelViewTable table){
-            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Draw(partition.y, version)) return;
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk)) return;
+            ViewLinksChanged?.Invoke(partition.xz);
+            if (!chunk.ViewLinks.Draw(partition.y, version)) return;
             uint stale = chunk.ViewLinks.Stale();
             UnsafeList<ulong> links = chunk.VoxelData.Links; // the same memory
             PartitionLinks.OfPartitions(chunk.VoxelData.Data, table, stale, ref links);
@@ -394,22 +406,44 @@ namespace Engine.Scripts.World{
 
         /// <summary>The mesh of a partition was released.</summary>
         internal void PartitionReleased(int3 partition){
-            if (_chunks.TryGetValue(partition.xz, out Chunk chunk)) chunk.ViewLinks.Release(partition.y);
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk)) return;
+            chunk.ViewLinks.Release(partition.y);
+            ViewLinksChanged?.Invoke(partition.xz);
         }
 
         /// <summary>
         ///     The joined sides of a partition as a view may use them now (<see cref="PartitionLinks" />); everything is open
         ///     where they are not known, or where the drawn mesh of the partition or of one beside it is older.
         /// </summary>
-        internal ulong ViewLinksOf(int3 partition){
-            int y = partition.y;
-            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Count(y)) return PartitionLinks.Unknown;
-            int changed = chunk.ViewLinks.Changed(y);
-            bool settled = (y == 0 || chunk.ViewLinks.Settled(y - 1, changed)) && (y == PartitionsPerChunk - 1 || chunk.ViewLinks.Settled(y + 1, changed)) &&
-                           SettledAt(new int2(1, 0)) && SettledAt(new int2(-1, 0)) && SettledAt(new int2(0, 1)) && SettledAt(new int2(0, -1));
-            return settled ? chunk.VoxelData.Links[y] : PartitionLinks.Unknown;
+        internal unsafe ulong ViewLinksOf(int3 partition){
+            ulong* links = stackalloc ulong[PartitionsPerChunk];
+            ViewLinksOf(partition.xz, links);
+            return links[partition.y];
+        }
 
-            bool SettledAt(int2 side) => _chunks.TryGetValue(partition.xz + side, out Chunk next) && next.ViewLinks.Settled(y, changed);
+        /// <summary>The same for every partition of a chunk, bottom first.</summary>
+        internal unsafe void ViewLinksOf(int2 position, ulong* links){
+            _chunks.TryGetValue(position, out Chunk chunk);
+            _chunks.TryGetValue(position + new int2(1, 0), out Chunk right);
+            _chunks.TryGetValue(position + new int2(-1, 0), out Chunk left);
+            _chunks.TryGetValue(position + new int2(0, 1), out Chunk front);
+            _chunks.TryGetValue(position + new int2(0, -1), out Chunk back);
+            bool all = right != null && left != null && front != null && back != null;
+            for (int y = 0; y < PartitionsPerChunk; y++){
+                ChunkViewLinks own = chunk?.ViewLinks;
+                if (own != null && own.Empty(y)){
+                    links[y] = PartitionLinks.Open;
+                    continue;
+                }
+
+                links[y] = PartitionLinks.Unknown;
+                if (own == null || !all || !own.Count(y)) continue;
+                int changed = own.Changed(y);
+                if ((y == 0 || own.Settled(y - 1, changed)) && (y == PartitionsPerChunk - 1 || own.Settled(y + 1, changed)) &&
+                    right.ViewLinks.Settled(y, changed) && left.ViewLinks.Settled(y, changed) &&
+                    front.ViewLinks.Settled(y, changed) && back.ViewLinks.Settled(y, changed))
+                    links[y] = chunk.VoxelData.Links[y];
+            }
         }
 
         #region API
@@ -588,6 +622,7 @@ namespace Engine.Scripts.World{
         private void OpenLinks(Chunk chunk, int3 local, int height){
             _version++;
             int low = local.y / PartitionHeight, high = (local.y + height - 1) / PartitionHeight;
+            ViewLinksChanged?.Invoke(chunk.Position);
             for (int y = low; y <= high; y++) chunk.ViewLinks.Write(y, _version);
             if (low > 0 && local.y % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(low - 1, _version);
             if (high < PartitionsPerChunk - 1 && (local.y + height) % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(high + 1, _version);
@@ -600,6 +635,7 @@ namespace Engine.Scripts.World{
             void OpenBeside(int2 side){
                 if (!_chunks.TryGetValue(chunk.Position + side, out Chunk next)) return;
                 for (int y = low; y <= high; y++) next.ViewLinks.WriteNextTo(y, _version);
+                ViewLinksChanged?.Invoke(next.Position);
             }
         }
 

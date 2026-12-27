@@ -19,6 +19,10 @@
 #define CHUNK_INDEX_SHIFT_X 14
 #define CHUNK_INDEX_SHIFT_Z 9
 
+// Blocks along each axis of a partition, and partitions of a chunk (VoxelConstants.PartitionWidth, PartitionsPerChunk)
+#define PARTITION_SIZE 32
+#define PARTITIONS_PER_CHUNK 16
+
 // Interval store pages of 512 elements (CompPageShift, CompPageMask)
 #define COMP_PAGE_SHIFT 9
 #define COMP_PAGE_MASK 511

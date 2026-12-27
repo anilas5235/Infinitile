@@ -259,6 +259,12 @@ namespace Engine.Scripts.Settings{
         public bool gpuCulling = true;
 
         /// <summary>
+        ///     Leaves out the partitions no view from the game camera can come to: a walk through the open cells finds them
+        ///     (AD-402). Needs <see cref="gpuCulling" />; the image must be identical.
+        /// </summary>
+        public bool cullUnreachable;
+
+        /// <summary>
         ///     Whether chunk meshes cast shadows. With shadows on, every buffer is drawn a second time as shadow caster
         ///     with a list of pages whose bounds extruded along the main light reach the view.
         /// </summary>

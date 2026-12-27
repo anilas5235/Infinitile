@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Per camera and RenderBuffer, one thread per page. A page is appended to _VisiblePages when it holds points, its
 // AABB (optionally extruded along the light for the shadow list) touches the camera frustum and, in the main list,
-// not every face direction it holds faces away from the camera. WriteArgs then
+// not every face direction it holds faces away from the camera and the view can come to its partition. WriteArgs then
 // turns the appended count (copied into _ArgsBuffer[5] by GraphicsBuffer.CopyCount) into the indexed draw's index
 // count: visiblePages × points per page × INDICES_PER_QUAD. The vertex shader pulls points through the visible page
 // list.
@@ -38,6 +38,9 @@ float3 _CameraPosition; // world position of the camera, for the distance limit
 float _MaxDistanceSq; // pages whose AABB lies farther than this (squared) from the camera are skipped; 0 = no limit
 uint _CullBackFaces; // 1: skip pages whose face directions all face away from _FacingViewpoint (main list, Cull Back)
 float3 _FacingViewpoint; // the camera position the facing is judged from
+// Partitions the camera's view can come to (ViewWalk): per chunk column of a square, x * width + z, a bit per partition
+StructuredBuffer<uint> _ReachedPartitions;
+int3 _ReachedWindow; // the square's lowest chunk position and its width in chunks; width 0 = nothing is left out
 
 // A page's face is skipped only when the viewpoint lies this far behind its plane, so a face the GPU would still see
 // edge-on through rounding of large world positions is never left out (blocks)
@@ -78,6 +81,17 @@ bool faces_away(in PageBounds b, float3 viewpoint)
     return away;
 }
 
+// No view from the camera comes to the page's partition. A partition outside the square is not known, so it is drawn.
+bool out_of_reach(in PageBounds b)
+{
+    // the box is a little larger than the partition, its middle lies well inside
+    int3 partition = (int3)floor((b.boundsMin + b.boundsMax) * (0.5f / PARTITION_SIZE));
+    int2 column = partition.xz - _ReachedWindow.xy;
+    if (any(column < 0) || any(column >= _ReachedWindow.z)) return false;
+    if (partition.y < 0 || partition.y >= PARTITIONS_PER_CHUNK) return false;
+    return (_ReachedPartitions[column.x * _ReachedWindow.z + column.y] >> partition.y & 1u) == 0u;
+}
+
 [numthreads(CULL_THREADS, 1, 1)]
 void CullPages(uint3 id : SV_DispatchThreadID)
 {
@@ -99,6 +113,7 @@ void CullPages(uint3 id : SV_DispatchThreadID)
             if (dot(d, d) > _MaxDistanceSq) return;
         }
         if (_CullBackFaces != 0 && faces_away(b, _FacingViewpoint)) return;
+        if (out_of_reach(b)) return;
     }
 
     _VisiblePages.Append(page);
