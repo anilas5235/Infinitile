@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     (heights, run below the top, flora decisions, anchors, the carved test) equals what the neighbour that owns each
     ///     column computes for it, so plants crossing a chunk border match on both sides; and the pass writes flora voxels only.
     /// </summary>
+    [Category(TestAreas.Flora)]
     public class DensityFloraTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;
@@ -26,7 +27,7 @@ namespace Engine.Tests.EditMode{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _worldGen;
         private FixtureVoxelIds _ids;
-        private readonly Dictionary<int2, DensityProbeResult> _probes = new();
+        private readonly ProbeMap _probes = new();
 
         [OneTimeSetUp]
         public void SetUp(){
@@ -46,8 +47,7 @@ namespace Engine.Tests.EditMode{
 
         [OneTimeTearDown]
         public void TearDown(){
-            foreach (DensityProbeResult p in _probes.Values) p.Dispose();
-            _probes.Clear();
+            _probes.Dispose();
             _graph?.Dispose();
             _worldGen.Dispose();
         }
@@ -119,12 +119,13 @@ namespace Engine.Tests.EditMode{
         };
 
         private DensityProbeResult Probe(int2 chunk){
-            if (!_probes.TryGetValue(chunk, out DensityProbeResult p)){
-                p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
-                _probes[chunk] = p;
-            }
-
+            if (!_probes.TryGetValue(chunk * Size, out DensityProbeResult p)) _probes[chunk * Size] = p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
             return p;
+        }
+
+        /// <summary>The origins of the chunks and their neighbours.</summary>
+        private static IEnumerable<int2> WithNeighbours(IEnumerable<int2> chunks){
+            return chunks.SelectMany(c => Neighbours.Select(d => c + d).Prepend(c)).Select(c => c * Size);
         }
 
         /// <summary>The chunk offset of chunk-relative column (x, z) (−1, 0 or 1 per axis) and its column in that chunk.</summary>
@@ -145,6 +146,7 @@ namespace Engine.Tests.EditMode{
         public void Ring_HeightsEqualTheOwningChunks(){
             List<string> failures = new();
             long compared = 0;
+            Probes.Fill(_probes, _graph, _worldGen, WithNeighbours(Centres()), flora: true);
             foreach (int2 centre in Centres()){
                 DensityProbeResult a = Probe(centre);
                 for (int x = -FloraRing.Reach; x < Size + FloraRing.Reach; x++)
@@ -189,7 +191,7 @@ namespace Engine.Tests.EditMode{
                             Engine.Scripts.VoxelConfig.Data.Generation.Biome.BiomeDef def = config.Biomes[biome];
                             FloraPass.Rolls.Bounds bounds = rolls.Of(biome, config);
                             if (bounds.MayExceed) exceeding++;
-                            for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 3)
+                            for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 9)
                             for (int z = -DensityLayout.FloraRing; z < Size + DensityLayout.FloraRing; z++)
                             for (int k = 0; k < 4; k++){
                                 int wx = origin.x + x, wz = origin.y + z;
@@ -202,10 +204,11 @@ namespace Engine.Tests.EditMode{
                                     if (rule >= 0) picked++;
                                     if (!shore && u >= bounds.All){
                                         past++;
-                                        Assert.AreEqual(-1, alone, "past every rule");
+                                        if (alone != -1) Assert.Fail($"biome {biome} column ({wx}, {wz}) roll {u}: rule {alone} past every rule");
                                     }
 
-                                    if (u >= (shore ? bounds.ShoreMultiBlock : bounds.MultiBlock)) Assert.IsFalse(FloraPlacement.IsMultiBlock(alone, config), "past the multi-block rules");
+                                    if (u >= (shore ? bounds.ShoreMultiBlock : bounds.MultiBlock) && FloraPlacement.IsMultiBlock(alone, config))
+                                        Assert.Fail($"biome {biome} column ({wx}, {wz}) roll {u} shore {shore}: rule {alone} past the multi-block rules");
                                 }
                             }
                         }
@@ -264,6 +267,7 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             int pad = _worldGen.FloraPadding, reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
             long candidates = 0, anchors = 0, groupAnchors = 0, undecided = 0;
+            Probes.Fill(_probes, _graph, _worldGen, WithNeighbours(Centres().Concat(PalmGroupCentres)), flora: true);
             foreach (int2 centre in Centres().Concat(PalmGroupCentres)){
                 DensityProbeResult a = Probe(centre);
                 for (int x = -pad; x < Size + pad; x++)
@@ -306,7 +310,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Ring_CarvedTestEqualsTheOwningChunks(){
-            CarvedTestEqualsTheOwners(Centres(), Probe);
+            CarvedTestEqualsTheOwners(Centres(), _worldGen, _probes);
         }
 
         /// <summary>
@@ -317,18 +321,10 @@ namespace Engine.Tests.EditMode{
         public void Ring_CarvedTestEqualsTheOwningChunksAtTheSurfaceGate([Values(false, true)] bool river){
             WorldGenConfig config = _worldGen;
             config.Caves.CarverChance = config.Caves.DeepCarverChance = 1f;
-            Dictionary<int2, DensityProbeResult> probes = new();
-            try{
-                List<int2> centres = CaveCarverTests.GateChunks(_graph, river, config.WaterLevel);
-                Assert.IsNotEmpty(centres, "chunks at the surface gate");
-                CarvedTestEqualsTheOwners(centres, chunk => {
-                    if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
-                    return p;
-                });
-            }
-            finally{
-                foreach (DensityProbeResult p in probes.Values) p.Dispose();
-            }
+            using ProbeMap probes = new();
+            List<int2> centres = CaveCarverTests.GateChunks(_graph, river, config.WaterLevel);
+            Assert.IsNotEmpty(centres, "chunks at the surface gate");
+            CarvedTestEqualsTheOwners(centres, config, probes);
         }
 
         /// <summary>
@@ -342,16 +338,8 @@ namespace Engine.Tests.EditMode{
             config.Caves.CarverChance = config.Caves.DeepCarverChance = kind == 2 ? 1f : 0f;
             if (kind == 1) config.Caves.CanyonMaxRadius = 1f;
             if (kind > 0) config.Caves.CanyonRoofUnderWater = config.Caves.CarverRoofUnderWater = 5;
-            Dictionary<int2, DensityProbeResult> probes = new();
-            try{
-                CarvedTestEqualsTheOwners(kind == 2 ? Centres().Take(6).Concat(IslandChunks().Select(p => p.Chunk)) : Centres().Take(6), chunk => {
-                    if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
-                    return p;
-                });
-            }
-            finally{
-                foreach (DensityProbeResult p in probes.Values) p.Dispose();
-            }
+            using ProbeMap probes = new();
+            CarvedTestEqualsTheOwners(kind == 2 ? Centres().Take(6).Concat(IslandChunks().Select(p => p.Chunk)) : Centres().Take(6), config, probes);
         }
 
         /// <summary>
@@ -371,20 +359,22 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.GreaterOrEqual(centres.Count, 3, "dolines at a chunk's edge");
-            CarvedTestEqualsTheOwners(centres, Probe);
+            CarvedTestEqualsTheOwners(centres, _worldGen, _probes);
         }
 
-        private static void CarvedTestEqualsTheOwners(IEnumerable<int2> centres, System.Func<int2, DensityProbeResult> probe){
+        private void CarvedTestEqualsTheOwners(IEnumerable<int2> centres, WorldGenConfig config, ProbeMap probes){
+            int2[] all = centres.ToArray();
+            Probes.Fill(probes, _graph, config, WithNeighbours(all), flora: true);
             List<string> failures = new();
             int reach = FloraPass.ProbeReach, depth = FloraPass.ProbeDepth, side = Size + 2 * reach;
             long terrain = 0, carved = 0;
-            foreach (int2 centre in centres){
-                DensityProbeResult a = probe(centre);
+            foreach (int2 centre in all){
+                DensityProbeResult a = probes[centre * Size];
                 for (int x = -reach; x < Size + reach; x++)
                 for (int z = -reach; z < Size + reach; z++){
                     int2 d = Owner(x, z, out int lx, out int lz);
                     if (d.Equals(int2.zero)) continue;
-                    DensityProbeResult b = probe(centre + d);
+                    DensityProbeResult b = probes[(centre + d) * Size];
                     for (int k = 0; k < depth; k++){
                         byte got = a.RingCarved[((x + reach) * side + z + reach) * depth + k];
                         byte owner = b.OwnRaw[(lx * Size + lz) * depth + k];

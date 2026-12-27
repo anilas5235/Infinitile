@@ -12,6 +12,7 @@ namespace Engine.Tests.EditMode{
     ///     The noise graph's JSON form, the validator's rejections, the shipped graph (outputs, bounds, work counters,
     ///     golden hash) and the seeding of noises by name.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseGraphCompilerTests{
         #region JSON
 

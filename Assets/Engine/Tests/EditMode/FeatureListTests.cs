@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     spacing follows its non-transitive rule; the rarity matches its row; the voxels (geodes included, AD-58) do not
     ///     change; the validator refuses a condition on a feature output (AD-68).
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class FeatureListTests{
         private const int Size = DensityLayout.ChunkSize;
 

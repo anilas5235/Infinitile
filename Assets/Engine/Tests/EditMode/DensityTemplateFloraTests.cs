@@ -21,6 +21,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [TestFixture(false)]
     [TestFixture(true)]
+    [Category(TestAreas.Flora)]
     public class DensityTemplateFloraTests{
         private const int Size = DensityLayout.ChunkSize;
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";

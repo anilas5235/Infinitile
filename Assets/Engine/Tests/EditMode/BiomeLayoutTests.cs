@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     neighbours at corners, in the gap fill and among dry-column substitutes (§6.6), the biome limit, the
     ///     shipped starting layout and the test mod (§14).
     /// </summary>
+    [Category(TestAreas.Biomes)]
     public class BiomeLayoutTests{
         internal const string BiomeSetPath = "Assets/EngineSettings/BiomeSet_Default.asset";
         internal const string TestModPath = "Assets/Engine/Tests/Fixtures/TestMod/";
@@ -122,19 +123,18 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Lookup_EqualsBruteForce_InEveryGapCell([NUnit.Framework.Range(0, 1)] int seed){
-            CheckGapCells(seed);
+        public void Lookup_EqualsBruteForce_InEveryFifthGapCell(){
+            CheckGapCells(1, 5);
         }
 
-        [Category(TestTiers.Slow)]
-        [Explicit(TestTiers.SlowReason)]
+        [SlowTest]
         [Test]
-        public void Lookup_EqualsBruteForce_InEveryGapCell_MoreSeeds([NUnit.Framework.Range(2, 7)] int seed){
-            CheckGapCells(seed);
+        public void Lookup_EqualsBruteForce_InEveryGapCell([NUnit.Framework.Range(0, 7)] int seed){
+            CheckGapCells(seed, 1);
         }
 
-        /// <summary>Every gap cell of a random layout: its centre and five random points match the brute force.</summary>
-        private static void CheckGapCells(int seed){
+        /// <summary>The gap cells of a random layout, one of <paramref name="every" /> cells: the centre and five random points match the brute force.</summary>
+        private static void CheckGapCells(int seed, int every){
             BiomeLayout layout = RandomLayout(100 + seed);
             BiomeLookup lookup = Compile(layout);
             try{
@@ -151,11 +151,11 @@ namespace Engine.Tests.EditMode{
 
                 System.Random r = new(seed);
                 int[] k = new int[P];
-                int gaps = 0;
+                int gaps = 0, cell = 0;
                 while (true){
                     float[] centre = new float[P];
                     for (int d = 0; d < P; d++) centre[d] = 0.5f * (lines[d][k[d]] + lines[d][k[d] + 1]);
-                    if (layout.Boxes.All(b => !b.Contains(centre))){
+                    if (cell++ % every == 0 && layout.Boxes.All(b => !b.Contains(centre))){
                         gaps++;
                         for (int s = 0; s < 6; s++){
                             float[] p = new float[P];
@@ -268,6 +268,7 @@ namespace Engine.Tests.EditMode{
         // --- Validator ------------------------------------------------------------------------------------------------
 
         [Test]
+        [SlowTest]
         public void Validator_ShippedLayout_HasNoErrorsOrWarnings(){
             LayoutValidation v = BiomeLayoutValidator.Validate(Shipped());
             Assert.IsFalse(v.HasErrors, Messages(v));

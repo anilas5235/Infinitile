@@ -8,7 +8,7 @@ namespace Engine.Tests.EditMode{
     ///     Walking with gravity and jumps (<see cref="BodyWalk" />) with the player's numbers: how high a jump is and what it
     ///     reaches is the same at every frame rate and through a long hitch.
     /// </summary>
-    [Category("AreaPlayer")]
+    [Category(TestAreas.Player)]
     public class BodyWalkTests{
         private const float Gravity = -25f, Jump = 1.25f, Speed = 6f;
         private BodyWorld _world;

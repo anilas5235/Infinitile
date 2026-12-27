@@ -10,6 +10,7 @@ namespace Engine.Tests.EditMode{
     ///     file names, and the errors that name the place in the list. Also the shipped lists in Docs/Tools/shots,
     ///     which must all read.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class ShotListTests{
         private static ShotList Parse(string json){
             Assert.IsTrue(ShotList.TryParse(json, out ShotList list, out string error), error);

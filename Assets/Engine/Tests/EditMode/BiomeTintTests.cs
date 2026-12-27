@@ -27,6 +27,7 @@ namespace Engine.Tests.EditMode{
     ///     the per-texture tint words of the registry, the face rule, and the grey tiles and biome colours it needs.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class BiomeTintTests{
         private const string Standard = "Assets/Engine/Resources/VoxelDataPackages/Standard";
 

@@ -31,6 +31,7 @@ namespace Engine.Tests.EditMode{
     ///     decompressed the whole chunks.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class PointBuildTests{
         /// <summary>Base voxels (air included) of the package when the values below were recorded.</summary>
         private const int RecordedBaseCount = 63;
@@ -38,7 +39,7 @@ namespace Engine.Tests.EditMode{
         private GameObject _host;
         private DataImporter _importer;
 
-        [SetUp]
+        [OneTimeSetUp]
         public void SetUp(){
             _host = new GameObject("PointBuildTests");
             _host.SetActive(false); // Awake must not run: the test loads the voxels itself
@@ -55,7 +56,7 @@ namespace Engine.Tests.EditMode{
             _importer.VoxelRegistry.FinalizeRegistry();
         }
 
-        [TearDown]
+        [OneTimeTearDown]
         public void TearDown(){
             _importer.VoxelRegistry.Dispose();
             Object.DestroyImmediate(_host);

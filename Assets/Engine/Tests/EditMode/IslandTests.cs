@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     shapes (the islands over the sea, the guyot under it), the active shield's lava lake, the islands' own climate,
     ///     the chunk lists and the locate targets.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class IslandTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -302,12 +303,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Probes of a set of chunks of one seed, looked up by world column.</summary>
         private sealed class Block : IDisposable{
-            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+            private readonly ProbeMap _chunks;
 
             public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
-                foreach (int2 o in origins)
-                    if (!_chunks.ContainsKey(o))
-                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
+                _chunks = Probes.Map(graph, cfg, origins);
             }
 
             public IEnumerable<KeyValuePair<int2, DensityProbeResult>> Chunks => _chunks;
@@ -320,7 +319,7 @@ namespace Engine.Tests.EditMode{
             }
 
             public void Dispose(){
-                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+                _chunks.Dispose();
             }
         }
 
@@ -369,12 +368,14 @@ namespace Engine.Tests.EditMode{
                 // Out to where no headland reaches any more.
                 int reach = (int)math.ceil(IslandShapes.CoastEnd * f.ShapeRadius);
                 int2 lo = Origin(f.Centre - reach), hi = f.Centre + reach;
+                List<int2> origins = new();
                 for (int ox = lo.x; ox <= hi.x; ox += N)
-                for (int oz = lo.y; oz <= hi.y; oz += N){
-                    using DensityProbeResult p = DensityProbe.Run(_graph, _configs[seed], new int2(ox, oz));
+                for (int oz = lo.y; oz <= hi.y; oz += N)
+                    origins.Add(new int2(ox, oz));
+                foreach (DensityProbeResult p in Probes.Each(_graph, _configs[seed], origins)){
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++)
-                        if (math.distancesq(new float2(ox + x, oz + z), f.Centre) <= reach * reach)
+                        if (math.distancesq(p.Origin + new float2(x, z), f.Centre) <= reach * reach)
                             highest = math.max(highest, p.Heightmap[x * N + z]);
                 }
 

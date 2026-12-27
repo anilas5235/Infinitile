@@ -8,6 +8,7 @@ namespace Engine.Tests.EditMode{
     ///     reference draw distance, and the engine scales them with the side of the draw window (2 x distance + 1),
     ///     the row of chunks a flight across a chunk border exposes.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class SchedulerSettingsTests{
         private const string SettingsAssetPath = "Assets/EngineSettings/VoxelEngineSettings.asset";
 

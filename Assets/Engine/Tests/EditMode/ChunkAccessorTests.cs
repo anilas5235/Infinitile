@@ -7,6 +7,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.EditMode{
     /// <summary>ChunkAccessor with a hand-built 3-chunk neighbourhood around the origin.</summary>
+    [Category(TestAreas.Engine)]
     public class ChunkAccessorTests{
         private const ushort Marker = 77;
         private const ushort YMarker = 66;

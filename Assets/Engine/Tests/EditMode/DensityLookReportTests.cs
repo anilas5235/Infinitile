@@ -29,6 +29,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
+    [Category(TestAreas.Terrain)]
     public class DensityLookReportTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Chunks = 128; // 4096 columns

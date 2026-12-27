@@ -12,6 +12,7 @@ namespace Engine.Tests.EditMode{
     ///     outside, intersecting, behind the camera and containing the camera, plus the extruded shadow test and the
     ///     per-page bounds helpers.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class FrustumCullingTests{
         private const float Near = 0.3f;
         private const float Far = 100f;

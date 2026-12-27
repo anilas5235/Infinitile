@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Hash quality and simplex noise periodicity of the noise basis.</summary>
+    [Category(TestAreas.Terrain)]
     public class HashAndSimplexTests{
         private const uint Seed = 1337u;
         private const uint Salt = HashSalts.TemperatureNoise;

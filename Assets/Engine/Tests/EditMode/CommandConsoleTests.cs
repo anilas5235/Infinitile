@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     commands), coordinate and voxel arguments, completion and Tab cycling, the history, help and clear, and the
     ///     checks of teleport and setvoxel, on a fake world and player.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class CommandConsoleTests{
         private static readonly (ushort, string)[] Voxels = {
             (0, "std:air"), (1, "std:Stone"), (2, "std:Sand"), (3, "std:Grass"), (4, "mod:Stone")

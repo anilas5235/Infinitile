@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The species gallery of the preview: one row per variant, views sized to the reach, the narrow option.</summary>
+    [Category(TestAreas.Flora)]
     public class TreeGalleryTests{
         private FloraFixture _fixture;
         private TreeGallery _gallery;

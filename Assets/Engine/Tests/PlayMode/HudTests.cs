@@ -51,6 +51,8 @@ namespace Engine.Tests.PlayMode{
             if (type != LogType.Log) _problems.Add($"[{type}] {condition}");
         }
 
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         public IEnumerator Hud_ShowsTheBiomeUnderThePlayer_WithoutErrors(){
             for (int i = 0; i < 60; i++) yield return null;
@@ -86,6 +88,8 @@ namespace Engine.Tests.PlayMode{
             Assert.IsEmpty(_problems, "warnings or errors while the HUD ran");
         }
 
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         public IEnumerator GpuPanel_ShowsTheEngineBuffers_AndTheMenuOpensAndCloses(){
             for (int i = 0; i < 30; i++) yield return null;
@@ -169,6 +173,8 @@ namespace Engine.Tests.PlayMode{
             Assert.IsEmpty(_problems, "warnings or errors while the HUD ran");
         }
 
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         public IEnumerator Inventory_OpensWithBackpackAndAllBlocks_FiltersAndCloses(){
             for (int i = 0; i < 30; i++) yield return null;

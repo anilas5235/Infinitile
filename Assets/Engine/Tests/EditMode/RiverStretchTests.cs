@@ -15,6 +15,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The river stretches of the karst galleries (§10.19): seldom, closed on every side also across the chunks, with dry banks.</summary>
+    [Category(TestAreas.Caves)]
     public sealed class RiverStretchTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height, Half = 4096;
 
@@ -67,6 +68,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [SlowTest]
         public void Rivers_AreSeldom(){
             StringBuilder s = new();
             int rivers = 0;
@@ -122,15 +124,17 @@ namespace Engine.Tests.EditMode{
             bare.Caves.RiverChance = 0f;
             Dictionary<int2, (byte[] with, byte[] without)> chunks = new();
             Tally t = new(){ Lowest = H, Levels = new HashSet<int>(), Bars = new List<int3>(), Where = "" };
+            List<int2> origins = new();
             for (int x = lo.x; x <= hi.x; x++)
-            for (int z = lo.y; z <= hi.y; z++){
-                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, new int2(x, z) * N, DensityChunk.PassTerrain);
+            for (int z = lo.y; z <= hi.y; z++)
+                origins.Add(new int2(x, z) * N);
+            foreach ((DensityProbeResult a, DensityProbeResult b) in Probes.Pairs(_graph, cfg, bare, origins, DensityChunk.PassTerrain)){
+                int2 at = a.Origin / N;
                 CaveWorkCounters counters = a.Counters.Caves;
-                if (ring && math.any(new int2(x, z) == lo | new int2(x, z) == hi)) Assert.AreEqual(0, counters.RiverColumns, $"chunk ({x}, {z}) lies outside the circle");
-                using DensityProbeResult b = DensityProbe.Run(_graph, bare, new int2(x, z) * N, DensityChunk.PassTerrain);
+                if (ring && math.any(at == lo | at == hi)) Assert.AreEqual(0, counters.RiverColumns, $"chunk {at} lies outside the circle");
                 t.Dams += counters.RiverDamVoxels;
                 t.KeptOff += counters.RiverHighlightColumns;
-                chunks[new int2(x, z)] = (a.Solid.ToArray(), b.Solid.ToArray());
+                chunks[at] = (a.Solid.ToArray(), b.Solid.ToArray());
             }
 
             byte At(int3 p, bool river){
@@ -142,13 +146,14 @@ namespace Engine.Tests.EditMode{
 
             int3[] sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1) };
             int sea = cfg.WaterLevel;
-            foreach (int2 c in chunks.Keys)
+            foreach ((int2 c, (byte[] with, byte[] without)) in chunks)
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
                 for (int y = 60; y < 140; y++){
-                    int3 p = new(c.x * N + x, y, c.y * N + z);
-                    byte now = At(p, true), old = At(p, false);
+                    int i = (x * N + z) * H + y;
+                    byte now = with[i], old = without[i];
                     if (now == old) continue;
+                    int3 p = new(c.x * N + x, y, c.y * N + z);
                     changed?.Invoke(p, old, now);
                     if (now == 1){
                         t.Filled++;
@@ -199,9 +204,22 @@ namespace Engine.Tests.EditMode{
         ///     chunk and across their edges, open air over it, and never lava beside it; what was opened over it touches no older fluid.
         /// </summary>
         [Test]
+        [SlowTest]
         public void Rivers_AreClosed_AcrossTheChunks(){
+            AssertClosed(Rivers(1));
+        }
+
+        /// <summary>The same for one river, quick enough for every pull request.</summary>
+        [Test]
+        public void ARiver_IsClosed_AcrossTheChunks(){
+            AssertClosed(Rivers(1).Take(1));
+        }
+
+        private void AssertClosed(IEnumerable<(uint seed, float2 centre, float radius, LocatedColumn place, int columns)> rivers){
             List<string> bad = new();
-            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in Rivers(1)){
+            int seen = 0;
+            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in rivers){
+                seen++;
                 Tally t = Compare(seed, _configs[seed], (int2)math.floor((centre - radius) / N) - 1, (int2)math.floor((centre + radius) / N) + 1, true);
                 string text = $"seed {seed}, circle {(int2)centre} radius {radius:0}, best at ({place.At.x}, {place.Top}, {place.At.y}): {columns} columns, {t}";
                 TestContext.WriteLine(text);
@@ -212,6 +230,7 @@ namespace Engine.Tests.EditMode{
                 if (t.Faults > 0) bad.Add(text);
             }
 
+            Assert.Greater(seen, 0, "rivers");
             CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
         }
 
@@ -220,6 +239,7 @@ namespace Engine.Tests.EditMode{
         ///     the rock round a crystal cave or the water of a lake is another one with the rivers, and the rivers' ends are closed.
         /// </summary>
         [Test]
+        [SlowTest]
         public void Rivers_KeepOffTheHighlights(){
             List<string> bad = new();
             int met = 0;
