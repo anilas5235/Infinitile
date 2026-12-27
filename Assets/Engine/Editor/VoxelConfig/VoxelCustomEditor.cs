@@ -29,6 +29,11 @@ namespace Engine.Editor.VoxelConfig{
             EditorGUILayout.PropertyField(collision);
             if (collision.boolValue && voxelDef.meshLayer != MeshLayer.Solid)
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("collisionHeight"));
+            if (!collision.boolValue){
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("bodyFrom"));
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("bodyTo"));
+            }
+
             EditorGUILayout.PropertyField(serializedObject.FindProperty("unbreakable"));
 
             EditorGUILayout.PropertyField(serializedObject.FindProperty("alwaysRenderAllFaces"));

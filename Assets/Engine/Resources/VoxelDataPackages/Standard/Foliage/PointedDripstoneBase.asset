@@ -46,3 +46,5 @@ MonoBehaviour:
   side: {fileID: 0}
   all: {fileID: 2800000, guid: 02025ae433ed42a2b206c5229e300765, type: 3}
   collision: 0
+  bodyFrom: {x: 4, y: 0, z: 4}
+  bodyTo: {x: 12, y: 16, z: 12}

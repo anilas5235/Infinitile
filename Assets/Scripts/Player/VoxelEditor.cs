@@ -43,6 +43,7 @@ namespace Player{
         [Range(0.5f, 6f)] public float outlineWidth = 3f;
 
         private Camera _camera;
+        private PlayerBody _body;
         private InputAction _attackAction, _placeAction;
         private Material _outlineMaterial;
         private Mesh _outlineMesh;
@@ -88,7 +89,10 @@ namespace Player{
         /// <summary>Places the selected voxel where the player looks; false when it cannot go there.</summary>
         private bool TryPlace(){
             if (voxelId == 0 || !VoxelWorld.Instance || !_camera || !PlanPlace(out int3 cell)) return false;
-            // Not into the player: every collider but the chunks' counts. What floats lies flat at the cell's floor
+            // Not into the player
+            if (_body && _body.Kind == PlayerBodyKind.Box)
+                return _body.AllowsPlacing(_edit.Writes) && VoxelWorld.Instance.SetVoxels(_edit.Writes) > 0;
+            // Every collider but the chunks' counts. What floats lies flat at the cell's floor
             Vector3 middle = (float3)cell + 0.5f, half = Vector3.one * 0.45f;
             if (Floats()){
                 middle.y = cell.y;
@@ -221,6 +225,7 @@ namespace Player{
 
         private void OnEnable(){
             _camera = Camera.main;
+            _body = GetComponent<PlayerBody>();
             // Without these hooks a press cancelled instead of released keeps breaking or placing
             _attackAction = ButtonCancel.Hook(this, "Player/Attack", OnAttackCanceled);
             _placeAction = ButtonCancel.Hook(this, "Player/PlaceVoxel", OnPlaceCanceled);

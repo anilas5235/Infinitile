@@ -388,10 +388,7 @@ namespace Engine.Scripts.Jobs.Core{
 
         /// <summary>Whether a partition lies within the draw distance of the focus on every axis.</summary>
         private bool IsInDrawWindow(int3 position, PriorityUtil.Focus focus){
-            int drawDistance = Settings.Chunk.ActiveDrawDistance;
-            return math.abs(position.x - focus.Pos.x) <= drawDistance &&
-                   math.abs(position.z - focus.Pos.z) <= drawDistance &&
-                   math.abs(position.y - focus.Pos.y) <= drawDistance;
+            return Settings.Chunk.InDrawWindow(position, focus.Pos);
         }
     }
 }
