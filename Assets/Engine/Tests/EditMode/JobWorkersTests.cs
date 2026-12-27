@@ -37,11 +37,12 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void LeaveFree_HoldsUntilPutBack(){
             int most = JobsUtility.JobWorkerMaximumCount;
+            int left = System.Math.Min(most, JobWorkers.CountFor(JobWorkers.Most, 2));
             JobsUtility.JobWorkerCount = most;
             JobWorkers.LeaveFree(2);
-            Assert.AreEqual(JobWorkers.CountFor(most, 2), JobsUtility.JobWorkerCount);
+            Assert.AreEqual(left, JobsUtility.JobWorkerCount);
             JobWorkers.LeaveFree(2);
-            Assert.AreEqual(JobWorkers.CountFor(most, 2), JobsUtility.JobWorkerCount, "a second world takes no more");
+            Assert.AreEqual(left, JobsUtility.JobWorkerCount, "a second world takes no more");
             JobWorkers.PutBack();
             Assert.AreEqual(most, JobsUtility.JobWorkerCount);
             JobsUtility.JobWorkerCount = 1;

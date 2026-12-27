@@ -94,7 +94,10 @@ flight. The scheduler gives one stage per frame a turn on the main thread, so a 
   thread, the render thread and the graphics driver waited for a processor. `VoxelWorld` therefore lowers
   `JobsUtility.JobWorkerCount` by `SchedulerSettings.freeWorkerThreads` (shipped 2) when it starts, by at most a quarter
   of the workers (`JobWorkers.CountFor`: 15 → 13, 11 → 9, 7 → 6, 3 stay 3), and puts it back when it ends. The number
-  holds for every job in the process. The batch sizes do not depend on it, and the benchmarks run on a single thread.
+  holds for every job in the process. The batch sizes do not depend on it, and the benchmarks run on a single thread;
+  measurements with a running world (goal run, render probe, PlayMode reports) do not compare with those made with all
+  workers. The physics step waits longer for a worker with two fewer: while a data and a light batch run together, 28 to
+  29 % of the steps took over 1 ms instead of 10 to 18 % (all other steps: about 0.2 ms).
 - **A partition without a voxel is not meshed.** `ChunkVoxelData.OccupiedPartitions` has one bit per partition of
   the chunk, set when generation or `SetVoxel` puts a voxel that is not air into it, and never cleared. The mesh
   stage takes a partition whose bit is clear from the queue and makes it active at once, with an empty mesh
@@ -275,7 +278,7 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
    window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
    than the spawn's (a landmark in view; compare such a run only with one of the same place),
-   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131), `-goalrun-trace` for a
+   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers), `-goalrun-trace` for a
    row per frame (above).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).

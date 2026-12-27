@@ -1,5 +1,6 @@
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Engine.Scripts.Jobs.Core{
     /// <summary>
@@ -12,6 +13,12 @@ namespace Engine.Scripts.Jobs.Core{
         private static int _before; // the number to put back; 0 while nothing was changed
 
         /// <summary>
+        ///     The workers this processor has without a limit: <see cref="JobsUtility.JobWorkerMaximumCount" /> is smaller
+        ///     when <c>-job-worker-count</c> set it.
+        /// </summary>
+        internal static int Most => math.max(JobsUtility.JobWorkerMaximumCount, SystemInfo.processorCount - 1);
+
+        /// <summary>
         ///     Workers to use out of <paramref name="most" /> when <paramref name="free" /> processors are to stay free: at
         ///     most a quarter of the workers is given up, so a processor with few threads still builds the world quickly.
         ///     With 2 free: 15 workers give 13, 11 give 9, 7 give 6, 3 stay 3.
@@ -21,12 +28,12 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     Keeps <paramref name="free" /> processors free of jobs until <see cref="PutBack" />. A smaller number of workers
-        ///     that is already set (<c>-job-worker-count</c>) stays.
+        ///     Keeps <paramref name="free" /> processors free of jobs until <see cref="PutBack" />. A number of workers that
+        ///     already leaves as many free (<c>-job-worker-count</c>) stays.
         /// </summary>
         internal static void LeaveFree(int free){
             PutBack();
-            int count = CountFor(JobsUtility.JobWorkerMaximumCount, free);
+            int count = CountFor(Most, free);
             if (JobsUtility.JobWorkerCount <= count) return;
             _before = JobsUtility.JobWorkerCount;
             JobsUtility.JobWorkerCount = count;

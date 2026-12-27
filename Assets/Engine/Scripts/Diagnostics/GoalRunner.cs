@@ -25,7 +25,8 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-goalrun-at x,z</c> (stand and start the flights over this column instead of the spawn, for a view of a
     ///         landmark; numbers of different places do not compare with each other),
     ///         <c>-goalrun-free-workers &lt;n&gt;</c> (processor threads kept free of jobs instead of the settings' number,
-    ///         see <see cref="SchedulerSettings.freeWorkerThreads" />; 0: jobs use every worker),
+    ///         see <see cref="SchedulerSettings.freeWorkerThreads" />; 0: jobs use every worker; at most a quarter of them,
+    ///         the result names the workers that ran),
     ///         <c>-goalrun-label &lt;text&gt;</c> (a name for the run in the file and the file name),
     ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30),
     ///         <c>-goalrun-trace</c> (one CSV per draw distance next to the result, with a row per frame: what the main
