@@ -28,9 +28,8 @@ the session that needs them. The recipes are the `new-voxel` and `new-template` 
 `use_worktree: true`; folder `.claude/worktrees/<name>`, branch `claude/<topic>-<id>`), so several sessions
 write code at once without touching each other's files. A worktree needs its own `Library` import before an
 Editor opens on it; the `unity-cli` skill has the Library-copy shortcut and its trap. Sessions that only read
-may share a checkout. At most **two Editors** run at once, and only while the session holds a slot in the
-coordinator's `queue.md` (lock lines `EDITOR` and `EDITOR2`). The owner changes the slot count often (one or
-two), so read `queue.md` and ask the coordinator before opening any Editor. During a timing window exactly one
+may share a checkout. At most **four Unitys** run at once, one of them with a window, and only while the session holds a slot in the
+coordinator's `queue.md` (lock lines `EDITOR` to `EDITOR4`). The owner changes the slot count often, so read `queue.md` and ask the coordinator before opening any Editor. During a timing window exactly one
 Editor runs. The rules are in the `editor-queue-timing` skill.
 
 **Notes folders.** Each family of sessions has a shared notes folder outside the repo
@@ -164,7 +163,7 @@ before the step, do not work from this summary.
 | Topic | Rule in short | Skill |
 |---|---|---|
 | Git and PRs | never commit to master; one PR per task on the worktree branch; update a PR by merging `origin/master` (no rebase, no force-push, no `git stash`); stage files by name and revert Editor churn; the attribution lines; review findings to the owner first; the owner signs off every merge; the ready message to the coordinator | `pr-workflow` |
-| Editor slots and timing | at most two Editors and only with a slot in `queue.md`; ask the coordinator first; timing windows run exactly one Editor and nothing else heavy; measure only an expected 0.2 ms or more, bundle the rest; ask the owner before EVERY timing run with names and minutes; focus check; ABBA order; say "Timing batch done, the Editor is free again" at once; report p95, p99, max and frames over 8.33 ms against the 120 fps goal | `editor-queue-timing` |
+| Editor slots and timing | at most four Unitys, one of them with a window, 6 GB free before each start, and only with a slot in `queue.md`; ask the coordinator first; timing windows run exactly one Editor and nothing else heavy; measure only an expected 0.2 ms or more, bundle the rest; ask the owner before EVERY timing run with names and minutes; focus check; ABBA order; say "Timing batch done, the Editor is free again" at once; report p95, p99, max and frames over 8.33 ms against the 120 fps goal | `editor-queue-timing` |
 | Driving the Editor | `unity cmd …` (pipeline 1.0.0 names, look them up, never guess); never file-based evals, plain `unity recompile` or `unity pipeline upgrade`; Unity Hub must run; agents may restart a broken Editor themselves and tell the owner; every long run starts the `watch-editor.ps1` watchdog; Burst traps; `dotnet build` syntax check without an Editor | `unity-cli` |
 | Tests | `Docs/Tools/select_tests.py` picks a PR's tests from its files and says what to repeat after a merge from master; everything else runs once a day on master, one line per run in `<notes>/daily-tests.md`; known noise such as "Found N leak(s)" | `unity-tests` |
 | Play mode and shots | spectator mode, console `tp` / `locate`, HUD off, frozen daylight, `unity cmd capture game_view`; UI and in-game behaviour are the owner's to verify | `playtest-screenshots` |

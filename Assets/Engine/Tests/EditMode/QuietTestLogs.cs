@@ -16,7 +16,9 @@ namespace Engine.Tests.EditMode{
         }
 
         public void RunStarted(ITestAdaptor testsToRun){
-            SessionState.SetInt(Previous, (int)Application.GetStackTraceLogType(LogType.Log));
+            // A run that broke off never came to its end: then the lines are still quiet, and what was set before is stored.
+            StackTraceLogType now = Application.GetStackTraceLogType(LogType.Log);
+            if (now != StackTraceLogType.None) SessionState.SetInt(Previous, (int)now);
             Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
         }
 

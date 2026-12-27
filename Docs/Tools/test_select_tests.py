@@ -13,7 +13,7 @@ import select_tests as st  # noqa: E402
 
 S = "Assets/Engine/Scripts/"
 RENDER, UI, CAVES, GEOLOGY = S + "Render/GpuCuller.cs", "Assets/Scripts/UI/HudInput.cs", S + "WorldGen/Caves/Worms.cs", S + "WorldGen/Geology/VolcanoShapes.cs"
-SHARED, DOC, TILE = S + "Jobs/Core/VoxelEngineScheduler.cs", "Docs/README.md", "Assets/Engine/Resources/Artwork/KenneyDerived/moss.png"
+SHARED, DOC, TILE = S + "VoxelConfig/Data/Voxel/Voxel.cs", "Docs/README.md", "Assets/Engine/Resources/Artwork/KenneyDerived/moss.png"
 RULES = st.load_rules()
 
 
@@ -48,11 +48,31 @@ class Select(unittest.TestCase):
         self.assertEqual(st.AREAS, s.areas())
         self.assertLessEqual(set(s.slow()), {"Caves"})
 
-    def test_a_shared_or_unknown_file_runs_everything(self):
-        for path in (SHARED, "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
+    def test_a_shared_or_unknown_file_runs_every_plain_test_and_no_slow_one(self):
+        for path in (SHARED, S + "Jobs/Chunk/ChunkScheduler.cs", "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
             s = picked(path)
             self.assertEqual(st.AREAS, s.areas(), path)
-            self.assertEqual(s.has_slow, set(s.slow()), path)
+            self.assertEqual([], s.slow(), path)
+            self.assertIn("PlayMode", s.parts, path)
+            self.assertNotIn("Window", s.parts, path)
+
+    def test_a_file_that_only_decides_when_work_runs_needs_no_world_test(self):
+        for path in (S + "Settings/SchedulerSettings.cs", S + "Jobs/Core/JobWorkers.cs", S + "Jobs/Core/FrameBudget.cs", S + "Jobs/Core/DataJobStateHandler.cs"):
+            self.assertEqual({*st.BASE, "PlayMode"}, set(picked(path).parts), path)
+
+    def test_a_changed_fixture_brings_its_slow_tests_only_when_it_has_some(self):
+        self.assertEqual(["Caves"], picked(st.TESTS + "RiverStretchTests.cs").slow())
+        self.assertEqual([], picked(st.TESTS + "DensityCaveTests.cs").slow())
+
+    def test_what_is_left_out_is_named(self):
+        self.assertIn("PlayMode", st.left_out(picked(TILE)))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora", st.left_out(picked(RENDER)))
+        self.assertFalse(any("plain" in lost for lost in st.left_out(picked(SHARED))))
+
+    def test_the_estimate_grows_with_the_set(self):
+        times = [st.minutes(picked(p)) for p in (DOC, TILE, RENDER, SHARED, S + "WorldGen/Core/Hash.cs")]
+        self.assertEqual(sorted(times), times)
+        self.assertEqual(0, times[0])
 
     def test_the_core_of_the_generator_runs_the_whole_world(self):
         s = picked(S + "WorldGen/Core/Hash.cs")
@@ -95,6 +115,15 @@ class Repeat(unittest.TestCase):
         self.assertEqual(set(picked(RENDER).parts), repeated([RENDER, DOC], [RENDER]))
         self.assertEqual(set(), repeated([RENDER, DOC], [DOC]))
 
+    def test_churn_is_left_out_only_while_nobody_committed_it(self):
+        settings, git = "ProjectSettings/ProjectVersion.txt", st.git
+        try:
+            for committed, expected in ((settings, set(picked(CAVES).parts)), ("", set())):
+                st.git = lambda *a, c=committed: git(*a) if a[0] != "diff" and ("--others" not in a or "--cached" in a) else c if "abc" in a else settings if "HEAD" in a else ""
+                self.assertEqual(expected, set(st.again("abc", [CAVES], RULES).parts))
+        finally:
+            st.git = git
+
     def test_new_voxels_from_master_repeat_smoke(self):
         self.assertEqual({"Smoke", "ChunkHash"}, repeated([RENDER], [TILE]))
 
@@ -110,12 +139,45 @@ class Repeat(unittest.TestCase):
 
 class Runs(unittest.TestCase):
     def test_a_run_for_explicit_tests_leaves_nothing_out(self):
-        for name, _, _, filters, _ in st.unity_runs(picked(SHARED)) + st.big_runs(True):
+        for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
             self.assertEqual(name in ("Slow", "Window"), "!" not in filters, name)
 
     def test_the_slow_tests_have_their_own_run(self):
-        self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(SHARED))})
+        self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
         self.assertEqual(["EditMode", "PlayMode"], [r[0] for r in st.unity_runs(picked(RENDER))])
+
+
+    def test_a_start_waits_for_timing_runs_places_and_memory(self):
+        def why(queue="", window=False, unitys=1, windows=0, free=10.0):
+            return st.why_not_start(queue, window, unitys, windows, free)
+
+        self.assertIsNone(why())
+        self.assertIsNone(why("EDITOR2: TAKEN since 15:41 by x: tests, no window, no timing\n- 14:50 EDITOR: timing over\nEDITOR3: FREE, last: timing"))
+        self.assertIn("EDITOR2", why("EDITOR: FREE\nEDITOR2: TAKEN since 15:41 by x: Timing of the leaves"))
+        self.assertIn("EDITOR", why("EDITOR: TAKEN by x: ABBA, two builds"))
+        self.assertIn("4", why(unitys=4))
+        self.assertIsNone(why(unitys=3))
+        self.assertIn("1 may", why("LIMIT: 1 (the owner plays)"))
+        self.assertIn("window", why(window=True, windows=1))
+        self.assertIsNone(why(windows=1))
+        self.assertIn("5.9 GB", why(free=5.9))
+
+    def test_the_numbers_for_the_start_can_be_read(self):
+        self.assertGreater(st.free_gb(), 0)
+        self.assertEqual(set(), st.with_a_window(set()))
+        self.assertIsInstance(st.running_unitys(), set)
+
+    def test_slow_tests_that_did_not_run_are_named(self):
+        there = st.slow_tests()
+        self.assertEqual("Caves", there["RiverStretchTests.Rivers_AreSeldom"])
+        case = {"classname": "Engine.Tests.EditMode.RiverStretchTests", "methodname": "Rivers_AreSeldom"}
+        results = type("R", (), {"cases": [{**case, "result": "Passed"}]})
+        missing, count = st.slow_tests_missing("^Slow(Caves)$", results)
+        self.assertEqual(count - 1, len(missing))
+        self.assertNotIn("RiverStretchTests.Rivers_AreSeldom", missing)
+        self.assertEqual(len(there), st.slow_tests_missing("^Slow$", results)[1])
+        results.cases[0]["result"] = "Skipped"
+        self.assertIn("RiverStretchTests.Rivers_AreSeldom", st.slow_tests_missing("^Slow(Caves)$", results)[0])
 
 
 class Files(unittest.TestCase):

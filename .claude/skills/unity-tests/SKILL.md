@@ -5,7 +5,9 @@ description: Load before you run, wait for or judge Unity tests in this project,
 
 # Running the tests
 
-Every Unity run needs an Editor slot (`editor-queue-timing`), with or without a window. Read `unity-cli` first for the
+Tests run **in a Unity without a window**: it takes 2 to 3 GB of memory and never the focus, so several may run at once.
+Open a window only for what needs one: window tests, pictures, timing, a look for the owner. Every run needs an Editor slot
+(`editor-queue-timing`), with or without a window. Read `unity-cli` first for the
 forbidden commands and the restart recipe. Timing runs (benchmarks, frame-time recordings) are not tests in this sense:
 they follow `editor-queue-timing` and need the owner's go every time.
 
@@ -15,27 +17,31 @@ A script picks them from the changed files. Do not pick by hand:
 
 ```bash
 python Docs/Tools/select_tests.py          # what this branch needs, why, and the commands
-python Docs/Tools/select_tests.py --run    # the same, and runs it without a window, Editor closed
+python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/queue.md"    # the same, and runs it, Editor closed
 ```
 
-Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. It stops its Unity when it is
-stopped itself.
+Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. Before every start it reads
+queue.md, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
+or less than 6 GB are free. If you stop it, check that its Unity is gone too (`Get-Process Unity`).
 
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
 | only documents, skills, review tools | nothing, and no Editor slot | – |
 | only voxels, models, tiles, the tile tools | the `Smoke` fixtures and the shipped chunk hashes | 1 min |
 | rendering, UI, player, commands, tools | every engine and light test, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | 5 min |
-| world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area, PlayMode without a window | 13 to 17 min |
-| something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | the same with the slow tests of every area | 15 to 20 min |
+| world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
+| something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
 
-The times are from 2026-12-27; the longer ones are with three other Unitys running. A first compile adds about a minute.
+Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
+rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.
+
+The times are from 2026-12-27; the longer ones are with three other Unitys running, which costs about 3 min of a whole set. A first compile adds about a minute.
 
 - **What a green PR has not proven:** the script prints a line "Left to the daily run". Put it into the PR.
 - **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
 - **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
-- **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches the UI,
-  the player, picking, edits, the inventory or colliders. They open a window: ask the coordinator, then
+- **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches what they
+  check: the UI, the player, the inventory, picking and placing. They open a window: ask the coordinator, then
   `--run --window`. If there is no moment for it, leave them to the daily run and write that into the PR.
 
 ### When a result stays valid
@@ -60,7 +66,7 @@ benchmarks as a plain check, then the window and gate tests. It covers every PR 
 
 ```bash
 git fetch && git switch --detach origin/master      # in a clean worktree of its own, Editor closed
-python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
+python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md"
 ```
 
 - Run it in the background. It takes one slot and about 36 min (16 for the tests, 20 for the benchmarks) plus the window part.
@@ -68,6 +74,7 @@ python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
   without it the log line says PARTIAL.
 - **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
   green run, failures.
+- It also fails when a slow test that exists is not among those that ran.
 - **RED:** the line names the failed tests and the PRs that can have done it. Run one failed test again alone first (known
   noise is below), then tell the coordinator the test, the message and the PRs. The next PR waits for the fix only when it
   touches the same area.

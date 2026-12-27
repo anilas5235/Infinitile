@@ -18,7 +18,7 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - `unity-cli`: Editor commands and eval.
 - `unity-tests`: which tests, and running them.
 - `playtest-screenshots`: Play mode, the camera and captures.
-- `editor-queue-timing`: Editor slots and lock lines, one or two Editors.
+- `editor-queue-timing`: Editor slots and lock lines, how many Unitys may run at once.
 - `pr-workflow`: commits, files never to commit, updating and reporting a PR.
 
 ## 0. Process rules (read first)

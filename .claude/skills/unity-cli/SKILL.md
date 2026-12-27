@@ -29,7 +29,7 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
 
 ## Which Editor you talk to
 
-- Every worktree runs its own Editor, and up to two can be open. `unity cmd` finds the Editor from the current
+- Every worktree runs its own Editor, and several can be open. `unity cmd` finds the Editor from the current
   folder's project. Run from your worktree (`cd` into it in the same Bash call), or pass `--project-path <worktree>`
   or `--pid <pid>`.
 - `unity status` lists every Editor (port, project, version, PID). **Do not call it while a PlayMode run is
