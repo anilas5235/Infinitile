@@ -88,7 +88,7 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 
 ## The full performance suite
 
-Every biome and every feature, two passes of a fresh Editor each: rare, only on the owner's ask, and it takes the computer
+Every biome and every feature, two passes of a fresh Editor and a fresh player each: rare, only on the owner's ask, and it takes the computer
 for more than an hour. `bash Docs/Tools/perf_suite/run.sh <run folder>` does all of it, with the checks above, and
 `Docs/Performance/README.md` says what has to be true before it starts and how to read the page. `--dry --only <row>`
 tries the script: it opens an Editor window, but takes no focus and counts nothing.

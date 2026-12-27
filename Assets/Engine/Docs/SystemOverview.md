@@ -290,7 +290,9 @@ point build, each on one thread, and the points, pages and voxel runs the chunks
 - **The chunk list** of a run is `Logs/perf-suite/samples.json`. A run that finds a list at `Logs/perf-suite/pinned.json` times
   those chunks instead, so two versions are compared on the same places; it warns when they lost a row's content.
 - **A whole run** is `Docs/Tools/perf_suite/run.sh`: two passes, each in a fresh Editor (DEC-1141), then one result file and
-  one page from `Docs/Tools/perf_report.py`. `Docs/Performance/README.md` says how to start it and how to read the page.
+  one page from `Docs/Tools/perf_report.py`. In every pass a fresh player does the goal run and then the tour (`-perftour`,
+  `PerfTour`, DEC-1144): it visits every place of the pass's chunk list and measures the frame times in one full turn, at a biome
+  also from above and on a flight. `Docs/Performance/README.md` says how to start it and how to read the page.
 
 ## Important runtime entry points
 

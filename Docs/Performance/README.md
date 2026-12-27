@@ -1,8 +1,9 @@
 # The full performance suite: runs and results
 
 The suite times every biome and every feature of the shipped world, chunk by chunk, and compares them with the last run.
-It is a rare, long run, not a test of every day. What it times and how it finds its chunks is in the
-[System overview](../../Assets/Engine/Docs/SystemOverview.md), "The full performance suite".
+Then it visits the same places in the finished game and measures the frame times there. It is a rare, long run, not a
+test of every day. What it times and how it finds its chunks is in the [System
+overview](../../Assets/Engine/Docs/SystemOverview.md), "The full performance suite".
 
 ## Start a run
 
@@ -16,20 +17,25 @@ Before it starts:
 bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
 ```
 
-It opens the Editor twice, brings it to the front, times, closes it, and writes the result file into [runs](runs) and the
-page `report.html` into the run folder. It stops at the first problem and says why; the same command goes on with the
-passes that are missing. A try without numbers that count: `--dry --only Biome.Jungle`.
+It builds the player once, without a window. Then, twice: it opens the Editor, brings it to the front, times and closes
+it, and does the same with the player, full screen: the goal run, then the tour through every place. At the end it
+writes the result file into [runs](runs) and the page `report.html` into the run folder. It stops at the first problem
+and says why; the same command goes on with the passes that are missing. A try without numbers that count: `--dry --only
+Biome.Jungle`. The Editor's half alone: `--no-player`; the same call without it adds the player's half later, on the
+same commit.
 
 ## Read the page
 
-- **Red**: a limit is broken. Generation at most 10 ms and light at most 3 ms on the mean of the six classes.
-- **Yellow**: a chunk takes more than 12 ms to generate, or a stage is more than 10 % slower than in the last run. A
-  yellow row wants an explanation. Write one sentence into the result file under `explained`, with the name the page shows
-  (`"Biome.Jungle/light": "…"`), and make the page again:
-  `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner decides.
+- **Red**: a limit is broken. Generation at most 10 ms and light at most 3 ms on the mean of the six classes. In the
+  game, 8.33 ms (120 fps) for 95 % of the frames, at every place, on every flight and in the goal run.
+- **Yellow**: a chunk takes more than 12 ms to generate, or a stage is more than 10 % slower than in the last run, or a
+  place in the game has a frame over 16.67 ms in both passes. A yellow row wants an explanation. Write one sentence into
+  the result file under `explained`, with the name the page shows (`"Biome.Jungle/light": "…"`), and make the page
+  again: `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner
+  decides.
 - **No change**: the difference is not larger than what the two passes of one run differ by.
-- **Moved**: the world changed at this place, so the suite took other chunks, and the row is not compared. To compare all
-  the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`.
+- **Moved**: the world changed at this place, so the suite took other chunks, and the row is not compared. To compare
+  all the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`.
 
 ## Keep a result
 
