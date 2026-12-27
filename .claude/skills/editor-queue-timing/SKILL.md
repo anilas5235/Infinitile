@@ -21,7 +21,7 @@ coordinator's messages.
 - The lock lines are `EDITOR:` to `EDITOR4:`. Start a Unity, with or without a window, only while a line names your session.
   The coordinator hands out the next free one, by message or in the slot order. Read the line again right after you took it:
   two sessions can write at the same moment. A timing run has the word `timing` in its line, any other says `no timing`;
-  `select_tests.py --queue` reads both.
+  `select_tests.py --queue` reads both, and with `--line` it writes the line for you (tell the session named NEXT yourself).
 - When you take a slot, write your session name, your PID, what you do and your estimate on your line. When you
   are done (finished, failed or skipped): close your Editor, check it is gone (`Get-Process Unity`), write your
   result line, free the line or hand it to the session named NEXT, and message that session and the coordinator.

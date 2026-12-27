@@ -102,27 +102,44 @@ def area_of_fixture(path):
     return None
 
 
+def marked_tests(folder, mark):
+    """Every test method under a mark in the source, as Fixture.Method -> file."""
+    found = {}
+    for path in git("ls-files", "--cached", "--others", "--exclude-standard", folder + "*.cs").splitlines():
+        text = read(path)
+        for at in mark.finditer(text):
+            method = re.search(r"\bpublic\s+(?:[\w<>]+\s+)+(\w+)\s*\(", text[at.end():])
+            if method:
+                found[f"{os.path.basename(path).split('.')[0]}.{method.group(1)}"] = path
+    return found
+
+
 def slow_tests():
     """Every slow test the fixtures hold, as Fixture.Method -> area."""
-    found = {}
-    for path in git("ls-files", "--cached", "--others", "--exclude-standard", TESTS + "*.cs").splitlines():
-        text = read(path)
-        for mark in SLOW_TEST.finditer(text):
-            method = re.search(r"\bpublic\s+(?:[\w<>]+\s+)+(\w+)\s*\(", text[mark.end():])
-            if method:
-                found[f"{os.path.basename(path).split('.')[0]}.{method.group(1)}"] = area_of_fixture(path)
-    return found
+    return {name: area_of_fixture(path) for name, path in marked_tests(TESTS, SLOW_TEST).items()}
+
+
+def window_tests():
+    return set(marked_tests(TESTS.replace("EditMode", "PlayMode"), re.compile(r"\[Category\(PlayModeTestTiers\.Window\)\]")))
 
 
 def areas_with_slow_tests():
     return set(slow_tests().values())
 
 
-def slow_tests_missing(category, results):
-    """The slow tests a category filter asks for that are not in the results: Unity leaves explicit tests out without a word."""
-    wanted = {name for name, area in slow_tests().items() if re.search(category, "Slow") or re.search(category, f"Slow{area}")}
+def missing_tests(name, category, results):
+    """What a run was asked for and does not show as passed or failed, or None: Unity leaves tests out without a word."""
     ran = {f"{c['classname'].split('.')[-1]}.{c['methodname']}" for c in results.cases if c["result"] in ("Passed", "Failed") and "methodname" in c}
-    return sorted(wanted - ran), len(wanted)
+    if name in ("Slow", "Window"):
+        slow = slow_tests()
+        wanted = window_tests() if name == "Window" else {n for n, area in slow.items() if re.search(category, "Slow") or re.search(category, f"Slow{area}")}
+        missing = sorted(wanted - ran)
+        return f"{len(missing)} of {len(wanted)} {name.lower()} tests did not run: {', '.join(missing)}" if missing else None
+    if name == "EditMode":
+        have = {area_of_fixture(f"{TESTS}{fixture}.cs") for fixture in {n.split(".")[0] for n in ran}}
+        missing = [a for a in AREAS if re.search(category.split(";")[0], "Area" + a) and a not in have]
+        return f"no test ran of {', '.join(missing)}" if missing else None
+    return None
 
 
 class Uses:
@@ -501,10 +518,16 @@ def peak_gb(process):
     return counters.peak_working / 2 ** 30, counters.peak_pagefile / 2 ** 30
 
 
+def is_timing(state):
+    """Whether a lock line speaks of a timing; "no timing" anywhere in it settles that it is none."""
+    words = r"(?:timings?|ABBA|benchmarks?|goal run)\b"
+    return bool(re.search(r"\b" + words, state, re.I)) and not re.search(r"\b(?:no|not a|without)\b[^,;.:]*\b" + words, state, re.I)
+
+
 def why_not_start(queue, window, unitys, windows, free):
     """Why no Unity may start now, or None. queue: the text of the coordinator's queue.md, "" when it was not given."""
-    for name, state in re.findall(r"^(EDITOR\d*): *TAKEN\b(.*)$", queue, re.M):
-        if re.search(r"\bABBA\b|(?<!no )(?<!not a )\btiming\b", state, re.I):
+    for name, state in re.findall(r"^(EDITOR\d*): *(.*)$", queue, re.M):
+        if not state.startswith("FREE") and is_timing(state):
             return f"A timing run holds the line {name}: nothing else may run beside it."
     limit = re.search(r"^LIMIT: *(\d+)", queue, re.M)
     limit = int(limit.group(1)) if limit else MOST_UNITYS
@@ -521,10 +544,7 @@ def may_start(queue, window, patience=0):
     """None, or why not; waits up to patience seconds for a place."""
     end = time.monotonic() + patience
     while True:
-        text = ""
-        if queue:
-            with open(queue, encoding="utf-8", errors="replace") as file:
-                text = file.read()
+        text = read_queue(queue).decode("utf-8", "replace") if queue else ""
         ids = running_unitys()
         why = why_not_start(text, window, len(ids), len(with_a_window(ids)) if window else 0, free_gb())
         if why is None or time.monotonic() >= end:
@@ -532,36 +552,90 @@ def may_start(queue, window, patience=0):
         time.sleep(10)
 
 
+def read_queue(queue):
+    """The bytes of queue.md. Somebody who writes it can leave it empty for a moment, so a text without a lock line is read again."""
+    for _ in range(20):
+        try:
+            with open(queue, "rb") as file:
+                text = file.read()
+            if re.search(rb"^EDITOR\d*:", text, re.M):
+                return text
+        except PermissionError:
+            pass
+        time.sleep(0.25)
+    sys.exit(f"Not started: {queue} has no line EDITOR: or cannot be read.")
+
+
 def line_state(queue, line):
-    with open(queue, "rb") as file:
-        found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", file.read(), re.M)
+    found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", read_queue(queue), re.M)
     return found.group(1).decode("utf-8", "replace").strip() if found else None
 
 
-def write_line(queue, line, state, note):
-    """Sets a lock line and adds a line to the log below; every other byte stays."""
-    with open(queue, "rb") as file:
-        text = file.read()
-    found = re.search(rb"^" + line.encode() + rb":[^\r\n]*", text, re.M)
-    end = b"\r\n" if b"\r\n" in text else b"\n"
-    text = text[:found.start()] + f"{line}: {state}".encode() + text[found.end():]
-    with open(queue, "wb") as file:
-        file.write(text + (b"" if text.endswith(b"\n") else end) + f"- {datetime.datetime.now():%H:%M} {line}: {note}".encode() + end)
+def write_line(queue, line, state, note, only_if=lambda old: True):
+    """Sets a lock line and adds a line to the log below; every other byte stays. Does nothing when only_if refuses what the
+    line says now. Two runs of this script take turns, and a reader sees the old file or the new one."""
+    lock, end_of_wait = queue + ".lock", time.monotonic() + 15
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL))
+            break
+        except (FileExistsError, PermissionError):
+            if time.monotonic() > end_of_wait:  # left behind by a run that was killed
+                break
+            time.sleep(0.05)
+    try:
+        text = read_queue(queue)
+        found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", text, re.M)
+        if not found or not only_if(found.group(1).decode("utf-8", "replace").strip()):
+            return False
+        end = b"\r\n" if b"\r\n" in text else b"\n"
+        text = text[:found.start()] + f"{line}: {state}".encode() + text[found.end():]
+        new = f"{queue}.{os.getpid()}.new"
+        with open(new, "wb") as file:
+            file.write(text + (b"" if text.endswith(b"\n") else end) + f"- {datetime.datetime.now():%H:%M} {line}: {note}".encode() + end)
+        for left in range(40, -1, -1):
+            try:
+                os.replace(new, queue)
+                return True
+            except PermissionError:  # somebody reads it right now
+                if left == 0:
+                    os.remove(new)
+                    raise
+                time.sleep(0.1)
+    finally:
+        if os.path.exists(lock):
+            os.remove(lock)
+
+
+def is_held_by(state, name):
+    return bool(re.match(rf"TAKEN(?: since [\d: -]+)? by {re.escape(name)}(?![\w-])", state))
+
+
+def free_line(queue, line, name):
+    """Frees the line, unless it is somebody else's by now."""
+    if not write_line(queue, line, f"FREE since {datetime.datetime.now():%H:%M %Y-%m-%d} ({name} done, no Unity open)", f"{name} done, line free.", lambda old: is_held_by(old, name)):
+        print(f"{line} was not freed: it is not held by {name} any more.")
 
 
 def take_line(queue, line, name, what, wait=2):
-    """Takes a free lock line and reads it back, because two sessions can write at the same moment.
+    """Takes a free lock line and reads it back, because a session can write by hand at the same moment.
     Returns (whether it was taken here, why it may not be used)."""
     state = line_state(queue, line)
     if state is None:
         return False, f"queue.md has no line {line}."
-    if re.search(rf"\bby {re.escape(name)}(?![\w-])", state) and state.startswith("TAKEN"):
+    if is_held_by(state, name):
         return False, None
-    if not state.startswith("FREE"):
-        return False, f"{line} is not free: {state}"
+    kept = re.search(r"\bNEXT\b:? *(.*)", state)
+    if not state.startswith("FREE") or kept and name not in kept.group(1):
+        return False, f"{line} is not free for {name}: {state}"
     mine = f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, no timing"
-    write_line(queue, line, mine, f"{name}: {what}.")
-    time.sleep(wait)
+    if not write_line(queue, line, mine, f"{name}: {what}.", lambda old: old == state):
+        return False, f"another session took {line} at the same moment: {line_state(queue, line)}"
+    try:
+        time.sleep(wait)
+    except BaseException:
+        free_line(queue, line, name)
+        raise
     state = line_state(queue, line)
     return (True, None) if state == mine else (False, f"another session took {line} at the same moment: {state}")
 
@@ -577,7 +651,7 @@ def on_the_line(args, what, work):
         return work()
     finally:
         if taken:
-            write_line(args.queue, args.line, f"FREE since {datetime.datetime.now():%H:%M %Y-%m-%d} ({args.name} done, no Unity open)", f"{args.name} done, line free.")
+            free_line(args.queue, args.line, args.name)
 
 
 def refuse_open_project():
@@ -608,10 +682,10 @@ def execute(runs, folder, queue=None, minutes=40):
             problem = "no test passed: does the category filter still fit?"
         elif results is not None and run[0] in ("Slow", "Window") and results.count("Skipped"):
             problem = f"{results.count('Skipped')} explicit tests were skipped"
-        elif results is not None and run[0] == "Slow":
-            missing, there = slow_tests_missing(run[3], results)
-            if missing:
-                problem = f"{len(missing)} of {there} slow tests did not run: {', '.join(missing)}"
+        elif results is not None and results.count("Inconclusive"):
+            problem = f"{results.count('Inconclusive')} tests came to no result: {', '.join(c['fullname'] for c in results.cases if c['result'] == 'Inconclusive')}"
+        elif results is not None:
+            problem = missing_tests(run[0], run[3], results)
         print(f"  {seconds / 60:.1f} min with the Editor start" + (f"  PROBLEM: {problem}" if problem else ""), flush=True)
         done.append((run[0], seconds, results, problem))
         if results is None:

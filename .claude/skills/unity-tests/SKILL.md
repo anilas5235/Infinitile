@@ -23,15 +23,16 @@ python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/qu
 
 Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. Before every start it reads
 queue.md, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
-or less than 6 GB are free. `--line` takes only a line that is FREE or already yours, and reads it back, because two sessions
+or less than 6 GB are free. Between its runs it waits up to 10 min for a place.
+`--line` takes only a line that is FREE and not kept for another session (`NEXT: …`), or already yours, and reads it back, because two sessions
 can write at the same moment. Without `--line` you write the line yourself. If you stop the script, free the line and
-check that its Unity is gone too (`Get-Process Unity`).
+tell the session that waits; also check that its Unity is gone (`Get-Process Unity`).
 
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
 | only documents, skills, review tools | nothing, and no Editor slot | – |
 | only voxels, models, tiles, the tile tools | the `Smoke` fixtures and the shipped chunk hashes | 1 min |
-| rendering, UI, player, commands, tools | every engine and light test, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | 5 min |
+| rendering, UI, player, commands, tools | every plain test of the engine, the light and the player, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | 5 min |
 | world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
 | something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
 

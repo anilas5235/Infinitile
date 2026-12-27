@@ -3,8 +3,10 @@
     python Docs/Tools/test_select_tests.py
 """
 import os
+import re
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.dont_write_bytecode = True
@@ -155,6 +157,10 @@ class Runs(unittest.TestCase):
         self.assertIsNone(why("EDITOR2: TAKEN since 15:41 by x: tests, no window, no timing\n- 14:50 EDITOR: timing over\nEDITOR3: FREE, last: timing"))
         self.assertIn("EDITOR2", why("EDITOR: FREE\nEDITOR2: TAKEN since 15:41 by x: Timing of the leaves"))
         self.assertIn("EDITOR", why("EDITOR: TAKEN by x: ABBA, two builds"))
+        for state in ("TIMING since 12:00 by x", "CLOSED, TIMING WINDOW since 12:00", "TAKEN by x: timings of the clouds", "TAKEN by x: goal run", "TAKEN by x: no window, timing of the leaves"):
+            self.assertIsNotNone(why("EDITOR: " + state), state)
+        for state in ("TAKEN by x: no window or timing", "TAKEN by x: no-timing", "TAKEN by x: fix of the timing gate, no timing", "TAKEN by x: tests, no ABBA"):
+            self.assertIsNone(why("EDITOR: " + state), state)
         self.assertIn("4", why(unitys=4))
         self.assertIsNone(why(unitys=3))
         self.assertIn("1 may", why("LIMIT: 1 (the owner plays)"))
@@ -177,6 +183,11 @@ class Runs(unittest.TestCase):
             self.assertEqual((False, None), st.take_line(queue, "EDITOR2", "tests", "again", 0))
             self.assertIn("not free", st.take_line(queue, "EDITOR", "tests", "a run", 0)[1])
             self.assertIn("not free", st.take_line(queue, "EDITOR2", "test", "a run", 0)[1])
+            write(b"FREE since 9:00. NEXT: trees")
+            self.assertIn("NEXT: trees", st.take_line(queue, "EDITOR2", "tests", "a run", 0)[1])
+            self.assertEqual((True, None), st.take_line(queue, "EDITOR2", "trees", "a run", 0))
+            write(b"TAKEN since 10:00 2026-01-01 by other: x, asked for by tests")
+            self.assertIn("not free", st.take_line(queue, "EDITOR2", "tests", "a run", 0)[1])
             self.assertIn("no line", st.take_line(queue, "EDITOR9", "tests", "a run", 0)[1])
             write(b"FREE since 9:00")
             sleep = st.time.sleep
@@ -194,6 +205,27 @@ class Runs(unittest.TestCase):
                 st.on_the_line(args, "a run", lambda: seen.append(st.line_state(queue, "EDITOR2")) or 1 / 0)
             self.assertIn("by tests", seen[0])
             self.assertTrue(st.line_state(queue, "EDITOR2").startswith("FREE"))
+            st.on_the_line(args, "a run", lambda: write(b"TAKEN since 10:05 by other: TIMING"))
+            self.assertEqual("TAKEN since 10:05 by other: TIMING", st.line_state(queue, "EDITOR2"))
+            write(b"FREE since 9:00")
+
+            def interrupted(_):
+                raise KeyboardInterrupt
+
+            try:
+                st.time.sleep = interrupted
+                with self.assertRaises(KeyboardInterrupt):
+                    st.take_line(queue, "EDITOR2", "tests", "a run")
+            finally:
+                st.time.sleep = sleep
+            self.assertTrue(st.line_state(queue, "EDITOR2").startswith("FREE"))
+            writers = [threading.Thread(target=lambda n=n: [st.write_line(queue, "EDITOR", f"TAKEN by {n}", f"note {n} {k}") for k in range(10)]) for n in range(4)]
+            for writer in writers:
+                writer.start()
+            for writer in writers:
+                writer.join()
+            self.assertEqual(40, len(set(re.findall(rb"note \d \d", st.read_queue(queue)))))
+            self.assertEqual(["queue.md"], os.listdir(folder))
             with open(queue, "rb") as file:
                 text = file.read()
             self.assertIn(b"old\xe4\r\n", text)
@@ -204,18 +236,22 @@ class Runs(unittest.TestCase):
         self.assertEqual(set(), st.with_a_window(set()))
         self.assertIsInstance(st.running_unitys(), set)
 
-    def test_slow_tests_that_did_not_run_are_named(self):
+    def test_tests_that_did_not_run_are_named(self):
+        def results(*cases):
+            return type("R", (), {"cases": [{"classname": "Engine.Tests." + c, "methodname": m, "result": r} for c, m, r in cases]})
+
         there = st.slow_tests()
         self.assertEqual("Caves", there["RiverStretchTests.Rivers_AreSeldom"])
         self.assertIn("NoiseGraphCodeTests.ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds", there)
-        case = {"classname": "Engine.Tests.EditMode.RiverStretchTests", "methodname": "Rivers_AreSeldom"}
-        results = type("R", (), {"cases": [{**case, "result": "Passed"}]})
-        missing, count = st.slow_tests_missing("^Slow(Caves)$", results)
-        self.assertEqual(count - 1, len(missing))
-        self.assertNotIn("RiverStretchTests.Rivers_AreSeldom", missing)
-        self.assertEqual(len(there), st.slow_tests_missing("^Slow$", results)[1])
-        results.cases[0]["result"] = "Skipped"
-        self.assertIn("RiverStretchTests.Rivers_AreSeldom", st.slow_tests_missing("^Slow(Caves)$", results)[0])
+        self.assertNotIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Passed"))))
+        self.assertIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Skipped"))))
+        self.assertIn(f"of {len(there)} slow", st.missing_tests("Slow", "^Slow$", results()))
+        self.assertIsNone(st.missing_tests("Slow", "^Slow$", results(*[(*name.split("."), "Passed") for name in there])))
+        self.assertEqual(5, len(st.window_tests()))
+        self.assertIn("EveryPlant", st.missing_tests("Window", "^Window$", results()))
+        plain = "^(AreaEngine|AreaCaves)$;" + st.NOT_EXPLICIT
+        self.assertIsNone(st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Failed"))))
+        self.assertEqual("no test ran of Caves", st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Skipped"))))
 
 
 class Files(unittest.TestCase):
