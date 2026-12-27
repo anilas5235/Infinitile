@@ -93,7 +93,7 @@ namespace Engine.Scripts.Render{
         [SerializeField] private bool cullBackFacePages = true;
 
         [Tooltip("Leaves out the partitions no view from the game camera can come to; the image must not change. Initialised from RendererSettings.cullUnreachable.")]
-        [SerializeField] private bool cullUnreachable;
+        [SerializeField] private bool cullUnreachable = true;
 
         [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
         [SerializeField] private bool freezeCulling;

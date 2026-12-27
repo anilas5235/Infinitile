@@ -193,7 +193,7 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTearDown]
         public IEnumerator TearDown(){
-            if (VoxelWorldRenderer.Instance != null) VoxelWorldRenderer.Instance.CullUnreachable = false;
+            if (VoxelWorldRenderer.Instance != null) VoxelWorldRenderer.Instance.CullUnreachable = VoxelWorld.Instance.Settings.Renderer.cullUnreachable;
             yield return PipelineThroughputTests.FreshSceneAfterFlight();
         }
 

@@ -2252,7 +2252,7 @@ base for leaving out what the camera cannot reach, and it changes no picture.
 
 A walk from the camera through the joined sides of the partitions (1.34) finds those a view can come to, and the page
 culling leaves out the rest: caves under the feet, the land behind a cave wall. The picture stays the same to the pixel.
-It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
+It ships **on** since 2026-12-28 (`RendererSettings.cullUnreachable`, DEC-1187); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
 
 - **The walk** (`ViewWalkKernel`, AD-402). A straight view never turns back along an axis, so there is one walk for each of
   the eight octants of directions. Each goes over the chunk columns away from the camera once; everything that can lead into

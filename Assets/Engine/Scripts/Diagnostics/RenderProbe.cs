@@ -467,6 +467,8 @@ namespace Engine.Scripts.Diagnostics{
         }
 
         private void AppendTableHead(){
+            _text.AppendLine($"Partitions out of reach are {(VoxelWorld.Instance.Settings.Renderer.cullUnreachable ? "left out" : "drawn")} where a row does not name them.");
+            _text.AppendLine();
             _text.AppendLine("| variant | frame p50 | frame p95 | GPU p50 | GPU p95 | CPU main p50 | render thread p50 | " +
                              "draw calls | SetPass | visible points solid / transp. / foliage / cut-out (pages × 256) | " +
                              "unfocused frames |");
