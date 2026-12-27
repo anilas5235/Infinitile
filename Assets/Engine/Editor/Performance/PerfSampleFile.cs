@@ -25,6 +25,9 @@ namespace Engine.Editor.Performance{
         /// <summary>The <see cref="PerfFacts" /> of all chunks together.</summary>
         public PerfCount[] content;
 
+        /// <summary>The chunks come from a pinned list; false when the suite searched them.</summary>
+        public bool pinned;
+
         /// <summary>What a pinned list's chunks no longer hold; empty for chunks the sampler found.</summary>
         public string[] lost;
 
@@ -52,6 +55,10 @@ namespace Engine.Editor.Performance{
         private const string Folder = "Logs/perf-suite/";
 
         public uint seed = PerfWorld.Seed;
+
+        /// <summary>The names of all rows of the suite: a list with fewer samples is not of a whole run.</summary>
+        public string[] all = Array.Empty<string>();
+
         public PerfSample[] samples = Array.Empty<PerfSample>();
 
         public PerfSample Of(string row) => samples.FirstOrDefault(s => s.row == row);
