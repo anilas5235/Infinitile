@@ -225,8 +225,8 @@ Copies built point data into the target render buffers and prepares page metadat
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
 - Which tests run when: every EditMode fixture names its area (`TestAreas`), tests of 5 s or more carry `[SlowTest]`, and
-  PlayMode tests that need a window or measure time are in `Window` and `Gate` (`PlayModeTestTiers`); the last two and the
-  slow ones are explicit. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
+  PlayMode tests that need a window, measure time or run long are in `Window`, `Gate` and `Slow` (`PlayModeTestTiers`); these
+  and the slow ones are explicit. The edge cases of the player's body (area `Body`) run only for changes that can move them. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
   `Docs/Tools/test_areas.json`, and runs everything once a day. `TestAreasTests` keeps areas and map complete. The rules and
   the commands are in the project skill `unity-tests`.
 

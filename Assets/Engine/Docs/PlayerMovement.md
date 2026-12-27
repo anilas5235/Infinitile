@@ -66,3 +66,9 @@ allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random 
 run is in the Slow tier), `BodyWalkTests` (the same jump at every frame rate), `CollisionShapeTests` (the boxes of every
 shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
 steps, teleports, placing, no collider in the scene).
+
+The awkward cases are in `BodyEdgeCaseTests` (EditMode: doorways, gaps, ceilings, slopes of blocks and blocks that change
+around the body, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
+worlds that are not loaded yet or built anew, the camera in a hole; long walks and flights once a day). `BodyWatch` checks
+every body after every frame: never in something solid, never below the world, never held for long. They run for changes
+to the mover, the shapes, the voxel queries and edits, and the player (area `Body`, skill `unity-tests`).
