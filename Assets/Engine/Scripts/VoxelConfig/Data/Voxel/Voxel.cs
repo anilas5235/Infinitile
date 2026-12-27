@@ -248,6 +248,22 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public int collisionHeight;
 
         /// <summary>
+        ///     One box that stops the player where the voxel's shape is no block (rock columns, crystal clusters), in texels
+        ///     (1/16 block) from the voxel's corner as authored; it turns with the voxel. All zero: none. It goes before
+        ///     <see cref="collision" /> for bodies and changes nothing else: the generator and the plants still see a voxel
+        ///     without collision.
+        /// </summary>
+        [Tooltip("Lower corner of a box that stops the player, in texels, for a shape that is no block; both corners zero for none")]
+        public Vector3 bodyFrom;
+
+        /// <summary>The upper corner of the box, see <see cref="bodyFrom" />.</summary>
+        [Tooltip("Upper corner of the box that stops the player, in texels")]
+        public Vector3 bodyTo;
+
+        /// <summary>The voxel has a box of its own that stops the player.</summary>
+        public bool HasBodyBox => bodyTo.x > bodyFrom.x && bodyTo.y > bodyFrom.y && bodyTo.z > bodyFrom.z;
+
+        /// <summary>
         ///     If true, the player cannot break this voxel. Generation and <c>VoxelWorld.SetVoxel</c> still replace it.
         /// </summary>
         [Tooltip("The player cannot break it; generation and scripts still can")]
@@ -437,7 +453,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             ///     width and depth (a snow layer 2 … 14, a slab 8, a full cube 16); 0 for every other shape. A face of
             ///     such a shape against a neighbour of this kind at least as high is hidden, and a face above it is
             ///     hidden by its closed bottom. For a voxel that is not solid, the height of its collision box
-            ///     (<see cref="Voxel.collisionHeight" />), which only the collider reads.
+            ///     (<see cref="Voxel.collisionHeight" />), which only the collision reads.
             /// </summary>
             public byte FloorHeight;
 

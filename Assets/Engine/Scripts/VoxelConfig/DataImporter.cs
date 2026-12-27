@@ -78,7 +78,7 @@ namespace Engine.Scripts.VoxelConfig{
         /// </summary>
         protected override void OnDestroy(){
             base.OnDestroy();
-            // The chunk and mesh jobs read the registries; the world may still have them running when the scene
+            // The chunk and light jobs read the registries; the world may still have them running when the scene
             // unloads and this importer is destroyed first.
             if (world) world.WaitForJobs();
             VoxelRegistry.Dispose();
@@ -184,7 +184,8 @@ namespace Engine.Scripts.VoxelConfig{
         /// <returns>Filled generator configuration structure.</returns>
         public GeneratorConfig CreateConfig(){
             GeneratorConfig config = new(){
-                Voxels = VoxelRegistry.VoxelMap
+                Voxels = VoxelRegistry.VoxelMap,
+                View = VoxelRegistry.ViewTable
             };
 
             return config;

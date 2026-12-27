@@ -191,12 +191,12 @@ namespace Engine.Scripts.Render.Post{
             Vector3Int camPos = Vector3Int.FloorToInt(position);
 
             // Base voxel: a turned variant shows its base's effects, an in-liquid variant its liquid's
-            ushort voxelId = AsLiquid(_voxelRegistry, VoxelWorld.Instance.GetVoxel(camPos.Int3()));
+            ushort voxelId = AsLiquid(_voxelRegistry, VoxelAt(VoxelWorld.Instance, camPos));
 
             // The top layer of a liquid is drawn LiquidSurfaceDrop lower: above its surface the camera is in the
             // voxel above
             if (position.y - camPos.y > 1f - LiquidSurfaceDrop){
-                ushort above = AsLiquid(_voxelRegistry, VoxelWorld.Instance.GetVoxel((camPos + Vector3Int.up).Int3()));
+                ushort above = AsLiquid(_voxelRegistry, VoxelAt(VoxelWorld.Instance, camPos + Vector3Int.up));
                 if (IsLiquidTop(_voxelRegistry, voxelId, above)) voxelId = above;
             }
             if (voxelId != currentVoxelId){
@@ -326,6 +326,11 @@ namespace Engine.Scripts.Render.Post{
             return new Vector4(1f, SnellWindowCos, edge, mirror);
         }
 
+        /// <summary>The voxel at a cell; air while its chunk is not loaded, as for a camera that has just jumped there.</summary>
+        private static ushort VoxelAt(VoxelWorld world, Vector3Int cell){
+            return world.TryGetVoxel(cell.Int3(), out ushort id) ? id : (ushort)0;
+        }
+
         /// <summary>
         ///     Height of the liquid's surface above <paramref name="camPos" />: the bottom of the first voxel up the
         ///     column that is not <paramref name="liquid" /> (a base voxel id), less the drop of a liquid's top layer.
@@ -336,7 +341,7 @@ namespace Engine.Scripts.Render.Post{
             int top = camPos.y + MaxSurfaceSearch;
             ushort above = liquid;
             while (y < top){
-                above = AsLiquid(registry, world.GetVoxel(new Vector3Int(camPos.x, y, camPos.z).Int3()));
+                above = AsLiquid(registry, VoxelAt(world, new Vector3Int(camPos.x, y, camPos.z)));
                 if (above != liquid) break;
                 y++;
             }
@@ -450,8 +455,9 @@ namespace Engine.Scripts.Render.Post{
         ///     over chunks that are not loaded) a point so low that <see cref="HeightFade" /> gives 0.
         /// </summary>
         private static float GroundTop(VoxelWorld world, Vector3Int camPos){
+            if (!world.IsChunkLoaded(camPos.Int3())) return float.MinValue;
             for (int dy = 0; dy <= AirFogHeightGone; dy++)
-                if (world.GetVoxel(new Vector3Int(camPos.x, camPos.y - dy, camPos.z).Int3()) != 0)
+                if (VoxelAt(world, new Vector3Int(camPos.x, camPos.y - dy, camPos.z)) != 0)
                     return camPos.y - dy + 1;
             return float.MinValue;
         }

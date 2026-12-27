@@ -16,25 +16,21 @@ using static Engine.Scripts.Utils.VoxelUtils;
 namespace Engine.Scripts.World{
     /// <summary>
     ///     Manages chunk data in memory. Maintains a limited pool of loaded chunks prioritized by focus position.
-    ///     Tracks remesh / recollider flags and provides voxel access.
+    ///     Tracks the remesh flags and provides voxel access.
     /// </summary>
     public class ChunkManager{
         private readonly int _chunkStoreSize;
         private readonly Dictionary<int2, Chunk> _chunks;
-        private readonly PartitionSet _reCollidePartitions;
-
         private readonly PartitionSet _reMeshPartitions;
+
+        /// <summary>Chunks a voxel was asked of or set in while they were not loaded; each is reported once.</summary>
+        private readonly HashSet<int2> _reportedMissing = new();
+
         private readonly EvictionQueue _unloadingQueue;
         private readonly Stack<Chunk> _chunkObjectPool; // unloaded chunk objects are reused
         internal Action<Chunk> OnChunkChange;
 
         internal Action OnRemeshRequested;
-
-        /// <summary>
-        ///     Raised before a chunk that is part of the current <see cref="ChunkAccessor" /> is edited or
-        ///     disposed. Schedulers whose jobs read the accessor subscribe and complete their running job first.
-        /// </summary>
-        internal Action AccessorChunkWriting;
 
         /// <summary>
         ///     Raised after <see cref="UnloadChunk" /> removed a loaded chunk, so the world can tell listeners
@@ -54,8 +50,8 @@ namespace Engine.Scripts.World{
         /// <summary>Raised when a lit chunk lost its light and must be lit again.</summary>
         internal Action OnLightInvalidated;
 
-        private NativeParallelHashMap<int2, ChunkVoxelData> _accessorMap;
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
+        private int _version; // grows with every write to any chunk (ChunkViewLinks)
 
         /// <summary>
         ///     Creates a new manager with capacities from <paramref name="settings" />.
@@ -66,7 +62,6 @@ namespace Engine.Scripts.World{
             // Sized for every loaded chunk; re-lit chunks flag partitions up to the load ring
             int reMeshCapacity = _chunkStoreSize * PartitionsPerChunk;
             _reMeshPartitions = new PartitionSet(reMeshCapacity, _chunkStoreSize);
-            _reCollidePartitions = new PartitionSet(reMeshCapacity, _chunkStoreSize);
 
             _chunks = new Dictionary<int2, Chunk>(_chunkStoreSize);
             _unloadingQueue = new EvictionQueue(_chunkStoreSize + 1, true); // sized up front, never grows
@@ -76,10 +71,6 @@ namespace Engine.Scripts.World{
             _chunkObjectPool = new Stack<Chunk>(_chunkStoreSize);
             for (int i = 0; i < _chunkStoreSize; i++) _chunkObjectPool.Push(new Chunk());
 
-            _accessorMap = new NativeParallelHashMap<int2, ChunkVoxelData>(
-                settings.Scheduler.MeshBatchSizeAt(settings.Chunk.ActiveDrawDistance) * 6,
-                Allocator.Domain
-            );
             _lightJobMap = new NativeParallelHashMap<int2, ChunkVoxelData>(
                 math.max(1, settings.Scheduler.lightBatchSize) * 9,
                 Allocator.Domain
@@ -93,28 +84,15 @@ namespace Engine.Scripts.World{
             return _reMeshPartitions.Contains(position);
         }
 
-        /// <summary>
-        ///     Whether a chunk needs collider rebuild.
-        /// </summary>
-        internal bool ShouldReCollide(int3 position){
-            return _reCollidePartitions.Contains(position);
-        }
-
         /// <summary>Whether a partition of the chunk column is flagged for remeshing (one lookup, DEC-232).</summary>
         internal bool ColumnHasReMesh(int2 column){
             return _reMeshPartitions.AnyInColumn(column);
-        }
-
-        /// <summary>Whether a partition of the chunk column needs a collider rebuild (one lookup, DEC-232).</summary>
-        internal bool ColumnHasReCollide(int2 column){
-            return _reCollidePartitions.AnyInColumn(column);
         }
 
         /// <summary>
         ///     Disposes native resources and all chunk data.
         /// </summary>
         internal void Dispose(){
-            _accessorMap.Dispose();
             _lightJobMap.Dispose();
             foreach ((int2 _, Chunk chunk) in _chunks) chunk.Dispose();
         }
@@ -158,11 +136,6 @@ namespace Engine.Scripts.World{
             return _unloadingQueue.Count > 0;
         }
 
-        /// <summary>Whether the voxel data of the chunk is in the current <see cref="ChunkAccessor" /> (the mesh job reads it).</summary>
-        internal bool IsReadByAccessor(int2 position){
-            return _accessorMap.ContainsKey(position);
-        }
-
         /// <summary>Whether the light job reads the voxel data of the chunk (see <see cref="GetLightJobChunks" />).</summary>
         internal bool IsReadByLightJob(int2 position){
             return _lightJobMap.ContainsKey(position);
@@ -196,6 +169,7 @@ namespace Engine.Scripts.World{
             else chunk = new Chunk(position);
 
             chunk.VoxelData = data;
+            chunk.ViewLinks.Load(++_version, data.Links.IsCreated, data.OccupiedPartitions);
             _chunks.Add(position, chunk);
             _unloadingQueue.Enqueue(position);
             return true;
@@ -225,14 +199,18 @@ namespace Engine.Scripts.World{
             for (int pId = 0; pId < PartitionsPerChunk; pId++){
                 int3 partitionPos = new(position.x, pId, position.y);
                 _reMeshPartitions.Remove(partitionPos);
-                _reCollidePartitions.Remove(partitionPos);
             }
 
-            // A lit neighbour's light may hold edits of this chunk that a reload regenerates away.
+            // A lit neighbour's light may hold edits of this chunk that a reload regenerates away, and so may its faces.
+            _version++;
             for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
-                if (x != 0 || z != 0)
-                    InvalidateLight(position + new int2(x, z));
+            for (int z = -1; z <= 1; z++){
+                if (x == 0 && z == 0) continue;
+                int2 neighbour = position + new int2(x, z);
+                InvalidateLight(neighbour);
+                if ((x == 0 || z == 0) && _chunks.TryGetValue(neighbour, out Chunk next))
+                    for (int y = 0; y < PartitionsPerChunk; y++) next.ViewLinks.WriteNextTo(y, _version);
+            }
 
             OnChunkUnloaded?.Invoke(position);
             return true;
@@ -249,11 +227,10 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Completes any job that still reads <paramref name="chunkPos" /> through the current accessor
-        ///     before the chunk's data is written or disposed.
+        ///     Completes the light job when it still reads <paramref name="chunkPos" />, before the chunk's data is
+        ///     written or disposed.
         /// </summary>
         internal void CompleteReadersOf(int2 chunkPos){
-            if (_accessorMap.ContainsKey(chunkPos)) AccessorChunkWriting?.Invoke();
             if (_lightJobMap.ContainsKey(chunkPos)) LightJobReading?.Invoke();
         }
 
@@ -324,52 +301,19 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     True when the partition's chunk is loaded and the partition may hold a voxel that is not air (see
-        ///     <see cref="ChunkVoxelData.OccupiedPartitions" />). A partition without one has no geometry and no
-        ///     collider whatever its neighbours hold, because every face belongs to the voxel it is a face of.
+        ///     <see cref="ChunkVoxelData.OccupiedPartitions" />). A partition without one has no geometry,
+        ///     whatever its neighbours hold, because every face belongs to the voxel it is a face of.
         /// </summary>
         internal bool PartitionHasVoxels(int3 partition){
             return _chunks.TryGetValue(partition.xz, out Chunk chunk) && chunk.VoxelData.PartitionHasVoxels(partition.y);
         }
 
         /// <summary>
-        ///     Builds a <see cref="ChunkAccessor" /> that includes a 3x3 neighborhood for given positions.
-        /// </summary>
-        internal ChunkAccessor GetAccessor(HashSet<int3> positions){
-            _accessorMap.Clear();
-            foreach (int3 position in positions){
-                for (int x = -1; x <= 1; x++)
-                for (int z = -1; z <= 1; z++){
-                    int2 pos = position.xz + new int2(x, z);
-                    if (!_chunks.TryGetValue(pos, out Chunk chunk))
-                        throw new InvalidOperationException($"Chunk {pos} has not been generated");
-                    if (!_accessorMap.ContainsKey(pos)) _accessorMap.Add(pos, chunk.VoxelData);
-                }
-            }
-
-            return new ChunkAccessor(_accessorMap.AsReadOnly());
-        }
-
-        /// <summary>
-        ///     Called when a partition is handed to the mesh job: the job meshes the data as it is now, so the remesh
-        ///     flag is consumed here. An edit while the job runs flags the partition again and it is meshed once more;
-        ///     removing the flag when the batch completes would drop that edit.
+        ///     Called when the geometry of a partition is requested: the remesh flag is consumed here, so an edit
+        ///     afterwards flags the partition again and it is built once more.
         /// </summary>
         internal void ReMeshStarted(int3 position){
             _reMeshPartitions.Remove(position);
-        }
-
-        /// <summary>
-        ///     Callback after a partition's new mesh was applied: flag it for collider rebuild.
-        /// </summary>
-        internal void ReMeshedPartition(int3 position){
-            _reCollidePartitions.Add(position);
-        }
-
-        /// <summary>
-        ///     Callback after collider bake completes: remove flag.
-        /// </summary>
-        internal void ReCollidedPartition(int3 position){
-            _reCollidePartitions.Remove(position);
         }
 
         /// <summary>
@@ -380,6 +324,8 @@ namespace Engine.Scripts.World{
         private void ReMeshPartitions(int3 blockPosition){
             int3 pCoords = GetPartitionCoords(blockPosition);
             _reMeshPartitions.Add(pCoords);
+            _version++;
+            if (_chunks.TryGetValue(pCoords.xz, out Chunk chunk)) chunk.ViewLinks.Write(pCoords.y, _version);
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
@@ -416,21 +362,78 @@ namespace Engine.Scripts.World{
         ///     none of its faces, because it has none.
         /// </summary>
         private void ReMeshNeighbour(int3 partition){
-            if (PartitionHasVoxels(partition)) _reMeshPartitions.Add(partition);
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
+            _reMeshPartitions.Add(partition);
+            chunk.ViewLinks.WriteNextTo(partition.y, _version);
+        }
+
+        /// <summary>The renderer has the chunk's voxels as they are now.</summary>
+        internal void VoxelsUploaded(int2 chunkPos){
+            if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) chunk.ViewLinks.Upload();
+        }
+
+        /// <summary>
+        ///     The version a build of a partition of the chunk sees that starts now: every write so far, or −1 while a write to
+        ///     the chunk or its neighbours has not reached the renderer (a big fill uploads at its end).
+        /// </summary>
+        internal int BuildVersion(int2 chunkPos){
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                if (!_chunks.TryGetValue(chunkPos + new int2(x, z), out Chunk chunk) || chunk.ViewLinks.Uploaded < chunk.ViewLinks.Written)
+                    return -1;
+            return _version;
+        }
+
+        /// <summary>
+        ///     The mesh of a partition was replaced by one from <see cref="BuildVersion" /> <paramref name="version" />. After
+        ///     an edit this is the moment its new links may count, so they are made here, from the same voxels.
+        /// </summary>
+        internal void PartitionDrawn(int3 partition, int version, in VoxelViewTable table){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Draw(partition.y, version)) return;
+            uint stale = chunk.ViewLinks.Stale();
+            UnsafeList<ulong> links = chunk.VoxelData.Links; // the same memory
+            PartitionLinks.OfPartitions(chunk.VoxelData.Data, table, stale, ref links);
+            for (; stale != 0; stale &= stale - 1) chunk.ViewLinks.Link(math.tzcnt(stale));
+        }
+
+        /// <summary>The mesh of a partition was released.</summary>
+        internal void PartitionReleased(int3 partition){
+            if (_chunks.TryGetValue(partition.xz, out Chunk chunk)) chunk.ViewLinks.Release(partition.y);
+        }
+
+        /// <summary>
+        ///     The joined sides of a partition as a view may use them now (<see cref="PartitionLinks" />); everything is open
+        ///     where they are not known, or where the drawn mesh of the partition or of one beside it is older.
+        /// </summary>
+        internal ulong ViewLinksOf(int3 partition){
+            int y = partition.y;
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Count(y)) return PartitionLinks.Unknown;
+            int changed = chunk.ViewLinks.Changed(y);
+            bool settled = (y == 0 || chunk.ViewLinks.Settled(y - 1, changed)) && (y == PartitionsPerChunk - 1 || chunk.ViewLinks.Settled(y + 1, changed)) &&
+                           SettledAt(new int2(1, 0)) && SettledAt(new int2(-1, 0)) && SettledAt(new int2(0, 1)) && SettledAt(new int2(0, -1));
+            return settled ? chunk.VoxelData.Links[y] : PartitionLinks.Unknown;
+
+            bool SettledAt(int2 side) => _chunks.TryGetValue(partition.xz + side, out Chunk next) && next.ViewLinks.Settled(y, changed);
         }
 
         #region API
 
         /// <summary>
-        ///     Reads a voxel at world position. Returns 0 if chunk or Y out of range.
+        ///     Reads a voxel at world position. Returns 0 if chunk or Y out of range. For a place that is known to be
+        ///     loaded: a chunk that is not is reported as a mistake of the caller, who asks <see cref="TryGetVoxel" /> otherwise.
         /// </summary>
         internal ushort GetVoxel(int3 position){
             int2 chunkPos = GetChunkCoords(position);
             int3 blockPos = GetLocalVoxelCoords(position);
             if (blockPos.y < 0 || blockPos.y >= ChunkSize.y) return 0;
             if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) return chunk.VoxelData.GetVoxel(blockPos);
-            VoxelEngineLogger.Warn<ChunkManager>($"Chunk : {chunkPos} not loaded");
+            ReportMissing(chunkPos);
             return 0;
+        }
+
+        private void ReportMissing(int2 chunkPos){
+            if (_reportedMissing.Add(chunkPos))
+                VoxelEngineLogger.Warn<ChunkManager>($"A voxel was read or set in chunk {chunkPos}, which is not loaded (reported once per chunk)");
         }
 
         /// <summary>
@@ -446,7 +449,7 @@ namespace Engine.Scripts.World{
             // Reject Y outside the chunk; the flat index would otherwise wrap into a neighbouring column
             if (blockPos.y < 0 || blockPos.y >= ChunkHeight) return false;
             if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)){
-                VoxelEngineLogger.Warn<ChunkManager>($"Chunk : {chunkPos} not loaded");
+                ReportMissing(chunkPos);
                 return false;
             }
 
@@ -460,6 +463,7 @@ namespace Engine.Scripts.World{
                 ReMeshPartitions(position);
                 OnChunkChange?.Invoke(chunk);
             }
+            else if (result) OpenLinks(chunk, blockPos, 1);
 
             return result;
         }
@@ -579,10 +583,34 @@ namespace Engine.Scripts.World{
                     done += run;
                 }
 
-                if (any) chunk.VoxelData.SetColumn(local, height, id);
+                if (!any) continue;
+                chunk.VoxelData.SetColumn(local, height, id);
+                OpenLinks(chunk, local, height);
             }
 
             return set;
+        }
+
+        /// <summary>
+        ///     A column run of the chunk was written: its partitions and the ones it touches are open for the view until
+        ///     they are drawn again (<see cref="ChunkViewLinks" />).
+        /// </summary>
+        private void OpenLinks(Chunk chunk, int3 local, int height){
+            _version++;
+            int low = local.y / PartitionHeight, high = (local.y + height - 1) / PartitionHeight;
+            for (int y = low; y <= high; y++) chunk.ViewLinks.Write(y, _version);
+            if (low > 0 && local.y % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(low - 1, _version);
+            if (high < PartitionsPerChunk - 1 && (local.y + height) % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(high + 1, _version);
+            if (local.x == 0) OpenBeside(new int2(-1, 0));
+            if (local.x == ChunkWidth - 1) OpenBeside(new int2(1, 0));
+            if (local.z == 0) OpenBeside(new int2(0, -1));
+            if (local.z == ChunkDepth - 1) OpenBeside(new int2(0, 1));
+            return;
+
+            void OpenBeside(int2 side){
+                if (!_chunks.TryGetValue(chunk.Position + side, out Chunk next)) return;
+                for (int y = low; y <= high; y++) next.ViewLinks.WriteNextTo(y, _version);
+            }
         }
 
         /// <summary>
@@ -594,6 +622,7 @@ namespace Engine.Scripts.World{
             int3 low = GetPartitionCoords(min - 1), high = GetPartitionCoords(max + 1);
             low.y = math.max(low.y, 0);
             high.y = math.min(high.y, PartitionsPerChunk - 1);
+            _version++;
             for (int x = low.x; x <= high.x; x++)
             for (int z = low.z; z <= high.z; z++)
             for (int y = low.y; y <= high.y; y++)

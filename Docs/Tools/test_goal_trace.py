@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goal_trace  # noqa: E402
 
 HEAD = ("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue,light_queue,mesh_queue,"
-        "bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,present_at,done_at,loop Update,loop Update.Part,n BuildsStarted,n BuildsFinished,"
+        "cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,present_at,done_at,loop Update,loop Update.Part,n BuildsStarted,n BuildsFinished,"
         "Voxel.Focus.Check ms,Voxel.Focus.Check n,Voxel.Evict ms,Voxel.Evict n").split(",")
 
 

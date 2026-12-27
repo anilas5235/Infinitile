@@ -1,7 +1,6 @@
 ﻿using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderBake;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.World;
@@ -9,7 +8,7 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.Jobs.Core{
     /// <summary>
-    ///     Central scheduler that orchestrates data, light, mesh, and collider jobs. Every frame one stage gets a
+    ///     Central scheduler that orchestrates the data, light and mesh stages. Every frame one stage gets a
     ///     turn (collect its finished batch, look for work, start the next batch); the stages take turns round
     ///     robin, and a stage that sleeps or still waits for its batch passes the frame on to the next one.
     ///     The main-thread time of a turn is bounded by <see cref="SchedulerSettings.mainThreadBudgetMs" />: a turn
@@ -17,12 +16,10 @@ namespace Engine.Scripts.Jobs.Core{
     ///     Manages separate priority queues and selects batches according to scheduler settings.
     /// </summary>
     public class VoxelEngineScheduler{
-        private readonly CMeshBuildScheduler _cMeshBuildScheduler;
+        private readonly PartitionBuilder _partitionBuilder;
         private readonly ChunkManager _chunkManager;
         private readonly ChunkPool _chunkPool;
         private readonly ChunkScheduler _chunkScheduler;
-        private readonly ColliderBakeScheduler _colliderBakeScheduler;
-        private readonly ColliderJobStateHandler _colliderJobHandler;
 
         private readonly DataJobStateHandler _dataJobHandler;
         private readonly LightJobStateHandler _lightJobHandler;
@@ -35,29 +32,24 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Creates a new scheduler and initializes all job queues and state handlers.
         /// </summary>
         /// <param name="settings">The voxel engine settings.</param>
-        /// <param name="cMeshBuildScheduler">The mesh build scheduler.</param>
+        /// <param name="partitionBuilder">Claims partitions and requests their geometry for the mesh stage.</param>
         /// <param name="chunkScheduler">The chunk data generation scheduler.</param>
         /// <param name="chunkManager">The chunk manager.</param>
-        /// <param name="colliderBakeScheduler">The collider bake scheduler.</param>
         /// <param name="chunkPool">The chunk pool.</param>
         /// <param name="lightScheduler">The light scheduler.</param>
         internal VoxelEngineScheduler(VoxelEngineSettings settings,
-            CMeshBuildScheduler cMeshBuildScheduler,
+            PartitionBuilder partitionBuilder,
             ChunkScheduler chunkScheduler,
             ChunkManager chunkManager,
-            ColliderBakeScheduler colliderBakeScheduler,
             ChunkPool chunkPool,
             LightScheduler lightScheduler){
-            _cMeshBuildScheduler = cMeshBuildScheduler;
+            _partitionBuilder = partitionBuilder;
             _lightScheduler = lightScheduler;
             _chunkScheduler = chunkScheduler;
-            _colliderBakeScheduler = colliderBakeScheduler;
             _chunkManager = chunkManager;
             _chunkPool = chunkPool;
 
-            _colliderJobHandler = new ColliderJobStateHandler(settings, chunkManager, chunkPool, colliderBakeScheduler);
-            _meshJobHandler = new MeshJobStateHandler(settings, chunkManager, chunkPool, cMeshBuildScheduler,
-                _colliderJobHandler);
+            _meshJobHandler = new MeshJobStateHandler(settings, chunkManager, chunkPool, partitionBuilder);
             _lightJobHandler = new LightJobStateHandler(settings, chunkManager, chunkPool, lightScheduler,
                 _meshJobHandler);
             _dataJobHandler =
@@ -65,10 +57,10 @@ namespace Engine.Scripts.Jobs.Core{
 
             // One profiler marker per scheduler stage
             _ring = new StageRing(
-                new IPipelineStage[]{ _dataJobHandler, _lightJobHandler, _meshJobHandler, _colliderJobHandler },
+                new IPipelineStage[]{ _dataJobHandler, _lightJobHandler, _meshJobHandler },
                 new[]{
                     VoxelProfilerMarkers.SchedulerData, VoxelProfilerMarkers.SchedulerLight,
-                    VoxelProfilerMarkers.SchedulerMesh, VoxelProfilerMarkers.SchedulerCollider
+                    VoxelProfilerMarkers.SchedulerMesh
                 });
             Budget = new FrameBudget(settings.Scheduler.mainThreadBudgetMs,
                 capShare: settings.Scheduler.cappedFrameSpareShare,
@@ -78,25 +70,17 @@ namespace Engine.Scripts.Jobs.Core{
             _chunkManager.OnLightInvalidated += OnLightInvalidated;
             _chunkManager.OnChunkUnloaded += OnChunkUnloaded;
 
-            // Under a frame budget the data and mesh stages look whether a job they would wait for still runs and
-            // try again in the next frame, instead of blocking the main thread on it.
+            // Under a frame budget the data stage looks whether a job it would wait for still runs and tries again in
+            // the next frame, instead of blocking the main thread on it.
             _chunkScheduler.EvictionReadersRunning = EvictionReadersRunning;
-            _cMeshBuildScheduler.BakeRunning = BakeRunning;
         }
 
         /// <summary>
-        ///     Whether a job that the eviction of <paramref name="position" /> would wait for still runs: the
-        ///     collider mesh job or the light job reading its voxel data, or the collider bake while the pool
-        ///     renders the chunk (the eviction reclaims it and clears its collider meshes).
+        ///     Whether a job that the eviction of <paramref name="position" /> would wait for still runs: the light job
+        ///     reading its voxel data.
         /// </summary>
         private bool EvictionReadersRunning(int2 position){
-            return (_chunkManager.IsReadByAccessor(position) && _cMeshBuildScheduler.Running) ||
-                   (_chunkManager.IsReadByLightJob(position) && _lightScheduler.Running) ||
-                   (_chunkPool.IsChunkActive(position) && _colliderBakeScheduler.Running);
-        }
-
-        private bool BakeRunning(){
-            return _colliderBakeScheduler.Running;
+            return _chunkManager.IsReadByLightJob(position) && _lightScheduler.Running;
         }
 
         /// <summary>
@@ -113,22 +97,19 @@ namespace Engine.Scripts.Jobs.Core{
         internal FrameBudget Budget{ get; set; }
 
         /// <summary>
-        ///     The last focus update has run and all four stages sleep: nothing to load, light, mesh or bake around the
-        ///     focus.
+        ///     The last focus update has run and all three stages sleep: nothing to load, light or mesh around the focus.
         /// </summary>
         internal bool Idle => !FocusPending && _dataJobHandler.Sleeping && _lightJobHandler.Sleeping &&
-                              _meshJobHandler.Sleeping && _colliderJobHandler.Sleeping;
+                              _meshJobHandler.Sleeping;
 
-        /// <summary>The state handlers and job schedulers of the four stages, for measurements of the pipeline.</summary>
+        /// <summary>The state handlers and job schedulers of the stages, for measurements of the pipeline.</summary>
         internal DataJobStateHandler DataHandler => _dataJobHandler;
 
         internal LightJobStateHandler LightHandler => _lightJobHandler;
         internal MeshJobStateHandler MeshHandler => _meshJobHandler;
-        internal ColliderJobStateHandler ColliderHandler => _colliderJobHandler;
         internal ChunkScheduler DataJobs => _chunkScheduler;
         internal LightScheduler LightJobs => _lightScheduler;
-        internal CMeshBuildScheduler MeshJobs => _cMeshBuildScheduler;
-        internal ColliderBakeScheduler BakeJobs => _colliderBakeScheduler;
+        internal PartitionBuilder PartitionBuilds => _partitionBuilder;
 
         /// <summary>
         ///     Executes a scheduler tick: the first stage in round-robin order that has main-thread work gets the
@@ -154,7 +135,7 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     The stage that had the last frame's turn (0 data, 1 light, 2 mesh, 3 bake), or -1 when no stage had
+        ///     The stage that had the last frame's turn (0 data, 1 light, 2 mesh), or -1 when no stage had
         ///     work; for measurements.
         /// </summary>
         internal int LastStage{ get; private set; } = -1;
@@ -162,11 +143,11 @@ namespace Engine.Scripts.Jobs.Core{
         #region Focus update
 
         /// <summary>
-        ///     The parts of a focus update, one item of the frame's budget each: the four stage queues (prune the
+        ///     The parts of a focus update, one item of the frame's budget each: the three stage queues (prune the
         ///     entries outside the window, reprioritise the rest), the store's eviction queue and the pool's chunk
         ///     and partition queues.
         /// </summary>
-        internal const int FocusParts = 7;
+        internal const int FocusParts = 6;
 
         private PriorityUtil.Focus _pendingFocus;
         private int _focusPart = FocusParts;
@@ -240,12 +221,9 @@ namespace Engine.Scripts.Jobs.Core{
                     using (VoxelProfilerMarkers.FocusMesh.Auto()) _meshJobHandler.FocusUpdate(focus);
                     break;
                 case 3:
-                    using (VoxelProfilerMarkers.FocusCollider.Auto()) _colliderJobHandler.FocusUpdate(focus);
-                    break;
-                case 4:
                     using (VoxelProfilerMarkers.FocusChunkStore.Auto()) _chunkManager.FocusUpdate(focus);
                     break;
-                case 5:
+                case 4:
                     using (VoxelProfilerMarkers.FocusPool.Auto()) _chunkPool.FocusUpdateChunks(focus);
                     break;
                 default:
@@ -289,14 +267,12 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     Completes and applies every running batch (data, light, mesh, collider) so the scheduler can be disposed
-        ///     without dropping a writable mesh-data array or a job that still reads chunk data.
+        ///     Completes and applies every running batch (data, light) so the scheduler can be disposed without a job
+        ///     that still reads chunk data.
         /// </summary>
         internal void CompleteRunning(){
             if (!_chunkScheduler.IsReady) _chunkScheduler.Complete();
             _lightScheduler.Complete(); // returns at once when idle
-            _cMeshBuildScheduler.Complete(); // returns at once when idle
-            if (!_colliderBakeScheduler.IsReady) _colliderBakeScheduler.Complete();
         }
 
         /// <summary>
@@ -305,8 +281,6 @@ namespace Engine.Scripts.Jobs.Core{
         internal void WaitForJobs(){
             _chunkScheduler.CompleteJob();
             _lightScheduler.CompleteJob();
-            _cMeshBuildScheduler.CompleteIfRunning();
-            _colliderBakeScheduler.CompleteJobIfRunning();
         }
 
         /// <summary>
@@ -314,11 +288,8 @@ namespace Engine.Scripts.Jobs.Core{
         /// </summary>
         internal void Dispose(){
             _chunkScheduler.EvictionReadersRunning = null;
-            _cMeshBuildScheduler.BakeRunning = null;
             _chunkScheduler.Dispose();
             _lightScheduler.Dispose();
-            _cMeshBuildScheduler.Dispose();
-            _colliderBakeScheduler.Dispose();
 
             if (_chunkManager == null) return;
             _chunkManager.OnRemeshRequested -= OnRemesh;
@@ -332,11 +303,6 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Gets the average execution time of data generation jobs.
         /// </summary>
         public float DataAvgTiming => _chunkScheduler.AvgTime;
-
-        /// <summary>
-        ///     Gets the average execution time of mesh building jobs.
-        /// </summary>
-        public float MeshAvgTiming => _cMeshBuildScheduler.AvgTime;
 
         /// <summary>
         ///     Gets the average execution time of light jobs.
@@ -357,11 +323,6 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Gets the number of partitions in the mesh building queue.
         /// </summary>
         public int MeshQueueCount => _meshJobHandler.QueueCount;
-
-        /// <summary>
-        ///     Gets the number of partitions in the collider baking queue.
-        /// </summary>
-        public int BakeQueueCount => _colliderJobHandler.QueueCount;
 
         #endregion
     }

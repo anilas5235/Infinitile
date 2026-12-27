@@ -41,22 +41,20 @@ namespace Engine.Tests.PlayMode{
         ///     The scheduler's time of a frame in parts that do not overlap and add up to <see cref="SchedulerRow" />
         ///     (every part is a marker row or what is left of one without the rows inside it). A chunk unload is
         ///     not a part of its own: it runs inside "data complete" (an eviction item of the data collect) and inside a mesh
-        ///     claim (a claim in a full pool reclaims a chunk, and the world unloads its data).
+        ///     claim of the dispatch (a claim in a full pool reclaims a chunk, and the world unloads its data).
         /// </summary>
         private static readonly string[] SchedulerParts ={
-            "data complete", "light complete", "mesh collect start (job + bake wait)", "mesh claim partitions",
-            "mesh apply mesh data", "mesh complete rest (assign, empty colliders)", "bake complete",
-            "collect outside the four completes", "step scan (any stage)", "data schedule", "light schedule",
-            "mesh schedule", "bake schedule", "mesh dequeue", "dispatch rest (other dequeues, empty partitions)",
+            "data complete", "light complete", "collect outside the two completes", "step scan (any stage)",
+            "data schedule", "light schedule", "mesh dequeue", "mesh claim partitions", "mesh request builds",
+            "dispatch rest (other dequeues)",
             "stages outside collect, scan, dispatch", "focus update"
         };
 
-        private static readonly string[] StageRows ={ "stage data", "stage light", "stage mesh", "stage bake" };
+        private static readonly string[] StageRows ={ "stage data", "stage light", "stage mesh" };
 
         /// <summary>Unity markers that can run inside the scheduler; the other Unity rows are the frame around it.</summary>
         private static readonly string[] UnityInsideScheduler ={
-            "JobHandle.Complete", "GameObject.Activate", "GameObject.Deactivate", "Physics.SyncTransforms",
-            "Physics.HandleColliderHierarchyChanges", "GC.Collect", "Semaphore.WaitForSignal"
+            "JobHandle.Complete", "GC.Collect", "Semaphore.WaitForSignal"
         };
 
         private sealed class Row{
@@ -95,25 +93,21 @@ namespace Engine.Tests.PlayMode{
         private static Row[] BuildRows(){
             return new[]{
                 Total(0, "pipeline on the main thread (sum)", "stage data", "stage light", "stage mesh",
-                    "stage bake", "focus update", "gpu build complete", "gpu build dispatch", "render buffer rebuild"),
+                    "focus update", "gpu build complete", "gpu build dispatch", "render buffer rebuild"),
                 Unity(0, "PlayerLoop"),
                 Unity(1, "Update.ScriptRunBehaviourUpdate", "Update of all scripts"),
                 // The focus update runs in the scheduler's tick since Engine spec §16.16, its parts items of the budget; with
                 // VoxelEngineScheduler.FocusInOneItem it runs in the coroutines and is counted here all the same
-                Total(2, SchedulerRow, "stage data", "stage light", "stage mesh", "stage bake", "focus update"),
+                Total(2, SchedulerRow, "stage data", "stage light", "stage mesh", "focus update"),
                 Voxel(3, "stage data", VoxelProfilerMarkers.SchedulerData),
                 Voxel(3, "stage light", VoxelProfilerMarkers.SchedulerLight),
                 Voxel(3, "stage mesh", VoxelProfilerMarkers.SchedulerMesh),
-                Voxel(3, "stage bake", VoxelProfilerMarkers.SchedulerCollider),
                 Voxel(3, "step collect (any stage)", VoxelProfilerMarkers.SchedulerCollect),
                 Voxel(4, "data complete", VoxelProfilerMarkers.DataGenComplete),
                 Voxel(5, "chunk unload (eviction)", VoxelProfilerMarkers.ChunkUnload),
                 Voxel(6, "pool reclaim chunk", VoxelProfilerMarkers.PoolReclaimChunk),
-                Voxel(7, "pool deactivate chunk object", VoxelProfilerMarkers.PoolDeactivateChunk),
                 Voxel(7, "renderer release", VoxelProfilerMarkers.RenderRelease),
-                Voxel(6, "wait for mesh job", VoxelProfilerMarkers.WaitMeshBuild),
                 Voxel(6, "wait for light job + apply", VoxelProfilerMarkers.WaitLight),
-                Voxel(6, "wait for bake job", VoxelProfilerMarkers.WaitColliderBake),
                 Voxel(5, "gpu upload voxels / light", VoxelProfilerMarkers.GpuUploadChunk),
                 // The items of the data collect; the rows above run inside them: the waits in
                 // the first, the unload in the second, the upload in the third
@@ -121,39 +115,25 @@ namespace Engine.Tests.PlayMode{
                 Voxel(5, "data item: eviction", VoxelProfilerMarkers.DataGenEvict),
                 Voxel(5, "data item: add + upload", VoxelProfilerMarkers.DataGenAdd),
                 Voxel(4, "light complete", VoxelProfilerMarkers.LightComplete),
-                Voxel(4, "mesh complete", VoxelProfilerMarkers.MeshBuildComplete),
-                // Before the first claim, on every collect and on every resume of a cut one; the bake wait in here
-                // is also in "wait for bake job", which counts the waits inside the pool's claims as well
-                Voxel(5, "mesh collect start (job + bake wait)", VoxelProfilerMarkers.MeshBuildWaitBake),
-                Voxel(5, "mesh claim partitions", VoxelProfilerMarkers.MeshBuildClaim),
-                Voxel(6, "pool claim partition", VoxelProfilerMarkers.PoolClaimPartition),
-                Voxel(7, "pool activate chunk object", VoxelProfilerMarkers.PoolActivateChunk),
-                Voxel(7, "partition clear (any caller)", VoxelProfilerMarkers.PartitionClear),
-                Voxel(5, "mesh apply mesh data", VoxelProfilerMarkers.MeshBuildApply),
-                Rest(5, "mesh complete rest (assign, empty colliders)", "mesh complete",
-                    "mesh collect start (job + bake wait)", "mesh claim partitions", "mesh apply mesh data"),
-                Voxel(4, "bake complete", VoxelProfilerMarkers.ColliderBakeComplete),
-                Voxel(5, "collider assign", VoxelProfilerMarkers.ColliderAssign),
-                Rest(4, "collect outside the four completes", "step collect (any stage)", "data complete",
-                    "light complete", "mesh complete", "bake complete"),
+                Rest(4, "collect outside the two completes", "step collect (any stage)", "data complete",
+                    "light complete"),
                 Voxel(3, "step scan (any stage)", VoxelProfilerMarkers.SchedulerScan),
                 Voxel(3, "step dispatch (any stage)", VoxelProfilerMarkers.SchedulerDispatch),
                 Voxel(4, "data schedule", VoxelProfilerMarkers.DataGenSchedule),
                 Voxel(4, "light schedule", VoxelProfilerMarkers.LightSchedule),
-                Voxel(4, "mesh schedule", VoxelProfilerMarkers.MeshBuildSchedule),
-                Voxel(4, "bake schedule", VoxelProfilerMarkers.ColliderBakeSchedule),
                 Voxel(4, "mesh dequeue", VoxelProfilerMarkers.MeshBuildDequeue),
-                // The dequeue loops of the other stages have no marker; the claims of the mesh stage's partitions
-                // without a voxel ("pool claim partition" there) are in here too
-                Rest(4, "dispatch rest (other dequeues, empty partitions)", "step dispatch (any stage)",
-                    "data schedule", "light schedule", "mesh schedule", "bake schedule", "mesh dequeue"),
+                Voxel(4, "mesh claim partitions", VoxelProfilerMarkers.MeshBuildClaim),
+                Voxel(5, "pool claim partition", VoxelProfilerMarkers.PoolClaimPartition),
+                Voxel(4, "mesh request builds", VoxelProfilerMarkers.MeshBuildRequest),
+                // The dequeue loops of the other stages have no marker
+                Rest(4, "dispatch rest (other dequeues)", "step dispatch (any stage)", "data schedule", "light schedule",
+                    "mesh dequeue", "mesh claim partitions", "mesh request builds"),
                 Rest(3, "stages outside collect, scan, dispatch", SchedulerRow, "step collect (any stage)",
                     "step scan (any stage)", "step dispatch (any stage)", "focus update"),
                 Voxel(3, "focus update", VoxelProfilerMarkers.FocusUpdate),
                 Voxel(4, "focus data queue", VoxelProfilerMarkers.FocusData),
                 Voxel(4, "focus light queue", VoxelProfilerMarkers.FocusLight),
                 Voxel(4, "focus mesh queue", VoxelProfilerMarkers.FocusMesh),
-                Voxel(4, "focus bake queue", VoxelProfilerMarkers.FocusCollider),
                 Voxel(4, "focus chunk store queue", VoxelProfilerMarkers.FocusChunkStore),
                 Voxel(4, "focus pool queues", VoxelProfilerMarkers.FocusPool),
                 Voxel(2, "gpu build complete", VoxelProfilerMarkers.PointBuildComplete),
@@ -204,8 +184,6 @@ namespace Engine.Tests.PlayMode{
                 Unity(0, "JobHandle.Complete", "main thread waits for a job (any caller)"),
                 Unity(0, "GameObject.Activate", "game object activation (any caller)"),
                 Unity(0, "GameObject.Deactivate", "game object deactivation (any caller)"),
-                Unity(0, "Physics.SyncTransforms", "physics transform sync (any caller)"),
-                Unity(0, "Physics.HandleColliderHierarchyChanges", "physics collider hierarchy changes"),
                 Unity(0, "GC.Collect"),
                 Counter(0, "CPU Main Thread Frame Time"),
                 Counter(0, "CPU Render Thread Frame Time"),
@@ -558,10 +536,9 @@ namespace Engine.Tests.PlayMode{
             // Every frame over the limit by the largest of the parts that do not overlap
             int[] parts = new int[SchedulerParts.Length];
             for (int p = 0; p < parts.Length; p++) parts[p] = IndexOf(SchedulerParts[p]);
-            int bakeWait = IndexOf("wait for bake job");
             int[] leads = new int[parts.Length], alone = new int[parts.Length];
             double[] partSum = new double[parts.Length], partOvershoot = new double[parts.Length];
-            double[] leadOvershoot = new double[parts.Length], leadBakeWait = new double[parts.Length];
+            double[] leadOvershoot = new double[parts.Length];
             float[] partMax = new float[parts.Length];
             foreach (int i in overFrames){
                 float overshoot = _ms[key][i] - limitMs;
@@ -575,23 +552,21 @@ namespace Engine.Tests.PlayMode{
                 partMax[lead] = Math.Max(partMax[lead], ms);
                 leadOvershoot[lead] += overshoot;
                 if (ms >= overshoot) alone[lead]++;
-                if (_ms[bakeWait] != null) leadBakeWait[lead] += _ms[bakeWait][i];
             }
 
             text.AppendLine($"{Head}{label}: the frames over the limit by the largest part of '{keyLabel}' in " +
                             "them. The parts do not overlap and add up to the key row; 'alone' counts the frames in " +
-                            "which that part is as long as the overshoot or longer, 'bake wait' is the average of " +
-                            "row 'wait for bake job' in those frames (wherever it was waited)");
-            text.AppendLine(string.Format(inv, "{0}{1,-50}{2,7}{3,9}{4,9}{5,9}{6,10}{7,11}{8,7}{9,10}{10,12}", Head,
+                            "which that part is as long as the overshoot or longer");
+            text.AppendLine(string.Format(inv, "{0}{1,-50}{2,7}{3,9}{4,9}{5,9}{6,10}{7,11}{8,7}{9,12}", Head,
                 "largest part", "frames", "frames %", "part avg", "part max", "over avg", "of over %", "alone",
-                "bake wait", "covers %"));
+                "covers %"));
             for (int p = 0; p < parts.Length; p++){
                 if (leads[p] == 0 && partOvershoot[p] <= 0) continue;
                 text.AppendLine(string.Format(inv,
-                    "{0}{1,-50}{2,7}{3,9:0.0}{4,9:0.000}{5,9:0.000}{6,10:0.000}{7,11:0.0}{8,7}{9,10:0.000}{10,12:0.0}",
+                    "{0}{1,-50}{2,7}{3,9:0.0}{4,9:0.000}{5,9:0.000}{6,10:0.000}{7,11:0.0}{8,7}{9,12:0.0}",
                     Head, SchedulerParts[p], leads[p], 100.0 * leads[p] / over, partSum[p] / Math.Max(leads[p], 1),
                     partMax[p], leadOvershoot[p] / Math.Max(leads[p], 1), 100.0 * leadOvershoot[p] / overshootSum,
-                    alone[p], leadBakeWait[p] / Math.Max(leads[p], 1), 100.0 * partOvershoot[p] / overshootSum));
+                    alone[p], 100.0 * partOvershoot[p] / overshootSum));
             }
 
             // The frames with the largest key row, each with every pipeline row of 0.3 ms or more in it

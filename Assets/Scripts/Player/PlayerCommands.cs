@@ -14,7 +14,7 @@ namespace Player{
 
         private static readonly string[] ModeNames = { Walk, Fly, Spectator };
 
-        private readonly CharacterController _body;
+        private readonly PlayerBody _body;
         private readonly Camera _camera;
         private readonly PlayerControllerManager _controllers;
         private readonly LookController _look;
@@ -24,7 +24,7 @@ namespace Player{
 
         public PlayerCommands(PlayerManager manager){
             _manager = manager;
-            _body = manager.GetComponent<CharacterController>();
+            _body = manager.GetComponent<PlayerBody>();
             _controllers = manager.GetComponent<PlayerControllerManager>();
             _fly = manager.GetComponentInChildren<FlyController>(true);
             _look = manager.GetComponentInChildren<LookController>(true);
@@ -35,21 +35,22 @@ namespace Player{
             }
         }
 
-        public Vector3 Position => _manager.transform.position + Vector3.up * FeetOffset;
+        public Vector3 Position => _body ? _body.Feet : _manager.transform.position;
 
         public void Teleport(Vector3 feet){
-            MoveTo(feet - Vector3.up * FeetOffset);
+            if (_body) _body.MoveFeetTo(feet);
+            else _manager.transform.position = feet;
+            HoldWalker();
         }
 
         /// <summary>Moves the player's position; a walking player then waits for the ground there.</summary>
         private void MoveTo(Vector3 position){
-            // a character controller that is on puts the body back where it was; move it while it is off
-            bool bodyOn = _body && _body.enabled;
-            if (bodyOn) _body.enabled = false;
-            _manager.transform.position = position;
-            Physics.SyncTransforms();
-            if (bodyOn) _body.enabled = true;
+            if (_body) _body.MoveTo(position);
+            else _manager.transform.position = position;
+            HoldWalker();
+        }
 
+        private void HoldWalker(){
             if (_controllers && _controllers.RequestedMode == PlayerControllerManager.MovementMode.Walking)
                 _manager.HoldUntilGrounded();
         }
@@ -65,16 +66,14 @@ namespace Player{
 
         public void SetView(Vector3 eye, float yaw, float pitch){
             Transform transform = _manager.transform;
+            // the eye at its place in the player, not still catching up with a step
+            if (_body) _body.Rest();
             // yaw turns the player, pitch only the camera, so the eye's offset from the player follows the yaw alone
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             Vector3 offset = _camera ? _camera.transform.position - transform.position : Vector3.zero;
             MoveTo(eye - offset);
             if (_look) _look.SetPitch(pitch);
         }
-
-        /// <summary>Height of the bottom of the body's capsule over the player's position.</summary>
-        private float FeetOffset =>
-            _body ? (_body.center.y - _body.height * 0.5f) * _manager.transform.lossyScale.y : 0f;
 
         // ── Movement ─────────────────────────────────────────────────────────
 

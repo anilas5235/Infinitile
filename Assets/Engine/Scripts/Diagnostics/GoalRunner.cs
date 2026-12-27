@@ -260,7 +260,7 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>
         ///     Loads the scene again with <paramref name="draw" /> as the draw distance. Waits for an idle scheduler
-        ///     first: unloading the scene while a mesh job runs frees data the job reads.
+        ///     first: unloading the scene while a job runs frees data the job reads.
         /// </summary>
         private IEnumerator LoadFreshWorld(int draw, DrawRun run){
             VoxelWorld world = VoxelWorld.Instance;

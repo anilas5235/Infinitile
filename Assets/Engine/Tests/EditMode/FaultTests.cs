@@ -104,25 +104,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private List<int2> Crossings(uint seed, int2 from, int count){
             List<int2> candidates = new();
-            for (int ring = 0; ring < 4 && candidates.Count < count * 8; ring++){
-                int2[] grid = Grid(from + new int2(ring * 9000, -ring * 7000), 400, 16);
-                int2[] points = new int2[grid.Length * 3];
-                for (int p = 0; p < grid.Length; p++){
-                    points[p * 3] = grid[p];
-                    points[p * 3 + 1] = grid[p] + new int2(4, 0);
-                    points[p * 3 + 2] = grid[p] + new int2(0, 4);
-                }
-
-                float[] v = Sample(seed, points);
-                for (int p = 0; p < grid.Length; p++){
-                    int k = p * 3 * Outputs.Length;
-                    float f = v[k + OField];
-                    float2 gradient = new float2(v[k + Outputs.Length + OField] - f, v[k + 2 * Outputs.Length + OField] - f) / 4f;
-                    float g = math.length(gradient);
-                    if (g >= MinCrossingGradient && math.abs(f) < g && v[k + ORegion] > .99f && v[k + OScarp] > 1.4f) candidates.Add(grid[p]);
-                }
-            }
-
+            for (int ring = 0; ring < 4 && candidates.Count < count * 8; ring++) candidates.AddRange(Candidates(seed, from + new int2(ring * 9000, -ring * 7000)));
             List<int2> found = new();
             foreach (int2 c in candidates.OrderBy(p => math.lengthsq((float2)(p - from)))){
                 if (found.Count == count) break;
@@ -130,6 +112,33 @@ namespace Engine.Tests.EditMode{
             }
 
             return found;
+        }
+
+        private readonly Dictionary<(uint seed, int2 from), List<int2>> _candidates = new();
+
+        /// <summary>The columns of one square of <see cref="Crossings" />, near or far apart; several tests ask for the same square.</summary>
+        private List<int2> Candidates(uint seed, int2 from){
+            if (_candidates.TryGetValue((seed, from), out List<int2> known)) return known;
+            List<int2> candidates = new();
+            int2[] grid = Grid(from, 400, 16);
+            int2[] points = new int2[grid.Length * 3];
+            for (int p = 0; p < grid.Length; p++){
+                points[p * 3] = grid[p];
+                points[p * 3 + 1] = grid[p] + new int2(4, 0);
+                points[p * 3 + 2] = grid[p] + new int2(0, 4);
+            }
+
+            float[] v = Sample(seed, points);
+            for (int p = 0; p < grid.Length; p++){
+                int k = p * 3 * Outputs.Length;
+                float f = v[k + OField];
+                float2 gradient = new float2(v[k + Outputs.Length + OField] - f, v[k + 2 * Outputs.Length + OField] - f) / 4f;
+                float g = math.length(gradient);
+                if (g >= MinCrossingGradient && math.abs(f) < g && v[k + ORegion] > .99f && v[k + OScarp] > 1.4f) candidates.Add(grid[p]);
+            }
+
+            _candidates[(seed, from)] = candidates;
+            return candidates;
         }
 
         #region Scarp and throw values

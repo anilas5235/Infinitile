@@ -90,17 +90,5 @@ namespace Engine.Tests.Performance{
             if (config.Voxels.IsCreated) config.Voxels.Dispose();
             config.Dispose();
         }
-
-        /// <summary>Render definitions indexed by voxel ID; only the collision flag matters for the collider mesher.</summary>
-        internal static VoxelEngineRenderGenData CreateRenderGenData(Allocator allocator){
-            NativeArray<Voxel.VoxelDef> defs = new(VoxelTypeCount, allocator);
-            defs[Air] = new Voxel.VoxelDef{ Id = Air, MeshLayer = MeshLayer.Air };
-            defs[Grass] = new Voxel.VoxelDef{ Id = Grass, MeshLayer = MeshLayer.Solid, Collision = true };
-            defs[Dirt] = new Voxel.VoxelDef{ Id = Dirt, MeshLayer = MeshLayer.Solid, Collision = true };
-            defs[Stone] = new Voxel.VoxelDef{ Id = Stone, MeshLayer = MeshLayer.Solid, Collision = true };
-            defs[Water] = new Voxel.VoxelDef{ Id = Water, MeshLayer = MeshLayer.Transparent };
-            defs[Ice] = new Voxel.VoxelDef{ Id = Ice, MeshLayer = MeshLayer.Solid, Collision = true };
-            return new VoxelEngineRenderGenData{ VoxelRenderDefs = defs };
-        }
     }
 }

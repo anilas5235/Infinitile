@@ -1,4 +1,5 @@
 ﻿using System;
+using Engine.Scripts.Data;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
@@ -23,7 +24,13 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         public WorldGenConfig WorldGen;
 
-        /// <summary>Releases the world-gen config. <see cref="Voxels" /> belongs to its registry.</summary>
+        /// <summary>
+        ///     What each voxel means for the view (<c>VoxelRegistry.ViewTable</c>, which owns it). Without it the chunks get
+        ///     no links and hide nothing.
+        /// </summary>
+        internal VoxelViewTable View;
+
+        /// <summary>Releases the world-gen config. <see cref="Voxels" /> and <see cref="View" /> belong to their registry.</summary>
         public void Dispose(){
             WorldGen.Dispose();
         }

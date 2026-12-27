@@ -2,13 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using Engine.Scripts.Behaviour;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderBake;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
@@ -28,21 +26,19 @@ namespace Engine.Tests.PlayMode{
         internal const int Data = PipelineStages.Data;
         internal const int Light = PipelineStages.Light;
         internal const int Mesh = PipelineStages.Mesh;
-        internal const int Bake = PipelineStages.Bake;
         private const int StageCount = PipelineStages.Count;
         private static readonly string[] StageNames = PipelineStages.Names;
 
         private readonly VoxelWorld _world;
         private readonly PipelineStages _stages;
-        private readonly Dictionary<int3, ChunkPartition> _meshMap;
-        private readonly HashSet<int3> _colliderSet;
+        private readonly Dictionary<int2, uint> _activePartitions; // the pool's bits per chunk
         private readonly ProfilerRecorder[] _recorders = new ProfilerRecorder[StageCount];
         private readonly ProfilerRecorder _focusRecorder;
 
         // Main-thread work of the pipeline, per frame it ran in
         private static readonly string[] CostNames ={
-            "data schedule", "data complete", "light schedule", "light complete", "mesh schedule", "mesh complete",
-            "bake schedule", "bake complete", "gpu build dispatch", "gpu build copy", "render buffer rebuild",
+            "data schedule", "data complete", "light schedule", "light complete", "mesh dequeue", "mesh claim",
+            "mesh request", "gpu build dispatch", "gpu build copy", "render buffer rebuild",
             "focus update"
         };
 
@@ -68,7 +64,7 @@ namespace Engine.Tests.PlayMode{
         private readonly int[] _framesRunning = new int[StageCount];
         private readonly int[] _framesFinished = new int[StageCount];
         private readonly int[] _framesSleeping = new int[StageCount];
-        private readonly CMeshBuildScheduler _meshJobs;
+        private readonly PartitionBuilder _builder;
         private readonly int _meshBatchSize;
         private int _framesRendererBehind;
         private float _startTime;
@@ -105,7 +101,7 @@ namespace Engine.Tests.PlayMode{
             scheduler.Budget.TimeItems = true;
             _stages = new PipelineStages(world);
             MeshJobStateHandler mesh = scheduler.MeshHandler;
-            _meshJobs = scheduler.MeshJobs;
+            _builder = scheduler.PartitionBuilds;
             _meshBatchSize = mesh.MeshBatchSize;
             _meshHandler = mesh;
             _dequeueAtStart = mesh.Dequeued;
@@ -114,20 +110,18 @@ namespace Engine.Tests.PlayMode{
             _dequeueRecorder = ProfilerRecorder.StartNew(VoxelProfilerMarkers.MeshBuildDequeue);
 
             ChunkPool pool = PlayModeFixtures.GetPrivateField<ChunkPool>(world, "_chunkPool");
-            _meshMap = PlayModeFixtures.GetPrivateField<Dictionary<int3, ChunkPartition>>(pool, "_meshMap");
-            _colliderSet = PlayModeFixtures.GetPrivateField<HashSet<int3>>(pool, "_colliderSet");
+            _activePartitions = PlayModeFixtures.GetPrivateField<Dictionary<int2, uint>>(pool, "_activePartitions");
 
             _recorders[Data] = ProfilerRecorder.StartNew(VoxelProfilerMarkers.SchedulerData);
             _recorders[Light] = ProfilerRecorder.StartNew(VoxelProfilerMarkers.SchedulerLight);
             _recorders[Mesh] = ProfilerRecorder.StartNew(VoxelProfilerMarkers.SchedulerMesh);
-            _recorders[Bake] = ProfilerRecorder.StartNew(VoxelProfilerMarkers.SchedulerCollider);
             _focusRecorder = ProfilerRecorder.StartNew(VoxelProfilerMarkers.FocusUpdate);
 
             ProfilerMarker[] costs ={
                 VoxelProfilerMarkers.DataGenSchedule, VoxelProfilerMarkers.DataGenComplete,
                 VoxelProfilerMarkers.LightSchedule, VoxelProfilerMarkers.LightComplete,
-                VoxelProfilerMarkers.MeshBuildSchedule, VoxelProfilerMarkers.MeshBuildComplete,
-                VoxelProfilerMarkers.ColliderBakeSchedule, VoxelProfilerMarkers.ColliderBakeComplete,
+                VoxelProfilerMarkers.MeshBuildDequeue, VoxelProfilerMarkers.MeshBuildClaim,
+                VoxelProfilerMarkers.MeshBuildRequest,
                 VoxelProfilerMarkers.PointBuildDispatch, VoxelProfilerMarkers.PointBuildCopy,
                 VoxelProfilerMarkers.RenderRebuildBuffers, VoxelProfilerMarkers.FocusUpdate
             };
@@ -156,11 +150,14 @@ namespace Engine.Tests.PlayMode{
         /// <summary>Chunks in the chunk store.</summary>
         internal int LoadedChunks => _world.Stats.LoadedChunks;
 
-        /// <summary>Partitions the pool holds active (with a mesh, or without a voxel).</summary>
-        internal int ActivePartitions => _meshMap.Count;
-
-        /// <summary>Active partitions that are collidable.</summary>
-        internal int CollidablePartitions => _colliderSet.Count;
+        /// <summary>Partitions the pool holds active (with a GPU build, or without a voxel).</summary>
+        internal int ActivePartitions{
+            get{
+                int count = 0;
+                foreach (uint active in _activePartitions.Values) count += math.countbits(active);
+                return count;
+            }
+        }
 
         /// <summary>Longest queue seen per stage.</summary>
         internal int[] PeakQueue{ get; } = new int[StageCount];
@@ -173,16 +170,13 @@ namespace Engine.Tests.PlayMode{
 
         internal int MeshPartitions{ get; private set; }
 
-        /// <summary>Partitions that got a mesh from a mesh job since the world was created.</summary>
-        internal int MeshedPartitions => _meshJobs.MeshedPartitions;
+        /// <summary>Partitions a GPU build was requested for since the world was created.</summary>
+        internal int RequestedPartitions => _builder.RequestedPartitions;
 
-        /// <summary>Partitions without a voxel that became active without a mesh job and without a GPU build.</summary>
-        internal int PartitionsWithoutMesh => _meshJobs.PartitionsWithoutMesh;
+        /// <summary>Partitions without a voxel that became active without a GPU build.</summary>
+        internal int PartitionsWithoutMesh => _builder.PartitionsWithoutMesh;
 
-        /// <summary>Meshed partitions whose collider mesh came out empty, so they needed no bake.</summary>
-        internal int PartitionsWithoutBake => _meshJobs.PartitionsWithoutBake;
-
-        /// <summary>Partitions without a voxel that were handed to a mesh job all the same; must stay 0.</summary>
+        /// <summary>Partitions without a voxel that were requested from the renderer all the same; must stay 0.</summary>
         internal int DispatchedWithoutVoxels{ get; private set; }
 
         /// <summary>Seconds until every stage slept with its upstream stages done; -1 while that did not happen.</summary>
@@ -375,14 +369,6 @@ namespace Engine.Tests.PlayMode{
             return _stages.Coverage(radius);
         }
 
-        /// <summary>
-        ///     Share of the partitions in the columns within <paramref name="radius" /> chunks of the focus that are
-        ///     collidable.
-        /// </summary>
-        internal float CollidableShare(int radius){
-            return _stages.CollidableShare(radius);
-        }
-
         /// <summary>Takes one sample; call once per frame.</summary>
         internal void Sample(){
             Frames++;
@@ -390,9 +376,8 @@ namespace Engine.Tests.PlayMode{
             PeakQueue[Data] = math.max(PeakQueue[Data], stats.DataQueue);
             PeakQueue[Light] = math.max(PeakQueue[Light], stats.LightQueue);
             PeakQueue[Mesh] = math.max(PeakQueue[Mesh], stats.MeshQueue);
-            PeakQueue[Bake] = math.max(PeakQueue[Bake], stats.BakeQueue);
             PeakPendingBuilds = math.max(PeakPendingBuilds, PipelineStages.PendingBuilds);
-            if (_meshJobs.RendererBehind) _framesRendererBehind++;
+            if (_builder.RendererBehind) _framesRendererBehind++;
 
             // The scheduler's time holds the focus update (Engine spec §16.16: its parts are items of the budget); with
             // VoxelEngineScheduler.FocusInOneItem it runs outside the budget, and is counted all the same
@@ -561,35 +546,30 @@ namespace Engine.Tests.PlayMode{
             string head = $"[PipelineProbe] {label}";
             float seconds = Seconds;
             text.AppendLine(string.Format(inv, "{0}: {1} frames in {2:0.0} s ({3:0} fps), {4} chunks loaded, " +
-                                               "{5} partitions active, {6} collidable; mesh batch {7}, GPU build slots {8}",
-                head, Frames, seconds, Frames / math.max(seconds, 1e-3f), _world.Stats.LoadedChunks, _meshMap.Count,
-                _colliderSet.Count, _meshBatchSize, VoxelWorldRenderer.Instance.BuildSlots));
-            text.AppendLine(string.Format(inv, "{0}: queue peaks data {1}, light {2}, mesh {3}, bake {4}, " +
-                                               "renderer pending builds {5}",
-                head, PeakQueue[Data], PeakQueue[Light], PeakQueue[Mesh], PeakQueue[Bake], PeakPendingBuilds));
+                                               "{5} partitions active; mesh batch {6}, GPU build slots {7}",
+                head, Frames, seconds, Frames / math.max(seconds, 1e-3f), _world.Stats.LoadedChunks,
+                ActivePartitions, _meshBatchSize, VoxelWorldRenderer.Instance.BuildSlots));
+            text.AppendLine(string.Format(inv, "{0}: queue peaks data {1}, light {2}, mesh {3}, " +
+                                               "renderer pending builds {4}",
+                head, PeakQueue[Data], PeakQueue[Light], PeakQueue[Mesh], PeakPendingBuilds));
 
             int repeated = 0;
             foreach (KeyValuePair<int3, int> pair in _dispatchCounts)
                 if (pair.Value > 1) repeated += pair.Value - 1;
-            int empty = 0;
-            foreach (KeyValuePair<int3, ChunkPartition> pair in _meshMap)
-                if (pair.Value.ColliderMesh.vertexCount == 0) empty++;
             text.AppendLine(string.Format(inv, "{0}: mesh batches {1} with {2} partitions ({3:0.00} per batch, " +
                                                "{4:0.00} frames per batch, {5:0.000} partitions per frame, " +
-                                               "{6:0} per second), {7} repeated dispatches, " +
-                                               "{8} of {9} active partitions have an empty collider mesh",
+                                               "{6:0} per second), {7} repeated dispatches",
                 head, MeshBatches, MeshPartitions, MeshPartitions / (float)math.max(MeshBatches, 1),
                 Frames / (float)math.max(MeshBatches, 1), MeshPartitions / (float)math.max(Frames, 1),
-                MeshPartitions / math.max(seconds, 1e-3f), repeated, empty, _meshMap.Count));
+                MeshPartitions / math.max(seconds, 1e-3f), repeated));
 
             int withoutMesh = PartitionsWithoutMesh;
-            int meshed = MeshedPartitions;
-            text.AppendLine(string.Format(inv, "{0}: {1} partitions hold no voxel and became active without a mesh " +
-                                               "job or a GPU build ({2:0.0} % of {3}); {4} got a mesh job, {5} of " +
-                                               "them needed no bake (empty collider mesh); {6} partitions without a " +
-                                               "voxel were dispatched",
-                head, withoutMesh, 100f * withoutMesh / math.max(withoutMesh + meshed, 1), withoutMesh + meshed, meshed,
-                PartitionsWithoutBake, DispatchedWithoutVoxels));
+            int requested = RequestedPartitions;
+            text.AppendLine(string.Format(inv, "{0}: {1} partitions hold no voxel and became active without a GPU " +
+                                               "build ({2:0.0} % of {3}); {4} GPU builds requested; {5} partitions " +
+                                               "without a voxel were dispatched",
+                head, withoutMesh, 100f * withoutMesh / math.max(withoutMesh + requested, 1), withoutMesh + requested,
+                requested, DispatchedWithoutVoxels));
 
             for (int i = 0; i < StageCount; i++){
                 text.AppendLine(string.Format(inv, "{0}: {1} job frames: running {2}, finished but not collected {3}, " +

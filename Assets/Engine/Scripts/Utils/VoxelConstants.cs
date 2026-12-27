@@ -54,6 +54,7 @@ namespace Engine.Scripts.Utils{
         // Compile-time checks: a constant 256 does not convert to byte, so a false condition fails the build. The
         // occupancy mask of a chunk is a uint with one bit per partition; the light region and the flat index mask y
         // with ChunkHeight - 1, which needs a power of two.
+        private const byte AssertPartitionColumnFitsUint = PartitionHeight == 32 ? 0 : 256; // PartitionLinks
         private const byte AssertPartitionsFitOccupancyMask = PartitionsPerChunk <= 31 ? 0 : 256;
         private const byte AssertChunkHeightIsPowerOfTwo = (ChunkHeight & (ChunkHeight - 1)) == 0 ? 0 : 256;
 

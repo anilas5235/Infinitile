@@ -260,7 +260,7 @@ namespace UI{
 
         /// <summary>
         ///     Builds the world again at the picked draw distance around the player, who is frozen in place until the
-        ///     ground under them has its collider again (the player listens to the world for that). The choice is
+        ///     ground under them is built again (the player listens to the world for that). The choice is
         ///     saved for the next start.
         /// </summary>
         private void ApplyMenuDrawDistance(){

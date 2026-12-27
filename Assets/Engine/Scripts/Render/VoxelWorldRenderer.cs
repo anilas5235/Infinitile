@@ -489,6 +489,7 @@ namespace Engine.Scripts.Render{
         /// <param name="chunk">The chunk that changed.</param>
         private void HandleChunkChange(Chunk chunk){
             AddOrUpdateChunk(chunk.Position, chunk.VoxelData.GetData());
+            world.ChunkManager.VoxelsUploaded(chunk.Position);
         }
 
         /// <summary>
@@ -497,6 +498,7 @@ namespace Engine.Scripts.Render{
         /// <param name="chunk">The chunk whose data is ready.</param>
         private void HandleChunkDataReady(Chunk chunk){
             AddOrUpdateChunk(chunk.Position, chunk.VoxelData.GetData());
+            world.ChunkManager.VoxelsUploaded(chunk.Position);
         }
 
         /// <summary>
@@ -688,7 +690,7 @@ namespace Engine.Scripts.Render{
                     continue;
                 }
 
-                _inFlightBuilds[i] = new InFlightBuild(partition, handler);
+                _inFlightBuilds[i] = new InFlightBuild(partition, handler, world.ChunkManager?.BuildVersion(PartitionToChunkPos(partition)) ?? -1);
                 StageClock.Add(StageCount.BuildsStarted, 1);
             }
         }
@@ -764,6 +766,7 @@ namespace Engine.Scripts.Render{
 
                     using (VoxelProfilerMarkers.PointBuildCopy.Auto())
                         _copyPointsHandler.CopyJob(build.Handler, build.Partition, pointCounts);
+                    world.ChunkManager?.PartitionDrawn(build.Partition, build.Version, DataImporter.Instance.VoxelRegistry.ViewTable);
                     if (StageClock.On){
                         StageClock.Add(StageCount.BuildsFinished, 1);
                         StageClock.Add(StageCount.PointsCopied, Total(pointCounts));
@@ -842,6 +845,7 @@ namespace Engine.Scripts.Render{
 
             _requestedPartitions.Remove(partition);
             _pendingBuildSet.Remove(partition);
+            world.ChunkManager?.PartitionReleased(partition);
 
             bool changed = false;
             changed |= _solidBufferManager.ReleasePartition(partition);
@@ -873,12 +877,17 @@ namespace Engine.Scripts.Render{
             /// </summary>
             public readonly int3 Partition;
 
+            /// <summary>The last write to the voxels the build sees.</summary>
+            public readonly int Version;
+
             /// <summary>
             ///     Initializes a new instance of the InFlightBuild class.
             /// </summary>
             /// <param name="partition">The partition position.</param>
             /// <param name="handler">The point builder handler; its read-back state tells when the build is done.</param>
-            public InFlightBuild(int3 partition, PointBuilderHandler handler){
+            /// <param name="version">The last write the build sees (<see cref="ChunkManager.BuildVersion" />).</param>
+            public InFlightBuild(int3 partition, PointBuilderHandler handler, int version){
+                Version = version;
                 Active = true;
                 Partition = partition;
                 Handler = handler;

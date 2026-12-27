@@ -15,7 +15,6 @@ MonoBehaviour:
   Seed: 1337
   WorldGen: {fileID: 11400000, guid: 13207a20fa468951a279ee11e0ff35f5, type: 2}
   Chunk:
-    ChunkPrefab: {fileID: 972016758114520785, guid: c64e56d0bf3b95d4786aca3e51faf0ed, type: 3}
     DrawDistance: 12
   Renderer:
     solidMaterial: {fileID: 2100000, guid: b6215133664aff74dad83d56615f47d0, type: 2}
@@ -40,7 +39,6 @@ MonoBehaviour:
     chunkGenBatchSize: 8
     meshingBatchSize: 16
     partitionBuildBatchSize: 8
-    colliderBatchSize: 8
     lightBatchSize: 8
     freeWorkerThreads: 2
     referenceDrawDistance: 12

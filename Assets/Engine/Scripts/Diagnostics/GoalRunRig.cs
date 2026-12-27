@@ -56,7 +56,7 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>
         ///     What a flight moves: the focus alone, with nothing in the scene that can fall. In the game scene the
-        ///     focus is the camera of a player with physics. Moving the camera alone leaves the player behind, the
+        ///     focus is the camera of the player. Moving the camera alone leaves the player behind, the
         ///     ground under it unloads, it falls, and the camera, its child, sinks with it whenever the rig does
         ///     not hold it (between two phases). A measurement of the pipeline needs the focus and the rendering
         ///     camera, not the player: the focus is taken out of the player and the player object is switched off.
