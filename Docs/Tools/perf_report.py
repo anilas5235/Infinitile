@@ -53,6 +53,8 @@ WARN_GENERATION_MS = 12.0  # DEC-1142
 WARN_SLOWER = 0.10  # DEC-1142
 GOAL_FRAME_MS = 1000 / 120  # DEC-104, on the p95
 LEAST_FRAME_CHANGE_MS = 0.5  # a tenth of a short frame is too little to feel or to explain
+NEAR_CHUNKS = 4  # GoalRunRig.NearRadius
+LEAST_BUILT = 0.99  # of the world near the player on a flight; the game keeps up with a flight twice as fast
 PARTS = {"turn": "Full turn", "above": "From above", "flight": "Flight"}
 BUSY_CORES = 0.5  # other programs that keep more than this busy are in the numbers; a resting computer stays under 0.3
 WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
@@ -176,13 +178,19 @@ def goal_of(path, dry=False):
     head = text.find("\nlabel,draw,phase,")
     if head < 0 or "stopped after the timeout" in text:
         raise Refused(f"{path}: the goal run did not finish")
+    errors = re.search(r"errors logged during the run (\d+)", text)
+    if not errors or int(errors[1]):
+        raise Refused(f"{path}: the game logged {errors[1] if errors else 'an unknown number of'} errors")
     phases = {}
     for row in csv.DictReader(text[head + 1:].strip().splitlines()):
+        if (row["built_or_settled_s"] or "0").startswith("-"):
+            raise Refused(f"{path}: {row['phase']}: the world was never built")
         if row["judged"] != "1" or row["phase"].startswith("stop"):  # over in a frame when the world kept up
             continue
         if int(row["unfocused"]) and not dry:
             raise Refused(f"{path}: {row['phase']} has frames without the focus")
-        phases[row["phase"]] = {"p95": float(row["p95_ms"]), "p99": float(row["p99_ms"]), "max": float(row["max_ms"]), "over_stutter": int(row["over_16_67"])}
+        phases[row["phase"]] = {"p95": float(row["p95_ms"]), "p99": float(row["p99_ms"]), "max": float(row["max_ms"]), "over_stutter": int(row["over_16_67"]),
+                                **({"near_low": float(row["near4_low"]), "window_avg": float(row["window_avg"])} if row["phase"].startswith("flight") else {})}
     if not any(p.startswith("flight") for p in phases):
         raise Refused(f"{path}: the goal run has no flight")
     return phases
@@ -193,6 +201,8 @@ def tour_of(path, visible, dry):
     tour = read(path)
     if not tour["finished"]:
         raise Refused(f"{path}: the tour did not finish: {tour['problem']}")
+    if tour["errors"]:
+        raise Refused(f"{path}: the game logged {tour['errors']} errors, the first: {tour['first_error'].splitlines()[0][:200] if tour['first_error'] else '?'}")
     if tour["shortened"] and not dry:
         raise Refused(f"{path}: the tour was cut short to try it, its numbers do not count")
     if not dry and (not tour["window"].startswith("1920 x 1080,") or "Windowed" in tour["window"]):
@@ -237,7 +247,7 @@ def player_of(folder, passes, samples, with_goal, dry):
         for name, stop in zip(passes, stops):
             if [p["kind"] for p in stop["parts"]] != expected:
                 raise Refused(f"{name}: {row} was not toured whole")
-        parts = {kind: {key: [round(s["parts"][i][key], 3) for s in stops] for key in ("p95", "p99", "max", "over_goal", "over_stutter", "cut")} for i, kind in enumerate(kinds)}
+        parts = {kind: {key: [round(s["parts"][i][key], 3) for s in stops] for key in ("p95", "p99", "max", "over_goal", "over_stutter", "cut") + (("near_low", "window_avg") if kind == "flight" else ())} for i, kind in enumerate(kinds)}
         eye, flight = sample["eye"], sample["flight"]
         places[row] = {"at": [eye["x"], eye["y"], eye["z"], flight["x"], flight["y"], flight["z"], flight["yaw"]], "flight_share": round(flight["share"], 2), "parts": parts,
                        "worst_yaw": [s["parts"][0]["worst_yaw"] for s in stops], "load_seconds": [round(s["load_seconds"], 2) for s in stops],
@@ -309,6 +319,8 @@ def frame_finding(key, part, old, explained):
         why.append(f"p95 {value.ms:.2f} ms, {by:+.0%} against the last run")
     if value.spread > max(WIDE * value.ms, LEAST_FRAME_CHANGE_MS):
         why.append(f"p95 {value.ms:.2f} ms, but the passes differ by {value.spread:.2f} ms")
+    if "near_low" in part and min(part["near_low"]) < LEAST_BUILT:
+        why.append(f"only {min(part['near_low']):.0%} of the world near the player was built at times, so its frames were too cheap")
     if min(part["over_stutter"]) > 0:
         why.append(f"a stutter in every pass: up to {max(part['max']):.0f} ms")
     return Finding("yellow", key, " and ".join(why), explained.get(key)) if why else None
@@ -545,12 +557,21 @@ def slowest_places(judged):
             f'{judged.run["draw"]}, {esc(judged.run["window"])}. The goal is {GOAL_FRAME_MS:.2f} ms.</p><div class="grid wide">' + "".join(cards) + "</div>")
 
 
+def built_cells(flight):
+    """How much of the world was built on a flight: near the player at the worst moment, and in the whole view on average."""
+    if not flight:
+        return ['<td data-v="-1"></td>'] * 2
+    near, view = min(flight["near_low"]), statistics.fmean(flight["window_avg"])
+    return [f'<td data-v="{near}">{near:.0%}</td>', f'<td data-v="{view}" class="soft">{view:.1%}</td>']
+
+
 def place_table(judged):
     places = judged.run.get("places")
     if not places:
         return ""
-    heads = ["Place"] + [h for t in PARTS.values() for h in (f"{t}<br>p95 ms", "p99<br>ms", "longest<br>ms", "change")] + ["over the<br>biome", "Built<br>after s", "Store<br>pages"]
-    out = ['<h2>Every place in the game</h2><p class="soft">Frame times at eye height in one full turn; at a biome also from 40 blocks up and on a flight. The longest frame is that of the worse pass.</p>'
+    heads = ["Place"] + [h for t in PARTS.values() for h in (f"{t}<br>p95 ms", "p99<br>ms", "longest<br>ms", "change")] + ["built<br>near it", "in the<br>view", "over the<br>biome", "Built<br>after s", "Store<br>pages"]
+    out = ['<h2>Every place in the game</h2><p class="soft">Frame times at eye height in one full turn; at a biome also from 40 blocks up and on a flight. The longest frame is that of the worse pass. Built: how much of the world stood on the flight, at its worst within '
+           f'{NEAR_CHUNKS} chunks of the player and on average in the whole view; where it falls behind, the frames look better than they are.</p>'
            '<p><input id="findplace" type="search" placeholder="Find a place" aria-label="Find a place"></p><div class="card scroll"><table class="rows" data-find="findplace"><thead><tr>'
            + "".join(f"<th><button>{h}</button></th>" for h in heads) + "</tr></thead><tbody>"]
     for n, place in places.items():
@@ -566,11 +587,12 @@ def place_table(judged):
             cells += [f'<td data-v="{value.ms}" title="spread {value.spread:.2f} ms">{value.ms:.2f}</td>', f'<td data-v="{p99}" class="soft">{p99:.2f}</td>',
                       f'<td data-v="{top}" class="soft" title="{sum(part["over_stutter"])} frames over 16.67 ms">{top:.1f}</td>', f'<td data-v="{by or 0}">{percent(by)}</td>']
         load, pages, share = statistics.fmean(place["load_seconds"]), statistics.fmean(place["store_pages"]), place["flight_share"]
+        cells += built_cells(place["parts"].get("flight"))
         cells += [f'<td data-v="{share}">{f"{share:.0%}" if share > 0 else ""}</td>', f'<td data-v="{load}">{load:.1f}</td>', f'<td data-v="{pages}">{pages:,.0f}</td>']
         out.append("<tr>" + "".join(cells) + "</tr>")
-    goal = "".join(f'<tr><td>{esc(phase)}</td><td>{Value(p["p95"]).ms:.2f}</td><td>{statistics.fmean(p["p99"]):.2f}</td><td>{max(p["max"]):.1f}</td><td>{sum(p["over_stutter"])}</td></tr>' for phase, p in judged.run["goal"].items())
+    goal = "".join(f'<tr><td>{esc(phase)}</td><td>{Value(p["p95"]).ms:.2f}</td><td>{statistics.fmean(p["p99"]):.2f}</td><td>{max(p["max"]):.1f}</td><td>{sum(p["over_stutter"])}</td>{"".join(built_cells(p if "near_low" in p else None))}</tr>' for phase, p in judged.run["goal"].items())
     return ("".join(out) + "</tbody></table></div><details><summary>The goal run</summary><div class=\"scroll\"><table><thead><tr><th>Phase</th><th>p95 ms</th><th>p99 ms</th><th>longest ms</th>"
-            f"<th>frames over 16.67 ms</th></tr></thead><tbody>{goal}</tbody></table></div></details>")
+            f"<th>frames over 16.67 ms</th><th>built near the player</th><th>in the view</th></tr></thead><tbody>{goal}</tbody></table></div></details>")
 
 
 def row_table(judged):

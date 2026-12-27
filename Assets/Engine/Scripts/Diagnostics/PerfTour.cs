@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
 using Engine.Scripts.Shots;
@@ -56,6 +57,8 @@ namespace Engine.Scripts.Diagnostics{
         private int _draw = 12;
         private float _scale = 1f, _deadline = float.MaxValue;
         private bool _finished;
+        private static int s_errors;
+        private static string s_firstError = "";
         private readonly PerfTourResult _result = new();
         private readonly List<PerfTourStop> _stops = new();
         private readonly List<float> _ms = new(SampleCapacity);
@@ -64,7 +67,16 @@ namespace Engine.Scripts.Diagnostics{
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void MarkAutomatedIfRequested(){
-            if (Value(Flag) != null) AutomatedRun.Active = true;
+            if (Value(Flag) == null) return;
+            AutomatedRun.Active = true;
+            s_errors = 0;
+            s_firstError = "";
+            Application.logMessageReceivedThreaded += CountErrors; // jobs log from their own threads
+        }
+
+        private static void CountErrors(string message, string stackTrace, LogType type){
+            if (type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
+            if (Interlocked.Increment(ref s_errors) == 1) s_firstError = message;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -190,7 +202,7 @@ namespace Engine.Scripts.Diagnostics{
             Vector3 from = new(flight.x, flight.y, flight.z), way = Quaternion.Euler(0f, flight.yaw, 0f) * Vector3.forward;
             yield return Build(view, from, flight.yaw, GoalRunRig.FlightPitch, stop, false);
             if (stop.problem.Length > 0) yield break;
-            yield return Measure(Part("flight"), FlightSeconds, t => view.SetView(from + way * (FlightSpeed * FlightSeconds * _scale * t), flight.yaw, GoalRunRig.FlightPitch));
+            yield return Measure(Part("flight"), FlightSeconds, t => view.SetView(from + way * (FlightSpeed * FlightSeconds * _scale * t), flight.yaw, GoalRunRig.FlightPitch), null, true);
         }
 
         /// <summary>Stands at <paramref name="eye" /> until its chunk is loaded and no stage and no build has had work for 20 frames.</summary>
@@ -230,8 +242,13 @@ namespace Engine.Scripts.Diagnostics{
         /// <param name="seconds">How long the part lasts.</param>
         /// <param name="pose">Sets the view.</param>
         /// <param name="turn">For a turn: the share of the full circle, to find the slowest direction.</param>
-        private IEnumerator Measure(PerfTourPart part, float seconds, Action<float> pose, Func<float, float> turn = null){
+        /// <param name="coverage">For a flight: looks how much of the world is built, as often as the goal run does.</param>
+        private IEnumerator Measure(PerfTourPart part, float seconds, Action<float> pose, Func<float, float> turn = null, bool coverage = false){
             VoxelWorld world = VoxelWorld.Instance;
+            PipelineStages stages = coverage ? new PipelineStages(world) : null;
+            float nearLow = 1f;
+            double windowSum = 0;
+            int looks = 0;
             float settle = Time.realtimeSinceStartup + SettleSeconds;
             while (Time.realtimeSinceStartup < settle){
                 pose(0f);
@@ -254,6 +271,12 @@ namespace Engine.Scripts.Diagnostics{
                 _sectorMs[sector] += ms;
                 _sectorFrames[sector]++;
                 if (!Application.isFocused) unfocused++;
+                if (coverage && _ms.Count % GoalRunRig.CoverageEveryFrames == 0){
+                    nearLow = math.min(nearLow, stages.Coverage(GoalRunRig.NearRadius));
+                    windowSum += stages.Coverage(_draw);
+                    looks++;
+                }
+
                 at = (Time.realtimeSinceStartup - start) / seconds;
             }
 
@@ -268,6 +291,11 @@ namespace Engine.Scripts.Diagnostics{
             part.cut = world.Scheduler.Budget.FramesCut - cut;
             part.gc = GC.CollectionCount(0) - gc;
             part.unfocused = unfocused;
+            if (looks > 0){
+                part.near_low = nearLow;
+                part.window_avg = (float)(windowSum / looks);
+            }
+
             if (turn == null) yield break;
             for (int i = 0; i < Sectors; i++){
                 float mean = _sectorFrames[i] > 0 ? _sectorMs[i] / _sectorFrames[i] : 0f;
@@ -293,6 +321,8 @@ namespace Engine.Scripts.Diagnostics{
 
         private void Write(){
             _result.stops = _stops.ToArray();
+            _result.errors = Volatile.Read(ref s_errors);
+            _result.first_error = s_firstError;
             File.WriteAllText(Path.Combine(_folder, ResultFile), JsonUtility.ToJson(_result, true));
         }
 
@@ -301,6 +331,7 @@ namespace Engine.Scripts.Diagnostics{
             _finished = true;
             _result.finished = problem == null;
             _result.problem = problem ?? "";
+            Application.logMessageReceivedThreaded -= CountErrors;
             try{
                 Write();
             }

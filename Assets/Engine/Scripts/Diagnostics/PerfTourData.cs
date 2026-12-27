@@ -49,6 +49,12 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>A turn: the direction with the slowest frames, and their mean.</summary>
         public float worst_yaw, worst_ms;
+
+        /// <summary>
+        ///     A flight: the smallest share of the world within <see cref="GoalRunRig.NearRadius" /> chunks of the player that was
+        ///     built, and the mean over the whole view. Frames get faster when the world falls behind, so p95 means little without it.
+        /// </summary>
+        public float near_low, window_avg;
     }
 
     /// <summary>Everything measured at one place.</summary>
@@ -76,6 +82,11 @@ namespace Engine.Scripts.Diagnostics{
     internal sealed class PerfTourResult{
         public string date, build, window, problem = "";
         public int draw, workers, seed;
+
+        /// <summary>Errors, exceptions and asserts the game logged, from its start on.</summary>
+        public int errors;
+
+        public string first_error = "";
         public bool finished;
 
         /// <summary>The parts were cut short to try the tour: its numbers do not count.</summary>

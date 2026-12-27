@@ -113,7 +113,8 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 Every biome and every feature, two passes of a fresh Editor and a fresh player each: rare, only on the owner's ask, and it takes the computer
 for more than an hour. `bash Docs/Tools/perf_suite/run.sh <run folder>` does all of it, with the checks above, and
 `Docs/Performance/README.md` says what has to be true before it starts and how to read the page. `--dry --only <row>`
-tries the script: it opens an Editor window, but takes no focus and counts nothing.
+tries the script and counts nothing. It opens an Editor window and then the game in a 1920 × 1080 window. The script asks
+for no focus, but the game's window may take it, so ask first when the owner is at the PC; `--no-player` leaves the game out.
 
 ## Reporting against the performance goal
 

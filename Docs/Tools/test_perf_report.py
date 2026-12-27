@@ -16,26 +16,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perf_report as pr  # noqa: E402
 
 ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert", "Volcanic.maar", "Cave.geode", "Land.river"]
+EXAMPLE = pr.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf_suite", "tour-example.json"))  # a Unity test holds its names against the player's
 MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
+
+
+def like(example, values):
+    """The example with other values, and with no name it does not have."""
+    assert not set(values) - set(example), f"not in tour-example.json: {set(values) - set(example)}"
+    return {**example, **values}
 
 
 def write_player(folder, visible, scale, noise, p):
     """What the player leaves in a pass folder: the goal run's report and the tour."""
     with open(os.path.join(folder, "goal.txt"), "w", encoding="utf-8") as f:
-        f.write("Goal run of a player build\n\ncsv\nlabel,draw,phase,judged,frames,p95_ms,p99_ms,max_ms,over_16_67,unfocused\n"
-                'x,12,"build, first 20 s",0,5000,4,5,46.9,2,0\nx,12,stand 20-40 s,1,5000,3.9,4,11.4,0,0\n'
-                f"x,12,flight 80 u/s 30 s,1,13000,{3.5 * scale.get('goal', 1)},4.9,11.4,0,0\nx,12,stop after 80,1,1,1.6,1.6,1.6,0,0\n")
+        f.write("Goal run of a player build\nfinished 2026-12-30 01:00:00 after 160 s; errors logged during the run 0\n\ncsv\n"
+                "label,draw,phase,judged,frames,p95_ms,p99_ms,max_ms,over_16_67,near4_low,window_avg,built_or_settled_s,unfocused\n"
+                'x,12,"build, first 20 s",0,5000,4,5,46.9,2,-1.000,-1.000,9.10,0\nx,12,stand 20-40 s,1,5000,3.9,4,11.4,0,-1.000,-1.000,,0\n'
+                f"x,12,flight 80 u/s 30 s,1,13000,{3.5 * scale.get('goal', 1)},4.9,11.4,0,1.000,0.994,,0\nx,12,stop after 80,1,1,1.6,1.6,1.6,0,-1.000,-1.000,0.00,0\n")
     stops = []
     for row in visible:
         parts = []
         for kind in ["turn"] + (["above", "flight"] if row.startswith("Biome.") else []):
             p95 = 4.0 * scale.get(f"{row}/{kind}", 1) * (1 + noise * (p - 1))
             top = scale.get(f"{row}/{kind}/max", 9.0)
-            parts.append({"kind": kind, "frames": 3000, "p50": p95 / 2, "p95": p95, "p99": p95 * 1.2, "max": top, "over_goal": 1, "over_stutter": int(top > 16.67), "cut": 0, "gc": 0, "unfocused": 0, "worst_yaw": 45.0, "worst_ms": p95})
-        stops.append({"row": row, "problem": "", "load_seconds": 3.5, "load_max": 12.0, "load_cut": 3, "store_pages": 60000, "buffers": 9, "points": 9000000, "flight_share": 0.8, "parts": parts, "shot": row + ".png"})
+            parts.append(like(EXAMPLE["stops"][0]["parts"][0], {"kind": kind, "p50": p95 / 2, "p95": p95, "p99": p95 * 1.2, "max": top, "over_stutter": int(top > 16.67), "near_low": scale.get(f"{row}/{kind}/built", 1.0)}))
+        stops.append(like(EXAMPLE["stops"][0], {"row": row, "parts": parts, "shot": row + ".png"}))
     os.makedirs(os.path.join(folder, "tour"))
     with open(os.path.join(folder, "tour", "tour.json"), "w", encoding="utf-8") as f:
-        json.dump({"finished": True, "shortened": False, "problem": "", "build": "one", "window": "1920 x 1080, FullScreenWindow", "draw": 12, "workers": 13, "stops": stops}, f)
+        json.dump(like(EXAMPLE, {"stops": stops}), f)
 
 
 def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False, everyday=True, others=()):
@@ -191,7 +199,30 @@ class PerfReport(unittest.TestCase):
         tour("window", lambda d: d.update(window="1280 x 720, Windowed"), "not 1920 x 1080")
         tour("focus", lambda d: d["stops"][3]["parts"][2].update(unfocused=7), "Biome.Jungle/flight has 7 frames without the focus")
         tour("part", lambda d: d["stops"][3]["parts"].pop(), "Biome.Jungle was not toured whole")
+        tour("errors", lambda d: d.update(errors=2, first_error="NullReferenceException: x\nat y"), "the game logged 2 errors, the first: NullReferenceException: x")
         tour("built", lambda d: d["stops"][0].update(problem="not built"), "Class.Ocean: not built")
+
+    def test_a_goal_run_with_errors_is_refused(self):
+        def goal(name, old, new, words):
+            folder = write_run(os.path.join(self.tmp.name, name))
+            path = os.path.join(folder, "pass2", "goal.txt")
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn(old, text)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace(old, new))
+            self.refused(folder, words)
+
+        goal("errors", "during the run 0", "during the run 3", "the game logged 3 errors")
+        goal("line", "errors logged during the run 0", "", "an unknown number of errors")
+        goal("stop", "-1.000,-1.000,0.00,0", "-1.000,-1.000,-1.00,0", "stop after 80: the world was never built")
+        goal("start", "-1.000,-1.000,9.10,0", "-1.000,-1.000,-1.00,0", "build, first 20 s: the world was never built")
+
+    def test_a_flight_the_world_did_not_keep_up_with_is_yellow(self):
+        judged = pr.Judged(self.run_of("a", scale={"Biome.Jungle/flight/built": 0.9, "Biome.Desert/flight/built": 0.995}))
+        self.assertEqual([(f.level, f.name) for f in judged.findings], [("yellow", "Biome.Jungle/flight")])
+        self.assertIn("only 90% of the world", judged.findings[0].text)
+        self.assertIn("built<br>near it", pr.page(judged))
 
     def test_frame_times_have_the_goal_as_limit(self):
         judged = pr.Judged(self.run_of("a", scale={"Biome.Jungle/flight": 2.2, "Land.river/turn/max": 30.0}))

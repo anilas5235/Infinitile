@@ -29,6 +29,8 @@ while [ $# -gt 0 ]; do case "$1" in
 [[ $PASSES =~ ^[1-9]$ ]] || { echo "--passes wants a number from 1 to 9"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
+OTHERS="another Editor or the game is open"
+BAD="HashMap is full|Burst error|Crash!!!" # in a log: the run is worth nothing
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
 LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
 
@@ -44,7 +46,8 @@ others(){
 }
 # "<how many Editors are open>;<open or closed: this checkout>;<process id of the Editor this run started>", or nothing when the look failed
 editors(){ hidden -File "$TOOLS/editors.ps1" -Project "$ROOTW" -Mark "${LOG:-no log yet}" | tr -d '\r' | grep -xE '[0-9]+;(open|closed);[0-9 ]*'; }
-alone(){ [ $DRY = yes ] || [[ $(editors) == "$1;"* ]]; }
+alone(){ [ $DRY = yes ] || { [[ $(editors) == "$1;"* ]] && [ "$(games)" = 0 ]; }; }
+games(){ hidden -Command '@(Get-Process Infinitile -ErrorAction SilentlyContinue).Count' | tr -dc 0-9; }
 closed(){ [[ $(editors) == *";closed;"* ]]; }
 runs(){ hidden -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } exit 7"; [ $? != 7 ]; }
 changes(){ git status --porcelain -- Assets Packages ProjectSettings; }
@@ -103,7 +106,7 @@ tests(){
   [ "$status" = completed ] || fail 7 "$name ended with $status"
   cp Temp/TestResults.xml "$PASS/$name.xml" && cp Temp/PerformanceTestResults.json "$PASS/$name.json" || fail 7 "$name left no results"
   python "$REPORT" check "$PASS/$name.xml" || fail 7 "$name has a failed test"
-  local bad; bad=$(grep -E 'HashMap is full|Burst error|error CS[0-9]|Crash!!!' "$PASS/$name.log" | sort -u | head -3)
+  local bad; bad=$(grep -E "$BAD|error CS[0-9]" "$PASS/$name.log" | sort -u | head -3)
   [ -z "$bad" ] || fail 7 "$name: $bad"
 }
 
@@ -111,7 +114,7 @@ tests(){
 player(){
   local name=$1 cap=$2 full=1 code=0 job id began; shift 2
   [ $DRY = yes ] && full=0
-  alone 0 || fail 3 "an Editor is open"
+  alone 0 || fail 3 "$OTHERS"
   MSYS_NO_PATHCONV=1 "$GAME/Infinitile.exe" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
   job=$!; PLAYERJOB=$job; began=$(date +%s); sleep 5
   id=$(cat "/proc/$job/winpid" 2>/dev/null) && [ -n "$id" ] || fail 9 "$name: the player ended at once, see $PASS/$name.log"
@@ -124,11 +127,14 @@ player(){
   PLAYERJOB=""
   watched "$name" $(( $(date +%s) - began - 15 ))
   [ $code = 0 ] || fail 9 "$name ended with code $code, see $PASS/$name.log"
+  # An error of the game leaves its trace in the log, whoever counts it.
+  local bad; bad=$(grep -E "$BAD|[A-Za-z]Exception: |UnityEngine\.Debug:(Log(Error|Exception|Assert)|Assert)" "$PASS/$name.log" | sort -u | head -3)
+  [ -z "$bad" ] || fail 9 "$name: the game logged errors, see $PASS/$name.log: $bad"
 }
 
 [ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
 closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed; the run opens its own"
-alone 0 || fail 3 "an Editor is open"
+alone 0 || fail 3 "$OTHERS"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
 COMMIT=$(git rev-parse HEAD)
 [ -z "$PINNED" ] || [ -f "$PINNED" ] || fail 1 "no list at $PINNED"
@@ -139,12 +145,12 @@ mkdir -p $LISTS; rm -f $LISTS/pinned.json $LISTS/editor-*.log; [ -z "$PINNED" ] 
 trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; close_editor; churn' EXIT
 trap 'exit 130' INT TERM HUP
 
-# The run keeps its player in its own folder: another build in Builds/Mono meanwhile changes nothing.
+# The run keeps its player in its own folder and leaves the one in Builds/ alone.
 if [ $PLAYER = yes ] && [ ! -f "$GAME/build-info.txt" ]; then
-  say "building the player"; mkdir -p Builds/Mono; n=1; same; closed || fail 3 "this checkout is open in an Editor"; alone 0 || fail 3 "an Editor is open"; rm -f Builds/Mono/Infinitile.exe
+  say "building the player"; n=1; same; closed || fail 3 "this checkout is open in an Editor"; alone 0 || fail 3 "$OTHERS"; rm -rf "$GAME.part"
   MSYS_NO_PATHCONV=1 timeout 3000 "/c/Program Files/Unity/Hub/Editor/$UNITY/Editor/Unity.exe" -batchmode -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
-    -goalrunBackend Mono -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f Builds/Mono/Infinitile.exe ] || fail 9 "the player was not built, see $OUT/build.log"
-  churn; rm -rf "$GAME.part"; mkdir "$GAME.part" && cp -r Builds/Mono/. "$GAME.part" && rm -rf "$GAME.part"/*_DoNotShip "$GAME.part"/*_ButDontShipItWithYourBuild && mv "$GAME.part" "$GAME" || fail 9 "the player cannot be copied to $GAME"
+    -goalrunBackend Mono -goalrunFolder "$(cygpath -w "$GAME.part")" -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f "$GAME.part/Infinitile.exe" ] || fail 9 "the player was not built, see $OUT/build.log"
+  churn; rm -rf "$GAME.part"/*_DoNotShip "$GAME.part"/*_ButDontShipItWithYourBuild && mv "$GAME.part" "$GAME" || fail 9 "the player cannot be moved to $GAME"
 fi
 
 editor_half(){
@@ -152,7 +158,7 @@ editor_half(){
   say "pass $n of $PASSES: opening the Editor"
   sleep 20 # what the last Editor left running ends first
   closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed"
-  alone 0 || fail 3 "an Editor is open"
+  alone 0 || fail 3 "$OTHERS"
   same
   LOG="$LISTS/editor-$$-$n.log" # its name is the mark of this run's Editor
   MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\${LOG//\//\\}" > "$PASS/open.log" 2>&1
@@ -191,7 +197,7 @@ player_half(){
   say "pass $n: the tour"; player tour 5400 -perftour "$list" -perftour-out "$(cygpath -w "$PASS/tour")" ${extra[@]+"${extra[@]}"}
   cpu "$PASS/others-player-after"; others others-player $(( $(date +%s) - T )); alone 0 || fail 3 "an Editor was opened meanwhile"
   python "$REPORT" check-player "$PASS" $([ -z "$ONLY" ] || echo --only) $([ $DRY = no ] || echo --dry) || fail 9 "the player's half of pass $n does not count"
-  same; date +%Y-%m-%dT%H:%M:%S > "$OUT/date"; touch "$PASS/player-done"
+  same; touch "$PASS/player-done" # the date stays that of the Editor's half: added on a later day, it is still the same result
   say "pass $n: the player is through. Other programs used $(cat "$PASS/others-player"), most of it $(cat "$PASS/others-player-top")"
 }
 

@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Editor.Performance;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Diagnostics;
@@ -117,6 +119,14 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(flight, list.samples[0].flight);
             file.Set(new PerfSample{ row = "Land.river", chunks = new PerfChunk[1], visible = true });
             Assert.Throws<FormatException>(() => PerfTourList.Parse(file.ToJson()), "a list without eyes");
+        }
+
+        /// <summary>The report script is tested with the example file, so its names have to be the ones the player writes.</summary>
+        [Test]
+        public void TourResult_HasTheNamesTheReportReads(){
+            PerfTourResult result = new(){ stops = new[]{ new PerfTourStop{ parts = new[]{ new PerfTourPart() } } } };
+            string[] Names(string json) => Regex.Matches(json, "\"(\\w+)\":").Select(m => m.Groups[1].Value).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            CollectionAssert.AreEqual(Names(File.ReadAllText("Docs/Tools/perf_suite/tour-example.json")), Names(JsonUtility.ToJson(result)));
         }
 
         /// <summary>

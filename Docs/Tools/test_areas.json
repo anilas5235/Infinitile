@@ -11,6 +11,7 @@
     {"path": "Docs/Tools/make_*.py", "run": ["Smoke", "ChunkHash"], "why": "the tile tools write textures"},
     {"path": "Docs/Tools/*shapes.py", "run": ["Smoke", "ChunkHash"], "why": "the shape tools write voxel models"},
     {"path": "Docs/Tools/shots/**", "run": ["Engine"], "why": "ShotListTests reads every shot list"},
+    {"path": "Docs/Tools/perf_suite/tour-example.json", "run": ["Geology"], "why": "PerfSamplesTests holds its names against the player's"},
     {"path": "Docs/**", "run": [], "why": "documents and review tools"},
     {"path": ".claude/**", "run": [], "why": "skills"},
     {"path": ".github/**", "run": [], "why": "release workflow"},
