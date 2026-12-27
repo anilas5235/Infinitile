@@ -36,6 +36,9 @@ tell the session that waits; also check that its Unity is gone (`Get-Process Uni
 | world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
 | something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
 
+The edge cases of the player's body (area `Body`, about half a minute more) run only when a rule names them: for the mover, the
+collision shapes, the voxel queries and edits, and the player's own scripts. Nothing else picks them, not even `All`.
+
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
 rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.
 
@@ -110,13 +113,15 @@ For a new part of the game (items, mobs, far terrain, save games) or a part that
    version (a random walk of 100,000 steps, a whole world) gets `[SlowTest]`: it runs for changes to the area and once a day.
 
 Only an area whose plain tests take minutes belongs into `"world"` at the top of the map: then only changes to the world
-run it. Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
+run it. An area in `"only_named"` runs only for the files whose rule names it, not for "every code change" or `All`; its
+PlayMode tests carry the same category (`PlayModeTestTiers.Body`). Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
 
 | Category | Meaning |
 |---|---|
 | `Area…` | the fixture's area, plain |
 | `Smoke` | the voxel and asset fixtures, plain |
 | `Slow`, `Slow<Area>` | from `[SlowTest]`, explicit: daily run, and PRs in that area |
+| `SlowPlayMode` | long PlayMode tests, explicit: daily run only |
 | `Window` | PlayMode, explicit: needs a visible window |
 | `Gate` | PlayMode timing gates, explicit: daily run |
 | `Report` | prints values for tuning, explicit: on request |
@@ -134,6 +139,8 @@ Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Edi
 - The name filter `Engine.Tests.EditMode` leaves out the benchmarks. Do not combine it with `--include-explicit true`: that
   runs the reports as well.
 - Explicit categories (`Slow…`, `Window`, `Gate`, `Report`) need `--include-explicit true`.
+- The benchmarks have parts of their own, explicit too: `PerfDetail` and `PerfFull` (`SystemOverview.md`). They are timing:
+  only with the owner's go (`editor-queue-timing`).
 
 DEC-72 ("flora tests without caves") was made for the old generator's flora tests; only `FloraFixture` still switches the
 caves off. Ask the coordinator before a new flora test relies on that. `V1BurstEntryPointTests` goes with the old

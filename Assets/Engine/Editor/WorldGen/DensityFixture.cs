@@ -27,8 +27,9 @@ namespace Engine.Editor.WorldGen{
 
     /// <summary>
     ///     The benchmark fixture of WorldGen v2 (DEC-147, §17.5): a frozen copy of the noise graph under Tests/ that does
-    ///     not move with tuning, a seed, and a fixed list of chunks per class. The budget rows, the work-counter tests
-    ///     and the voxel hash read it; the chunk lists come from <see cref="Classify" /> (DensityFixtureTests'
+    ///     not move with tuning, a seed, and a fixed list of chunks per class. The work-counter tests, the voxel
+    ///     hash and <c>BiomePassBenchmark</c> read it; the timing rows of the game's job use
+    ///     the chunk lists with the shipped graph (DEC-1140). The chunk lists come from <see cref="Classify" /> (DensityFixtureTests'
     ///     explicit finder) and are not recomputed.
     /// </summary>
     public static class DensityFixture{

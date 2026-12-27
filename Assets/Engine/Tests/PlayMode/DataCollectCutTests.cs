@@ -415,5 +415,48 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(1, rig.Lit.Count);
             Assert.DoesNotThrow(light.Dispose, "a dispose during a cut releases the rest once");
         }
+
+        [Test]
+        public void AChangeWhileTheLightJobReadsTheChunk_WaitsForTheJobAndAppliesIt(
+            [Values("edit", "many edits", "unload")] string change){
+            // The job reads the voxels of the batch and of its neighbours; the voxels must not change or be released
+            // under it. A chunk it does not read can be changed without waiting.
+            using DataRig rig = new();
+            rig.LoadAir(new int2(-1, -1), new int2(2, 2));
+            rig.LoadAir(new int2(9, 9), new int2(9, 9));
+            HashSet<int2> jobs = new(){ new int2(0, 0), new int2(1, 0), new int2(0, 1), new int2(1, 1) };
+            LightScheduler light = rig.CreateLight();
+            try{
+                light.Start(jobs); // not waited for: it may still run
+                Change(rig.Manager, new int2(9, 9), change);
+                Assert.IsFalse(light.IsReady, "a chunk far from the batch waits for nothing");
+
+                int2 neighbour = new(-1, -1); // read by the job, not lit by it
+                Change(rig.Manager, neighbour, change);
+                Assert.IsTrue(light.IsReady, "the batch is finished before the change");
+                CollectionAssert.AreEquivalent(jobs, rig.Lit, "and applied, every chunk once");
+                Assert.AreEqual(change != "unload", rig.Manager.IsChunkLoaded(neighbour));
+                Assert.IsTrue(rig.Manager.TryGetChunk(int2.zero, out Chunk beside) && !beside.LightReady,
+                    "the chunk beside the change is lit again");
+                Assert.IsTrue(rig.Manager.TryGetChunk(new int2(1, 1), out Chunk away) && away.LightReady,
+                    "one that does not touch it keeps its light");
+            }
+            finally{
+                light.Dispose();
+            }
+        }
+
+        private static void Change(ChunkManager manager, int2 chunk, string change){
+            if (change == "unload"){
+                Assert.IsTrue(manager.UnloadChunk(chunk));
+                return;
+            }
+
+            List<(int3, ushort)> writes = new();
+            int count = change == "edit" ? 1 : ChunkManager.BulkEditLightThreshold + 1;
+            for (int i = 0; i < count; i++)
+                writes.Add((new int3(chunk.x * ChunkWidth + i % ChunkWidth, 100 + i / ChunkWidth, chunk.y * ChunkDepth + 5), PlayModeFixtures.Grass));
+            Assert.AreEqual(count, manager.SetVoxels(writes), "the edits are taken");
+        }
     }
 }

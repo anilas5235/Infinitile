@@ -80,7 +80,8 @@ u"). Before the go, the coordinator tells every working session to stop.
 ## ABBA comparisons
 
 Compare two variants in the order **A B B A** (or A M B B M A for three), so drift hits both alike. Use the
-`*_Shipped_*` benchmark rows.
+`DensityChunkJob_Run_Game_*` rows. Rows with a part switched off, the `DensityChunk*_Shipped_*` rows and single places are explicit
+(category `PerfDetail`): add `--include-explicit true`, or the run times nothing.
 
 - Swap only the files that differ, with `git checkout <ref> -- <files>`, then Refresh, recompile and wait for
   `compilationFailed: false` (`unity-cli`). Check the swap by the file hash (`git hash-object`). A full
@@ -106,6 +107,13 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 - If you cannot check out a branch for its own baseline, say so in the PR. Every accepted regression gets a
   `DEC-nn` with the measured percentage. Unmeasured cost is not accepted cost.
 - New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %).
+
+## The full performance suite
+
+Every biome and every feature, two passes of a fresh Editor each: rare, only on the owner's ask, and it takes the computer
+for more than an hour. `bash Docs/Tools/perf_suite/run.sh <run folder>` does all of it, with the checks above, and
+`Docs/Performance/README.md` says what has to be true before it starts and how to read the page. `--dry --only <row>`
+tries the script: it opens an Editor window, but takes no focus and counts nothing.
 
 ## Reporting against the performance goal
 

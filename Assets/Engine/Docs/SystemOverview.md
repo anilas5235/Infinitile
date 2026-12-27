@@ -219,16 +219,26 @@ Copies built point data into the target render buffers and prepares page metadat
 - `Engine.Runtime` (`Assets/Engine/Engine.Runtime.asmdef`) — all runtime engine code under `Assets/Engine/Scripts`.
 - `Engine.Editor` (`Assets/Engine/Editor/Engine.Editor.asmdef`) — editor tooling: custom inspectors
   (`VoxelConfig/`, `World/`), the world generation preview, reports and the noise graph code generator
-  (`WorldGen/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
+  (`WorldGen/`), the chunks of the performance suite (`Performance/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
   `GoalRunPlayerBuild` for the goal run). All editor code lives in this folder; there are no `Editor` folders under
   `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
 - Which tests run when: every EditMode fixture names its area (`TestAreas`), tests of 5 s or more carry `[SlowTest]`, and
-  PlayMode tests that need a window or measure time are in `Window` and `Gate` (`PlayModeTestTiers`); the last two and the
-  slow ones are explicit. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
+  PlayMode tests that need a window, measure time or run long are in `Window`, `Gate` and `Slow` (`PlayModeTestTiers`); these
+  and the slow ones are explicit. The edge cases of the player's body (area `Body`) run only for changes that can move them. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
   `Docs/Tools/test_areas.json`, and runs everything once a day. `TestAreasTests` keeps areas and map complete. The rules and
   the commands are in the project skill `unity-tests`.
+- The Performance assembly has three parts (DEC-1140, `PerfTiers`). A plain run times the everyday rows: the six
+  chunk classes in every stage, the shipped point build and the micro benchmarks. `PerfDetail` holds the rows with a part
+  switched off, single passes and single places; it runs on request, usually one test by name. `PerfFull` is the full
+  suite, described below. The commands:
+
+  ```
+  unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter <name of a PerfDetail row> --include-explicit true --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter PerfFull --filter-type category --include-explicit true --async-tests true --timeout 3600
+  ```
 
   Async runs report through `unity cmd test status`. Every run's
   results are in the project's own `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has
@@ -236,6 +246,23 @@ Copies built point data into the target render buffers and prepares page metadat
   starts. The performance package also writes a copy to
   `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`, but every worktree shares that folder, so
   with two Editors running tests the last run to finish wins there; read the `Temp` copy.
+
+## The full performance suite
+
+`FullPerfSuite` times every biome and every feature of the shipped world, one test per place: chunk job, light and
+point build, each on one thread, and the points, pages and voxel runs the chunks make. Timings follow the project skill
+`editor-queue-timing`: they need the owner's go and a focused Editor.
+
+- **The rows** are in `PerfSamples` (`Editor/Performance/`). Every kind of content the shipped settings place is there
+  as a row, as content that another row's chunks hold (`Carried`), or in `LeftOut` with a reason. `PerfSamplesTests` fails
+  when a biome, a locate target, a template set or a cave counter has no entry. New content therefore needs one line there.
+- **The chunks** are found by `PerfSampler`, always the same ones for the same generator, each checked for the row's
+  content (`PerfFacts`): voxel names, plant templates, feature rows and the generator's work counters. A row whose content
+  cannot be found fails. The Slow test `EveryRow_FindsItsContent` checks all rows without a timing.
+- **The chunk list** of a run is `Logs/perf-suite/samples.json`. A run that finds a list at `Logs/perf-suite/pinned.json` times
+  those chunks instead, so two versions are compared on the same places; it warns when they lost a row's content.
+- **A whole run** is `Docs/Tools/perf_suite/run.sh`: two passes, each in a fresh Editor (DEC-1141), then one result file and
+  one page from `Docs/Tools/perf_report.py`. `Docs/Performance/README.md` says how to start it and how to read the page.
 
 ## Important runtime entry points
 

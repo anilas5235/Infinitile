@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using Engine.Scripts.Commands;
 using Engine.Scripts.World;
+using Engine.Scripts.Utils;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -13,11 +14,18 @@ namespace Engine.Tests.PlayMode{
     ///     A movement mode switched to while the player is held (before the ground is first ready, or after a teleport
     ///     or a draw-distance change) applies once the player is released, and a spectator keeps the pose it was
     ///     given while held: no move to the spawn ground, no set-down, no fall. This is how the shot scripts set up a
-    ///     shot. The player's components live in the game assembly, so the test reaches them by name.
+    ///     shot. A player held higher over the ground than the world is drawn does not wait for that ground, and still
+    ///     lands on it. The player's components live in the game assembly, so the test reaches them by name.
     /// </summary>
     public class PlayerHoldModeTests{
         private const float ReleaseTimeout = 120f;
         private const float PoseHeight = 40f;
+
+        /// <summary>A height over the ground (partition 15 of 16) that no draw distance of these tests reaches down from.</summary>
+        private const float High = 490f;
+
+        private const float HighTimeout = 45f, Far = 640f;
+        private const int SmallDraw = 4;
 
         private Transform _player;
         private PlayerBodyView _body;
@@ -46,7 +54,6 @@ namespace Engine.Tests.PlayMode{
             if (!_manager) yield break;
             // back on the ground where the player stood, walking
             Switch("Walking");
-            yield return WaitUntilReleased("the player was not released after the test");
             _body.MoveTo(_stood);
             Call(_manager, "HoldUntilGrounded");
             yield return WaitUntilReleased("the player was not set back down");
@@ -129,6 +136,99 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(0, reports, "voxels read in chunks that are not loaded");
         }
 
+        /// <summary>
+        ///     The ground far below is outside the draw distance, so nothing builds it: the voxels are enough to fall onto. Back
+        ///     on the ground a change of the draw distance holds the player until the ground is built.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator DrawDistanceChange_HighOverTheGround_ReleasesAndThePlayerLands(){
+            VoxelWorld world = VoxelWorld.Instance;
+            int original = world.DrawDistance;
+            Assert.Greater(original, SmallDraw);
+            try{
+                Switch("Flying");
+                _body.MoveTo(new Vector3(_stood.x, High, _stood.z));
+                Assert.IsTrue(world.ChangeDrawDistance(SmallDraw));
+                Assert.IsFalse(PlayerEnabled, "held at once");
+                yield return WaitUntilReleased("the player waits for ground that is never built", HighTimeout);
+                Assert.AreEqual(High, _player.position.y, 0.05f, "released where it was");
+
+                Switch("Walking");
+                yield return FallsOntoUnbuiltGround(world);
+
+                float stood = _body.Feet.y;
+                Assert.IsTrue(world.ChangeDrawDistance(original));
+                Assert.IsFalse(PlayerEnabled, "held on the ground");
+                Assert.IsFalse(world.IsBuilt(Ground()), "the world is built anew");
+                yield return WaitUntilReleased("the player was not released on the ground");
+                Assert.IsTrue(world.IsBuilt(Ground()), "released once the ground is built");
+                yield return StaysAt(stood);
+            }
+            finally{
+                if (world && world.DrawDistance != original) world.ChangeDrawDistance(original);
+                VoxelWorld.RequestedDrawDistance = 0;
+            }
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator Teleport_HighOverNewGround_ReleasesAndThePlayerLands(){
+            _body.MoveTo(new Vector3(_stood.x + Far, High, _stood.z));
+            Call(_manager, "HoldUntilGrounded");
+            yield return WaitUntilReleased("the player waits for ground that is never built", HighTimeout);
+            yield return FallsOntoUnbuiltGround(VoxelWorld.Instance);
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator FirstReady_HighOverTheGround_SetsThePlayerOntoBuiltGround(){
+            FieldInfo ready = _manager.GetType().GetField("_readyForPlayer", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(ready, "PlayerManager._readyForPlayer");
+            _body.MoveTo(new Vector3(_stood.x, High, _stood.z + Far));
+            ready.SetValue(_manager, false);
+            Call(_manager, "DisablePlayer");
+            yield return WaitUntilReleased("the player waits for ground that is never built", HighTimeout);
+            Assert.Less(_player.position.y, High - 100f, "set down on the ground");
+            Assert.IsTrue(VoxelWorld.Instance.IsBuilt(Ground()), "which is built");
+            yield return StaysAt(_body.Feet.y);
+        }
+
+        /// <summary>The partition of the block under the feet.</summary>
+        private int3 Ground(){
+            Vector3 feet = _body.Feet;
+            return VoxelConstants.WorldToPartitionPos(new int3((int)math.floor(feet.x), (int)math.ceil(feet.y) - 1,
+                (int)math.floor(feet.z)));
+        }
+
+        /// <summary>Falls the whole way in one frame, so nothing below can be built meanwhile, and stays there.</summary>
+        private IEnumerator FallsOntoUnbuiltGround(VoxelWorld world){
+            Assert.IsFalse(_body.Grounded, "still in the air");
+            _body.Walk(Vector2.zero, false, 10f);
+            Assert.IsTrue(_body.Grounded, "landed");
+            Assert.Greater(_body.Feet.y, 1f, "on ground, not at the bottom of the world");
+            Assert.IsFalse(world.IsBuilt(Ground()), "faster than the ground is built");
+            float landed = _body.Feet.y;
+            float deadline = Time.realtimeSinceStartup + ReleaseTimeout;
+            while (!world.IsBuilt(Ground())){
+                Assert.AreEqual(landed, _body.Feet.y, 0.01f, "stands on it while it is built");
+                if (Time.realtimeSinceStartup > deadline) Assert.Fail("the ground was not built once the player stood on it");
+                yield return null;
+            }
+
+            yield return StaysAt(landed);
+        }
+
+        private IEnumerator StaysAt(float height){
+            float until = Time.realtimeSinceStartup + 0.5f;
+            while (Time.realtimeSinceStartup < until){
+                Assert.AreEqual(height, _body.Feet.y, 0.01f, "stands still");
+                yield return null;
+            }
+
+            Assert.IsTrue(_body.Grounded);
+        }
+
         /// <summary>Moves the held player up into the air, as a shot script does.</summary>
         private Vector3 Pose(){
             Vector3 pose = _stood + Vector3.up * PoseHeight;
@@ -173,8 +273,8 @@ namespace Engine.Tests.PlayMode{
             info.Invoke(target, null);
         }
 
-        private IEnumerator WaitUntilReleased(string failure){
-            float deadline = Time.realtimeSinceStartup + ReleaseTimeout;
+        private IEnumerator WaitUntilReleased(string failure, float timeout = ReleaseTimeout){
+            float deadline = Time.realtimeSinceStartup + timeout;
             while (!PlayerEnabled){
                 if (Time.realtimeSinceStartup > deadline) Assert.Fail(failure);
                 yield return null;

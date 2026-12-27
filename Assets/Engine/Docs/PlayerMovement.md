@@ -51,7 +51,10 @@ rate. A jump starts only on the ground, and a ceiling ends it.
 
 - The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
 - A step moves the body at once; the eye catches up in about 0.1 s (AD-397). A teleport or a `pose` skips that.
-- A teleport and the start of the world look for the ground under the whole box, on the voxel data.
+- A teleport and the start of the world look for the ground under the whole box, on the voxel data. The player is held until
+  that ground is built. Ground further below than the draw distance is not built from up there, so the player is not held for
+  it (`VoxelWorld.IsInDrawWindow`): it falls onto the voxels. At the start of the world it is set onto the ground first and
+  then held until that is built.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
   or a block under the feet in a jump that is almost high enough.
 - `Physics.simulationMode` is `Script` in the project settings (AD-398), so no physics step runs.
@@ -63,3 +66,9 @@ allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random 
 run is in the Slow tier), `BodyWalkTests` (the same jump at every frame rate), `CollisionShapeTests` (the boxes of every
 shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
 steps, teleports, placing, no collider in the scene).
+
+The awkward cases are in `BodyEdgeCaseTests` (EditMode: doorways, gaps, ceilings, slopes of blocks and blocks that change
+around the body, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
+worlds that are not loaded yet or built anew, the camera in a hole; long walks and flights once a day). `BodyWatch` checks
+every body after every frame: never in something solid, never below the world, never held for long. They run for changes
+to the mover, the shapes, the voxel queries and edits, and the player (area `Body`, skill `unity-tests`).

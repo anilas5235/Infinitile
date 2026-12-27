@@ -37,21 +37,22 @@ UNITY = r"C:\Program Files\Unity\Hub\Editor\{0}\Editor\Unity.exe"
 
 
 def read_areas():
-    """The areas of TestAreas.cs, the world areas of the map last."""
+    """The areas of TestAreas.cs: those of every code change, those of the world, and those that run only when a rule names them."""
     with open(os.path.join(ROOT, TESTS, "TestAreas.cs"), encoding="utf-8-sig") as file:
         names = re.findall(r"public const string (\w+) = Prefix \+", file.read())
     with open(RULES, encoding="utf-8") as file:
-        world = json.load(file)["world"]
-    return [a for a in names if a not in world], [a for a in names if a in world]
+        rules = json.load(file)
+    world, named = rules["world"], rules["only_named"]
+    return [a for a in names if a not in world + named], [a for a in names if a in world], [a for a in names if a in named]
 
 
-BASE, WORLD = read_areas()  # every code change runs the plain tests of BASE; those of WORLD only a change to the world
-AREAS = BASE + WORLD
+BASE, WORLD, NAMED = read_areas()  # every code change runs the plain tests of BASE; those of WORLD only a change to the world
+AREAS = BASE + WORLD + NAMED
 PARTS = {"Smoke", "PlayMode", "Window", "World", "WholeWorld", "All", "Fixture"} | set(AREAS)
 SLOW_SECONDS = 5.0
 MOST_UNITYS, FREE_GB = 4, 6  # how many may run at once, and the memory a start needs (skill editor-queue-timing)
 SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
-NOT_EXPLICIT = "!^Slow$;!^Window$;!^Gate$;!^Report$"
+NOT_EXPLICIT = "!^Slow$;!^SlowPlayMode$;!^Window$;!^Gate$;!^Report$"
 # What an Editor rewrites on its own (skill pr-workflow): not a change as long as nobody commits it.
 CHURN = re.compile(r"^ProjectSettings/|\.mat$|/PC_RPAsset\.asset$|/UniversalRenderPipelineGlobalSettings\.asset$|^Assets/InitTestScene")
 
@@ -119,8 +120,9 @@ def slow_tests():
     return {name: area_of_fixture(path) for name, path in marked_tests(TESTS, SLOW_TEST).items()}
 
 
-def window_tests():
-    return set(marked_tests(TESTS.replace("EditMode", "PlayMode"), re.compile(r"\[Category\(PlayModeTestTiers\.Window\)\]")))
+def play_mode_tests(tier):
+    """The explicit PlayMode tests of a tier, Window or Slow."""
+    return set(marked_tests(TESTS.replace("EditMode", "PlayMode"), re.compile(rf"\[Category\(PlayModeTestTiers\.{tier}\)")))
 
 
 def areas_with_slow_tests():
@@ -130,9 +132,9 @@ def areas_with_slow_tests():
 def missing_tests(name, category, results):
     """What a run was asked for and does not show as passed or failed, or None: Unity leaves tests out without a word."""
     ran = {f"{c['classname'].split('.')[-1]}.{c['methodname']}" for c in results.cases if c["result"] in ("Passed", "Failed") and "methodname" in c}
-    if name in ("Slow", "Window"):
+    if name in ("Slow", "SlowPlayMode", "Window"):
         slow = slow_tests()
-        wanted = window_tests() if name == "Window" else {n for n, area in slow.items() if re.search(category, "Slow") or re.search(category, f"Slow{area}")}
+        wanted = play_mode_tests(name.replace("PlayMode", "")) if name != "Slow" else {n for n, area in slow.items() if re.search(category, "Slow") or re.search(category, f"Slow{area}")}
         missing = sorted(wanted - ran)
         return f"{len(missing)} of {len(wanted)} {name.lower()} tests did not run: {', '.join(missing)}" if missing else None
     if name == "EditMode":
@@ -274,8 +276,8 @@ def unity_runs(s):
         runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", f"^({'|'.join(wanted)})$;{NOT_EXPLICIT}", False))
     if s.slow():
         runs.append(("Slow", "EditMode", "Engine.Tests.EditMode", f"^Slow({'|'.join(s.slow())})$", False))
-    if "PlayMode" in s.parts:
-        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, False))
+    if "PlayMode" in s.parts:  # the PlayMode tests of the area Body have the area's name as their category
+        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT + ("" if "Body" in s.parts else ";!^AreaBody$"), False))
     if "Window" in s.parts:
         runs.append(("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", True))
     return runs
@@ -288,7 +290,7 @@ def minutes(s):
     wanted = s.areas() + (["Smoke"] if "Smoke" in s.parts and "Engine" not in s.parts else [])
     seconds = 40 + sum(known.get(a, [5, 0])[0] for a in wanted) + (25 if set(WORLD) & set(wanted) else 0) if wanted else 0
     seconds += 25 + sum(known.get(a, [0, 10])[1] for a in s.slow()) if s.slow() else 0
-    return (seconds + (170 if "PlayMode" in s.parts else 0)) / 60
+    return (seconds + (170 if "PlayMode" in s.parts else 0) + (known["BodyPlayMode"][0] if {"PlayMode", "Body"} <= set(s.parts) else 0)) / 60
 
 
 def unity_exe():
@@ -305,7 +307,7 @@ def command(run, folder):
 def open_editor_commands(s):
     """The same through an Editor that is already open: its runner takes one category at a time."""
     line = "unity cmd test run --mode {} --filter {} --filter-type category{} --async-tests true --timeout 1800"
-    if set(s.areas()) == set(AREAS):
+    if set(s.areas()) >= set(BASE + WORLD):
         yield "unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800"
     else:
         for category in (["Smoke"] if "Smoke" in s.parts and "Engine" not in s.parts else []) + ["Area" + a for a in s.areas()]:
@@ -326,7 +328,7 @@ def left_out(s):
     plain, slow = [a for a in AREAS if a not in s.areas()], [a for a in AREAS if a in s.has_slow and a not in s.slow()]
     lost = [f"the plain tests of {', '.join(plain)}" + (" outside Smoke" if "Smoke" in s.parts else "")] if plain else []
     lost += [f"the slow tests of {', '.join(slow)}"] if slow else []
-    lost += [] if "PlayMode" in s.parts else ["PlayMode"]
+    lost += ["the slow PlayMode tests"] if "PlayMode" in s.parts else ["PlayMode"]
     lost += ["the tests that need a window" + (", unless they run with --window" if "Window" in s.parts else "")]
     return lost + ["the timing gates and benchmarks"]
 
@@ -680,7 +682,7 @@ def execute(runs, folder, queue=None, minutes=40):
         results = show_results(os.path.join(folder, run[0] + ".xml")) if problem is None else None
         if results is not None and results.count("Passed") == 0:
             problem = "no test passed: does the category filter still fit?"
-        elif results is not None and run[0] in ("Slow", "Window") and results.count("Skipped"):
+        elif results is not None and run[0] in ("Slow", "SlowPlayMode", "Window") and results.count("Skipped"):
             problem = f"{results.count('Skipped')} explicit tests were skipped"
         elif results is not None and results.count("Inconclusive"):
             problem = f"{results.count('Inconclusive')} tests came to no result: {', '.join(c['fullname'] for c in results.cases if c['result'] == 'Inconclusive')}"
@@ -699,6 +701,7 @@ def big_runs(window):
     runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;{NOT_EXPLICIT}", False),
             ("Slow", "EditMode", "Engine.Tests.EditMode", "^Slow$", False),
             ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, False),
+            ("SlowPlayMode", "PlayMode", "Engine.Tests.PlayMode", "^SlowPlayMode$", False),
             ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, False)]
     return runs + ([("Window", "PlayMode", "Engine.Tests.PlayMode", "^(Window|Gate)$", True)] if window else [])
 
