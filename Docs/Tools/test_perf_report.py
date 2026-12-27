@@ -19,11 +19,11 @@ ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert
 MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
 
 
-def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False):
+def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False, everyday=True, others=()):
     """A run folder as run.sh leaves it. scale: row/stage -> factor; shift: rows whose chunks lie elsewhere."""
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "run.json"), "w", encoding="utf-8") as f:
-        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "passes": passes, "only": "", "pinned": pinned, "checks": ["Focus held."]}, f)
+        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "passes": passes, "only": "", "pinned": pinned, "checks": ["Focus held."], "others": list(others)}, f)
     for p in range(1, passes + 1):
         os.makedirs(os.path.join(folder, f"pass{p}"))
         tests, samples = [], []
@@ -39,6 +39,8 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, p
         head = {"Hardware": {"ProcessorType": "A CPU ", "ProcessorCount": 16, "GraphicsDeviceName": "A GPU", "SystemMemorySizeMB": 32768, "OperatingSystem": "An  OS", "DeviceName": "somebody"},
                 "Player": {"GraphicsApi": "Direct3D11"}, "Editor": {"Version": "6000.3.28f1"}}
         for name, results in (("suite", tests), ("everyday", [{"Name": "x", "SampleGroups": [{"Name": "Intervals", "Samples": [1.0 + 0.001 * p] * 20}]}])):
+            if name == "everyday" and not everyday:
+                continue
             with open(os.path.join(folder, f"pass{p}", name + ".json"), "w", encoding="utf-8") as f:
                 json.dump({**head, "Results": results}, f)
             with open(os.path.join(folder, f"pass{p}", name + ".xml"), "w", encoding="utf-8") as f:
@@ -153,6 +155,47 @@ class PerfReport(unittest.TestCase):
         self.assertEqual([(f.level, f.name) for f in judged.findings], [("yellow", "Volcanic.maar/generation")])
         judged = pr.Judged(self.run_of("b", scale={"Class.Ocean/generation": 1.6, "Class.Lowland/generation": 1.6}))
         self.assertEqual((judged.level, judged.findings[0].name), ("red", "Six classes/generation"))
+
+    def test_everyday_benchmarks_far_apart_are_yellow(self):
+        old, new = self.run_of("a"), self.run_of("b")
+        old["everyday"]["Intervals"], new["everyday"]["Intervals"] = [1.0, 1.0], [1.0, 1.9]
+        self.assertEqual([(f.level, f.name) for f in pr.Judged(new, old).findings], [("yellow", "Intervals")])
+        new["everyday"]["Intervals"] = [1.2, 1.2]
+        self.assertEqual([f.text for f in pr.Judged(new, old).findings], ["+20% against the last run"])
+
+    def test_another_computer_or_setting_stands_first(self):
+        old, new = self.run_of("a"), self.run_of("b", scale={"Biome.Jungle/light": 1.2})
+        new["machine"]["gpu"], new["unity"], new["seed"], new["workers"] = "B GPU", "6000.4.1f1", 7, 11
+        judged = pr.Judged(new, old)
+        self.assertEqual([f.name for f in judged.findings], ["Run/Unity", "Run/seed", "Run/worker threads", "Run/graphics card", "Biome.Jungle/light"])
+        self.assertEqual(judged.level, "yellow")
+        self.assertIn("worker threads: 13 in the last run, 11 in this one", pr.verdict(judged))
+
+    def test_nothing_compared_is_not_green(self):
+        judged = pr.Judged(self.run_of("b", shift=ROWS), self.run_of("a"))
+        self.assertEqual((judged.level, [f.name for f in judged.findings]), ("yellow", ["Run/comparison"]))
+        self.assertEqual(pr.Judged(self.run_of("c")).level, "green", "the first run of all has nothing to compare with")
+
+    def test_busy_other_programs_are_yellow(self):
+        calm, busy = ({"where": f"Pass {n}, Editor", "used": used, "seconds": 700, "most": "opera 90 s"} for n, used in ((1, 200), (2, 900)))
+        judged = pr.Judged(self.run_of("a", others=[calm, busy]))
+        self.assertEqual([(f.level, f.name) for f in judged.findings], [("yellow", "Run/Pass 2, Editor")])
+        self.assertIn("1.3 processor cores busy, most of it opera 90 s", judged.findings[0].text)
+
+    def test_a_try_is_no_result(self):
+        for name, how in (("one", {"passes": 1}), ("short", {"everyday": False})):
+            folder = write_run(os.path.join(self.tmp.name, name), **how)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(pr.main(["collect", folder]), 2)
+                self.assertIn("a try, not a result", err.getvalue())
+                self.assertEqual(pr.main(["collect", folder, "--out", os.path.join(folder, "try")]), 0)
+
+    def test_exit_code_of_a_yellow_page_is_not_that_of_a_crash(self):
+        path = os.path.join(self.tmp.name, "r.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(pr.dump(self.run_of("a", noise=0.3)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pr.main(["report", path, "--alone"]), 10)
 
     def test_command_line_takes_the_last_accepted_run(self):
         runs = os.path.join(self.tmp.name, "runs")

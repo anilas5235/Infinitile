@@ -19,7 +19,8 @@ bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
 
 It opens the Editor twice, brings it to the front, times, closes it, and writes the result file into [runs](runs) and the
 page `report.html` into the run folder. It stops at the first problem and says why; the same command goes on with the
-passes that are missing. A try without numbers that count: `--dry --only Biome.Jungle`.
+passes that are missing. A try without numbers that count: `--dry --only Biome.Jungle`. A run with `--only`,
+`--no-everyday` or `--passes 1` is a try too: its result stays in the run folder.
 
 ## Read the page
 
@@ -28,8 +29,12 @@ passes that are missing. A try without numbers that count: `--dry --only Biome.J
   yellow row wants an explanation. Write one sentence into the result file under `explained`, with the name the page shows
   (`"Biome.Jungle/light": "…"`), and make the page again:
   `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner decides.
+- **Yellow, and named at the top**: another computer, Unity version, seed or number of worker threads than in the last
+  run, no row left to compare, or other programs that kept more than half a processor core busy. Read these first: they
+  put every number in doubt.
 - **No change**: the difference is under 1 %, or not larger than what the two passes of one run differ by. When the passes
-  differ by more than 10 %, the row is yellow: a change could hide between them.
+  differ by more than 10 %, the row is yellow: a change could hide between them. This and the 10 % also hold for the
+  everyday benchmarks.
 - **Moved**: the world changed at this place, so the suite took other chunks, and the row is not compared. To compare all
   the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`. That run is
   compared with the one that timed these chunks, and never becomes the last accepted run.
