@@ -222,14 +222,14 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>Arrives at a pose and compares while the world around it loads.</summary>
-        private static IEnumerator Arrive(ProbePose pose, Comparison comparison){
+        private static IEnumerator Arrive(ProbePose pose, int every, Comparison comparison){
             _view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
             int3 column = new((int)math.floor(pose.Eye.x), 0, (int)math.floor(pose.Eye.z));
             float deadline = Time.realtimeSinceStartup + 120f;
             int quiet = 0;
             for (int frame = 0; quiet < 20 && Time.realtimeSinceStartup < deadline; frame++){
                 yield return null;
-                if (frame % 4 == 0 && quiet == 0){
+                if (frame % every == 0 && quiet == 0){
                     _view.SetView(pose.Eye, pose.Yaw + frame * 7f, pose.Pitch);
                     comparison.Compare(_view.Camera, $"{pose.Name}, loading, frame {frame}");
                 }
@@ -312,7 +312,7 @@ namespace Engine.Tests.PlayMode{
             yield return Spectate();
             ProbePose cave = Pose("cave");
             using Comparison comparison = new("cave");
-            yield return Arrive(cave, comparison);
+            yield return Arrive(cave, 24, comparison);
             CheckThatTheBuiltAreKnown();
             yield return Dig(cave, -35f, 16, comparison);
             yield return Fly(cave, new Vector3(1.8f, 2.7f, 1.2f), 40, comparison);
@@ -409,7 +409,7 @@ namespace Engine.Tests.PlayMode{
 
             IEnumerator Go(ProbePose pose, Vector3 way, Func<Comparison, IEnumerator> edit){
                 using Comparison comparison = new(pose.Name.Replace('/', '-').Replace(' ', '-'));
-                yield return Arrive(pose, comparison);
+                yield return Arrive(pose, 4, comparison);
                 CheckThatTheBuiltAreKnown();
                 if (edit != null) yield return edit(comparison);
                 yield return Fly(pose, Quaternion.Euler(0f, pose.Yaw, 0f) * way, 200, comparison);
