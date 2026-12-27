@@ -1,8 +1,10 @@
 """Picks the Unity tests a pull request needs from the files it changes, prints the commands, and runs them.
 
     python Docs/Tools/select_tests.py                     what this branch needs against origin/master, and why
-    python Docs/Tools/select_tests.py --run --queue <q>   the same, and runs it without a window, when queue.md, the
-                                                          number of open Unitys and the free memory allow it
+    python Docs/Tools/select_tests.py --run --queue <queue.md> --line EDITOR2 --name <session>
+                                                          the same, and runs it without a window, when queue.md, the
+                                                          number of open Unitys and the free memory allow it; takes the
+                                                          lock line first and frees it at the end
     python Docs/Tools/select_tests.py --tested <commit>   what must run again since the commit the tests ran on
     python Docs/Tools/select_tests.py --range A..B        what the changes from A to B need (a merged pull request: M^1..M)
     python Docs/Tools/select_tests.py --files a.cs b.json what these files need
@@ -106,7 +108,7 @@ def slow_tests():
     for path in git("ls-files", "--cached", "--others", "--exclude-standard", TESTS + "*.cs").splitlines():
         text = read(path)
         for mark in SLOW_TEST.finditer(text):
-            method = re.search(r"\bpublic\s+[\w<>]+\s+(\w+)\s*\(", text[mark.end():])
+            method = re.search(r"\bpublic\s+(?:[\w<>]+\s+)+(\w+)\s*\(", text[mark.end():])
             if method:
                 found[f"{os.path.basename(path).split('.')[0]}.{method.group(1)}"] = area_of_fixture(path)
     return found
@@ -530,6 +532,54 @@ def may_start(queue, window, patience=0):
         time.sleep(10)
 
 
+def line_state(queue, line):
+    with open(queue, "rb") as file:
+        found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", file.read(), re.M)
+    return found.group(1).decode("utf-8", "replace").strip() if found else None
+
+
+def write_line(queue, line, state, note):
+    """Sets a lock line and adds a line to the log below; every other byte stays."""
+    with open(queue, "rb") as file:
+        text = file.read()
+    found = re.search(rb"^" + line.encode() + rb":[^\r\n]*", text, re.M)
+    end = b"\r\n" if b"\r\n" in text else b"\n"
+    text = text[:found.start()] + f"{line}: {state}".encode() + text[found.end():]
+    with open(queue, "wb") as file:
+        file.write(text + (b"" if text.endswith(b"\n") else end) + f"- {datetime.datetime.now():%H:%M} {line}: {note}".encode() + end)
+
+
+def take_line(queue, line, name, what, wait=2):
+    """Takes a free lock line and reads it back, because two sessions can write at the same moment.
+    Returns (whether it was taken here, why it may not be used)."""
+    state = line_state(queue, line)
+    if state is None:
+        return False, f"queue.md has no line {line}."
+    if re.search(rf"\bby {re.escape(name)}(?![\w-])", state) and state.startswith("TAKEN"):
+        return False, None
+    if not state.startswith("FREE"):
+        return False, f"{line} is not free: {state}"
+    mine = f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, no timing"
+    write_line(queue, line, mine, f"{name}: {what}.")
+    time.sleep(wait)
+    state = line_state(queue, line)
+    return (True, None) if state == mine else (False, f"another session took {line} at the same moment: {state}")
+
+
+def on_the_line(args, what, work):
+    """Runs work() while the lock line is held, and frees the line when it was taken here."""
+    taken = False
+    if args.line:
+        taken, why = take_line(args.queue, args.line, args.name, what)
+        if why:
+            sys.exit(f"Not started: {why}")
+    try:
+        return work()
+    finally:
+        if taken:
+            write_line(args.queue, args.line, f"FREE since {datetime.datetime.now():%H:%M %Y-%m-%d} ({args.name} done, no Unity open)", f"{args.name} done, line free.")
+
+
 def refuse_open_project():
     """Unity holds its lock file open while the project is open."""
     lock = os.path.join(ROOT, "Temp", "UnityLockfile")
@@ -654,6 +704,8 @@ def main():
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--window", action="store_true", help="with --run or --big: also the tests that need a window (ask the coordinator first)")
     parser.add_argument("--queue", metavar="QUEUE.MD", help="with --run or --big: the coordinator's queue.md, read before every start")
+    parser.add_argument("--line", metavar="EDITOR2", help="with --queue: take this lock line when it is free, and free it at the end")
+    parser.add_argument("--name", help="with --line: the name of the session")
     parser.add_argument("--results", nargs="+", metavar="XML")
     parser.add_argument("--big", action="store_true")
     parser.add_argument("--log", help="the daily run's log in the coordinator's notes")
@@ -662,6 +714,8 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "Logs", "select_tests"))
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.line and not (args.queue and args.name):
+        parser.error("--line needs --queue and --name")
     if args.results:
         bad = False
         for path in args.results:
@@ -673,7 +727,7 @@ def main():
     if args.big:
         if not args.log:
             parser.error("--big needs --log")
-        return big(args, args.out)
+        return on_the_line(args, "daily run" + (" WITH A WINDOW at its end" if args.window else ", no window"), lambda: big(args, args.out))
     rules = load_rules()
     if args.check:
         return check(rules)
@@ -695,7 +749,8 @@ def main():
     if not args.run or not selection.parts:
         return 0
     runs = [r for r in unity_runs(selection) if args.window or not r[4]]
-    bad = any(problem or r.failed() for _, _, r, problem in execute(runs, args.out, args.queue))
+    done = on_the_line(args, f"tests of its branch, about {math.ceil(minutes(selection))} min, {'WITH A WINDOW at the end' if any(r[4] for r in runs) else 'no window'}", lambda: execute(runs, args.out, args.queue))
+    bad = any(problem or r.failed() for _, _, r, problem in done)
     if "Window" in selection.parts and not args.window:
         print("Not run: the tests that need a window (--window, ask the coordinator first).")
     return 1 if bad else 0

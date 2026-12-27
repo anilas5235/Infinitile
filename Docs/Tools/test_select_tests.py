@@ -162,6 +162,43 @@ class Runs(unittest.TestCase):
         self.assertIsNone(why(windows=1))
         self.assertIn("5.9 GB", why(free=5.9))
 
+    def test_a_lock_line_is_taken_read_back_and_freed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue = os.path.join(folder, "queue.md")
+
+            def write(state):
+                with open(queue, "wb") as file:
+                    file.write(b"# Queue\r\nEDITOR: TAKEN since 10:00 by other: x\r\nEDITOR2: " + state + b"\r\n- 09:00 EDITOR2: old\xe4\r\n")
+
+            write(b"FREE since 9:00")
+            self.assertEqual((True, None), st.take_line(queue, "EDITOR2", "tests", "a run", 0))
+            self.assertRegex(st.line_state(queue, "EDITOR2"), r"^TAKEN since .* by tests: a run, no timing$")
+            self.assertIsNone(st.why_not_start("EDITOR2: " + st.line_state(queue, "EDITOR2"), False, 0, 0, 10))
+            self.assertEqual((False, None), st.take_line(queue, "EDITOR2", "tests", "again", 0))
+            self.assertIn("not free", st.take_line(queue, "EDITOR", "tests", "a run", 0)[1])
+            self.assertIn("not free", st.take_line(queue, "EDITOR2", "test", "a run", 0)[1])
+            self.assertIn("no line", st.take_line(queue, "EDITOR9", "tests", "a run", 0)[1])
+            write(b"FREE since 9:00")
+            sleep = st.time.sleep
+            try:
+                st.time.sleep = lambda _: write(b"TAKEN since 10:01 by other: quicker")
+                taken, why = st.take_line(queue, "EDITOR2", "tests", "a run")
+            finally:
+                st.time.sleep = sleep
+            self.assertFalse(taken)
+            self.assertIn("quicker", why)
+            write(b"FREE since 9:00")
+            args = type("A", (), {"queue": queue, "line": "EDITOR2", "name": "tests"})
+            seen = []
+            with self.assertRaises(ZeroDivisionError):
+                st.on_the_line(args, "a run", lambda: seen.append(st.line_state(queue, "EDITOR2")) or 1 / 0)
+            self.assertIn("by tests", seen[0])
+            self.assertTrue(st.line_state(queue, "EDITOR2").startswith("FREE"))
+            with open(queue, "rb") as file:
+                text = file.read()
+            self.assertIn(b"old\xe4\r\n", text)
+            self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
+
     def test_the_numbers_for_the_start_can_be_read(self):
         self.assertGreater(st.free_gb(), 0)
         self.assertEqual(set(), st.with_a_window(set()))
@@ -170,6 +207,7 @@ class Runs(unittest.TestCase):
     def test_slow_tests_that_did_not_run_are_named(self):
         there = st.slow_tests()
         self.assertEqual("Caves", there["RiverStretchTests.Rivers_AreSeldom"])
+        self.assertIn("NoiseGraphCodeTests.ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds", there)
         case = {"classname": "Engine.Tests.EditMode.RiverStretchTests", "methodname": "Rivers_AreSeldom"}
         results = type("R", (), {"cases": [{**case, "result": "Passed"}]})
         missing, count = st.slow_tests_missing("^Slow(Caves)$", results)

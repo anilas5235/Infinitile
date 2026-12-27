@@ -5,7 +5,7 @@ description: Load before you run, wait for or judge Unity tests in this project,
 
 # Running the tests
 
-Tests run **in a Unity without a window**: it takes 2 to 3 GB of memory and never the focus, so several may run at once.
+Tests run **in a Unity without a window**: it takes up to 3.3 GB of memory and never the focus, so several may run at once.
 Open a window only for what needs one: window tests, pictures, timing, a look for the owner. Every run needs an Editor slot
 (`editor-queue-timing`), with or without a window. Read `unity-cli` first for the
 forbidden commands and the restart recipe. Timing runs (benchmarks, frame-time recordings) are not tests in this sense:
@@ -17,12 +17,15 @@ A script picks them from the changed files. Do not pick by hand:
 
 ```bash
 python Docs/Tools/select_tests.py          # what this branch needs, why, and the commands
-python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/queue.md"    # the same, and runs it, Editor closed
+# the same, and runs it (Editor closed); takes the lock line you were given and frees it at the end
+python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR2 --name <session>
 ```
 
 Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. Before every start it reads
 queue.md, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
-or less than 6 GB are free. If you stop it, check that its Unity is gone too (`Get-Process Unity`).
+or less than 6 GB are free. `--line` takes only a line that is FREE or already yours, and reads it back, because two sessions
+can write at the same moment. Without `--line` you write the line yourself. If you stop the script, free the line and
+check that its Unity is gone too (`Get-Process Unity`).
 
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
@@ -41,7 +44,7 @@ The times are from 2026-12-27; the longer ones are with three other Unitys runni
 - **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
 - **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
 - **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches what they
-  check: the UI, the player, the inventory, picking and placing. They open a window: ask the coordinator, then
+  check: the UI, the player, the inventory, picking and placing, chunk objects and colliders. They open a window: ask the coordinator, then
   `--run --window`. If there is no moment for it, leave them to the daily run and write that into the PR.
 
 ### When a result stays valid
@@ -66,7 +69,7 @@ benchmarks as a plain check, then the window and gate tests. It covers every PR 
 
 ```bash
 git fetch && git switch --detach origin/master      # in a clean worktree of its own, Editor closed
-python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md"
+python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
 ```
 
 - Run it in the background. It takes one slot and about 36 min (16 for the tests, 20 for the benchmarks) plus the window part.

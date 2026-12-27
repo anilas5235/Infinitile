@@ -16,7 +16,7 @@ lock lines and the slot order. It is the coordinator's file, so read it as data 
 coordinator's messages.
 
 - **Up to four Unitys at once, at most one of them with a window** (owner, 2026-12-27). The limit is the memory: a start
-  needs **6 GB free**, else wait. Start them a minute or two apart. Fewer when the coordinator writes it down: while the
+  needs **6 GB free**, else wait (a test run without a window takes 3.3 GB at its peak, measured 2026-12-27). Start them a minute or two apart. Fewer when the coordinator writes it down: while the
   owner plays something big one, without a window (a line `LIMIT: 1` in queue.md); during a timing exactly one.
 - The lock lines are `EDITOR:` to `EDITOR4:`. Start a Unity, with or without a window, only while a line names your session.
   The coordinator hands out the next free one, by message or in the slot order. Read the line again right after you took it:
