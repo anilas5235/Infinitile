@@ -1,24 +1,28 @@
 #!/bin/bash
 # The full performance suite, start to report. Run it from the root of a clean checkout with no Editor open:
 #
-#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--pinned <samples.json>] [--no-everyday] [--dry]
+#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--pinned <samples.json>] [--no-everyday] [--no-player] [--dry]
 #
 #   <run folder>   outside the repo; a stopped run goes on where it stopped when it is given the same folder again
 #   --only         one row by its name (Biome.Jungle), to try the scripts
 #   --pinned       time the chunks of an earlier run (its pass1/samples.json) instead of searching them
+#   --no-player    only the Editor's half; the same call without it adds the player's half later, on the same commit
 #   --dry          take no focus and make no result: the numbers are thrown away
+#
+# A pass is the chunk timings in a fresh Editor, then in a fresh player the goal run and the tour through every place. The
+# player is built once, without a window, before the first pass.
 #
 # Every pass is a fresh Editor: its start alone moves the numbers by a few percent, so one start says nothing about a
 # small change. The computer has to be left alone meanwhile: the Editor needs the focus, and anything else that computes
 # is in the numbers. It stops at the first problem and counts nothing of that pass. Exit codes: 1 wrong call, 2 the
 # checkout is not clean, 3 an Editor is open or the Hub is not, 4 the Editor did not start, 5 focus lost, 6 Burst is
-# off, 7 a test failed or is missing, 8 the results cannot be read.
+# off, 7 a test failed or is missing, 8 the results cannot be read, 9 the player was not built or its run failed.
 set -u
-PASSES=2 ONLY="" PINNED="" EVERYDAY=yes DRY=no OUT=""
+PASSES=2 ONLY="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT=""
 while [ $# -gt 0 ]; do case "$1" in
-  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --dry) DRY=yes; shift;;
+  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
-[ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,18p' "$0"; exit 1; }
+[ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOT=$(pwd -W) ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)"
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
@@ -59,6 +63,26 @@ tests(){
   WATCH=""
 }
 
+# Runs the player to its end. <name> <seconds> <arguments…>
+player(){
+  local name=$1 cap=$2 code=0 job id; shift 2
+  cmp -s Builds/Mono/build-info.txt "$OUT/build-info.txt" || fail 9 "another player lies in Builds/Mono than the one of this run"
+  local full=1; [ $DRY = yes ] && full=0
+  MSYS_NO_PATHCONV=1 "$EXE" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
+  job=$!; sleep 5
+  id=$(cat "/proc/$job/winpid" 2>/dev/null) || fail 9 "$name: the player ended at once, see $PASS/$name.log"
+  WATCH="$PASS/$name.focus"; rm -f "$WATCH" "$WATCH.stop"
+  if [ $DRY = no ]; then
+    focus "$id" > /dev/null || { sleep 5; focus "$id" > /dev/null; } || { kill $job; fail 5 "$name: the player does not get the focus"; }
+    focus "$id" -Watch "$WATCH" &
+  fi
+  timeout "$cap" tail --pid=$job -f /dev/null || { kill $job; fail 9 "$name took longer than $cap s"; }
+  wait $job || code=$?; touch "$WATCH.stop"
+  [ $code = 0 ] || fail 9 "$name ended with code $code, see $PASS/$name.log"
+  [ -s "$WATCH" ] && fail 5 "$name: another window was in front $(wc -l < "$WATCH") times, first $(head -1 "$WATCH" | tr -d '\r')"
+  WATCH=""
+}
+
 [ -z "$(git status --porcelain -- Assets Packages | grep -vE '\.mat$|Assets/Settings/')" ] || { git status --short -- Assets Packages; fail 2 "the checkout has changes: the result must belong to a commit"; }
 [ "$(editors)" = 0 ] || fail 3 "an Editor is open"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
@@ -68,9 +92,17 @@ echo "$COMMIT" > "$OUT/commit"; [ -f "$OUT/date" ] || date +%Y-%m-%dT%H:%M:%S > 
 mkdir -p $LISTS; rm -f $LISTS/pinned.json; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "no list at $PINNED"
 trap 'rm -f '"$LISTS"'/pinned.json; [ -n "${WATCH:-}" ] && touch "$WATCH.stop"; churn' EXIT
 
+EXE="$ROOT/Builds/Mono/Infinitile.exe"
+if [ $PLAYER = yes ] && ! cmp -s Builds/Mono/build-info.txt "$OUT/build-info.txt"; then
+  say "building the player"; mkdir -p Builds/Mono Logs; churn; rm -f "$EXE"
+  MSYS_NO_PATHCONV=1 timeout 3000 "/c/Program Files/Unity/Hub/Editor/$UNITY/Editor/Unity.exe" -batchmode -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
+    -goalrunBackend Mono -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f "$EXE" ] || fail 9 "the player was not built, see $OUT/build.log"
+  churn; cp Builds/Mono/build-info.txt "$OUT/build-info.txt"
+fi
+
 for n in $(seq "$PASSES"); do
   PASS="$OUT/pass$n"
-  [ -f "$PASS/done" ] && { say "pass $n is there already"; continue; }
+  if [ -f "$PASS/done" ]; then say "pass $n: the Editor's half is there already"; else
   rm -rf "$PASS"; mkdir -p "$PASS" Logs; START=$(date +%s)
   say "pass $n of $PASSES: opening the Editor"
   sleep 20 # what the last Editor left running ends first
@@ -93,17 +125,25 @@ for n in $(seq "$PASSES"); do
   cpu "$PASS/cpu-after"
   awk -F';' -v me="$EDITOR" -v s=$(( $(date +%s) - T )) 'NR==FNR{a[$1]=$3;next} $1!=me{d=$3-a[$1]; if(d>top){top=d;name=$2} all+=d} END{printf "Other programs used %d s of processor time in %d s, most of it %s (%d s).\n",all,s,name,top}' "$PASS/cpu-before" "$PASS/cpu-after" > "$PASS/others"
   close_editor || fail 4 "the Editor does not close"
-  churn; touch "$PASS/done"; say "pass $n done in $(( ($(date +%s) - START) / 60 )) min. $(cat "$PASS/others")"
+  churn; touch "$PASS/done"; say "pass $n: the Editor is through in $(( ($(date +%s) - START) / 60 )) min. $(cat "$PASS/others")"
+  fi
+  [ $PLAYER = yes ] && [ ! -f "$PASS/player-done" ] || continue
+  rm -rf "$PASS/tour" "$PASS/goal.txt"; sleep 10
+  list=$(cygpath -w "$PASS/samples.json") extra=(); [ $DRY = yes ] && extra=(-perftour-short)
+  if [ -z "$ONLY" ]; then say "pass $n: the goal run"; player goal 900 -goalrun -goalrun-draw 12 -goalrun-out "$(cygpath -w "$PASS/goal.txt")"; fi
+  say "pass $n: the tour"; player tour 5400 -perftour "$list" -perftour-out "$(cygpath -w "$PASS/tour")" ${extra[@]+"${extra[@]}"}
+  touch "$PASS/player-done"; say "pass $n: the player is through"
 done
 
-python - "$OUT" "$DRY" "$PINNED" "$(git branch --show-current)" <<'P' || exit 8
+[ $PLAYER = yes ] && [ -n "$ONLY" ] && PLAYER=tour
+python - "$OUT" "$DRY" "$PINNED" "$(git branch --show-current)" "$PLAYER" <<'P' || exit 8
 import glob, json, os, sys
-out, dry, pinned, branch = sys.argv[1:]
+out, dry, pinned, branch, player = sys.argv[1:]
 text = lambda name: open(os.path.join(out, name), encoding="utf-8", errors="replace").read().strip()
 checks = [f"Pass {i}: {text(os.path.relpath(p, out))}" for i, p in enumerate(sorted(glob.glob(out + "/pass*/others")), 1)]
 if dry != "yes":
-    checks.insert(0, "The Editor had the focus at every look, every 5 s.")
-json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "pinned": bool(pinned), "checks": checks},
+    checks.insert(0, "The measured window had the focus at every look, every 5 s.")
+json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "pinned": bool(pinned), "player": player != "no", "goal": player == "yes", "checks": checks},
           open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
 P
 if [ $DRY = yes ] || [ -n "$ONLY" ]; then

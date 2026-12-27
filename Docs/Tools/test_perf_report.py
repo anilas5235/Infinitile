@@ -19,11 +19,30 @@ ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert
 MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
 
 
+def write_player(folder, visible, scale, noise, p):
+    """What the player leaves in a pass folder: the goal run's report and the tour."""
+    with open(os.path.join(folder, "goal.txt"), "w", encoding="utf-8") as f:
+        f.write("Goal run of a player build\n\ncsv\nlabel,draw,phase,judged,frames,p95_ms,p99_ms,max_ms,over_16_67,unfocused\n"
+                'x,12,"build, first 20 s",0,5000,4,5,46.9,2,0\nx,12,stand 20-40 s,1,5000,3.9,4,11.4,0,0\n'
+                f"x,12,flight 80 u/s 30 s,1,13000,{3.5 * scale.get('goal', 1)},4.9,11.4,0,0\nx,12,stop after 80,1,1,1.6,1.6,1.6,0,0\n")
+    stops = []
+    for row in visible:
+        parts = []
+        for kind in ["turn"] + (["above", "flight"] if row.startswith("Biome.") else []):
+            p95 = 4.0 * scale.get(f"{row}/{kind}", 1) * (1 + noise * (p - 1))
+            top = scale.get(f"{row}/{kind}/max", 9.0)
+            parts.append({"kind": kind, "frames": 3000, "p50": p95 / 2, "p95": p95, "p99": p95 * 1.2, "max": top, "over_goal": 1, "over_stutter": int(top > 16.67), "cut": 0, "gc": 0, "unfocused": 0, "worst_yaw": 45.0, "worst_ms": p95})
+        stops.append({"row": row, "problem": "", "load_seconds": 3.5, "load_max": 12.0, "load_cut": 3, "store_pages": 60000, "buffers": 9, "points": 9000000, "flight_share": 0.8, "parts": parts, "shot": row + ".png"})
+    os.makedirs(os.path.join(folder, "tour"))
+    with open(os.path.join(folder, "tour", "tour.json"), "w", encoding="utf-8") as f:
+        json.dump({"finished": True, "problem": "", "build": "one", "window": "1920 x 1080, FullScreenWindow", "draw": 12, "workers": 13, "stops": stops}, f)
+
+
 def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
     """A run folder as run.sh leaves it. scale: row/stage -> factor; shift: rows whose chunks lie elsewhere."""
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "run.json"), "w", encoding="utf-8") as f:
-        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "checks": ["Focus held."]}, f)
+        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "player": True, "checks": ["Focus held."]}, f)
     for p in range(1, passes + 1):
         os.makedirs(os.path.join(folder, f"pass{p}"))
         tests, samples = [], []
@@ -35,7 +54,8 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
             groups += [{"Name": f"{row}/{c}", "Samples": [100.0 + i]} for c in pr.COUNTS + ["chunks", "lost"]]
             tests.append({"Name": row, "SampleGroups": groups})
             at = 1000 if row in (shift or []) else 0
-            samples.append({"row": row, "chunks": [{"x": at + i, "z": k} for k in range(8)], "lost": []})
+            samples.append({"row": row, "chunks": [{"x": at + i, "z": k} for k in range(8)], "lost": [], "visible": row != "Volcanic.maar", "eye": {"x": at + i, "y": 140.6, "z": 0.5},
+                            "flight": {"x": at, "z": 0, "yaw": 45, "share": 0.8 if row.startswith("Biome.") else 0}})
         head = {"Hardware": {"ProcessorType": "A CPU ", "ProcessorCount": 16, "GraphicsDeviceName": "A GPU", "SystemMemorySizeMB": 32768, "OperatingSystem": "An  OS", "DeviceName": "somebody"},
                 "Player": {"GraphicsApi": "Direct3D11"}, "Editor": {"Version": "6000.3.28f1"}}
         for name, results in (("suite", tests), ("everyday", [{"Name": "x", "SampleGroups": [{"Name": "Intervals", "Samples": [1.0 + 0.001 * p] * 20}]}])):
@@ -43,6 +63,7 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
                 json.dump({**head, "Results": results}, f)
             with open(os.path.join(folder, f"pass{p}", name + ".xml"), "w", encoding="utf-8") as f:
                 f.write("<r>" + "".join(f'<test-case name="Row(&quot;{row}&quot;)" result="Passed"/>' for row in rows) + "</r>")
+        write_player(os.path.join(folder, f"pass{p}"), [r for r in rows if r != "Volcanic.maar"], scale or {}, noise, p)
         with open(os.path.join(folder, f"pass{p}", "samples.json"), "w", encoding="utf-8") as f:
             json.dump({"seed": 1337, "samples": samples}, f)
     return folder
@@ -125,6 +146,38 @@ class PerfReport(unittest.TestCase):
         judged = pr.Judged(self.run_of("b", scale={"Class.Ocean/generation": 1.6, "Class.Lowland/generation": 1.6}))
         self.assertEqual((judged.level, judged.findings[0].name), ("red", "Six classes/generation"))
 
+    def test_a_tour_with_holes_is_refused(self):
+        def tour(name, change, words):
+            folder = write_run(os.path.join(self.tmp.name, name))
+            self.edit(folder, "pass2/tour/tour.json", change)
+            self.refused(folder, words)
+
+        tour("stop", lambda d: d["stops"].pop(), "no stop, or an unknown one: Land.river")
+        tour("half", lambda d: d.update(finished=False, problem="stopped"), "did not finish: stopped")
+        tour("focus", lambda d: d["stops"][3]["parts"][2].update(unfocused=7), "Biome.Jungle/flight has 7 frames without the focus")
+        tour("part", lambda d: d["stops"][3]["parts"].pop(), "Biome.Jungle was not toured whole")
+        tour("built", lambda d: d["stops"][0].update(problem="not built"), "Class.Ocean: not built")
+
+    def test_frame_times_have_the_goal_as_limit(self):
+        judged = pr.Judged(self.run_of("a", scale={"Biome.Jungle/flight": 2.2, "Land.river/turn/max": 30.0}))
+        self.assertEqual([(f.level, f.name) for f in judged.findings], [("red", "Biome.Jungle/flight"), ("yellow", "Land.river/turn")])
+        judged = pr.Judged(self.run_of("b", scale={"goal": 2.5}))
+        self.assertEqual([(f.level, f.name) for f in judged.findings], [("red", "Goal run/flight 80 u/s 30 s")])
+
+    def test_slower_frames_are_yellow_at_the_same_place_only(self):
+        old = self.run_of("a")
+        judged = pr.Judged(self.run_of("b", scale={"Biome.Jungle/turn": 1.3}), old)
+        self.assertEqual([(f.level, f.name) for f in judged.findings], [("yellow", "Biome.Jungle/turn")])
+        judged = pr.Judged(self.run_of("c", scale={"Biome.Jungle/turn": 1.3}, shift=["Biome.Jungle"]), old)
+        self.assertEqual(judged.findings, [])
+
+    def test_a_run_without_the_player_says_so(self):
+        folder = write_run(os.path.join(self.tmp.name, "a"))
+        self.edit(folder, "run.json", lambda d: d.update(player=False))
+        run = pr.collect(folder)
+        self.assertNotIn("places", run)
+        self.assertIn("no frame times", pr.page(pr.Judged(run)))
+
     def test_command_line_takes_the_last_accepted_run(self):
         runs = os.path.join(self.tmp.name, "runs")
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
@@ -144,13 +197,13 @@ class PerfReport(unittest.TestCase):
         run = self.run_of("a")
         text = pr.dump(run)
         self.assertEqual(json.loads(text), run)
-        self.assertEqual(sum(line.lstrip().startswith('"Biome.') for line in text.splitlines()), 2)
+        self.assertEqual(sum(line.lstrip().startswith('"Biome.') for line in text.splitlines()), 4, "two rows and two places")
 
 
 def sample_page(path):
     with tempfile.TemporaryDirectory() as tmp:
         old = pr.collect(write_run(os.path.join(tmp, "a")))
-        new = pr.collect(write_run(os.path.join(tmp, "b"), scale={"Biome.Jungle/light": 1.2, "Volcanic.maar/generation": 1.7, "Cave.geode/points": 0.8}, shift=["Land.river"]))
+        new = pr.collect(write_run(os.path.join(tmp, "b"), scale={"Biome.Jungle/light": 1.2, "Volcanic.maar/generation": 1.7, "Cave.geode/points": 0.8, "Biome.Jungle/flight": 2.2, "Land.river/turn/max": 30.0, "Biome.Desert/turn": 0.7}, shift=["Land.river"]))
         new["explained"]["Biome.Jungle/light"] = "The jungle has denser leaves since this version."
         with open(path, "w", encoding="utf-8") as f:
             f.write(pr.page(pr.Judged(new, old), "made up"))
