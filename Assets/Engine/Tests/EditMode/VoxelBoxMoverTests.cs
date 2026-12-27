@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Engine.Scripts.World.Collision;
 using NUnit.Framework;
 using Unity.Burst;
@@ -7,6 +9,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine.TestTools.Constraints;
 using static Engine.Tests.EditMode.BodyWorld;
+using Random = Unity.Mathematics.Random;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Engine.Tests.EditMode{
@@ -132,6 +135,36 @@ namespace Engine.Tests.EditMode{
             _world[-1, Floor + 2, 0] = Stone; // the low ceiling is over the place in front
             BodyMoveResult move = _world.Move(At(-0.5f, 0f, 0.5f), new float3(1f, 0f, 0f));
             AreEqual(At(-0.3f, 0f, 0.5f), move.Feet, "2 blocks of room are not enough to step up half a block");
+        }
+
+        /// <summary>
+        ///     Out of a high room into a doorway 2 blocks high with something low on its floor: the whole step does not fit
+        ///     under the lintel, the little one does. Beside a jamb and at an angle as well.
+        /// </summary>
+        [TestCase(Layer, 0.125f, 0f)]
+        [TestCase(Carpet, 0.0625f, 0f)]
+        [TestCase(Layer, 0.125f, 0.3f)]
+        [TestCase(Layer, 0.125f, -0.3f)]
+        public void Step_UnderALowLintel_IsOnlyAsHighAsNeeded(int kind, float height, float aside){
+            _world.Fill(new int3(0, Floor, -2), new int3(2, Floor + 3, 2), Stone);
+            _world.Fill(new int3(0, Floor, 0), new int3(2, Floor + 1, 0), Air);
+            _world.Fill(new int3(0, Floor, 0), new int3(2, Floor, 0), (ushort)kind);
+            float3 feet = At(-1f, 0f, 0.5f - aside * 0.5f); // at an angle it meets the jamb inside
+            BodyMoveResult move = default;
+            for (int i = 0; i < 100; i++){
+                move = _world.Move(feet, new float3(0.02f, -0.01f, 0.02f * aside));
+                feet = move.Feet;
+            }
+
+            Assert.AreEqual(1f, feet.x, 0.05f, "walked into the doorway");
+            Assert.AreEqual(Floor + height, feet.y, Near, "on what lies in it");
+            Assert.IsTrue(move.Grounded);
+
+            // A slab there leaves 1.5 blocks: too low for the body
+            _world.Fill(new int3(0, Floor, 0), new int3(2, Floor, 0), Slab);
+            feet = At(-1f, 0f, 0.5f);
+            for (int i = 0; i < 100; i++) feet = _world.Move(feet, new float3(0.02f, -0.01f, 0f)).Feet;
+            AreEqual(At(-0.3f, 0f, 0.5f), feet, "stopped by the slab");
         }
 
         [Test]
@@ -348,6 +381,68 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(far + 0.7f, move.Feet.x, 2f * ulp, "still in front of it");
             Assert.AreEqual(Floor + 0.5f, move.Feet.y, Near);
             Assert.IsTrue(move.Grounded);
+        }
+
+        /// <summary>
+        ///     As far out as the console lets one go, where a float's steps are up to a whole block: the ground is found and
+        ///     holds the body on the edge of a block too, and every search ends.
+        /// </summary>
+        [Test]
+        public void VeryFarOut_TheGroundHolds([Values(-10_000_000, -1_000_000, 131_072, 700_000, 1_000_000, 2_000_000, 10_000_000)] int far){
+            foreach (float2 edge in new[]{ new float2(0f, 0f), new float2(0.5f, 0f), new float2(0.5f, 0.5f) }){
+                float3 feet = new(far + edge.x, 200f, far + edge.y);
+                float3 ground = Ground(feet);
+                Assert.AreEqual(new float3(feet.x, Floor, feet.z), ground, "on the ground right below");
+                BodyWalk walk = new();
+                for (int i = 0; i < 300; i++) ground = walk.Walk(ref _world.World, _world.Shapes, ground, new float2(4f, 3f), false, 1.25f, -25f, 0.02f, Player).Feet;
+                Assert.AreEqual(Floor, ground.y, "still on it");
+                Assert.IsTrue(walk.Grounded);
+            }
+
+            // Without a voxel the bottom of the world is the ground, and from below it one comes up
+            _world.Fill(new int3(far - 2, 0, far - 2), new int3(far + 2, Floor, far + 2), Air);
+            foreach (float y in new[]{ 511f, 3f, 0f, -0.5f, -50f, -1e7f, float.MinValue }){
+                Assert.AreEqual(0f, Ground(new float3(far, y, far)).y, $"from {y}");
+                float3 below = new(far, math.min(y, 0f), far);
+                Assert.AreEqual(0f, InTime(() => _world.Move(below, new float3(0f, -1f, 0f)).Feet).y, $"from {y}");
+            }
+        }
+
+        private float3 Ground(float3 feet){
+            return InTime(() => {
+                bool found = VoxelBoxMover.TryFindGround(ref _world.World, _world.Shapes, feet, Player, out float3 ground);
+                return found ? ground : float.NaN;
+            });
+        }
+
+        // On a thread of its own: a search without an end fails here instead of holding the Editor for good
+        private static float3 InTime(Func<float3> search){
+            Task<float3> task = Task.Run(search);
+            Assert.IsTrue(task.Wait(10000), "the search does not end");
+            return task.Result;
+        }
+
+        /// <summary>
+        ///     Walking about between posts, walls and steps far out never throws the body aside: a move is as long as it was
+        ///     asked, and a little for an edge and the rounding.
+        /// </summary>
+        [Test]
+        public void FarOut_NoJumpAside([Values(0, 21_000, 40_000, 100_000)] int far){
+            Random random = new(99);
+            for (int x = -6; x <= 6; x++)
+            for (int z = -6; z <= 6; z++)
+                if (math.max(math.abs(x), math.abs(z)) == 6) _world.Fill(new int3(far + x, Floor, far + z), new int3(far + x, Floor + 3, far + z), Stone);
+                else if ((x != 0 || z != 0) && random.NextFloat() < 0.25f) _world[far + x, Floor, far + z] = (ushort)random.NextInt(1, Kinds);
+            float3 feet = new(far + 0.5f, Floor, far + 0.5f);
+            bool grounded = true;
+            float2 way = float2.zero;
+            for (int i = 0; i < 20000; i++){
+                if (i % 40 == 0) way = random.NextFloat2Direction() * random.NextFloat(0.01f, 0.09f);
+                BodyMoveResult move = _world.Move(feet, new float3(way.x, -0.05f, way.y), grounded);
+                Assert.IsTrue(math.all(math.abs(move.Feet.xz - feet.xz) <= math.abs(way) + 0.03f), $"move {i} from {feet} by {way} to {move.Feet}");
+                feet = move.Feet;
+                grounded = move.Grounded;
+            }
         }
 
         // ── Use ──────────────────────────────────────────────────────────────

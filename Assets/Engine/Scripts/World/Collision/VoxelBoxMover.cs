@@ -72,9 +72,10 @@ namespace Engine.Scripts.World.Collision{
             if (!math.all(math.isfinite(feet)) || !math.all(math.isfinite(way))) return result;
 
             // All the arithmetic is relative to the block of the feet, where floats are exact enough
+            feet.y = math.max(feet.y, -body.Height); // deeper below the world is all the same
             int3 origin = (int3)math.floor(feet);
-            float3 p = feet - origin;
-            float eps = ToleranceAt(feet), before = p.y;
+            float3 p = feet - origin, eps = ToleranceAt(feet, body);
+            float before = p.y;
             if (!TryFree(ref world, shapes, origin, ref p, body, eps)){
                 result.Waiting = true;
                 return result;
@@ -111,15 +112,15 @@ namespace Engine.Scripts.World.Collision{
 
                 // Down: as far as the way goes, on the ground as far as a step; and always a little, to feel the ground
                 float reach = grounded && follow ? math.max(-part.y, body.StepHeight) : -part.y;
-                float probe = reach + 2f * eps;
+                float probe = reach + 2f * eps.y;
                 float down = Clip(ref world, shapes, origin, p, body, 1, -probe, eps);
-                grounded = down > -probe && -down <= reach + eps;
+                grounded = down > -probe && -down <= reach + eps.y;
                 if (!grounded){
                     p.y += part.y;
                     continue;
                 }
 
-                if (down < part.y - eps) result.Stepped += down;
+                if (down < part.y - eps.y) result.Stepped += down;
                 p.y += down;
             }
 
@@ -137,16 +138,20 @@ namespace Engine.Scripts.World.Collision{
             out float3 ground) where T : struct, IVoxelSource{
             ground = feet;
             if (!math.all(math.isfinite(feet))) return false;
-            // Inside the world, so that its cells tell whether they are loaded
-            feet.y = math.min(feet.y, VoxelConstants.ChunkHeight - 0.5f);
+            // Inside the world, so that its cells tell whether they are loaded, or not far below it
+            feet.y = math.clamp(feet.y, -body.Height, VoxelConstants.ChunkHeight - 0.5f);
             int3 origin = (int3)math.floor(feet);
-            float3 p = feet - origin;
-            float eps = ToleranceAt(feet), before = p.y;
+            float3 p = feet - origin, eps = ToleranceAt(feet, body);
+            float before = p.y;
             if (!TryFree(ref world, shapes, origin, ref p, body, eps)) return false;
             if (p.y <= before){
                 float down;
-                while ((down = Clip(ref world, shapes, origin, p, body, 1, -1f, eps)) <= -1f) p.y -= 1f;
-                p.y += down;
+                do{
+                    down = Clip(ref world, shapes, origin, p, body, 1, -1f, eps);
+                    p.y += down;
+                } while (down <= -1f && origin.y + p.y > 0f); // the world's bottom ends every search
+
+                p.y = math.max(p.y, -origin.y);
             }
 
             ground = origin + p;
@@ -157,7 +162,7 @@ namespace Engine.Scripts.World.Collision{
         public static bool IsFree<T>(ref T world, in CollisionShapes shapes, float3 feet, in BodyBox body)
             where T : struct, IVoxelSource{
             int3 origin = (int3)math.floor(feet);
-            return !Overlap(ref world, shapes, origin, feet - origin, body, ToleranceAt(feet), out _, out _);
+            return !Overlap(ref world, shapes, origin, feet - origin, body, ToleranceAt(feet, body), out _, out _);
         }
 
         /// <summary>
@@ -183,8 +188,7 @@ namespace Engine.Scripts.World.Collision{
         private static bool Reaches(in CollisionShapes shapes, ushort id, int3 cell, float3 feet, in BodyBox body, out float top){
             top = 0f;
             bool reaches = false;
-            float eps = ToleranceAt(feet);
-            float3 p = feet - cell, half = new(body.HalfWidth, 0f, body.HalfWidth);
+            float3 eps = ToleranceAt(feet, body), p = feet - cell, half = new(body.HalfWidth, 0f, body.HalfWidth);
             float3 min = p - half, max = p + half + new float3(0f, body.Height, 0f);
             int2 range = shapes.RangeOf(id);
             for (int b = range.x; b < range.x + range.y; b++){
@@ -197,14 +201,18 @@ namespace Engine.Scripts.World.Collision{
             return reaches;
         }
 
-        // Far from the centre of the world a float's own steps are larger than the tolerance
-        private static float ToleranceAt(float3 feet){
-            return math.max(Tolerance, math.cmax(math.abs(feet)) * (1f / (1 << 21)));
+        // Per axis. All moves are exact; only the feet that come out are rounded, by up to half a float's step. So the
+        // tolerance is that step where it is larger than the usual one (from 131,072 on). It stays the same up to the next
+        // power of two: were it to shrink on the way, a body that touched a box would be in it all at once. Never near half
+        // the body's width, or the ground at the edge of a block would not hold it.
+        private static float3 ToleranceAt(float3 feet, in BodyBox body){
+            float3 far = math.abs(feet), step = math.asfloat(math.asuint(far) + 1u) - far;
+            return math.min(math.max(Tolerance, step), 0.4f * body.HalfWidth);
         }
 
         /// <summary>Moves sideways, the longer axis first; true for an axis on which something was in the way.</summary>
         private static bool3 Slide<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, float3 way,
-            in BodyBox body, float eps) where T : struct, IVoxelSource{
+            in BodyBox body, float3 eps) where T : struct, IVoxelSource{
             int first = math.abs(way.x) >= math.abs(way.z) ? 0 : 2;
             bool3 blocked = false;
             for (int k = 0; k < 2; k++){
@@ -220,25 +228,41 @@ namespace Engine.Scripts.World.Collision{
 
         /// <summary>
         ///     The sideways way once more from a step higher, then down onto what is there; taken when it leads further than
-        ///     <paramref name="next" />. The way over the edge is at least so long that the body stands on the step
-        ///     afterwards: at a high frame rate a single way is shorter than the tolerance, and no step would ever hold it.
+        ///     <paramref name="next" />. Where something hangs too low for a whole step, only as high as what is in the way.
+        ///     The way over the edge is at least so long that the body stands on the step afterwards: at a high frame rate a
+        ///     single way is shorter than the tolerance, and no step would ever hold it.
         /// </summary>
         private static bool TryStepUp<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, ref float3 next,
-            float3 way, in BodyBox body, float eps, ref bool3 blocked) where T : struct, IVoxelSource{
+            float3 way, in BodyBox body, float3 eps, ref bool3 blocked) where T : struct, IVoxelSource{
             float up = Clip(ref world, shapes, origin, p, body, 1, body.StepHeight, eps);
-            if (up <= eps) return false;
-            float3 q = p, over = way;
+            if (up <= eps.y) return false;
+            float3 over = way;
             for (int axis = 0; axis <= 2; axis += 2){
                 // A way along the wall whose rounding points into it does not climb it
                 if (!blocked[axis] || math.abs(way[axis]) < 0.01f * math.cmax(math.abs(way.xz))) continue;
-                over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(next[axis] - p[axis]) + 2f * eps);
+                over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(next[axis] - p[axis]) + 2f * eps[axis]);
             }
 
+            if (TryStepOver(ref world, shapes, origin, p, ref next, way, over, up, body, eps, ref blocked)) return true;
+            float least = up;
+            for (int axis = 0; axis <= 2; axis += 2){
+                if (!blocked[axis]) continue;
+                float3 q = next;
+                q[axis] = p[axis] + over[axis];
+                if (Overlap(ref world, shapes, origin, q, body, eps, out float top, out _)) least = math.min(least, top - p.y);
+            }
+
+            return least < up && TryStepOver(ref world, shapes, origin, p, ref next, way, over, least, body, eps, ref blocked);
+        }
+
+        private static bool TryStepOver<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, ref float3 next,
+            float3 way, float3 over, float up, in BodyBox body, float3 eps, ref bool3 blocked) where T : struct, IVoxelSource{
+            float3 q = p;
             q.y += up;
             bool3 stillBlocked = Slide(ref world, shapes, origin, ref q, over, body, eps);
             if (math.dot(way.xz, q.xz - p.xz) <= math.dot(way.xz, next.xz - p.xz) + 1e-9f) return false;
             q.y += Clip(ref world, shapes, origin, q, body, 1, -up, eps);
-            if (q.y <= p.y + eps) return false; // nothing to stand on up there
+            if (q.y <= p.y + eps.y) return false; // nothing to stand on up there
             next = q;
             blocked = stillBlocked;
             return true;
@@ -249,17 +273,17 @@ namespace Engine.Scripts.World.Collision{
         ///     at the face of the box, and one that touches it a hair too deep is set back onto the face.
         /// </summary>
         private static float Clip<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, in BodyBox body, int axis,
-            float way, float eps) where T : struct, IVoxelSource{
+            float way, float3 eps) where T : struct, IVoxelSource{
             if (way == 0f) return 0f;
             Bounds(p, body, out float3 min, out float3 max);
             int3 from = (int3)math.floor(min + eps), to = (int3)math.floor(max - eps);
             if (way > 0f){
-                from[axis] = (int)math.floor(max[axis] - eps);
+                from[axis] = (int)math.floor(max[axis] - eps[axis]);
                 to[axis] = (int)math.floor(max[axis] + way);
             }
             else{
                 from[axis] = (int)math.floor(min[axis] + way);
-                to[axis] = (int)math.floor(min[axis] + eps);
+                to[axis] = (int)math.floor(min[axis] + eps[axis]);
             }
 
             float free = way;
@@ -276,11 +300,11 @@ namespace Engine.Scripts.World.Collision{
                     if (!math.all(beside)) continue;
                     if (way > 0f){
                         float distance = lo[axis] - max[axis];
-                        if (distance >= -eps && distance < free) free = distance;
+                        if (distance >= -eps[axis] && distance < free) free = distance;
                     }
                     else{
                         float distance = hi[axis] - min[axis];
-                        if (distance <= eps && distance > free) free = distance;
+                        if (distance <= eps[axis] && distance > free) free = distance;
                     }
                 }
             }
@@ -295,7 +319,7 @@ namespace Engine.Scripts.World.Collision{
         ///     not loaded.
         /// </summary>
         private static bool TryFree<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, in BodyBox body,
-            float eps) where T : struct, IVoxelSource{
+            float3 eps) where T : struct, IVoxelSource{
             if (HasRoom(ref world, shapes, origin, ref p, body, eps, out bool loaded)) return true;
             if (!loaded) return false;
             if (body.HalfWidth < 0.5f){
@@ -337,7 +361,7 @@ namespace Engine.Scripts.World.Collision{
 
         // Whether the body has room at p or up to a step above it; p is then that place
         private static bool HasRoom<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, in BodyBox body,
-            float eps, out bool loaded) where T : struct, IVoxelSource{
+            float3 eps, out bool loaded) where T : struct, IVoxelSource{
             if (!Overlap(ref world, shapes, origin, p, body, eps, out float top, out loaded)) return true;
             if (!loaded || top - p.y > body.StepHeight) return false;
             float3 raised = new(p.x, top, p.z);
@@ -346,7 +370,7 @@ namespace Engine.Scripts.World.Collision{
             return true;
         }
 
-        private static bool Overlap<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, in BodyBox body, float eps,
+        private static bool Overlap<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, in BodyBox body, float3 eps,
             out float top, out bool loaded) where T : struct, IVoxelSource{
             top = float.MinValue;
             loaded = true;
