@@ -10,7 +10,8 @@ colliders and no physics step runs.
 | `CollisionShapes` | The boxes that stop a body, up to two per voxel id, in native memory. `VoxelRegistry.CollisionShapes` builds them once from the voxel assets |
 | `IVoxelSource` | Where the mover reads voxels from: `WorldVoxelSource` in the game, a hand-made grid in the tests |
 | `VoxelBoxMover` | Moves a box by a way and says what it met (`BodyMoveResult`). Also finds the ground under a place, tests whether a place is free, and whether voxels may be placed |
-| `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover |
+| `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover; in a liquid wading, swimming and climbing out |
+| `BodyStance`, `BodySizes`, `SwimSpeeds` | Standing, sneaking or lying: which one the body wants, whether there is room, and how fast it swims |
 | `PlayerBody` | The player's body in the scene: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step |
 
 The shapes, the mover and the walk are plain structs and static methods without managed memory; with a source of native
@@ -23,7 +24,7 @@ memory they also run in a Burst job. `WorldVoxelSource` reads the world and belo
 - Rock columns, icicles and crystal clusters with one box each (DEC-1155, DEC-1156): `bodyFrom` and `bodyTo` on the voxel asset, in
   texels, as authored; the registry turns it with the voxel. It is never larger than what is drawn. A cluster stands
   out at most half a block, so on a floor one steps over it.
-- Nothing else: plants, corals, mushrooms, loose stones, torches, water.
+- Nothing else: plants, corals, mushrooms, loose stones, torches. Water and lava are swum in.
 - A voxel that is not loaded and everything below the world are solid; above the world is air (AD-395).
 
 ## A move
@@ -62,6 +63,29 @@ same button goes down. The player can change the key and choose to toggle sneaki
   it stay on the block, so the eye is 0.28 past the edge and sees the block's side. The way along the edge stays free. What the
   body can step down (0.55) is no edge. Only the key holds the body back: without it, or in a jump, it goes over.
 
+## Swimming
+
+As in Minecraft (DEC-1180…1186). Water and lava count in the column under the body's middle, up to the drawn surface; a plant or
+a slab that stands in water counts as water (AD-411).
+
+- **Upright**, from 1 block of the body in the water: 3 blocks/s on the level, the jump key goes up and `Crouch` down at 3.
+  Without a key one sinks at 0.5. With the jump key one rests at the surface, 1.4 deep, the eye 0.3 above it. A shelf 1 block
+  deep is then a step, so one walks out at a beach.
+- **Lying**, with sprint and forward while the eye is under water: 5.5 along the view, 0.6 high, the eye 0.4 over the feet,
+  through gaps 1 high. At the surface one lies 0.3 deep until one looks more than 20 degrees down. It ends without one of
+  the keys, once there is room to stand.
+- **Crawling**: out of the water where there is no room to stand one stays lying, at 2 blocks/s and without a jump, and gets
+  up by itself: to 1.5 where 1.8 does not fit. On land nobody lies down.
+- **Out at a bank**: jump held and moving against it. The body rises at 5 blocks/s until the edge is a step away. The bank may
+  end 1.5 above the surface and needs room for the body. The next jump needs the key pressed again.
+- **Shallow water**, more than 0.3 and less than 1 block: at most 3 blocks/s; jumps and sneaking at edges as on land.
+- **Lava** halves the speeds (`swimSpeed` on the voxel asset), and nobody lies down in it.
+- In water `Crouch` counts only while it is held, also when sneaking is toggled, and getting into the water ends toggled sneaking.
+- Jump pressed twice starts flying in water too; flying is not slowed there.
+
+The speed nears the wanted one along an exact exponential (AD-412), so one swims equally far at every frame rate. When the body
+lies down its top stays where it is, so the eye hardly moves. At the start of the world over water the player begins at the surface.
+
 ## In the game
 
 - The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
@@ -78,12 +102,12 @@ same button goes down. The player can change the key and choose to toggle sneaki
 
 `VoxelBoxMoverTests` (every shape from every side, steps, ceilings, buried, the edges of the world, far out, no
 allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random worlds against a slow reference; the long
-run is in the Slow tier), `BodyWalkTests` (the same jump at every frame rate), `CollisionShapeTests` (the boxes of every
+run is in the Slow tier), `BodyWalkTests` (the same jump and the same swimming at every frame rate), `CollisionShapeTests` (the boxes and the liquid of every
 shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
 steps, teleports, placing, no collider in the scene).
 
 The awkward cases are in `BodyEdgeCaseTests` (EditMode: doorways, gaps, ceilings, slopes of blocks and blocks that change
-around the body, sneaking at edges and through gaps, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
+around the body, sneaking at edges and through gaps, and in `BodyEdgeCaseTests.Water` swimming, banks, ice, lava and crawling, at 240 to 2 frames a second) and `PlayerEdgeCaseTests` (PlayMode: edits around 81 bodies in one world,
 worlds that are not loaded yet or built anew, the camera in a hole; long walks and flights once a day). `BodyWatch` checks
 every body after every frame: never in something solid, never below the world, never held for long. They run for changes
 to the mover, the shapes, the voxel queries and edits, and the player (area `Body`, skill `unity-tests`).

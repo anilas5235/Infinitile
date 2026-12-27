@@ -55,11 +55,25 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator TearDown(){
             if (!_world) yield break;
             if (_walking) _walking.enabled = true;
+            LetKeysGo();
             Clear();
             Submit("mode walk");
             Submit(string.Format(CultureInfo.InvariantCulture, "teleport {0:F3} {1:F3} {2:F3}", _start.x, _start.y, _start.z));
             yield return Released();
             _input.ActivateInput();
+        }
+
+        // A test that fails in the middle leaves them held, and the scene stays for the next one
+        private void LetKeysGo(){
+            if (!_walking) return;
+            foreach (string key in new[]{ "_jumpInput", "_sprintInput", "_sneakInput" }) Key(key).SetValue(_walking, false);
+            Key("_moveInput").SetValue(_walking, Vector2.zero);
+        }
+
+        private FieldInfo Key(string name){
+            FieldInfo field = _walking.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"WalkingController.{name}");
+            return field;
         }
 
         private static ushort Id(string name){
@@ -258,54 +272,50 @@ namespace Engine.Tests.PlayMode{
             for (int y = 0; y < 3; y++)
                 Set(x, y, Half, "Stone");
             _world.SetVoxel(DataImporter.Instance.VoxelRegistry.InLiquidOf(Id("Kelp")), new Vector3Int(_middle.x, _middle.y, _middle.z));
-            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-            FieldInfo up = _walking.GetType().GetField("_jumpInput", fields), sprint = _walking.GetType().GetField("_sprintInput", fields), move = _walking.GetType().GetField("_moveInput", fields);
+            FieldInfo up = Key("_jumpInput"), sprint = Key("_sprintInput"), move = Key("_moveInput");
 
-            // Lets frames pass until something holds; the eye may move no faster than the body can
-            IEnumerator Until(System.Func<bool> done, float seconds, string what){
-                float end = Time.time + seconds, eye = _camera.transform.position.y;
+            // Lets frames pass until something holds; the eye may move no faster than the body, or than it catches up. What it
+            // catches up is done at the end of a frame, so the length of the one before counts as well
+            IEnumerator Until(System.Func<bool> done, float seconds, string what, float fastest = 15f){
+                float end = Time.time + seconds, eye = _camera.transform.position.y, before = Time.deltaTime;
                 while (!done()){
                     Assert.Less(Time.time, end, $"{what}; feet at {Feet}");
                     yield return null;
                     float now = _camera.transform.position.y;
-                    Assert.Less(Mathf.Abs(now - eye), 10f * Time.deltaTime + 0.15f, "the eye jumps");
-                    eye = now;
+                    Assert.Less(Mathf.Abs(now - eye), fastest * (Time.deltaTime + before) + 0.15f, $"{what}: the eye jumps from {eye} to {now}, feet at {Feet}, frames {before} and {Time.deltaTime}");
+                    (eye, before) = (now, Time.deltaTime);
                 }
             }
 
-            try{
-                Submit("look 0 45"); // to +z, down
-                Teleport(new float3(0.5f, 0f, 0.5f));
-                yield return Released();
-                yield return Until(() => _body.Swims, 1f, "it swims, in the kelp too");
-                up!.SetValue(_walking, true);
-                yield return Until(() => math.abs(Feet.y - (surface - 1.4f)) < 0.02f, 3f, "it rises to the surface");
-                yield return new WaitForSeconds(0.5f);
-                Assert.AreEqual(surface - 1.4f, Feet.y, 0.03f, "and stays there");
-                Assert.Greater(_camera.transform.position.y - _middle.y, surface + 0.2f, "with the eye above it");
+            Submit("look 0 45"); // to +z, down
+            Teleport(new float3(0.5f, 0f, 0.5f));
+            yield return Released();
+            yield return Until(() => _body.Swims, 1f, "it swims, in the kelp too");
+            up.SetValue(_walking, true);
+            yield return Until(() => math.abs(Feet.y - (surface - 1.4f)) < 0.02f, 3f, "it rises to the surface");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(surface - 1.4f, Feet.y, 0.03f, "and stays there");
+            Assert.Greater(_camera.transform.position.y - _middle.y, surface + 0.2f, "with the eye above it");
 
-                up.SetValue(_walking, false);
-                yield return Until(() => _camera.transform.position.y - _middle.y < surface - 0.1f, 3f, "without a key it sinks");
-                Teleport(new float3(0.5f, 0f, -2.5f));
-                yield return Released();
-                sprint!.SetValue(_walking, true);
-                move!.SetValue(_walking, new Vector2(0f, 1f));
-                yield return Until(() => _body.Lies, 1f, "it lies down to sprint under water");
-                yield return new WaitForSeconds(0.3f);
-                Assert.IsTrue(_body.Lies);
-                sprint.SetValue(_walking, false);
-                yield return Until(() => !_body.Lies, 1f, "it gets up without the key");
+            up.SetValue(_walking, false);
+            yield return Until(() => _camera.transform.position.y - _middle.y < surface - 0.1f, 3f, "without a key it sinks");
+            Teleport(new float3(0.5f, 0f, -2.5f));
+            yield return Released();
+            sprint.SetValue(_walking, true);
+            move.SetValue(_walking, new Vector2(0f, 1f));
+            yield return Until(() => _body.Lies, 1f, "it lies down to sprint under water");
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsTrue(_body.Lies);
+            sprint.SetValue(_walking, false);
+            yield return Until(() => !_body.Lies, 1f, "it gets up without the key");
+            // On the ground the eye goes up by 1.3 in about a tenth of a second
+            float upright = Time.time + 0.3f;
+            yield return Until(() => Time.time > upright, 1f, "the eye follows", 40f);
 
-                up.SetValue(_walking, true);
-                yield return Until(() => _body.Grounded && Feet.y > 2.99f, 5f, "it climbs out");
-                Assert.AreEqual(3f, Feet.y, 2e-3f, "onto the bank");
-                Assert.IsFalse(_body.Swims || _body.Sneaking);
-            }
-            finally{
-                up!.SetValue(_walking, false);
-                sprint!.SetValue(_walking, false);
-                move!.SetValue(_walking, Vector2.zero);
-            }
+            up.SetValue(_walking, true);
+            yield return Until(() => _body.Grounded && Feet.y > 2.99f, 5f, "it climbs out");
+            Assert.AreEqual(3f, Feet.y, 2e-3f, "onto the bank");
+            Assert.IsFalse(_body.Swims || _body.Sneaking);
         }
 
         [UnityTest]
