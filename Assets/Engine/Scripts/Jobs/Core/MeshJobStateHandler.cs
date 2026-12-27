@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using Engine.Scripts.Jobs.ColliderMeshing;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.World;
@@ -8,21 +8,21 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.Jobs.Core{
     /// <summary>
-    ///     Job state handler for managing mesh building jobs for partitions.
-    ///     Handles enqueuing, dispatching, and result collection for mesh generation.
+    ///     The mesh stage: queues the partitions of the draw window that need geometry and hands them, a batch per turn, to
+    ///     the renderer, which builds it on the GPU. It starts no job, so it has nothing to collect.
     /// </summary>
     internal class MeshJobStateHandler : JobStateHandler<int3>{
         /// <summary>
         ///     Partitions without a voxel that one turn may take from the queue, in mesh batches. They cost a claim in
-        ///     the pool and nothing else, so a turn takes more of them than of the partitions that need a job.
+        ///     the pool and nothing else, so a turn takes more of them than of the partitions that need a build.
         /// </summary>
         private const int EmptyPartitionsPerBatch = 4;
 
-        private readonly CMeshBuildScheduler _cMeshBuildScheduler;
-        private readonly ColliderJobStateHandler _colliderJobHandler;
+        private readonly PartitionBuilder _partitionBuilder;
         private readonly Func<PriorityUtil.Focus, int3, bool> _outsideWindow; // created once: FocusUpdate must not allocate
-        private readonly Predicate<int3> _lostItsChunks; // created once: JobUpdateStep must not allocate
+        private readonly Predicate<int3> _cannotBeBuilt; // created once: JobUpdateStep must not allocate
         private readonly List<int3> _emptyPartitions; // the partitions without a voxel of the current turn
+        private readonly List<int3> _claims; // the partitions of the batch in the order they are claimed
 
         /// <summary>
         ///     Entries the dequeue loop takes from the queue per item of the frame's budget. Measured
@@ -37,7 +37,7 @@ namespace Engine.Scripts.Jobs.Core{
         private bool _dispatching;
         private bool _dequeuing; // the dispatch is still taking its partitions from the queue
         private bool _dispatchCut;
-        private int _nextEmpty;
+        private int _nextEmpty, _nextClaim;
         private int _sliceLeft; // entries the current item of the budget may still take from the queue
 
         /// <summary>
@@ -57,7 +57,7 @@ namespace Engine.Scripts.Jobs.Core{
             /// <summary>Entries taken from the queue.</summary>
             internal long Taken;
 
-            /// <summary>Entries kept for the batch: with a voxel (mesh job), and without one (empty partition).</summary>
+            /// <summary>Entries kept for the batch: with a voxel (GPU build), and without one (empty partition).</summary>
             internal long KeptWithVoxels, KeptEmpty;
 
             /// <summary>
@@ -108,23 +108,21 @@ namespace Engine.Scripts.Jobs.Core{
         /// <param name="settings">The voxel engine settings.</param>
         /// <param name="chunkManager">The chunk manager reference.</param>
         /// <param name="chunkPool">The chunk pool reference.</param>
-        /// <param name="cMeshBuildScheduler">The mesh build scheduler for dispatching mesh building jobs.</param>
-        /// <param name="colliderJobHandler">The collider job handler to wake up when meshing completes.</param>
+        /// <param name="partitionBuilder">Claims the partitions and requests their geometry.</param>
         public MeshJobStateHandler(VoxelEngineSettings settings, ChunkManager chunkManager, ChunkPool chunkPool,
-            CMeshBuildScheduler cMeshBuildScheduler, ColliderJobStateHandler colliderJobHandler) :
-            base(settings, chunkManager, chunkPool){
-            _cMeshBuildScheduler = cMeshBuildScheduler;
-            _colliderJobHandler = colliderJobHandler;
+            PartitionBuilder partitionBuilder) : base(settings, chunkManager, chunkPool){
+            _partitionBuilder = partitionBuilder;
             _outsideWindow = (focus, pos) => !IsInDrawWindow(pos, focus);
-            _lostItsChunks = pos => !CanGenerateMeshForChunk(pos.xz);
+            _cannotBeBuilt = pos => !ChunkPool.IsPartitionActive(pos) || !CanGenerateMeshForChunk(pos.xz);
             int side = 2 * settings.Chunk.ActiveDrawDistance + 1;
             int layers = math.min(VoxelConstants.PartitionsPerChunk, side);
             // The batch size follows the draw distance; it is fixed here, when the world is built
             Reserve(side * side * layers, settings.Scheduler.MeshBatchSizeAt(settings.Chunk.ActiveDrawDistance));
             _emptyPartitions = new List<int3>(EmptyPartitionsPerBatch * BatchSize);
+            _claims = new List<int3>(BatchSize);
         }
 
-        /// <summary>Partitions handed to the mesh job per batch in this world.</summary>
+        /// <summary>Partitions with voxels per batch in this world.</summary>
         internal int MeshBatchSize => BatchSize;
 
         /// <summary>
@@ -144,7 +142,7 @@ namespace Engine.Scripts.Jobs.Core{
         ///     is behind, the next batch waits here: the partitions stay in the priority queue, which follows the
         ///     focus, instead of piling up in the renderer's first-in-first-out list.
         /// </summary>
-        protected override bool CanDispatch => !_cMeshBuildScheduler.RendererBehind;
+        protected override bool CanDispatch => !_partitionBuilder.RendererBehind;
 
         /// <summary>The scan visits the draw distance.</summary>
         protected override int ScanDistance => Settings.Chunk.ActiveDrawDistance;
@@ -185,31 +183,29 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     Takes the next partitions from the queue. The ones that hold a voxel go to the mesh build scheduler
-        ///     as a batch. The ones that hold only air need no mesh job, no GPU build and no collider bake: they
-        ///     become active at once, with an empty mesh (see <see cref="CMeshBuildScheduler.ApplyEmpty" />). They
-        ///     do not count against the batch, but a turn takes a limited number of them.
+        ///     Takes the next partitions from the queue. The ones that hold only air need no GPU build and become active
+        ///     at once (see <see cref="PartitionBuilder.ApplyEmpty" />); they do not count against the batch, but a turn
+        ///     takes a limited number of them. The ones that hold a voxel are claimed in the pool, looked at again and
+        ///     then requested from the renderer together.
         ///     Items of work for the frame's budget: every <see cref="DequeueSlice" /> entries taken from the queue,
-        ///     every partition without a voxel (its claim in the pool) and the start of the mesh job. Under the
-        ///     budget a claim does not wait for a running collider bake: the dispatch stops before it without an item
-        ///     and continues in the next frame. A dispatch the
-        ///     budget cut keeps its partitions and continues where it stopped: a cut dequeue loop goes on filling
-        ///     the same batch in the next frame, with that frame's focus. After a cut a partition without a voxel
-        ///     that left the draw window or got a voxel in the meantime is skipped, and a partition with voxels
-        ///     whose neighbourhood lost a chunk is left to the next scan.
+        ///     every claim in the pool and the request. A dispatch the budget cut keeps its partitions and continues
+        ///     where it stopped: a cut dequeue loop goes on filling the same batch in the next frame, with that frame's
+        ///     focus. After a cut a partition without a voxel that left the draw window or got a voxel in the meantime is
+        ///     skipped. A partition with voxels that was reclaimed, or whose neighbourhood lost a chunk, before the
+        ///     request is left to a later scan.
         /// </summary>
         /// <param name="focus">The current focus position.</param>
         /// <param name="budget">The frame's budget.</param>
-        /// <returns>None while the scheduler is busy, Cut when the budget ran out inside, otherwise Done.</returns>
+        /// <returns>Cut when the budget ran out inside, otherwise Done.</returns>
         protected override StageTurn JobUpdateStep(PriorityUtil.Focus focus, FrameBudget budget){
             if (!_dispatching){
-                if (!_cMeshBuildScheduler.IsReady) return StageTurn.None;
                 if (!budget.Next()) return StageTurn.Cut;
 
                 _dispatching = true;
                 _dequeuing = true;
                 _dispatchCut = false;
                 _nextEmpty = 0;
+                _nextClaim = 0;
                 _sliceLeft = DequeueSlice; // the item just granted is the first slice
             }
 
@@ -219,34 +215,40 @@ namespace Engine.Scripts.Jobs.Core{
                 _dequeuing = false;
             }
 
-            for (; _nextEmpty < _emptyPartitions.Count; _nextEmpty++){
-                int3 partition = _emptyPartitions[_nextEmpty];
-                // Frames passed since a cut dispatch took its partitions from the queue: the focus may have moved
-                // on, and an edit may have placed a block in the partition. Such a partition is left to the next
-                // scan, which finds it flagged (or inactive) and meshes it like any other; made active here, with
-                // an empty mesh and its remesh flag consumed, the block would stay invisible and without collider.
-                if (_dispatchCut &&
-                    (!IsInDrawWindow(partition, focus) || ChunkManager.PartitionHasVoxels(partition))) continue;
-                // Its claim would wait for a running bake: the dispatch stops without an item and goes on in the
-                // next frame (the bake finishes on the worker threads; no stage starts a new one meanwhile).
-                if (_cMeshBuildScheduler.EmptyClaimWaitsForBake(partition, budget)) return CutDispatch();
-                if (!budget.Next()) return CutDispatch();
+            using (VoxelProfilerMarkers.MeshBuildClaim.Auto()){
+                for (; _nextEmpty < _emptyPartitions.Count; _nextEmpty++){
+                    int3 partition = _emptyPartitions[_nextEmpty];
+                    // Frames passed since a cut dispatch took its partitions from the queue: the focus may have moved
+                    // on, and an edit may have placed a block in the partition. Such a partition is left to the next
+                    // scan, which finds it flagged (or inactive) and meshes it like any other; made active here, with
+                    // its remesh flag consumed, the block would stay invisible.
+                    if (_dispatchCut &&
+                        (!IsInDrawWindow(partition, focus) || ChunkManager.PartitionHasVoxels(partition))) continue;
+                    if (!budget.Next()) return CutDispatch();
 
-                _cMeshBuildScheduler.ApplyEmpty(partition);
+                    _partitionBuilder.ApplyEmpty(partition);
+                }
+
+                for (; _nextClaim < _claims.Count; _nextClaim++){
+                    if (!budget.Next()) return CutDispatch();
+
+                    _partitionBuilder.Claim(_claims[_nextClaim]);
+                }
             }
 
-            // A claim in a full pool can reclaim a pooled chunk, and the world then unloads its data: a partition
-            // of this batch that lost a chunk of its neighbourhood is left to the next scan. The same holds for a
-            // chunk that was unloaded in the frames a cut dispatch waited.
-            if (Set.Count > 0 && (_emptyPartitions.Count > 0 || _dispatchCut)) Set.RemoveWhere(_lostItsChunks);
-
+            // A claim in a full pool can reclaim a pooled chunk, of this batch or beside it, and the world then unloads
+            // its data; the same can happen in the frames a cut dispatch waits. So the batch is looked at after its last
+            // claim, and in the same frame as the request.
+            Set.RemoveWhere(_cannotBeBuilt);
             if (Set.Count > 0){
                 if (!budget.Next()) return CutDispatch();
 
-                _cMeshBuildScheduler.Start(Set);
+                _partitionBuilder.Request(Set);
+                Set.Clear();
             }
 
             _emptyPartitions.Clear();
+            _claims.Clear();
             _dispatching = false;
             return StageTurn.Done;
         }
@@ -302,6 +304,7 @@ namespace Engine.Scripts.Jobs.Core{
 
                     if (ChunkManager.PartitionHasVoxels(partition)){
                         Set.Add(partition);
+                        _claims.Add(partition);
                         Dequeued.KeptWithVoxels++;
                     }
                     else{
@@ -327,24 +330,6 @@ namespace Engine.Scripts.Jobs.Core{
         private StageTurn CutDispatch(){
             _dispatchCut = true;
             return StageTurn.Cut;
-        }
-
-        /// <summary>
-        ///     Collects results from completed mesh building and wakes up the collider handler. Every claim in the
-        ///     pool is an item of work (see <see cref="CMeshBuildScheduler.Complete" />).
-        /// </summary>
-        /// <param name="budget">The frame's budget.</param>
-        /// <returns>None while the batch runs, Cut when the budget ran out inside the collect, otherwise Done.</returns>
-        protected override StageTurn CollectResultsStep(FrameBudget budget){
-            // A batch that was already applied elsewhere only clears the set; waiting for it would stall the handler.
-            if (!_cMeshBuildScheduler.IsReady){
-                if (!_cMeshBuildScheduler.IsComplete) return StageTurn.None;
-                if (!_cMeshBuildScheduler.Complete(budget)) return StageTurn.Cut;
-            }
-
-            Set.Clear();
-            _colliderJobHandler.WakeUp();
-            return StageTurn.Done;
         }
 
         /// <summary>
@@ -388,10 +373,7 @@ namespace Engine.Scripts.Jobs.Core{
 
         /// <summary>Whether a partition lies within the draw distance of the focus on every axis.</summary>
         private bool IsInDrawWindow(int3 position, PriorityUtil.Focus focus){
-            int drawDistance = Settings.Chunk.ActiveDrawDistance;
-            return math.abs(position.x - focus.Pos.x) <= drawDistance &&
-                   math.abs(position.z - focus.Pos.z) <= drawDistance &&
-                   math.abs(position.y - focus.Pos.y) <= drawDistance;
+            return Settings.Chunk.InDrawWindow(position, focus.Pos);
         }
     }
 }

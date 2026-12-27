@@ -9,11 +9,6 @@ namespace Engine.Scripts.Settings{
     [Serializable]
     public class ChunkSettings{
         /// <summary>
-        ///     Prefab containing MeshRenderer + Filter + Collider for a chunk.
-        /// </summary>
-        public GameObject ChunkPrefab;
-
-        /// <summary>
         ///     View distance of the settings asset (actively rendered chunks in each direction). Formula: active =
         ///     (2*DrawDistance+1)^2. The world is built with <see cref="ActiveDrawDistance" />, which a player's
         ///     choice can replace at run time without writing the asset.
@@ -28,6 +23,14 @@ namespace Engine.Scripts.Settings{
         public int ActiveDrawDistance => DrawDistanceOverride > 0 ? DrawDistanceOverride : DrawDistance;
 
         /// <summary>
+        ///     Whether a partition lies within the draw distance of <paramref name="centre" /> on every axis, also up and down;
+        ///     only those are built.
+        /// </summary>
+        public bool InDrawWindow(int3 partition, int3 centre){
+            return math.cmax(math.abs(partition - centre)) <= ActiveDrawDistance;
+        }
+
+        /// <summary>
         ///     Chunks kept in memory in each direction: data -> light (needs 3 x 3 data) -> mesh (needs 3 x 3 light),
         ///     so the draw distance plus one ring per stage and one for the light stage. Derived, never stored, so
         ///     the settings asset is not changed at runtime.
@@ -38,9 +41,6 @@ namespace Engine.Scripts.Settings{
         public static int LoadDistanceAt(int drawDistance){
             return drawDistance + 3;
         }
-
-        /// <summary>Distance for collider baking around the focus; at most the draw distance, at least 2.</summary>
-        public int UpdateDistance => math.max(ActiveDrawDistance - 2, 2);
 
         /// <summary>Tests only: a load distance independent of the draw distance, e.g. for a small chunk store.</summary>
         internal int? LoadDistanceOverride{ get; set; }

@@ -5,13 +5,12 @@ Read this section first; it says what runs today and which entries describe it.
 
 ## Current state
 
-The world is drawn without meshes; the CPU only builds collider meshes. A voxel reaches the screen like this:
+The world is drawn without meshes, and nothing is built on the CPU for physics (1.33). A voxel reaches the screen like this:
 
 1. **Chunk data on the GPU.** The voxel and light interval lists of every loaded chunk live in one paged buffer,
    the `ChunkIntervalStore` (Version 1.5).
 2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
-   runs the collider mesh job (`CMeshBuildJob`; snow layers and slabs collide at their height, 1.20) and requests the GPU build in the same dispatch; partitions without
-   voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
+   requests the GPU build; partitions without voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
    reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
    box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
@@ -38,7 +37,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
-The CPU side (the queues, the scheduler's pacing, the collider bake and light jobs) is in
+The CPU side (the queues, the scheduler's pacing, the light jobs) is in
 [`ChunkPipeline.md`](./ChunkPipeline.md).
 
 **How to read the versions.** Versions 1.0–1.2 are superseded history: the pipelines they describe were replaced
@@ -1681,7 +1680,7 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   A voxel that is not solid takes its collision box from `Voxel.collisionHeight` (texels, 0 = a full block; DEC-753,
   2026-12-12): the registry writes it into `VoxelDef.FloorHeight`, which the shader reads only for solid blocks. The
   lily pad collides on a box 1 texel high, so the player stands on it.
-- **Step offset 0.55** (DEC-692, the player's CharacterController in `SampleScene`). The player walks up a slab and up
+- **Step offset 0.55** (DEC-692; since 1.33 the box of `PlayerMovement.md`, from the ground only). The player walks up a slab and up
   to four snow layers without jumping.
 - **Voxel ray** (DEC-690, `VoxelRaycast`, `VoxelRegistry.TargetOf`). Breaking, placing, picking and the looked-at panel
   walk the grid cells along the camera ray (a DDA, reach 5 m) and test the ray against each voxel's target box: the
@@ -1691,7 +1690,8 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   box. A box the ray starts inside is not hit. The physics colliders are no longer used for targeting.
 - **Placing** (`VoxelPlacement.PlaceCell`). A click on a voxel without collision (grass, a flower, a coral) places into
   its cell; a layer clicked from above with the same layered voxel stacks in its cell; any other click places in
-  front of the hit face. The check that keeps a block out of the player tests every collider but the chunks'. A cell
+  front of the hit face. With the box the check that keeps a block out of the player asks the mover (`VoxelBoxMover.CanPlace`,
+  `PlayerMovement.md`). A cell
   that holds a voxel with collision is never replaced unless the placed voxel stacks onto it
   (`VoxelPlacement.CanReplace`): the top of a snow layer seen at a slant can name a cell the ray never crossed.
 - **Selection outline** (DEC-693, `VoxelEditor`, `TargetOutline.shader`). The hit box gets a thin dark frame: a
@@ -2183,7 +2183,7 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. Two more
   straight walks start from any cell of the camera's partition, one in a frustum 15° wider above and below and one in all
   directions: they would have to run less often in the game. The count stops the main thread for a moment, so it says nothing about time.
-- **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
+- **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387, category `PerfDetail`). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
   (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
   coral reef chunks, builds with and without a point apart. It is an upper bound. A second row holds the time the CPU
@@ -2192,7 +2192,28 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
 - **Tests.** `FrameTraceTests`, `ReachCountTests` (joined sides of hand-made partitions, the walks, 20,000 rays through
   random rock) and `FrameTraceWorldTests` (a traced flight in the game's world, and rays against the count there).
 
-# Version 1.33 (What Is Joined for the View)
+# Version 1.33 (No Collider Meshes, No Chunk Objects)
+
+## Description
+
+The player moves on the voxel data (`PlayerMovement.md`, DEC-1150), and it was the only thing that used the chunks'
+colliders. So the CPU half of a meshed partition is gone.
+
+- **Removed.** The collider mesh job (`CMeshBuildJob`, Versions 1.8, 1.9 and the collision height of 1.20), the collider
+  bake with its queue and its stage, `colliderBatchSize`, `UpdateDistance`, `VoxelWorld.IsCollidable`, the pooled chunk
+  and partition objects with their prefabs, `ChunkAccessor`, and the raycast check of `VoxelEditor`. The heights of
+  snow layers, slabs and the lily pad live on in `CollisionShapes`.
+- **The mesh stage** claims a partition in the pool and requests its GPU build (`PartitionBuilder`). It has no job, so its
+  batch is done in the turn that takes it, or over a few frames when the budget cuts it. The pacing of Version 1.8 and
+  the sizes of Version 1.9 are the same.
+- **`ChunkPool`** holds one bit per partition and the two eviction queues. `VoxelWorld.IsBuilt` reads that bit.
+- **"World built"** in the measuring tools now means that every build was requested; before, the bake was the last step.
+  The picture is complete when the GPU builds are done (`GpuDoneSeconds`), which is the number to compare across this
+  version.
+- **Physics steps are off** in the project settings (`Physics.simulationMode` = Script): no body and no collider is left
+  in the scene. The physics module stays, because URP needs it.
+
+# Version 1.34 (What Is Joined for the View)
 
 ## Description
 
@@ -2200,13 +2221,16 @@ Every partition knows which of its six sides are joined by cells a view passes. 
 base for leaving out what the camera cannot reach, and it changes no picture.
 
 - **The links** (`PartitionLinks`, AD-400). 36 bits, side a joined with side b, and 6 bits "something this partition draws
-  reaches out over side a" (a tall plant in the top layer, a plant shifted over the border). Only a solid full cube blocks a
+  reaches out over side a" (a tall plant in the top layer, a plant shifted over the border, the side of a step in a liquid). Only a solid full cube blocks a
   view; leaves, glass, liquids and models let it pass. `VoxelViewTable` holds both per voxel id, from the quads the voxel
   draws and its random offset. The runs of the chunk become one 32 bit word per column and partition, and the fill joins
-  whole words; a partition of air or of rock needs no fill.
+  whole words. A partition of air or of rock needs no fill, and a fill ends when it touches every side that has an open cell.
 - **Where they are made.** At the end of the density chunk job, into `ChunkVoxelData.Links` (16 numbers per chunk). After an
-  edit only the partition itself is done again, on the main thread, when its new mesh is drawn. The old height field
-  generator makes none; such a chunk stays open.
+  edit they are made again on the main thread when the new mesh of an edited partition is drawn, for all partitions of the
+  chunk that still have old ones, in one walk over its runs. The old height field generator makes none; such a chunk stays open.
+- **What it costs.** 0.06 to 0.10 ms per chunk in the job, 0.03 to 0.05 ms on the main thread after a single edit, up to 0.10 ms
+  per chunk after a big fill (`PartitionLinks_Game_MsPerChunk`; `PartitionLinks_Game_Redrawn_MsPerChunk` and
+  `DensityChunkJob_Run_Game_Links_MsPerChunk` in `PerfDetail`).
 - **When they count** (`ChunkViewLinks`, AD-401). Open at once, closed only together with the new mesh. Every write to a
   voxel gets a number that grows. A write opens its partition and each neighbour whose faces it may change; a build notes
   the last write it has seen, and only a drawn mesh that has seen the partition's last change lets the links count. The

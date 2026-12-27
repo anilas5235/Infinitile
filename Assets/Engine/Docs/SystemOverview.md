@@ -27,13 +27,13 @@ The runtime flow is roughly:
 
 1. World and scheduler state are initialized.
 2. Chunk data is generated or updated.
-3. Mesh and collider jobs are queued and processed.
+3. Partitions are queued for their geometry.
 4. Render buffers are filled with GPU-friendly point data.
 5. The renderer draws the world through compute-shader-driven global buffers.
 
 The important idea is that the systems are decoupled:
 - `VoxelWorld` owns world state and events.
-- `VoxelEngineScheduler` coordinates work between data, light, mesh, and collider jobs.
+- `VoxelEngineScheduler` coordinates work between the data, light, and mesh stages.
 - `VoxelWorldRenderer` owns GPU-side render data and draw submission.
 - `DataImporter` loads voxel definitions and builds registries used by both world generation and rendering.
 
@@ -46,16 +46,16 @@ Typical entry points:
 - `VoxelWorld`
 - `ChunkManager`
 - `ChunkPool`
+- `World/Collision` — the player's mover on the voxel data (`VoxelBoxMover`, `BodyWalk`; see `PlayerMovement.md`)
 
 ### `Jobs`
-Async and scheduled work for generation, lighting, meshing, and collider baking.
+Async and scheduled work for generation, lighting, and meshing.
 
 Important subareas:
 - `Jobs/Core` — scheduler state machines and orchestration
 - `Jobs/Chunk` — chunk data generation jobs
 - `Jobs/Light` — initial light and edit light jobs (`LightJob`, `LightEditJob`, `LightScheduler`)
-- `Jobs/ColliderMeshing` — partition collider mesh generation (greedy meshing)
-- `Jobs/ColliderBake` — collider baking jobs
+- `Jobs/Meshing` — claims partitions in the pool and requests their GPU builds (`PartitionBuilder`)
 
 ### `Render`
 GPU-side rendering pipeline, render buffers, and partition-to-buffer copying.
@@ -86,8 +86,7 @@ Important entry points:
   `VoxelPlantTable` (the same per voxel id; read on player and console edits only, see `PlantEdit`)
 
 ### `Data`
-Chunk data containers shared by the jobs: `Chunk`, `ChunkVoxelData`, `ChunkLightData` (interval lists), the
-read-only `ChunkAccessor` of the mesh job, and the packed light format (`VoxelLight`, `VoxelLightTable`).
+Chunk data containers shared by the jobs: `Chunk`, `ChunkVoxelData`, `ChunkLightData` (interval lists), and the packed light format (`VoxelLight`, `VoxelLightTable`).
 
 ### `Inventory`
 `BlockInventory`: the player's blocks, 9 hotbar and 72 backpack slots of `BlockStack` (voxel id and a count, unlimited
@@ -101,10 +100,6 @@ Global engine and renderer settings used by scheduling, rendering, and pipeline 
 
 ### `Utils`
 Shared constants, math helpers, singleton/provider helpers, logging, and collections.
-
-### `Behaviour`
-The pooled chunk and partition GameObject components (`ChunkBehaviour`, `ChunkPartition`); a partition holds its
-collider mesh and `MeshCollider`.
 
 ### `WorldGen`
 The world generator. The shipped one is the v2 density generator (`WorldGenSettings.asset`, `Generator: 1`); see
@@ -160,11 +155,10 @@ It exposes events such as chunk changes, chunk data readiness, partition evictio
 Most systems listen to these events instead of polling the world directly.
 
 ### `VoxelEngineScheduler`
-Coordinates the major job pipelines as four stages:
+Coordinates the major job pipelines as three stages:
 - data generation
 - light
 - mesh building
-- collider baking
 
 Each frame gives one stage a turn (collect, scan, dispatch) through `StageRing`, bounded by a main-thread time
 budget per frame (`FrameBudget`); see `ChunkPipeline.md`, "Scheduling". It also exposes queue counts and average
@@ -180,15 +174,10 @@ Dispatches light jobs for chunks whose 3 x 3 neighbourhood has voxel data, appli
 runs the incremental light update after each voxel edit (see `ChunkPipeline.md`).
 It is used by the light job state handler.
 
-### `CMeshBuildScheduler`
-Dispatches partition collider mesh generation jobs and, in the same dispatch, requests the GPU builds of those
-partitions from the renderer. It makes partitions without a voxel active without a job (`ApplyEmpty`) and reports
-when the renderer is behind (`RendererBehind`), so the mesh stage waits.
+### `PartitionBuilder`
+Claims partitions in the pool and requests their GPU builds from the renderer. It makes partitions without a voxel active
+without a build (`ApplyEmpty`) and reports when the renderer is behind (`RendererBehind`), so the mesh stage waits.
 It is used by the mesh job state handler.
-
-### `ColliderBakeScheduler`
-Dispatches collider baking jobs.
-It is used by the collider job state handler.
 
 ### `DataImporter`
 Loads voxel data packages from `Resources/VoxelDataPackages`, registers voxel definitions, builds texture and quad registries, and exposes the resulting runtime render data.
@@ -230,16 +219,26 @@ Copies built point data into the target render buffers and prepares page metadat
 - `Engine.Runtime` (`Assets/Engine/Engine.Runtime.asmdef`) — all runtime engine code under `Assets/Engine/Scripts`.
 - `Engine.Editor` (`Assets/Engine/Editor/Engine.Editor.asmdef`) — editor tooling: custom inspectors
   (`VoxelConfig/`, `World/`), the world generation preview, reports and the noise graph code generator
-  (`WorldGen/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
+  (`WorldGen/`), the chunks of the performance suite (`Performance/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
   `GoalRunPlayerBuild` for the goal run). All editor code lives in this folder; there are no `Editor` folders under
   `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
 - Which tests run when: every EditMode fixture names its area (`TestAreas`), tests of 5 s or more carry `[SlowTest]`, and
-  PlayMode tests that need a window or measure time are in `Window` and `Gate` (`PlayModeTestTiers`); the last two and the
-  slow ones are explicit. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
+  PlayMode tests that need a window, measure time or run long are in `Window`, `Gate` and `Slow` (`PlayModeTestTiers`); these
+  and the slow ones are explicit. The edge cases of the player's body (area `Body`) run only for changes that can move them. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
   `Docs/Tools/test_areas.json`, and runs everything once a day. `TestAreasTests` keeps areas and map complete. The rules and
   the commands are in the project skill `unity-tests`.
+- The Performance assembly has three parts (DEC-1140, `PerfTiers`). A plain run times the everyday rows: the six
+  chunk classes in every stage, the shipped point build and the micro benchmarks. `PerfDetail` holds the rows with a part
+  switched off, single passes and single places; it runs on request, usually one test by name. `PerfFull` is the full
+  suite, described below. The commands:
+
+  ```
+  unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter <name of a PerfDetail row> --include-explicit true --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter PerfFull --filter-type category --include-explicit true --async-tests true --timeout 3600
+  ```
 
   Async runs report through `unity cmd test status`. Every run's
   results are in the project's own `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has
@@ -247,6 +246,23 @@ Copies built point data into the target render buffers and prepares page metadat
   starts. The performance package also writes a copy to
   `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`, but every worktree shares that folder, so
   with two Editors running tests the last run to finish wins there; read the `Temp` copy.
+
+## The full performance suite
+
+`FullPerfSuite` times every biome and every feature of the shipped world, one test per place: chunk job, light and
+point build, each on one thread, and the points, pages and voxel runs the chunks make. Timings follow the project skill
+`editor-queue-timing`: they need the owner's go and a focused Editor.
+
+- **The rows** are in `PerfSamples` (`Editor/Performance/`). Every kind of content the shipped settings place is there
+  as a row, as content that another row's chunks hold (`Carried`), or in `LeftOut` with a reason. `PerfSamplesTests` fails
+  when a biome, a locate target, a template set or a cave counter has no entry. New content therefore needs one line there.
+- **The chunks** are found by `PerfSampler`, always the same ones for the same generator, each checked for the row's
+  content (`PerfFacts`): voxel names, plant templates, feature rows and the generator's work counters. A row whose content
+  cannot be found fails. The Slow test `EveryRow_FindsItsContent` checks all rows without a timing.
+- **The chunk list** of a run is `Logs/perf-suite/samples.json`. A run that finds a list at `Logs/perf-suite/pinned.json` times
+  those chunks instead, so two versions are compared on the same places; it warns when they lost a row's content.
+- **A whole run** is `Docs/Tools/perf_suite/run.sh`: two passes, each in a fresh Editor (DEC-1141), then one result file and
+  one page from `Docs/Tools/perf_report.py`. `Docs/Performance/README.md` says how to start it and how to read the page.
 
 ## Important runtime entry points
 
@@ -263,13 +279,13 @@ If you are changing behavior, these are the places to inspect first:
   - `ChunkManager`
 
 - Mesh generation flow:
-  - `CMeshBuildScheduler`
+  - `PartitionBuilder`
   - `MeshJobStateHandler`
   - `PartitionBuildRequest`
 
-- Collider flow:
-  - `ColliderBakeScheduler`
-  - `ColliderJobStateHandler`
+- Collision:
+  - `CollisionShapes`
+  - `VoxelBoxMover`
 
 - Rendering flow:
   - `VoxelWorldRenderer`
@@ -315,7 +331,7 @@ When fixing or extending behavior, make the smallest change that fits the existi
 Think of the project as three connected layers:
 
 1. **World layer** — owns chunk data and requests work.
-2. **Job layer** — turns requests into generated data, meshes, and collider results.
+2. **Job layer** — turns requests into generated data, light, and build requests.
 3. **Render layer** — turns partition output into GPU buffers and draws the final world.
 
 If you keep that separation in mind, most changes become easier to place correctly.

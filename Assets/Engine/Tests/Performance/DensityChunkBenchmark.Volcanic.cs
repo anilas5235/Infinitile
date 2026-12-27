@@ -23,7 +23,7 @@ namespace Engine.Tests.Performance{
     ///     W2-PERF-03). Off means without their rows; their graph terms and surface rules still run.
     /// </summary>
     internal partial class DensityChunkBenchmark{
-        /// <summary>The places of the feature rows, at most eight chunks each (the light, collider and point rows hold no more).</summary>
+        /// <summary>The places of the feature rows, at most eight chunks each (the light and point rows hold no more).</summary>
         public enum FeaturePlace{
             /// <summary>Craters, flanks, a skirt and a cinder cone.</summary>
             Volcano,
@@ -194,6 +194,7 @@ namespace Engine.Tests.Performance{
 
         /// <summary>The game's job on the six classes with and without the volcanic rows, in turn: the lists, and the shapes where a class chunk holds one.</summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void DensityChunkJob_Run_Game_VolcanicRows_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
             VolcanicRows(DensityFixture.Chunks(c), c.ToString());
@@ -201,6 +202,7 @@ namespace Engine.Tests.Performance{
 
         /// <summary>The game's job where the volcanic features stand, with and without them, in turn: what each costs its own chunks (DEC-541).</summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void DensityChunkJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
             VolcanicRows(PlaceChunks(place), place.ToString());
@@ -223,6 +225,7 @@ namespace Engine.Tests.Performance{
         ///     feature adds to it: shape (ground, rules and cone rock), caves in the added rock, ores, dress (the feature only), flora.
         /// </summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void DensityChunkJob_Run_Game_VolcanicSplit_MsPerChunk([Values(FeaturePlace.Volcano, FeaturePlace.VolcanoPipe, FeaturePlace.Island, FeaturePlace.Channel, FeaturePlace.IslandFlow)] FeaturePlace place){
             GeneratorConfig off = WithoutVolcanicRows();
@@ -236,6 +239,7 @@ namespace Engine.Tests.Performance{
 
         /// <summary>The same steps on ordinary land and open sea, to read a volcanic place beside: an island's chunk is land where the sea was.</summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void DensityChunkJob_Run_Game_LandSplit_MsPerChunk([Values(DensityChunkClass.Ocean, DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif)] DensityChunkClass c){
             Split(DensityFixture.Chunks(c), c.ToString(), ("on", _game));
@@ -261,16 +265,10 @@ namespace Engine.Tests.Performance{
 
         /// <summary>The light job where the volcanic features stand, with and without them (lava lakes and channels, magma, glowing basalt, open water).</summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void LightJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
-            Downstream((config, volcanic) => MeasureLight(PlaceChunks(place), true, GameLightTable(), $"LightJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
-        }
-
-        /// <summary>The collider meshes where the volcanic features stand, with and without them.</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
-            Downstream((config, volcanic) => MeasureColliders(PlaceChunks(place), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
+            Downstream((config, volcanic) => MeasureLight(PlaceChunks(place), GameLightTable(), $"LightJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
         }
 
         /// <summary>
@@ -278,6 +276,7 @@ namespace Engine.Tests.Performance{
         ///     chunk by layer, their pages in the GPU pool and the runs per column.
         /// </summary>
         [Test]
+        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
         [Performance]
         public void PointBuild_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
             Downstream((config, volcanic) => MeasurePointBuild(PlaceChunks(place), config, $"volcanic rows {OnOff(volcanic)} {place}"));

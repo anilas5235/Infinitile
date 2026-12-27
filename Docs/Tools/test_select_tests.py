@@ -47,13 +47,13 @@ class Select(unittest.TestCase):
 
     def test_a_world_change_runs_every_plain_test_and_its_own_slow_ones(self):
         s = picked(CAVES)
-        self.assertEqual(st.AREAS, s.areas())
+        self.assertEqual(st.BASE + st.WORLD, s.areas())
         self.assertLessEqual(set(s.slow()), {"Caves"})
 
     def test_a_shared_or_unknown_file_runs_every_plain_test_and_no_slow_one(self):
         for path in (SHARED, S + "Jobs/Chunk/ChunkScheduler.cs", "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
             s = picked(path)
-            self.assertEqual(st.AREAS, s.areas(), path)
+            self.assertEqual(st.BASE + st.WORLD, s.areas(), path)
             self.assertEqual([], s.slow(), path)
             self.assertIn("PlayMode", s.parts, path)
             self.assertNotIn("Window", s.parts, path)
@@ -68,8 +68,8 @@ class Select(unittest.TestCase):
 
     def test_what_is_left_out_is_named(self):
         self.assertIn("PlayMode", st.left_out(picked(TILE)))
-        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora", st.left_out(picked(RENDER)))
-        self.assertFalse(any("plain" in lost for lost in st.left_out(picked(SHARED))))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body", st.left_out(picked(RENDER)))
+        self.assertIn("the plain tests of Body", st.left_out(picked(SHARED)))
 
     def test_the_estimate_grows_with_the_set(self):
         times = [st.minutes(picked(p)) for p in (DOC, TILE, RENDER, SHARED, S + "WorldGen/Core/Hash.cs")]
@@ -78,9 +78,19 @@ class Select(unittest.TestCase):
 
     def test_the_core_of_the_generator_runs_the_whole_world(self):
         s = picked(S + "WorldGen/Core/Hash.cs")
-        self.assertEqual(st.AREAS, s.areas())
+        self.assertEqual(st.BASE + st.WORLD, s.areas())
         self.assertEqual(s.has_slow & set(st.WORLD), set(s.slow()))
         self.assertNotIn("Window", s.parts)
+
+    def test_the_edge_cases_of_the_body_run_for_what_moves_or_edits_round_it_only(self):
+        play = lambda s: next((run[3] for run in st.unity_runs(s) if run[0] == "PlayMode"), "!^AreaBody$")
+        for path in (S + "World/Collision/VoxelBoxMover.cs", S + "World/VoxelPlacement.cs", S + "World/ChunkManager.cs", "Assets/Scripts/Player/PlayerBody.cs",
+                     "Assets/Engine/Tests/Shared/BodyWatch.cs", "Assets/Engine/Tests/PlayMode/PlayerEdgeCaseTests.cs"):
+            self.assertIn("Body", picked(path).parts, path)
+            self.assertNotIn("AreaBody", play(picked(path)), path)
+        for path in (TILE, CAVES, RENDER, UI, SHARED, DOC, S + "WorldGen/Core/Hash.cs", S + "Jobs/Core/VoxelEngineScheduler.cs", S + "World/ChunkPool.cs", "SomeNewFolder/file.txt"):
+            self.assertNotIn("Body", picked(path).parts, path)
+            self.assertIn("!^AreaBody$", play(picked(path)), path)
 
     def test_a_document_beside_code_takes_nothing_away(self):
         self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))
@@ -142,7 +152,7 @@ class Repeat(unittest.TestCase):
 class Runs(unittest.TestCase):
     def test_a_run_for_explicit_tests_leaves_nothing_out(self):
         for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
-            self.assertEqual(name in ("Slow", "Window"), "!" not in filters, name)
+            self.assertEqual(name in ("Slow", "SlowPlayMode", "Window"), "!" not in filters, name)
 
     def test_the_slow_tests_have_their_own_run(self):
         self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
@@ -247,7 +257,7 @@ class Runs(unittest.TestCase):
         self.assertIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Skipped"))))
         self.assertIn(f"of {len(there)} slow", st.missing_tests("Slow", "^Slow$", results()))
         self.assertIsNone(st.missing_tests("Slow", "^Slow$", results(*[(*name.split("."), "Passed") for name in there])))
-        self.assertEqual(5, len(st.window_tests()))
+        self.assertEqual(5, len(st.play_mode_tests("Window")))
         self.assertIn("EveryPlant", st.missing_tests("Window", "^Window$", results()))
         plain = "^(AreaEngine|AreaCaves)$;" + st.NOT_EXPLICIT
         self.assertIsNone(st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Failed"))))

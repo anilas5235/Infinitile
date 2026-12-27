@@ -1,0 +1,47 @@
+using System;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Engine.Tests.PlayMode{
+    /// <summary>
+    ///     The player's body (<c>Player.PlayerBody</c>) for the tests; it lives in the game assembly, so it is reached by
+    ///     name.
+    /// </summary>
+    internal sealed class PlayerBodyView{
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private readonly Component _body;
+
+        public PlayerBodyView(Component player){
+            _body = player.GetComponent("PlayerBody");
+            Assert.IsNotNull(_body, "PlayerBody on the player");
+        }
+
+        /// <summary>Blocks stop the player and it can move.</summary>
+        public bool Solid => (bool)Get("Solid");
+
+        public bool Grounded => (bool)Get("Grounded");
+        public Vector3 Feet => (Vector3)Get("Feet");
+
+        public void MoveTo(Vector3 position) => Call("MoveTo", position);
+        public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
+        public void Walk(Vector2 speed, bool jump, float time) => Call("Walk", speed, jump, 1.25f, -25f, time);
+
+        private object Get(string property){
+            PropertyInfo info = _body.GetType().GetProperty(property, Members);
+            Assert.IsNotNull(info, $"PlayerBody.{property}");
+            return info.GetValue(_body);
+        }
+
+        private void Call(string method, params object[] arguments){
+            MethodInfo info = _body.GetType().GetMethod(method, Members);
+            Assert.IsNotNull(info, $"PlayerBody.{method}");
+            try{
+                info.Invoke(_body, arguments);
+            }
+            catch (TargetInvocationException e){
+                throw e.InnerException ?? (Exception)e;
+            }
+        }
+    }
+}

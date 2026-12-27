@@ -4,10 +4,9 @@ using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderBake;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
@@ -28,7 +27,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.World{
     /// <summary>
-    ///     Top-level world controller that wires together chunk generation, meshing and colliders
+    ///     Top-level world controller that wires together chunk generation, light and meshing
     ///     and exposes a simple API for querying and modifying voxels around a focus transform.
     /// </summary>
     [DefaultExecutionOrder(-101)]
@@ -37,11 +36,9 @@ namespace Engine.Scripts.World{
 
         [SerializeField] private VoxelEngineSettings settings;
 
-        [SerializeField] public bool ShowGizmos;
-        private CMeshBuildScheduler _cMeshBuildScheduler;
+        private PartitionBuilder _partitionBuilder;
         private ChunkPool _chunkPool;
         private ChunkScheduler _chunkScheduler;
-        private ColliderBakeScheduler _colliderBakeScheduler;
         private LightScheduler _lightScheduler;
 
         private Coroutine _focusUpdateRoutine;
@@ -101,19 +98,24 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Partitions that wait in the renderer for a free GPU build slot; the renderer keeps the number current
         ///     (0 without a renderer). The mesh stage holds its next batch while the renderer is behind, see
-        ///     <see cref="CMeshBuildScheduler.RendererBehind" />.
+        ///     <see cref="PartitionBuilder.RendererBehind" />.
         /// </summary>
         internal int PendingPartitionBuilds{ get; set; }
 
         /// <summary>
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
-        ///     stage (data, light, mesh, collider) sleeps and no partition waits for the renderer. Builds the renderer
+        ///     stage (data, light, mesh) sleeps and no partition waits for the renderer. Builds the renderer
         ///     has already started (read-back, copy) are not counted; a caller that needs them done waits a few quiet
         ///     frames more. False while the world is not running.
         /// </summary>
-        public bool PipelineIdle => _isFocused && _scheduler != null &&
-                                    Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3())) &&
-                                    _scheduler.Idle && PendingPartitionBuilds == 0;
+        public bool PipelineIdle => FocusTaken && _scheduler.Idle && PendingPartitionBuilds == 0;
+
+        /// <summary>
+        ///     The world has taken the focus transform's current partition and the stages have been told. False between
+        ///     a move and the next focus check, while the stages may still sleep around the old place.
+        /// </summary>
+        internal bool FocusTaken => _isFocused && _scheduler != null && !_scheduler.FocusPending &&
+                                    Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3()));
 
         /// <summary>
         ///     Gets the voxel ID at the given world voxel position.
@@ -194,12 +196,21 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     True if the partition at <paramref name="pos" /> is active and its collider is ready: baked, or known
-        ///     to be empty (a partition without a solid open face has no collider and needs no bake).
+        ///     True once the partition at <paramref name="pos" /> is claimed: its picture is requested in the same frame or a few
+        ///     later, so a player set down there does not stand on ground nobody draws.
         /// </summary>
         /// <param name="pos">Partition position.</param>
-        public bool IsCollidable(int3 pos){
-            return _chunkPool.IsPartitionActive(pos) && _chunkPool.IsCollidable(pos);
+        public bool IsBuilt(int3 pos){
+            return _chunkPool.IsPartitionActive(pos);
+        }
+
+        /// <summary>
+        ///     Whether the world builds the partition at <paramref name="pos" /> while the focus stays where it is now: it is
+        ///     within the draw distance on every axis. Waiting for any other never ends.
+        /// </summary>
+        /// <param name="pos">Partition position.</param>
+        public bool IsInDrawWindow(int3 pos){
+            return focus && settings.Chunk.InDrawWindow(pos, WorldToPartitionPos(focus.position.Int3()));
         }
 
         /// <summary>
@@ -211,7 +222,7 @@ namespace Engine.Scripts.World{
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 
-            _chunkPool = VoxelEngineProvider.Current.ChunkPool(transform);
+            _chunkPool = VoxelEngineProvider.Current.ChunkPool();
             _chunkPool.OnChunkEvicted += HandleChunkEvicted;
             _chunkPool.OnPartitionEvicted += HandlePartitionEvicted;
 
@@ -306,17 +317,7 @@ namespace Engine.Scripts.World{
         private void ConstructSchedulers(ChunkScheduler chunkScheduler){
             _chunkScheduler = chunkScheduler;
 
-            _cMeshBuildScheduler = VoxelEngineProvider.Current.MeshBuildScheduler(
-                ChunkManager,
-                _chunkPool,
-                DataImporter.Instance.VoxelRegistry,
-                this
-            );
-
-            _colliderBakeScheduler = VoxelEngineProvider.Current.ColliderBakeScheduler(
-                ChunkManager,
-                _chunkPool
-            );
+            _partitionBuilder = VoxelEngineProvider.Current.PartitionBuilder(ChunkManager, _chunkPool, this);
 
             _lightScheduler = VoxelEngineProvider.Current.LightScheduler(
                 ChunkManager,
@@ -325,9 +326,8 @@ namespace Engine.Scripts.World{
             );
 
             _scheduler = VoxelEngineProvider.Current.VoxelEngineScheduler(
-                _cMeshBuildScheduler,
+                _partitionBuilder,
                 _chunkScheduler,
-                _colliderBakeScheduler,
                 ChunkManager,
                 _chunkPool,
                 _lightScheduler
@@ -356,7 +356,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Waits for the running generation, light, mesh and bake jobs, e.g. before the <see cref="DataImporter" />
+        ///     Waits for the running generation and light jobs, e.g. before the <see cref="DataImporter" />
         ///     releases the registries they read. Destruction order between the two is not defined.
         /// </summary>
         internal void WaitForJobs(){
@@ -382,7 +382,7 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Regenerates the world with <paramref name="worldGen" /> (null = the asset of the engine
         ///     settings), e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
-        ///     chunk is evicted through the normal events (the renderer releases its buffers, colliders are cleared)
+        ///     chunk is evicted through the normal events (the renderer releases its buffers)
         ///     and the schedulers are rebuilt; loading restarts around the focus. The settings are copied into the
         ///     generation config, so the caller keeps ownership of <paramref name="worldGen" /> and may destroy it
         ///     afterwards. Edits made to the world are lost. Throws like <see cref="WorldGenSettings.ToConfig" />
@@ -401,7 +401,7 @@ namespace Engine.Scripts.World{
 
             _scheduler.CompleteRunning();
             _scheduler.Dispose(); // unsubscribes the job-completion listeners and releases the old config
-            _chunkPool.ReclaimAll(); // pool chunks: partitions, colliders and chunk data, with eviction events
+            _chunkPool.ReclaimAll(); // active chunks with their data, with the eviction events
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
 
             ConstructSchedulers(chunkScheduler);
@@ -445,7 +445,7 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Builds the world again with another draw distance, in the running scene. Running jobs are completed,
         ///     every chunk is evicted through the normal events, and everything sized from the draw distance is made
-        ///     anew: the chunk store, the chunk and partition pool with its objects, the schedulers and the
+        ///     anew: the chunk store, the chunk and partition pool, the schedulers and the
         ///     renderer's stores (<see cref="DrawDistanceRebuilding" />). Loading restarts around the focus, so the
         ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
         ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
@@ -467,7 +467,6 @@ namespace Engine.Scripts.World{
             _chunkPool.ReclaimAll(); // eviction events: the renderer releases its lists and pages
             ChunkManager.UnloadAll();
             DisposePool();
-            _chunkPool.DestroyChunkObjects();
             DisposeChunkManager();
 
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
@@ -547,97 +546,11 @@ namespace Engine.Scripts.World{
             return index >= 0 && index < _biomeNames.Length ? _biomeNames[index] : null;
         }
 
-        /// <summary>The target of <see cref="TryLocate" /> that finds the highest peak nearby.</summary>
-        public const string PeakTarget = "peak";
-
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest river water (§9.2).</summary>
-        public const string RiverTarget = "river";
-
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest frozen river water (DEC-207, DEC-373).</summary>
-        public const string FrozenRiverTarget = "frozen_river";
-
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth on land (§10.13).</summary>
-        public const string CaveTarget = "cave";
-
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest canyon (the middle of its path, §10.9).</summary>
-        public const string CanyonTarget = "canyon";
-
-        /// <summary>The <see cref="TryLocate(string,Vector3,out Vector3Int,out string)" /> target of the river stretches in karst galleries.</summary>
-        public const string CaveRiverTarget = "cave_river";
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest sea cave's entrance (§10.17).</summary>
-        public const string SeaCaveTarget = "sea_cave";
-
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
-        public const string FaultTarget = "fault";
-
-        /// <summary>The volcanoes' member target (§10.18): the cinder cones round a volcano.</summary>
-        public const string CinderConeTarget = "cinder_cone";
-
-        /// <summary>The volcanoes by activity (§10.18), in the order of <see cref="VolcanoShapes.Extinct" />, dormant and active.</summary>
-        public static readonly string[] VolcanoActivityTargets ={ "extinct_volcano", "dormant_volcano", "active_volcano" };
-
-        /// <summary>
-        ///     The islands of the hot-spot chains by age (§10.18), in the order of <see cref="IslandShapes.Shield" />,
-        ///     forested and guyot.
-        /// </summary>
-        public static readonly string[] IslandAgeTargets ={ "shield_island", "forested_island", "guyot" };
-
-        /// <summary>The first feature row that draws volcanoes, −1 when none.</summary>
-        private static int VolcanoType(in FeatureConfig features) => ShapeType(features, FeatureShape.Volcano);
-
-        /// <summary>The first feature row of shape <paramref name="shape" />, −1 when none.</summary>
-        private static int ShapeType(in FeatureConfig features, FeatureShape shape){
-            for (int i = 0; i < features.Count; i++)
-                if (features.Types[i].Shape == (byte)shape)
-                    return i;
-            return -1;
-        }
-
-        /// <summary>
-        ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
-        ///     when the graph has the geology outputs (§10.11), the feature types (their centres), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
-        ///     rivers freeze) when the graph has a river output, <see cref="CaveTarget" />, the cave biomes (<see cref="CaveBiomes.Names" />, a place inside such a cave) and
-        ///     <see cref="SeaCaveTarget" /> when the world has caves, and <see cref="PeakTarget" />; empty
-        ///     unless the density generator runs.
-        /// </summary>
-        public IReadOnlyList<string> LocateTargets{
-            get{
-                if (_isShuttingDown || _chunkScheduler?.Graph == null || !_chunkScheduler.WorldGen.Layout.HasBoxes) return Array.Empty<string>();
-                List<string> targets = new();
-                foreach (string name in _biomeNames)
-                    if (!string.IsNullOrEmpty(name))
-                        targets.Add(name);
-                if (_chunkScheduler.Graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 }){
-                    targets.Add(RiverTarget);
-                    if (_chunkScheduler.WorldGen.SurfaceRules.RiverIce >= 0) targets.Add(FrozenRiverTarget);
-                }
-                if (_chunkScheduler.WorldGen.Caves.Enabled){
-                    targets.Add(CaveTarget);
-                    if (_chunkScheduler.Graph.Output(GraphOutputs.CavePatch) != null) targets.AddRange(CaveBiomes.Names[1..]);
-                    targets.Add(SeaCaveTarget);
-                    if (_chunkScheduler.WorldGen.Caves is{ SeaCaves: true } and ({ SurfCaveChance: > 0f } or{ SeaHoleChance: > 0f })) targets.AddRange(SeaCaveFinder.Names);
-                }
-                if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
-                if (_chunkScheduler.WorldGen.Caves is{ Enabled: true, RiverChance: > 0f } && _chunkScheduler.Graph.Output(GraphOutputs.KarstGallery) != null) targets.Add(CaveRiverTarget);
-
-                if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
-                    targets.AddRange(GeologyNames.Provinces);
-                    targets.Add(FaultTarget);
-                }
-
-                FeatureConfig features = _chunkScheduler.WorldGen.Features;
-                for (int i = 0; i < features.Count; i++) targets.Add(features.Types[i].Name.ToString());
-                if (VolcanoType(features) >= 0){
-                    targets.Add(CinderConeTarget);
-                    targets.AddRange(VolcanoActivityTargets);
-                }
-                if (ShapeType(features, FeatureShape.Hotspot) >= 0) targets.AddRange(IslandAgeTargets);
-                if (ShapeType(features, FeatureShape.Highlight) >= 0) targets.AddRange(HighlightShapes.Names);
-
-                targets.Add(PeakTarget);
-                return targets;
-            }
-        }
+        /// <summary>What <see cref="TryLocate(string,Vector3,out Vector3Int,out string)" /> finds (<see cref="WorldLocator.Targets" />); empty unless the density generator runs.</summary>
+        public IReadOnlyList<string> LocateTargets =>
+            _isShuttingDown || _chunkScheduler == null
+                ? Array.Empty<string>()
+                : WorldLocator.Targets(_chunkScheduler.Graph, _chunkScheduler.WorldGen, _biomeNames);
 
         /// <summary>
         ///     The nearest column of a biome, of (frozen) river water or of a cave mouth, or the highest peak within <see cref="BiomeLocator.PeakRadius" />, from
@@ -652,178 +565,14 @@ namespace Engine.Scripts.World{
             return found;
         }
 
-        /// <summary>
-        ///     Up to <paramref name="count" /> places of <paramref name="target" /> as <see cref="TryLocate(string,Vector3,out Vector3Int,out string)" />
-        ///     finds the nearest one, into <paramref name="into" />: nearest first and at least
-        ///     <see cref="BiomeLocator.PlaceSeparation" /> apart for areas (biomes, rivers, cave mouths, provinces, faults);
-        ///     the nearest feature centres; the highest peaks that far apart.
-        /// </summary>
+        /// <summary>Up to <paramref name="count" /> places of <paramref name="target" /> round <paramref name="from" />, see <see cref="WorldLocator.TryLocate" />.</summary>
         public bool TryLocate(string target, Vector3 from, int count, List<Vector3Int> into, out string error){
-            count = Math.Max(1, count);
-            if (_isShuttingDown || _chunkScheduler?.Graph == null || !_chunkScheduler.WorldGen.Layout.HasBoxes){
-                error = "Only the density generator can locate places.";
+            if (_isShuttingDown || _chunkScheduler == null){
+                error = WorldLocator.NoGenerator;
                 return false;
             }
 
-            WorldGenConfig cfg = _chunkScheduler.WorldGen;
-            CompiledNoiseGraph graph = _chunkScheduler.Graph;
-            int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
-            List<LocatedColumn> places = new(count);
-            int feature = cfg.Features.TypeIndex(target);
-            int activity = -1, age = -1;
-            bool members = false;
-            if (feature < 0 && string.Equals(target, CinderConeTarget, StringComparison.OrdinalIgnoreCase)){
-                feature = VolcanoType(cfg.Features);
-                members = true;
-            }
-            else if (feature < 0 && (activity = Array.FindIndex(VolcanoActivityTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
-                feature = VolcanoType(cfg.Features);
-            else if (feature < 0 && (age = Array.FindIndex(IslandAgeTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
-                feature = ShapeType(cfg.Features, FeatureShape.Hotspot);
-            else if (feature < 0 && (age = Array.FindIndex(HighlightShapes.Names, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
-                feature = ShapeType(cfg.Features, FeatureShape.Highlight);
-
-            if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
-                if (count == 1){
-                    if (BiomeLocator.FindPeak(graph, cfg.Layout, cfg.Seed, start, out int2 peak, out int peakTop, cfg.WaterLevel))
-                        places.Add(new LocatedColumn(peak, peakTop, false));
-                }
-                else{
-                    BiomeLocator.FindPeaks(graph, cfg.Layout, cfg.Seed, start, count, places, cfg.WaterLevel);
-                }
-
-                if (places.Count == 0){
-                    error = "No peak found.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, RiverTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindRiver(graph, cfg.Layout, cfg.Seed, start, out _, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No river within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, FrozenRiverTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindFrozenRiver(graph, cfg.Layout, cfg.Seed, start, cfg.SurfaceRules, out _, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No frozen river within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!CaveLocator.Find(graph, cfg, start, false, count, places)){
-                    error = cfg.Caves.Enabled ? $"No cave mouth within {CaveLocator.RadiusFor(count)} blocks." : "This world has no caves.";
-                    return false;
-                }
-            }
-            else if (Array.FindIndex(CaveBiomes.Names, n => string.Equals(n, target, StringComparison.OrdinalIgnoreCase)) is > 0 and var caveBiome){
-                if (!CaveLocator.FindBiome(graph, cfg, start, (CaveBiome)caveBiome, count, places)){
-                    error = cfg.Caves.Enabled ? $"No {CaveBiomes.Names[caveBiome]} within {CaveLocator.MaxBiomeRadius} blocks." : "This world has no caves.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!SeaCavePath.Find(graph, cfg, start, count, places)){
-                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? $"No sea cave within {SeaCavePath.MaxFindRadius} blocks." : "This world has no sea caves.";
-                    return false;
-                }
-            }
-            else if (Array.FindIndex(SeaCaveFinder.Names, n => string.Equals(n, target, StringComparison.OrdinalIgnoreCase)) is >= 0 and var seaCave){
-                if (!SeaCaveFinder.Locate(graph, cfg, SeaCaveRules.Of(cfg.Caves, cfg.Seed, cfg.WaterLevel), (SeaCaveKind)seaCave, start, count, places)){
-                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? $"No {SeaCaveFinder.Names[seaCave].Replace('_', ' ')} within {SeaCaveFinder.MaxRadius} blocks." : "This world has no sea caves.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, CaveRiverTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!RiverStretchLocator.Find(graph, cfg, start, count, places)){
-                    error = cfg.Caves.Enabled ? $"No cave river within {RiverStretchLocator.MaxRadius} blocks." : "This world has no caves.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, CanyonTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!CanyonLocator.Find(graph, cfg, start, count, places)){
-                    error = cfg.Caves.Canyons ? $"No canyon within {CanyonLocator.MaxRadius} blocks." : "Canyons are off.";
-                    return false;
-                }
-            }
-            else if (string.Equals(target, FaultTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindFault(graph, cfg.Layout, cfg.Seed, start, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No fault on land within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-            }
-            else if (feature >= 0){
-                List<Feature> found = new(count);
-                if (count == 1){
-                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, age, members, activity, age >= 0))
-                        found.Add(nearest);
-                }
-                else{
-                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, age, members, activity, age >= 0);
-                }
-
-                if (found.Count == 0){
-                    string what = members || activity >= 0 || age >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
-                    error = $"No {what} within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-
-                foreach (Feature f in found){
-                    byte shape = cfg.Features.Types[f.Type].Shape;
-                    // A cave highlight lies deep under the ground: arrive inside it, on its floor.
-                    if (shape == (byte)FeatureShape.Highlight){
-                        int3 stand = HighlightShapes.Stand(f);
-                        places.Add(new LocatedColumn(stand.xz, stand.y - 1, false));
-                        continue;
-                    }
-
-                    // A doline's centre is its shaft: arrive on the ground beside the bowl.
-                    int2 at = shape == (byte)FeatureShape.Doline ? f.Centre + new int2(f.ShapeRadius + 2, 0) : f.Centre;
-                    BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, at, out int top, out bool wet, cfg.WaterLevel);
-                    // A volcano's centre is its crater: arrive over the crest, not inside the unfeatured ground's cone.
-                    if (shape == (byte)FeatureShape.Volcano)
-                        top = Math.Max(top, (int)Math.Ceiling(f.IsMember ? top + f.Top : f.Top) + 1);
-                    // A plug's centre is its tower: arrive on top of it.
-                    else if (shape == (byte)FeatureShape.Plug && !float.IsNaN(f.Top))
-                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
-                    // An island's centre is its summit: arrive above it (above the water over a guyot).
-                    else if (IslandShapes.IsIsland(shape) && !float.IsNaN(f.Top))
-                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
-                    // A vent field lies on the deep sea's floor: arrive in the water over its back, not on the waves.
-                    else if (shape == (byte)FeatureShape.Vent){
-                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 6);
-                        wet = false;
-                    }
-
-                    places.Add(new LocatedColumn(at, top, wet));
-                }
-            }
-            else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(graph).IsCreated){
-                if (!BiomeLocator.FindProvince(graph, cfg.Layout, cfg.Seed, start, province, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No {GeologyNames.Provinces[(int)province]} land within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-            }
-            else{
-                int biome = Array.FindIndex(_biomeNames, n => string.Equals(n, target, StringComparison.OrdinalIgnoreCase));
-                if (biome < 0 || biome > byte.MaxValue){
-                    error = $"Unknown biome '{target}'.";
-                    return false;
-                }
-
-                if (!BiomeLocator.FindBiome(graph, cfg.Layout, cfg.Seed, start, (byte)biome, out _, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No {_biomeNames[biome]} within {BiomeLocator.MaxBiomeRadius} blocks.";
-                    return false;
-                }
-            }
-
-            foreach (LocatedColumn place in places){
-                int y = place.Top + 1;
-                if (place.Wet) y = Math.Max(y, cfg.WaterLevel + 1);
-                into.Add(new Vector3Int(place.At.x, Math.Clamp(y, 0, ChunkHeight - 1), place.At.y));
-            }
-
-            error = null;
-            return true;
+            return WorldLocator.TryLocate(_chunkScheduler.Graph, _chunkScheduler.WorldGen, _biomeNames, target, from, count, into, out error);
         }
 
         /// <summary>
@@ -850,8 +599,7 @@ namespace Engine.Scripts.World{
                     LoadedChunks = ChunkManager.ChunkCount(),
                     DataQueue = _scheduler.DataQueueCount,
                     LightQueue = _scheduler.LightQueueCount,
-                    MeshQueue = _scheduler.MeshQueueCount,
-                    BakeQueue = _scheduler.BakeQueueCount
+                    MeshQueue = _scheduler.MeshQueueCount
                 };
             }
         }
@@ -937,7 +685,7 @@ namespace Engine.Scripts.World{
             DisposeChunkManager();
         }
 
-        /// <summary>Unsubscribes from and disposes the pool (not its chunk objects).</summary>
+        /// <summary>Unsubscribes from and disposes the pool.</summary>
         private void DisposePool(){
             if (_chunkPool == null) return;
             _chunkPool.OnChunkEvicted -= HandleChunkEvicted;

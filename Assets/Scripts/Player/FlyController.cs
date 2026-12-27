@@ -6,6 +6,7 @@ namespace Player{
     ///     Simple free-fly character controller driven by the Unity Input System,
     ///     moving relative to a target camera orientation.
     /// </summary>
+    [RequireComponent(typeof(PlayerBody))]
     public class FlyController : MonoBehaviour{
         /// <summary>
         ///     Base movement speed in units per second.
@@ -18,7 +19,7 @@ namespace Player{
         [Range(1f, 200f)] public float spectatorSpeed = 40f;
 
         [SerializeField] private Camera targetCamera;
-        private CharacterController _controller;
+        private PlayerBody _body;
         private bool _crouchInput;
 
         private bool _jumpInput;
@@ -28,8 +29,8 @@ namespace Player{
         private float _verticalInput; // for up/down movement
 
         /// <summary>
-        ///     Moves the transform directly instead of through the CharacterController, so the player passes through
-        ///     blocks (spectator mode). The CharacterController must be disabled meanwhile, or it overwrites the move.
+        ///     Moves the transform directly instead of the <see cref="PlayerBody" />, so the player passes through blocks
+        ///     (spectator mode).
         /// </summary>
         public bool PassThrough{ get; set; }
 
@@ -56,7 +57,7 @@ namespace Player{
             float speed = (PassThrough ? spectatorSpeed : moveSpeed) * speedModifier;
             Vector3 delta = moveDirection.normalized * (speed * Time.deltaTime);
             if (PassThrough) transform.position += delta;
-            else _controller.Move(delta);
+            else _body.Fly(delta);
         }
 
         private InputAction _sprintAction, _jumpAction, _crouchAction;
@@ -75,7 +76,7 @@ namespace Player{
         }
 
         private void OnEnable(){
-            _controller = GetComponent<CharacterController>();
+            _body = GetComponent<PlayerBody>();
         }
 
         private void OnSprintCanceled(InputAction.CallbackContext context){

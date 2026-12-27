@@ -14,7 +14,7 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     Smoke test (scene loads, terrain around the focus becomes collidable, no errors) and the allocation
+    ///     Smoke test (scene loads, terrain around the focus is built, no errors) and the allocation
     ///     rule: the per-frame engine step allocates no managed memory during flight.
     /// </summary>
     public class AllocationTests{
@@ -34,18 +34,18 @@ namespace Engine.Tests.PlayMode{
             yield return PipelineThroughputTests.FreshSceneAfterFlight();
         }
 
-        private static bool FocusColumnCollidable(VoxelWorld world){
+        private static bool FocusColumnBuilt(VoxelWorld world){
             int3 focus = world.Focus.Pos;
             for (int y = 0; y < PartitionsPerChunk; y++)
-                if (world.IsCollidable(new int3(focus.x, y, focus.z))) return true;
+                if (world.IsBuilt(new int3(focus.x, y, focus.z))) return true;
             return false;
         }
 
         internal static IEnumerator WaitForFocusColumn(VoxelWorld world, float timeoutSeconds, bool failOnTimeout){
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
-            while (!FocusColumnCollidable(world)){
+            while (!FocusColumnBuilt(world)){
                 if (Time.realtimeSinceStartup > deadline){
-                    if (failOnTimeout) Assert.Fail($"no collidable partition around the focus after {timeoutSeconds}s");
+                    if (failOnTimeout) Assert.Fail($"no built partition around the focus after {timeoutSeconds}s");
                     yield break;
                 }
 
@@ -79,14 +79,10 @@ namespace Engine.Tests.PlayMode{
         }
 
         internal static IEnumerator WaitForSteadyState(VoxelEngineScheduler scheduler, float timeoutSeconds){
-            // Measure the steady state: the world around the focus is generated, meshed and collided, so every
+            // Measure the steady state: the world around the focus is generated and meshed, so every
             // handler sleeps once. One-time warm-up work (first job schedules, render buffer growth) is over.
-            DataJobStateHandler data = PlayModeFixtures.GetPrivateField<DataJobStateHandler>(scheduler, "_dataJobHandler");
-            MeshJobStateHandler mesh = PlayModeFixtures.GetPrivateField<MeshJobStateHandler>(scheduler, "_meshJobHandler");
-            ColliderJobStateHandler collider =
-                PlayModeFixtures.GetPrivateField<ColliderJobStateHandler>(scheduler, "_colliderJobHandler");
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
-            while (!(data.Sleeping && mesh.Sleeping && collider.Sleeping)){
+            while (!scheduler.Idle){
                 if (Time.realtimeSinceStartup > deadline)
                     Assert.Fail($"the scheduler did not reach a steady state within {timeoutSeconds}s");
                 yield return null;

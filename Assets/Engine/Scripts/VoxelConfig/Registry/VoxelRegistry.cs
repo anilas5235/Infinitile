@@ -7,6 +7,7 @@ using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
+using Engine.Scripts.World.Collision;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
@@ -45,11 +46,15 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         // keeps them when they make a real shape
         private readonly Dictionary<ushort, List<(float3 min, float3 max)>> _elementBoxes = new();
 
+        /// <summary>The box of its own that stops the player, turned like the id (<see cref="Voxel.bodyFrom" />).</summary>
+        private readonly Dictionary<ushort, CollisionBox> _bodyBoxes = new();
+
         /// <summary>The ids whose model is targeted only up to its block's top (<see cref="VoxelModel.PickInBlock" />).</summary>
         private readonly HashSet<ushort> _pickInBlock = new();
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
+        private CollisionShapes _collisionShapes;
         private VoxelVariantTable _variantTable;
 
         public GraphicsBuffer VoxelRenderDefBuffer{ get; private set; }
@@ -216,6 +221,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             if (quads == null) quads = BakeModel(so, so.model, out model);
             if (model is{ PickInBlock: true }) _pickInBlock.Add(def.Id);
             RecordElementBoxes(def.Id, model, rotation);
+            if (so.HasBodyBox) _bodyBoxes[def.Id] = Turned((float3)so.bodyFrom / 16f, (float3)so.bodyTo / 16f, rotation);
             List<(QuadDef quad, ushort tex)>[] pairs = new List<(QuadDef, ushort)>[(int)QuadDrawCondition.Right + 1];
             foreach (QuadDrawCondition condition in RegistrationOrder)
             foreach (BakedQuad baked in quads){
@@ -255,15 +261,21 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             for (int e = 0; e < model.Elements.Count; e++)
                 if (model.TryGetElementBounds(e, out _, out _) && !model.IsAxisAlignedBox(e)) return;
             List<(float3 min, float3 max)> boxes = new(model.Elements.Count);
-            float3x3 r = rotation;
-            float3 centre = new(0.5f);
             for (int e = 0; e < model.Elements.Count; e++){
                 if (!model.TryGetElementBounds(e, out float3 min, out float3 max)) continue;
-                float3 a = math.mul(r, min - centre) + centre, b = math.mul(r, max - centre) + centre;
-                boxes.Add((math.min(a, b), math.max(a, b)));
+                CollisionBox turned = Turned(min, max, rotation);
+                boxes.Add((turned.Min, turned.Max));
             }
 
             _elementBoxes[id] = boxes;
+        }
+
+        /// <summary>A box in blocks turned by right angles about the voxel centre.</summary>
+        private static CollisionBox Turned(float3 min, float3 max, int3x3 rotation){
+            float3x3 r = rotation;
+            float3 centre = new(0.5f);
+            float3 a = math.mul(r, min - centre) + centre, b = math.mul(r, max - centre) + centre;
+            return new CollisionBox(math.min(a, b), math.max(a, b));
         }
 
         private static readonly QuadDrawCondition[] RegistrationOrder = {
@@ -369,6 +381,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 else{
                     if (_elementBoxes.TryGetValue(dry, out List<(float3 min, float3 max)> dryBoxes)) _elementBoxes[id] = dryBoxes;
                     if (_pickInBlock.Contains(dry)) _pickInBlock.Add(id);
+                    if (_bodyBoxes.TryGetValue(dry, out CollisionBox dryBody)) _bodyBoxes[id] = dryBody;
                 }
 
                 _voxelRenderDefRegistry.Register(id, def);
@@ -535,6 +548,10 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             PrepareArrays();
             PrepareRenderData();
             PrepareTargets();
+            PrepareCollision();
+            _elementBoxes.Clear();
+            _pickInBlock.Clear();
+            _bodyBoxes.Clear();
             PrepareGeneratiionData();
             Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count, _plantAssets);
         }
@@ -632,8 +649,48 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             }
 
             _targetShapes = new VoxelTargetShapes(targets, boxes.ToArray());
-            _elementBoxes.Clear();
-            _pickInBlock.Clear();
+        }
+
+        /// <summary>What stops a body in every voxel id, see <see cref="VoxelBoxMover" />.</summary>
+        public CollisionShapes CollisionShapes => _collisionShapes;
+
+        private void PrepareCollision(){
+            int count = _voxelRenderDefRegistry.Count;
+            CollisionBox[] full = { CollisionBox.Full };
+            List<IReadOnlyList<CollisionBox>> shapes = new(count);
+            for (int i = 0; i < count; i++)
+                shapes.Add(_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) ? CollisionBoxesOf(def) : full);
+            _collisionShapes.Dispose();
+            _collisionShapes = new CollisionShapes(shapes, Allocator.Domain);
+        }
+
+        /// <summary>
+        ///     The boxes that stop a body in a voxel; null for none. A box of its own (<see cref="Voxel.bodyFrom" />) goes
+        ///     first, then voxels without collision have none. A shape that stands on the floor is a box up to its height, stairs are
+        ///     their two parts, a solid voxel that is one box elsewhere in the cell (an upper slab) is that box, and
+        ///     everything else is a whole block.
+        /// </summary>
+        private IReadOnlyList<CollisionBox> CollisionBoxesOf(Voxel.VoxelDef def){
+            if (def.IsAir || def.Liquid) return null;
+            if (_bodyBoxes.TryGetValue(def.Id, out CollisionBox body)) return new[]{ body };
+            if (!def.Collision) return null;
+            if (def.FloorHeight is > 0 and < 16)
+                return new[]{ new CollisionBox(float3.zero, new float3(1f, def.FloorHeight / 16f, 1f)) };
+            int parts = _targetShapes.BoxCount(def.Id);
+            if (parts > 1){
+                CollisionBox[] boxes = new CollisionBox[parts];
+                for (int b = 0; b < parts; b++){
+                    _targetShapes.GetBox(def.Id, b, out float3 min, out float3 max);
+                    boxes[b] = new CollisionBox(min, max);
+                }
+
+                return boxes;
+            }
+
+            if (def.MeshLayer == MeshLayer.Solid && !def.RandomRotation &&
+                _elementBoxes.TryGetValue(def.Id, out List<(float3 min, float3 max)> element) && element.Count == 1)
+                return new[]{ new CollisionBox(element[0].min, element[0].max) };
+            return new[]{ CollisionBox.Full };
         }
 
         private void AddBounds(uint2 range, int sets, QuadDef[] quads, ref float3 min, ref float3 max){
@@ -975,6 +1032,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             if (_voxelEngineRenderGenData.VoxelRenderDefs.IsCreated)
                 _voxelEngineRenderGenData.VoxelRenderDefs.Dispose();
             _lightTable.Dispose();
+            _collisionShapes.Dispose();
             _variantTable.Dispose();
             _viewTable.Dispose();
             VoxelRenderDefBuffer?.Dispose();

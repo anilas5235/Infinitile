@@ -91,7 +91,7 @@ namespace Engine.Tests.Performance{
                             handler.BuildPoints(request, store);
                             AsyncGPUReadback.WaitAllRequests();
                             Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
-                            points += counts[0] + counts[1] + counts[2];
+                            points += counts.Sum();
                         }
 
                     watch.Stop();
@@ -109,7 +109,7 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void VoxelRegistry_LoadShipped_Ms(){
-            SampleGroup group = new("VoxelRegistry load ms", SampleUnit.Millisecond);
+            SampleGroup group = new("VoxelRegistry load with plants ms", SampleUnit.Millisecond);
             for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                 Stopwatch watch = Stopwatch.StartNew();
                 VoxelRegistry registry = LoadShipped();
@@ -119,19 +119,7 @@ namespace Engine.Tests.Performance{
             }
         }
 
-        internal static VoxelRegistry LoadShipped(){
-            VoxelDataPackage[] packages = Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages");
-            Assert.IsNotEmpty(packages, "no VoxelDataPackage in Resources/VoxelDataPackages");
-            Texture2D texError = Resources.Load<Texture2D>("Artwork/TexError");
-            Texture2D texErrorT = Resources.Load<Texture2D>("Artwork/TexErrorT");
-            VoxelRegistry registry = new();
-            registry.Initialize(texError, texErrorT, texErrorT);
-            foreach (VoxelDataPackage package in packages)
-            foreach (Voxel voxel in package.voxel.Where(v => v))
-                registry.Register(package.packagePrefix, voxel);
-            registry.FinalizeRegistry();
-            return registry;
-        }
+        internal static VoxelRegistry LoadShipped() => Engine.Editor.Performance.PerfWorld.LoadRegistry();
 
         /// <summary>Every id that draws something: base voxels, turned variants and in-liquid forms.</summary>
         private static ushort[] AllDrawn(VoxelRegistry registry){

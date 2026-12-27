@@ -3,6 +3,7 @@
     "rootNamespace": "Engine.Tests.EditMode",
     "references": [
         "Engine.Runtime",
+        "Engine.Tests.Shared",
         "Engine.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",

@@ -33,7 +33,7 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(PlayModeFixtures.BaselineDrawDistance, original);
             Assert.AreNotEqual(Smaller, original);
 
-            // The player must not fall while the colliders under it are gone. The focus is the player's camera, so
+            // The player must stay where it is while the world under it is gone. The focus is the player's camera, so
             // the scripts of the whole player object are paused, not only the camera's.
             Transform focus = PlayModeFixtures.GetPrivateField<Transform>(world, "focus");
             Transform player = focus.root;
@@ -93,21 +93,20 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     The real player during a draw-distance change, shrinking and growing: frozen exactly where it stood (no
-        ///     gravity, no physics move) while the world is rebuilt, released once the ground has its collider, and
+        ///     gravity, no move) while the world is rebuilt, released once the ground is built, and
         ///     then standing on the ground where it was, not sinking or falling through.
         /// </summary>
         [Category(PlayModeTestTiers.Window)]
         [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         [Timeout(300000)]
-        public IEnumerator ChangeDrawDistance_FreezesThePlayer_UntilTheGroundHasItsCollider(){
+        public IEnumerator ChangeDrawDistance_FreezesThePlayer_UntilTheGroundIsBuilt(){
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             int original = world.DrawDistance;
             Transform player = PlayModeFixtures.GetPrivateField<Transform>(world, "focus").root;
-            CharacterController body = player.GetComponent<CharacterController>();
+            PlayerBodyView body = new(player);
             Component manager = player.GetComponent("PlayerManager"); // game assembly: found by name
-            Assert.IsNotNull(body, "player CharacterController");
             Assert.IsNotNull(manager, "PlayerManager on the player");
 
             yield return WaitUntilBuilt(world, renderer);
@@ -122,13 +121,13 @@ namespace Engine.Tests.PlayMode{
                     float deadline = Time.realtimeSinceStartup + LoadTimeout;
                     while (Holding(manager)){
                         Assert.Less(Vector3.Distance(stood, player.position), 1e-4f, $"frozen in place ({distance})");
-                        Assert.IsFalse(body.enabled, "no physics move while frozen");
+                        Assert.IsFalse(body.Solid, "no move while frozen");
                         if (Time.realtimeSinceStartup > deadline) Assert.Fail($"the player was not released ({distance})");
                         heldFrames++;
                         yield return null;
                     }
 
-                    Assert.Greater(heldFrames, 0, "held until the colliders are back");
+                    Assert.Greater(heldFrames, 0, "held until the ground is back");
                     Assert.AreEqual(stood.y, player.position.y, 0.05f, $"released where it stood ({distance})");
 
                     float until = Time.realtimeSinceStartup + 1.5f;
@@ -137,7 +136,7 @@ namespace Engine.Tests.PlayMode{
                         yield return null;
                     }
 
-                    Assert.IsTrue(body.enabled && body.isGrounded, $"stands on the ground afterwards ({distance})");
+                    Assert.IsTrue(body.Solid && body.Grounded, $"stands on the ground afterwards ({distance})");
                     Assert.AreEqual(stood.y, player.position.y, 0.05f, $"on the ground where it stood ({distance})");
                     yield return WaitUntilBuilt(world, renderer);
                 }
@@ -152,14 +151,14 @@ namespace Engine.Tests.PlayMode{
             return PlayModeFixtures.GetPrivateField<bool>(manager, "_holding");
         }
 
-        /// <summary>Waits until the player has landed: walking with its collider on, grounded and still for 0.5 s.</summary>
-        private static IEnumerator WaitUntilStanding(Transform player, CharacterController body){
+        /// <summary>Waits until the player has landed: walking, grounded and still for 0.5 s.</summary>
+        private static IEnumerator WaitUntilStanding(Transform player, PlayerBodyView body){
             float deadline = Time.realtimeSinceStartup + LoadTimeout;
             float stillSince = Time.realtimeSinceStartup;
             Vector3 last = player.position;
             while (true){
                 if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player did not land");
-                bool still = body.enabled && body.isGrounded && Vector3.Distance(last, player.position) < 1e-3f;
+                bool still = body.Solid && body.Grounded && Vector3.Distance(last, player.position) < 1e-3f;
                 if (!still) stillSince = Time.realtimeSinceStartup;
                 else if (Time.realtimeSinceStartup - stillSince > 0.5f) yield break;
                 last = player.position;
