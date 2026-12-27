@@ -22,6 +22,7 @@ from collections import Counter
 
 LOOP = "loop "
 FEW = 10
+SHIFTS = 8  # how many rows away a better fit of the timings is looked for
 TIMINGS = ("cpu_ms", "main_ms", "main_wait_ms", "render_ms", "gpu_ms")
 
 
@@ -60,12 +61,15 @@ def timings_line(col, rows):
     text = f"frame timings: CPU in {cpu}, GPU in {gpu} of {len(rows)} frames"
     if len(rows) < 100:  # too few to tell; the last frames of a run miss theirs
         return text
+    if cpu == gpu == 0:
+        return "no frame timings: the player was built without them, or none found its row; the run's report says which"
     if min(cpu, gpu) < len(rows) / 2:
         return "WARNING: only " + text + "; do not judge the waits from them"
-    fits = {shift: timing_fit(rows, col["ms"], col["cpu_ms"], shift) for shift in (0, -1, 1, -2, 2)}
+    fits = {shift: timing_fit(rows, col["ms"], col["cpu_ms"], shift)
+            for shift in sorted(range(-SHIFTS, SHIFTS + 1), key=abs)}
     best = min(fits, key=fits.get)
     text += f"; cpu_ms is {fits[0]:.3f} ms from ms (median)"
-    if best and fits[best] < 0.8 * fits[0]:
+    if fits[best] < 0.8 * fits[0] and fits[0] - fits[best] > 0.05:  # steady frames fit every row alike
         return f"WARNING: {text}, but only {fits[best]:.3f} from the row {best:+d}: the timings sit in the wrong rows"
     return text
 

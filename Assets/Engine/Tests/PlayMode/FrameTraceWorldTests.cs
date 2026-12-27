@@ -85,25 +85,25 @@ namespace Engine.Tests.PlayMode{
             File.Delete(path);
             Assert.AreEqual(trace.Frames + 1, rows.Length);
             Assert.IsTrue(rows.All(r => r.Length == rows[0].Length), "every row has every column");
-            // the Editor may take no timings at all; where it does, they stand in the right rows
+            // the Editor takes timings (without a window none of the GPU); they stand in the right rows
             (string timings, bool _) = FrameTrace.DescribeTimings(trace.TakesTimings, trace.Frames, trace.TimedRows.cpu, trace.TimedRows.gpu);
             Debug.Log($"trace: {timings}, {trace.TimingsTaken} taken");
-            if (trace.TimingsTaken > trace.Frames / 2){
-                Assert.Greater(trace.TimedRows.cpu, trace.Frames / 2, "the timings found their rows");
-                int cpu = Array.IndexOf(rows[0], "cpu_ms"), time = Array.IndexOf(rows[0], "ms");
-                float Off(int shift){
-                    List<float> off = new();
-                    for (int r = 3; r < rows.Length - 2; r++)
-                        if (rows[r][cpu].Length > 0)
-                            off.Add(Mathf.Abs(float.Parse(rows[r][cpu], CultureInfo.InvariantCulture) -
-                                              float.Parse(rows[r + shift][time], CultureInfo.InvariantCulture)));
-                    off.Sort();
-                    return off[off.Count / 2];
-                }
-
-                Debug.Log($"trace: cpu_ms is {Off(0):0.000} ms from its row's ms, {Off(-1):0.000} from the row before, {Off(1):0.000} from the next");
-                Assert.Less(Off(0), Mathf.Min(Off(-1), Off(1)));
+            Assert.IsTrue(trace.TakesTimings);
+            Assert.Greater(trace.TimingsTaken, trace.Frames / 2, "Unity handed out timings");
+            Assert.Greater(trace.TimedRows.cpu, trace.Frames / 2, "the timings found their rows");
+            int cpu = Array.IndexOf(rows[0], "cpu_ms"), time = Array.IndexOf(rows[0], "ms");
+            float Off(int shift){
+                List<float> off = new();
+                for (int r = 3; r < rows.Length - 2; r++)
+                    if (rows[r][cpu].Length > 0)
+                        off.Add(Mathf.Abs(float.Parse(rows[r][cpu], CultureInfo.InvariantCulture) -
+                                          float.Parse(rows[r + shift][time], CultureInfo.InvariantCulture)));
+                off.Sort();
+                return off[off.Count / 2];
             }
+
+            Debug.Log($"trace: cpu_ms is {Off(0):0.000} ms from its row's ms, {Off(-1):0.000} from the row before, {Off(1):0.000} from the next");
+            Assert.Less(Off(0), Mathf.Min(Off(-1), Off(1)));
 
             float Sum(string column){
                 int c = Array.IndexOf(rows[0], column);

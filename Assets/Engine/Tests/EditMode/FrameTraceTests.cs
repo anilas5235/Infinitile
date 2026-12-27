@@ -117,7 +117,15 @@ namespace Engine.Tests.EditMode{
             long first = FrameTrace.SystemClockAhead();
             System.Threading.Thread.Sleep(50);
             long second = FrameTrace.SystemClockAhead();
-            Assert.That(second, Is.EqualTo(first).Within(System.Diagnostics.Stopwatch.Frequency / 10000), "within 0.1 ms");
+            long tenthMs = System.Diagnostics.Stopwatch.Frequency / 10000;
+            Assert.That(second, Is.EqualTo(first).Within(tenthMs));
+#if UNITY_EDITOR_WIN
+            // the closest of some tries, as the thread may lose its core between the two reads
+            long off = long.MaxValue;
+            for (int i = 0; i < 16; i++)
+                off = Math.Min(off, Math.Abs(System.Diagnostics.Stopwatch.GetTimestamp() + second - FrameTrace.SystemClock()));
+            Assert.Less(off, tenthMs, "Stopwatch and the difference give the system's clock");
+#endif
         }
 
         [Test]

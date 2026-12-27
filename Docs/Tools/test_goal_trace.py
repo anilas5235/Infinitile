@@ -6,6 +6,7 @@ import contextlib
 import csv
 import io
 import os
+import random
 import re
 import sys
 import tempfile
@@ -112,17 +113,31 @@ class GoalTraceTest(unittest.TestCase):
         slow = {i: 5 + (i * 7 % 11) for i in range(1000)}
         rows = frames("flight 20", 1000, slow)
         for i, row in enumerate(rows):
-            row[HEAD.index("cpu_ms")] = slow[max(i - 1, 0)]
             row[HEAD.index("gpu_ms")] = 4
-        self.assertIn("0.000 from the row -1: the timings sit in the wrong rows", run(rows))
+        for shift in (1, 5):
+            for i, row in enumerate(rows):
+                row[HEAD.index("cpu_ms")] = slow[max(i - shift, 0)]
+            self.assertIn(f"0.000 from the row -{shift}: the timings sit in the wrong rows", run(rows))
         for i, row in enumerate(rows):
             row[HEAD.index("cpu_ms")] = slow[i] - 0.1
         self.assertNotIn("WARNING", run(rows))
 
+    def test_steady_frames_are_no_warning(self):
+        noise = random.Random(1)
+        rows = frames("flight 20", 100, {})
+        for _ in range(100):
+            for row in rows:
+                row[HEAD.index("ms")] = 16.67 + noise.uniform(-.02, .02)
+                row[HEAD.index("cpu_ms")] = 16.67 + noise.uniform(-.02, .02)
+                row[HEAD.index("gpu_ms")] = 4
+            col = {name: i for i, name in enumerate(HEAD)}
+            self.assertNotIn("WARNING", goal_trace.timings_line(col, rows))
+
     def test_a_build_without_timings(self):
         text = run(frames("flight 20", 1000, {i: 20.0 for i in range(100, 130)}, timed=False))
         self.assertNotIn("GPU time over", text)
-        self.assertIn("WARNING: only frame timings: CPU in 0, GPU in 0 of 1000", text)
+        self.assertIn("no frame timings: the player was built without them", text)
+        self.assertNotIn("WARNING", text)
         self.assertNotIn("| cpu_ms", text)
 
 

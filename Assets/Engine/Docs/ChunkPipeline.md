@@ -242,7 +242,7 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   system's clock, while Mono's `Stopwatch` starts at 0 with the program, so the difference of the two clocks is measured and
   added (`SystemClockAhead`). The result says how many rows have a CPU and a GPU time and warns below half.
   `python Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
-  missing or fit another row better.
+  missing or fit a row up to eight away better.
 
 #### Goal run on another machine
 

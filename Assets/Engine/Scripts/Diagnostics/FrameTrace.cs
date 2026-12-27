@@ -316,19 +316,29 @@ namespace Engine.Scripts.Diagnostics{
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         [DllImport("kernel32.dll")]
         private static extern bool QueryPerformanceCounter(out long count);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool QueryPerformanceFrequency(out long perSecond);
+
+        /// <summary>The system's clock in <see cref="Stopwatch" />'s ticks, or -1.</summary>
+        internal static long SystemClock(){
+            if (!QueryPerformanceFrequency(out long perSecond) || perSecond <= 0 || !QueryPerformanceCounter(out long count)) return -1;
+            return perSecond == Stopwatch.Frequency ? count : (long)(count * (Stopwatch.Frequency / (double)perSecond));
+        }
 #endif
 
         /// <summary>
-        ///     How many ticks the system's clock, with which Unity stamps a frame, is ahead of <see cref="Stopwatch" />.
-        ///     On Windows Mono's Stopwatch runs as fast but starts at 0 with the program; the system's clock starts with
-        ///     the machine. Elsewhere both are taken as the same clock.
+        ///     How many of its own ticks <see cref="Stopwatch" /> is behind the system's clock, with which Unity stamps a
+        ///     frame. On Windows Mono's Stopwatch starts at 0 with the program and the system's clock with the machine.
+        ///     Elsewhere both are taken as the same clock.
         /// </summary>
         internal static long SystemClockAhead(){
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             long ahead = 0, shortest = long.MaxValue;
             for (int i = 0; i < 16; i++){ // the closest pair of reads: the thread may lose its core between two
                 long before = Stopwatch.GetTimestamp();
-                if (!QueryPerformanceCounter(out long system)) return 0;
+                long system = SystemClock();
+                if (system < 0) return 0;
                 long after = Stopwatch.GetTimestamp();
                 if (after - before >= shortest) continue;
                 shortest = after - before;
