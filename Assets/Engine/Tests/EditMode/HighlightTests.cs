@@ -390,7 +390,7 @@ namespace Engine.Tests.EditMode{
         private static bool WayIn(in HighlightShapes.Space space, Block b){
             Queue<int3> queue = new();
             bool[] seen = new bool[b.Voxels.Length];
-            // Marks the voxel, so that the shape is asked once about each.
+            // Marks the voxel, so that the search below asks the shape about each only once.
             bool FreeAndNew(int3 p){
                 if (!b.Has(p) || p.y + 1 >= b.Lo.y + b.Rows) return false;
                 int i = b.Index(p);

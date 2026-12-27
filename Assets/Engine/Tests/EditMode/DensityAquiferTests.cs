@@ -390,7 +390,7 @@ namespace Engine.Tests.EditMode{
                 return s;
             }
 
-            /// <summary><see cref="Substance" /> for a caller that asks for each voxel once: nothing is remembered.</summary>
+            /// <summary><see cref="Substance" /> for a caller that asks for each voxel once: its result is not remembered.</summary>
             public byte SubstanceOnce(int x, int y, int z){
                 int3 p = new(x, y, z);
                 int x0 = 4 * FloorDiv(x, 4), z0 = 4 * FloorDiv(z, 4), y0 = 8 * (y / 8);
