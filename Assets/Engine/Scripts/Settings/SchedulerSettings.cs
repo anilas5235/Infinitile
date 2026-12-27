@@ -57,6 +57,18 @@ namespace Engine.Scripts.Settings{
         public int lightBatchSize = 8;
 
         /// <summary>
+        ///     Processor threads kept free of jobs while the world runs, for the main thread's rendering, the render
+        ///     thread and the graphics driver; at most a quarter of the workers (<c>JobWorkers.CountFor</c>). 0 lets jobs
+        ///     use every worker. Read once when the world starts.
+        ///     2 is the owner's pick from a measurement on 16 threads (goal run, draw distance 12): while a data and a
+        ///     light batch run together, 3 to 5 % of the frames waited over 1 ms inside the rendering instead of 14 to
+        ///     15 %, and the world was built as fast.
+        /// </summary>
+        [Tooltip("Processor threads kept free of world jobs, so that rendering does not wait; at most a quarter of the workers")]
+        [Min(0)]
+        public int freeWorkerThreads = 2;
+
+        /// <summary>
         ///     Draw distance <see cref="meshingBatchSize" /> and <see cref="partitionBuildBatchSize" /> are given
         ///     for. At another draw distance both are scaled with the side of the draw window (2 x distance + 1):
         ///     flying across a chunk border exposes one row of the window, so that is the work the mesh stage has
