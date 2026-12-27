@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using Engine.Scripts.Diagnostics;
 using UnityEngine;
 
 namespace Engine.Editor.Performance{
@@ -28,9 +29,13 @@ namespace Engine.Editor.Performance{
         /// <summary>What a pinned list's chunks no longer hold; empty for chunks the sampler found.</summary>
         public string[] lost;
 
-        /// <summary>Where a player looks at the row's place: a free block over its ground.</summary>
+        /// <summary>The place the finder gave, or the ground in the middle of the first chunk.</summary>
         public Vector3Int place;
 
+        /// <summary>The player's eye at the row's place, and the flight over a biome (<see cref="PerfPlaces" />); only for a row the player can see.</summary>
+        public Vector3 eye;
+
+        public PerfTourFlight flight;
         public bool underground, visible;
 
         public long Count(string fact) => content.FirstOrDefault(c => c.name == fact).count;
