@@ -5,9 +5,10 @@ namespace Player{
     /// <summary>
     ///     Manages switching between walking, flying and spectator controllers based on input
     ///     and current grounded state. The cycle-mode action (G) steps through walking, flying and spectator;
-    ///     spectator flies through blocks with the CharacterController off. The mode survives the player being disabled, e.g. while
+    ///     spectator flies through blocks without a solid <see cref="PlayerBody" />. The mode survives the player being disabled, e.g. while
     ///     <see cref="PlayerManager.HoldUntilGrounded" /> waits for the ground.
     /// </summary>
+    [RequireComponent(typeof(PlayerBody))]
     public class PlayerControllerManager : MonoBehaviour{
         public enum MovementMode{
             None,
@@ -31,7 +32,7 @@ namespace Player{
         /// </summary>
         [SerializeField] private WalkingController walkingController;
 
-        private CharacterController _characterController;
+        private PlayerBody _body;
         private bool _crouchPressed;
         private InputAction _jumpInput;
         private MovementMode _resumeMode = MovementMode.Walking;
@@ -45,7 +46,7 @@ namespace Player{
         public MovementMode RequestedMode => isActiveAndEnabled ? Mode : _resumeMode;
 
         private void Update(){
-            if (Mode == MovementMode.Flying && _crouchPressed && _characterController.isGrounded)
+            if (Mode == MovementMode.Flying && _crouchPressed && _body.Grounded)
                 SwitchMovementMode(MovementMode.Walking);
         }
 
@@ -61,7 +62,7 @@ namespace Player{
         }
 
         private void OnEnable(){
-            _characterController = GetComponent<CharacterController>();
+            _body = GetComponent<PlayerBody>();
             SwitchMovementMode(_resumeMode, true);
         }
 
@@ -121,7 +122,7 @@ namespace Player{
             if (Mode == newMode && !force) return;
             Mode = newMode;
 
-            _characterController.enabled = Mode is MovementMode.Walking or MovementMode.Flying;
+            _body.Solid = Mode is MovementMode.Walking or MovementMode.Flying;
             if (lookController) lookController.enabled = Mode != MovementMode.None;
             if (flyController){
                 flyController.PassThrough = Mode == MovementMode.Spectator;
