@@ -1681,7 +1681,8 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   A voxel that is not solid takes its collision box from `Voxel.collisionHeight` (texels, 0 = a full block; DEC-753,
   2026-12-12): the registry writes it into `VoxelDef.FloorHeight`, which the shader reads only for solid blocks. The
   lily pad collides on a box 1 texel high, so the player stands on it.
-- **Step offset 0.55** (DEC-692, the player's CharacterController in `SampleScene`). The player walks up a slab and up
+- **Step offset 0.55** (DEC-692, the player's CharacterController in `SampleScene`; the box of `PlayerMovement.md` steps
+  as high, from the ground only). The player walks up a slab and up
   to four snow layers without jumping.
 - **Voxel ray** (DEC-690, `VoxelRaycast`, `VoxelRegistry.TargetOf`). Breaking, placing, picking and the looked-at panel
   walk the grid cells along the camera ray (a DDA, reach 5 m) and test the ray against each voxel's target box: the
@@ -1691,7 +1692,8 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   box. A box the ray starts inside is not hit. The physics colliders are no longer used for targeting.
 - **Placing** (`VoxelPlacement.PlaceCell`). A click on a voxel without collision (grass, a flower, a coral) places into
   its cell; a layer clicked from above with the same layered voxel stacks in its cell; any other click places in
-  front of the hit face. The check that keeps a block out of the player tests every collider but the chunks'. A cell
+  front of the hit face. With the box the check that keeps a block out of the player asks the mover (`VoxelBoxMover.CanPlace`,
+  `PlayerMovement.md`); with the capsule it tests every collider but the chunks'. A cell
   that holds a voxel with collision is never replaced unless the placed voxel stacks onto it
   (`VoxelPlacement.CanReplace`): the top of a snow layer seen at a slant can name a cell the ray never crossed.
 - **Selection outline** (DEC-693, `VoxelEditor`, `TargetOutline.shader`). The hit box gets a thin dark frame: a

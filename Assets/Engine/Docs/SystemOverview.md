@@ -46,6 +46,7 @@ Typical entry points:
 - `VoxelWorld`
 - `ChunkManager`
 - `ChunkPool`
+- `World/Collision` — the player's mover on the voxel data (`VoxelBoxMover`, `BodyWalk`; see `PlayerMovement.md`)
 
 ### `Jobs`
 Async and scheduled work for generation, lighting, meshing, and collider baking.
