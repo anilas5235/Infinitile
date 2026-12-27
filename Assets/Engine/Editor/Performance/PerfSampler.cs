@@ -153,7 +153,9 @@ namespace Engine.Editor.Performance{
 
         /// <summary>Facts of fixed or pinned chunks, and how the row's content stands in them.</summary>
         public PerfSample Pinned(PerfRow row, PerfSample pin){
-            return Make(row, pin.chunks.Select(c => new Candidate{ Chunk = new int2(c.x, c.z), Place = pin.place }).ToList());
+            PerfSample sample = Make(row, pin.chunks.Select(c => new Candidate{ Chunk = new int2(c.x, c.z), Place = pin.place }).ToList());
+            sample.pinned = true;
+            return sample;
         }
 
         private PerfSample Make(PerfRow row, List<Candidate> chosen){

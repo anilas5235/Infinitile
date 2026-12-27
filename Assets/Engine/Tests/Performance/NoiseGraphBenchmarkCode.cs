@@ -2,7 +2,6 @@
 //     Made by NoiseGraphCodeGenerator from the noise graph benchmark. Do not edit; regenerate it when the graph changes.
 // </auto-generated>
 
-using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Noise;
 using Unity.Jobs;
