@@ -9,7 +9,6 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker SchedulerData = new("Voxel.Scheduler.Data");
         internal static readonly StageMarker SchedulerLight = new("Voxel.Scheduler.Light");
         internal static readonly StageMarker SchedulerMesh = new("Voxel.Scheduler.Mesh");
-        internal static readonly StageMarker SchedulerCollider = new("Voxel.Scheduler.Collider");
 
         // Data generation (ChunkScheduler / ChunkJob)
         internal static readonly StageMarker DataGenSchedule = new("Voxel.DataGen.Schedule");
@@ -26,13 +25,11 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker LightComplete = new("Voxel.Light.Complete");
         internal static readonly StageMarker LightEdit = new("Voxel.Light.Edit");
 
-        // Collider mesh build (CMeshBuildScheduler / CMeshBuildJob)
-        internal static readonly StageMarker MeshBuildSchedule = new("Voxel.MeshBuild.Schedule");
-        internal static readonly StageMarker MeshBuildComplete = new("Voxel.MeshBuild.Complete");
-
-        // Collider bake (ColliderBakeScheduler / ColliderBuildJob)
-        internal static readonly StageMarker ColliderBakeSchedule = new("Voxel.ColliderBake.Schedule");
-        internal static readonly StageMarker ColliderBakeComplete = new("Voxel.ColliderBake.Complete");
+        // The three steps of the mesh stage's dispatch (MeshJobStateHandler, PartitionBuilder): taking partitions from
+        // the queue, claiming them in the pool, requesting their geometry from the renderer
+        internal static readonly StageMarker MeshBuildDequeue = new("Voxel.MeshBuild.Dequeue");
+        internal static readonly StageMarker MeshBuildClaim = new("Voxel.MeshBuild.Claim");
+        internal static readonly StageMarker MeshBuildRequest = new("Voxel.MeshBuild.Request");
 
         // GPU side (VoxelWorldRenderer and handlers)
         internal static readonly StageMarker GpuUploadChunk = new("Voxel.GpuUpload.ChunkData");
@@ -57,34 +54,15 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker FocusData = new("Voxel.Focus.Data");
         internal static readonly StageMarker FocusLight = new("Voxel.Focus.Light");
         internal static readonly StageMarker FocusMesh = new("Voxel.Focus.Mesh");
-        internal static readonly StageMarker FocusCollider = new("Voxel.Focus.Collider");
         internal static readonly StageMarker FocusChunkStore = new("Voxel.Focus.ChunkStore");
         internal static readonly StageMarker FocusPool = new("Voxel.Focus.Pool");
 
         // The main thread waits for a job that still runs, because data the job reads is about to change
-        internal static readonly StageMarker WaitColliderBake = new("Voxel.Wait.ColliderBake");
-        internal static readonly StageMarker WaitMeshBuild = new("Voxel.Wait.MeshBuild");
         internal static readonly StageMarker WaitLight = new("Voxel.Wait.Light");
 
         // Eviction and reuse (ChunkManager, ChunkPool)
         internal static readonly StageMarker ChunkUnload = new("Voxel.Chunk.Unload");
         internal static readonly StageMarker PoolClaimPartition = new("Voxel.Pool.ClaimPartition");
         internal static readonly StageMarker PoolReclaimChunk = new("Voxel.Pool.ReclaimChunk");
-        internal static readonly StageMarker PoolActivateChunk = new("Voxel.Pool.ActivateChunk");
-        internal static readonly StageMarker PoolDeactivateChunk = new("Voxel.Pool.DeactivateChunk");
-        internal static readonly StageMarker PartitionClear = new("Voxel.Partition.Clear");
-
-        // Parts of the mesh batch apply, and the collider assignment of a partition
-        internal static readonly StageMarker MeshBuildClaim = new("Voxel.MeshBuild.Claim");
-        internal static readonly StageMarker MeshBuildApply = new("Voxel.MeshBuild.Apply");
-
-        // The start of every mesh collect (also of a resumed one): Complete of the mesh job and the wait for a
-        // running collider bake, before the first claim. The same bake wait inside a pool claim is not in here
-        internal static readonly StageMarker MeshBuildWaitBake = new("Voxel.MeshBuild.WaitBake");
-
-        // The dispatch of the mesh stage taking its partitions from the queue, before the claims of the empty
-        // partitions and the start of the mesh job
-        internal static readonly StageMarker MeshBuildDequeue = new("Voxel.MeshBuild.Dequeue");
-        internal static readonly StageMarker ColliderAssign = new("Voxel.Collider.Assign");
     }
 }

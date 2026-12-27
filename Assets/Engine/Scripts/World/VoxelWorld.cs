@@ -4,10 +4,9 @@ using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderBake;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
@@ -28,7 +27,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.World{
     /// <summary>
-    ///     Top-level world controller that wires together chunk generation, meshing and colliders
+    ///     Top-level world controller that wires together chunk generation, light and meshing
     ///     and exposes a simple API for querying and modifying voxels around a focus transform.
     /// </summary>
     [DefaultExecutionOrder(-101)]
@@ -37,11 +36,9 @@ namespace Engine.Scripts.World{
 
         [SerializeField] private VoxelEngineSettings settings;
 
-        [SerializeField] public bool ShowGizmos;
-        private CMeshBuildScheduler _cMeshBuildScheduler;
+        private PartitionBuilder _partitionBuilder;
         private ChunkPool _chunkPool;
         private ChunkScheduler _chunkScheduler;
-        private ColliderBakeScheduler _colliderBakeScheduler;
         private LightScheduler _lightScheduler;
 
         private Coroutine _focusUpdateRoutine;
@@ -101,13 +98,13 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Partitions that wait in the renderer for a free GPU build slot; the renderer keeps the number current
         ///     (0 without a renderer). The mesh stage holds its next batch while the renderer is behind, see
-        ///     <see cref="CMeshBuildScheduler.RendererBehind" />.
+        ///     <see cref="PartitionBuilder.RendererBehind" />.
         /// </summary>
         internal int PendingPartitionBuilds{ get; set; }
 
         /// <summary>
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
-        ///     stage (data, light, mesh, collider) sleeps and no partition waits for the renderer. Builds the renderer
+        ///     stage (data, light, mesh) sleeps and no partition waits for the renderer. Builds the renderer
         ///     has already started (read-back, copy) are not counted; a caller that needs them done waits a few quiet
         ///     frames more. False while the world is not running.
         /// </summary>
@@ -194,17 +191,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     True if the partition at <paramref name="pos" /> is active and its collider is ready: baked, or known
-        ///     to be empty (a partition without a solid open face has no collider and needs no bake).
-        /// </summary>
-        /// <param name="pos">Partition position.</param>
-        public bool IsCollidable(int3 pos){
-            return _chunkPool.IsPartitionActive(pos) && _chunkPool.IsCollidable(pos);
-        }
-
-        /// <summary>
         ///     True once the partition at <paramref name="pos" /> is built: its picture is requested, so a player set down
-        ///     there does not stand on ground that is not drawn yet. Moving on the voxel data needs no collider.
+        ///     there does not stand on ground that is not drawn yet.
         /// </summary>
         /// <param name="pos">Partition position.</param>
         public bool IsBuilt(int3 pos){
@@ -220,7 +208,7 @@ namespace Engine.Scripts.World{
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 
-            _chunkPool = VoxelEngineProvider.Current.ChunkPool(transform);
+            _chunkPool = VoxelEngineProvider.Current.ChunkPool();
             _chunkPool.OnChunkEvicted += HandleChunkEvicted;
             _chunkPool.OnPartitionEvicted += HandlePartitionEvicted;
 
@@ -315,17 +303,7 @@ namespace Engine.Scripts.World{
         private void ConstructSchedulers(ChunkScheduler chunkScheduler){
             _chunkScheduler = chunkScheduler;
 
-            _cMeshBuildScheduler = VoxelEngineProvider.Current.MeshBuildScheduler(
-                ChunkManager,
-                _chunkPool,
-                DataImporter.Instance.VoxelRegistry,
-                this
-            );
-
-            _colliderBakeScheduler = VoxelEngineProvider.Current.ColliderBakeScheduler(
-                ChunkManager,
-                _chunkPool
-            );
+            _partitionBuilder = VoxelEngineProvider.Current.PartitionBuilder(ChunkManager, _chunkPool, this);
 
             _lightScheduler = VoxelEngineProvider.Current.LightScheduler(
                 ChunkManager,
@@ -334,9 +312,8 @@ namespace Engine.Scripts.World{
             );
 
             _scheduler = VoxelEngineProvider.Current.VoxelEngineScheduler(
-                _cMeshBuildScheduler,
+                _partitionBuilder,
                 _chunkScheduler,
-                _colliderBakeScheduler,
                 ChunkManager,
                 _chunkPool,
                 _lightScheduler
@@ -365,7 +342,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Waits for the running generation, light, mesh and bake jobs, e.g. before the <see cref="DataImporter" />
+        ///     Waits for the running generation and light jobs, e.g. before the <see cref="DataImporter" />
         ///     releases the registries they read. Destruction order between the two is not defined.
         /// </summary>
         internal void WaitForJobs(){
@@ -391,7 +368,7 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Regenerates the world with <paramref name="worldGen" /> (null = the asset of the engine
         ///     settings), e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
-        ///     chunk is evicted through the normal events (the renderer releases its buffers, colliders are cleared)
+        ///     chunk is evicted through the normal events (the renderer releases its buffers)
         ///     and the schedulers are rebuilt; loading restarts around the focus. The settings are copied into the
         ///     generation config, so the caller keeps ownership of <paramref name="worldGen" /> and may destroy it
         ///     afterwards. Edits made to the world are lost. Throws like <see cref="WorldGenSettings.ToConfig" />
@@ -410,7 +387,7 @@ namespace Engine.Scripts.World{
 
             _scheduler.CompleteRunning();
             _scheduler.Dispose(); // unsubscribes the job-completion listeners and releases the old config
-            _chunkPool.ReclaimAll(); // pool chunks: partitions, colliders and chunk data, with eviction events
+            _chunkPool.ReclaimAll(); // active chunks with their data, with the eviction events
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
 
             ConstructSchedulers(chunkScheduler);
@@ -454,7 +431,7 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Builds the world again with another draw distance, in the running scene. Running jobs are completed,
         ///     every chunk is evicted through the normal events, and everything sized from the draw distance is made
-        ///     anew: the chunk store, the chunk and partition pool with its objects, the schedulers and the
+        ///     anew: the chunk store, the chunk and partition pool, the schedulers and the
         ///     renderer's stores (<see cref="DrawDistanceRebuilding" />). Loading restarts around the focus, so the
         ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
         ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
@@ -476,7 +453,6 @@ namespace Engine.Scripts.World{
             _chunkPool.ReclaimAll(); // eviction events: the renderer releases its lists and pages
             ChunkManager.UnloadAll();
             DisposePool();
-            _chunkPool.DestroyChunkObjects();
             DisposeChunkManager();
 
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
@@ -859,8 +835,7 @@ namespace Engine.Scripts.World{
                     LoadedChunks = ChunkManager.ChunkCount(),
                     DataQueue = _scheduler.DataQueueCount,
                     LightQueue = _scheduler.LightQueueCount,
-                    MeshQueue = _scheduler.MeshQueueCount,
-                    BakeQueue = _scheduler.BakeQueueCount
+                    MeshQueue = _scheduler.MeshQueueCount
                 };
             }
         }
@@ -946,7 +921,7 @@ namespace Engine.Scripts.World{
             DisposeChunkManager();
         }
 
-        /// <summary>Unsubscribes from and disposes the pool (not its chunk objects).</summary>
+        /// <summary>Unsubscribes from and disposes the pool.</summary>
         private void DisposePool(){
             if (_chunkPool == null) return;
             _chunkPool.OnChunkEvicted -= HandleChunkEvicted;

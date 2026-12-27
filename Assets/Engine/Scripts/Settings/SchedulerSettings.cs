@@ -41,14 +41,6 @@ namespace Engine.Scripts.Settings{
         public int partitionBuildBatchSize = 8;
 
         /// <summary>
-        ///     Number of partitions baked per update for collider generation. Read once when the world is built; at
-        ///     least 1 (a smaller value is taken as 1).
-        /// </summary>
-        [Tooltip("Number of partitions to bake per update for collider generation")]
-        [Min(1)]
-        public int colliderBatchSize = 8;
-
-        /// <summary>
         ///     Number of chunks lit per light job batch. Read once when the world is built; at least 1 (a smaller
         ///     value is taken as 1).
         /// </summary>

@@ -22,12 +22,12 @@ namespace UI{
     /// </summary>
     public partial class HudController{
         private static readonly string[] ClimateNames = { "T", "F", "C", "E", "W" };
-        private static readonly string[] QueueNames = { "data", "light", "mesh", "bake" };
+        private static readonly string[] QueueNames = { "data", "light", "mesh" };
 
         private readonly List<CullingLayerStats> _cullingStats = new();
         private readonly List<CullingRow> _cullingRows = new();
         private readonly Label[] _climate = new Label[5];
-        private readonly Label[] _queues = new Label[4];
+        private readonly Label[] _queues = new Label[3];
 
         private Label _position, _facing, _chunk, _blockInChunk, _playerMode, _seed;
         private Label _biome, _ground, _waterLevel, _aboveGround;
@@ -282,7 +282,6 @@ namespace UI{
                 _queues[0].text = $"{stats.DataQueue}";
                 _queues[1].text = $"{stats.LightQueue}";
                 _queues[2].text = $"{stats.MeshQueue}";
-                _queues[3].text = $"{stats.BakeQueue}";
             }
 
             RefreshGpuMemory();

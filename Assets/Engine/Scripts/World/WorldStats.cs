@@ -12,8 +12,5 @@ namespace Engine.Scripts.World{
 
         /// <summary>Partitions waiting for a mesh.</summary>
         public int MeshQueue;
-
-        /// <summary>Partitions waiting for a collider bake.</summary>
-        public int BakeQueue;
     }
 }
