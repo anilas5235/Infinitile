@@ -205,6 +205,15 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Whether the world builds the partition at <paramref name="pos" /> while the focus stays where it is now: it is
+        ///     within the draw distance on every axis. Waiting for any other never ends.
+        /// </summary>
+        /// <param name="pos">Partition position.</param>
+        public bool IsInDrawWindow(int3 pos){
+            return focus && settings.Chunk.InDrawWindow(pos, WorldToPartitionPos(focus.position.Int3()));
+        }
+
+        /// <summary>
         ///     Constructs all engine components (chunk manager, pool and schedulers)
         ///     via the <see cref="VoxelEngineProvider" />.
         /// </summary>

@@ -1,4 +1,5 @@
 ﻿using System;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Scripts.Settings{
@@ -20,6 +21,14 @@ namespace Engine.Scripts.Settings{
         ///     <see cref="DrawDistance" />. Every size and window of the engine follows this one.
         /// </summary>
         public int ActiveDrawDistance => DrawDistanceOverride > 0 ? DrawDistanceOverride : DrawDistance;
+
+        /// <summary>
+        ///     Whether a partition lies within the draw distance of <paramref name="centre" /> on every axis, also up and down;
+        ///     only those are built.
+        /// </summary>
+        public bool InDrawWindow(int3 partition, int3 centre){
+            return math.cmax(math.abs(partition - centre)) <= ActiveDrawDistance;
+        }
 
         /// <summary>
         ///     Chunks kept in memory in each direction: data -> light (needs 3 x 3 data) -> mesh (needs 3 x 3 light),

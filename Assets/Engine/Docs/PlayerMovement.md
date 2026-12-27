@@ -51,7 +51,10 @@ rate. A jump starts only on the ground, and a ceiling ends it.
 
 - The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
 - A step moves the body at once; the eye catches up in about 0.1 s (AD-397). A teleport or a `pose` skips that.
-- A teleport and the start of the world look for the ground under the whole box, on the voxel data.
+- A teleport and the start of the world look for the ground under the whole box, on the voxel data. The player is held until
+  that ground is built. Ground further below than the draw distance is not built from up there, so the player is not held for
+  it (`VoxelWorld.IsInDrawWindow`): it falls onto the voxels. At the start of the world it is set onto the ground first and
+  then held until that is built.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
   or a block under the feet in a jump that is almost high enough.
 - `Physics.simulationMode` is `Script` in the project settings (AD-398), so no physics step runs.

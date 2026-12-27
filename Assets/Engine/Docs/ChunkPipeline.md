@@ -52,7 +52,8 @@ destroyed.
   (the renderer makes its draw-distance-sized buffers anew, `MeshAndRenderPipeline.md`, version 1.10) and starts
   loading around the focus again; then `DrawDistanceChanged`. Edits to the world are lost, and the ground under
   the player is missing until the first chunks are built: the game holds the player meanwhile
-  (`PlayerManager.HoldUntilGrounded`). The same distance returns false and rebuilds nothing.
+  (`PlayerManager.HoldUntilGrounded`), unless that ground is too far below to be built. The same distance
+  returns false and rebuilds nothing.
 
 ## Scheduling
 
