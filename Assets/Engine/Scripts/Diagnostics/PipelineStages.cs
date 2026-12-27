@@ -9,8 +9,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.Diagnostics{
     /// <summary>
     ///     The three stages of the chunk pipeline (data, light, mesh) as a measurement reads them, and
-    ///     when the world around the focus is built: every stage sleeps with its job collected after the stages
-    ///     before it, every chunk of the load window is loaded, and no partition waits for its GPU build. Sample it
+    ///     when the world around the focus is built: the world has taken the focus, every stage sleeps
+    ///     with its job collected after the stages before it, every chunk of the load window is loaded, and no partition waits for its GPU build. Sample it
     ///     once per frame. Reads the engine without the profiler, so it works in a release player.
     /// </summary>
     internal sealed class PipelineStages{
@@ -81,15 +81,16 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>True once every stage slept after its upstream stages and no GPU build is pending.</summary>
         internal bool Built => _doneSeconds[Mesh] >= 0f && _gpuDoneSeconds >= 0f;
 
-        /// <summary>True when the data and mesh handlers sleep, i.e. no stage has work left to look for.</summary>
-        internal bool Idle => Sleeping[Data]() && Sleeping[Mesh]();
+        /// <summary>True when every stage sleeps, i.e. none has work left to look for.</summary>
+        internal bool Idle => Sleeping[Data]() && Sleeping[Light]() && Sleeping[Mesh]();
 
         /// <summary>
         ///     Records the completion of every stage that is done now, at <paramref name="seconds" /> and frame
         ///     <paramref name="frame" /> of the caller's clock. Call once per frame.
         /// </summary>
         internal void SampleCompletion(float seconds, int frame){
-            bool upstreamDone = _world.Stats.LoadedChunks >= _world.Settings.Chunk.LoadDistance.SquareSize();
+            bool upstreamDone = _world.FocusTaken &&
+                                _world.Stats.LoadedChunks >= _world.Settings.Chunk.LoadDistance.SquareSize();
             for (int i = 0; i < Count; i++){
                 upstreamDone &= Sleeping[i]() && JobReady[i]();
                 if (!upstreamDone || _doneSeconds[i] >= 0f) continue;

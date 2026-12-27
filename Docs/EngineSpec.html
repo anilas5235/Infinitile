@@ -413,6 +413,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <ul class="tight">
 <li><b>Observation:</b> (7) a remeshed partition can be evicted by a pool claim of its own batch and end up active without GPU geometry (<code>CMeshBuildScheduler</code>; a cut collect widens the window for it). (8) GPU geometry can stay for a partition whose chunk is unloaded between the start of its job and its claim (<code>VoxelWorld</code>, <code>VoxelWorldRenderer</code>).</li>
 <li><b>Idea:</b> a reproduction first: a PlayMode test that forces the order of events (evict during a batch, unload between job start and claim) and checks the renderer's pages against the pool. Fix only what the test shows.</li>
+<li><b>Since 2026-12-27 (DEC-1150):</b> the collider mesh job is gone, and a partition is claimed before its build is requested. (7) is covered by a test (<code>ClaimsThatEvictChunksOfTheirBatch_LoseNoPartition</code>). The window of (8) between job start and claim no longer exists; the unload case has no test of its own.</li>
 <li><b>Acceptance if scheduled:</b> both tests exist; each either passes on the current code (risk closed) or fails before and passes after a fix.</li>
 </ul>
 <!-- ============================================================ -->

@@ -89,9 +89,7 @@ namespace Engine.Tests.PlayMode{
         /// <summary>True when every scheduler handler sleeps, i.e. the world around the focus is fully built.</summary>
         public static bool SchedulerSleeping(){
             VoxelEngineScheduler scheduler = GetPrivateField<VoxelEngineScheduler>(VoxelWorld.Instance, "_scheduler");
-            DataJobStateHandler data = GetPrivateField<DataJobStateHandler>(scheduler, "_dataJobHandler");
-            MeshJobStateHandler mesh = GetPrivateField<MeshJobStateHandler>(scheduler, "_meshJobHandler");
-            return data.Sleeping && mesh.Sleeping;
+            return scheduler.Idle;
         }
 
         /// <summary>

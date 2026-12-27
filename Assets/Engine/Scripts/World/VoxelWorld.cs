@@ -108,9 +108,14 @@ namespace Engine.Scripts.World{
         ///     has already started (read-back, copy) are not counted; a caller that needs them done waits a few quiet
         ///     frames more. False while the world is not running.
         /// </summary>
-        public bool PipelineIdle => _isFocused && _scheduler != null &&
-                                    Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3())) &&
-                                    _scheduler.Idle && PendingPartitionBuilds == 0;
+        public bool PipelineIdle => FocusTaken && _scheduler.Idle && PendingPartitionBuilds == 0;
+
+        /// <summary>
+        ///     The world has taken the focus transform's current partition and the stages have been told. False between
+        ///     a move and the next focus check, while the stages may still sleep around the old place.
+        /// </summary>
+        internal bool FocusTaken => _isFocused && _scheduler != null && !_scheduler.FocusPending &&
+                                    Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3()));
 
         /// <summary>
         ///     Gets the voxel ID at the given world voxel position.

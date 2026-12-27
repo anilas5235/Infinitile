@@ -81,10 +81,8 @@ namespace Engine.Tests.PlayMode{
         internal static IEnumerator WaitForSteadyState(VoxelEngineScheduler scheduler, float timeoutSeconds){
             // Measure the steady state: the world around the focus is generated and meshed, so every
             // handler sleeps once. One-time warm-up work (first job schedules, render buffer growth) is over.
-            DataJobStateHandler data = PlayModeFixtures.GetPrivateField<DataJobStateHandler>(scheduler, "_dataJobHandler");
-            MeshJobStateHandler mesh = PlayModeFixtures.GetPrivateField<MeshJobStateHandler>(scheduler, "_meshJobHandler");
             float deadline = Time.realtimeSinceStartup + timeoutSeconds;
-            while (!(data.Sleeping && mesh.Sleeping)){
+            while (!scheduler.Idle){
                 if (Time.realtimeSinceStartup > deadline)
                     Assert.Fail($"the scheduler did not reach a steady state within {timeoutSeconds}s");
                 yield return null;
