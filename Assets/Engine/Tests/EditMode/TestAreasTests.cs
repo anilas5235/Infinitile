@@ -105,7 +105,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Rules_NameKnownAreas(){
-            HashSet<string> known = new(Areas.Select(a => a.Substring(TestAreas.Prefix.Length))){ TestTiers.Smoke, "PlayMode", "Window", "World", "All", "Fixture" };
+            HashSet<string> known = new(Areas.Select(a => a.Substring(TestAreas.Prefix.Length))){ TestTiers.Smoke, "PlayMode", "Window", "World", "WholeWorld", "All", "Fixture" };
             foreach (string area in ReadMap().world) Assert.IsTrue(Areas.Contains(TestAreas.Prefix + area), $"world: {area}");
             foreach (Rule rule in Rules())
             foreach (string word in rule.run)

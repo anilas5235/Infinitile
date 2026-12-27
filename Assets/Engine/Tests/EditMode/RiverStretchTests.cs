@@ -68,6 +68,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        [SlowTest]
         public void Rivers_AreSeldom(){
             StringBuilder s = new();
             int rivers = 0;
@@ -203,9 +204,22 @@ namespace Engine.Tests.EditMode{
         ///     chunk and across their edges, open air over it, and never lava beside it; what was opened over it touches no older fluid.
         /// </summary>
         [Test]
+        [SlowTest]
         public void Rivers_AreClosed_AcrossTheChunks(){
+            AssertClosed(Rivers(1));
+        }
+
+        /// <summary>The same for one river, quick enough for every pull request.</summary>
+        [Test]
+        public void ARiver_IsClosed_AcrossTheChunks(){
+            AssertClosed(Rivers(1).Take(1));
+        }
+
+        private void AssertClosed(IEnumerable<(uint seed, float2 centre, float radius, LocatedColumn place, int columns)> rivers){
             List<string> bad = new();
-            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in Rivers(1)){
+            int seen = 0;
+            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in rivers){
+                seen++;
                 Tally t = Compare(seed, _configs[seed], (int2)math.floor((centre - radius) / N) - 1, (int2)math.floor((centre + radius) / N) + 1, true);
                 string text = $"seed {seed}, circle {(int2)centre} radius {radius:0}, best at ({place.At.x}, {place.Top}, {place.At.y}): {columns} columns, {t}";
                 TestContext.WriteLine(text);
@@ -216,6 +230,7 @@ namespace Engine.Tests.EditMode{
                 if (t.Faults > 0) bad.Add(text);
             }
 
+            Assert.Greater(seen, 0, "rivers");
             CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
         }
 
@@ -224,6 +239,7 @@ namespace Engine.Tests.EditMode{
         ///     the rock round a crystal cave or the water of a lake is another one with the rivers, and the rivers' ends are closed.
         /// </summary>
         [Test]
+        [SlowTest]
         public void Rivers_KeepOffTheHighlights(){
             List<string> bad = new();
             int met = 0;

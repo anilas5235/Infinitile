@@ -54,6 +54,12 @@ class Select(unittest.TestCase):
             self.assertEqual(st.AREAS, s.areas(), path)
             self.assertEqual(s.has_slow, set(s.slow()), path)
 
+    def test_the_core_of_the_generator_runs_the_whole_world(self):
+        s = picked(S + "WorldGen/Core/Hash.cs")
+        self.assertEqual(st.AREAS, s.areas())
+        self.assertEqual(s.has_slow & set(st.WORLD), set(s.slow()))
+        self.assertNotIn("Window", s.parts)
+
     def test_a_document_beside_code_takes_nothing_away(self):
         self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))
 

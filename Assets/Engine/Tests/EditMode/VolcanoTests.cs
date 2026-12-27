@@ -896,6 +896,7 @@ namespace Engine.Tests.EditMode{
         ///     on and off.
         /// </summary>
         [Test]
+        [SlowTest]
         public void ConeRock_StaysUnderTheConeAndInsideTheOutline(){
             int volcanoes = 0;
             long outside = 0, above = 0, spur = 0, changed = 0;

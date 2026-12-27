@@ -268,6 +268,7 @@ namespace Engine.Tests.EditMode{
         // --- Validator ------------------------------------------------------------------------------------------------
 
         [Test]
+        [SlowTest]
         public void Validator_ShippedLayout_HasNoErrorsOrWarnings(){
             LayoutValidation v = BiomeLayoutValidator.Validate(Shipped());
             Assert.IsFalse(v.HasErrors, Messages(v));

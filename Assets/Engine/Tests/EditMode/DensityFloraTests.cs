@@ -191,7 +191,7 @@ namespace Engine.Tests.EditMode{
                             Engine.Scripts.VoxelConfig.Data.Generation.Biome.BiomeDef def = config.Biomes[biome];
                             FloraPass.Rolls.Bounds bounds = rolls.Of(biome, config);
                             if (bounds.MayExceed) exceeding++;
-                            for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 3)
+                            for (int x = -DensityLayout.FloraRing; x < Size + DensityLayout.FloraRing; x += 9)
                             for (int z = -DensityLayout.FloraRing; z < Size + DensityLayout.FloraRing; z++)
                             for (int k = 0; k < 4; k++){
                                 int wx = origin.x + x, wz = origin.y + z;

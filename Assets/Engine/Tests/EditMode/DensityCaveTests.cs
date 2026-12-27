@@ -675,11 +675,13 @@ namespace Engine.Tests.EditMode{
             int3[] back ={ new(0, 0, -1), new(-1, 0, 0), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0), new(0, 1, 0) };
             int clusters = 0, free = 0, atEdge = 0;
             int[] kinds = new int[ClusterForms.Gypsum];
+            bool[] isForm = new bool[ushort.MaxValue + 1];
+            foreach (ushort id in forms.Keys) isForm[id] = true;
             foreach ((DensityProbeResult plain, DensityProbeResult dressed) in Probes.Pairs(_graph, without, with, AllChunks())){
                 int2 origin = plain.Origin;
                 for (int i = 0; i < dressed.Voxels.Length; i++){
                     ushort before = plain.Voxels[i], after = dressed.Voxels[i];
-                    if (forms.ContainsKey(before)) Assert.Fail("a cluster with chance 0");
+                    if (isForm[before]) Assert.Fail("a cluster with chance 0");
                     // The open sky has no crystal beside it.
                     if (before == after && (before != 0 || i % Height >= 200)) continue;
                     int column = i / Height;

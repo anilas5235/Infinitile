@@ -43,7 +43,7 @@ def read_areas():
 
 BASE, WORLD = read_areas()  # every code change runs the plain tests of BASE; those of WORLD only a change to the world
 AREAS = BASE + WORLD
-PARTS = {"Smoke", "PlayMode", "Window", "World", "All", "Fixture"} | set(AREAS)
+PARTS = {"Smoke", "PlayMode", "Window", "World", "WholeWorld", "All", "Fixture"} | set(AREAS)
 SLOW_SECONDS = 5.0
 SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
 # What an Editor rewrites on its own (skill pr-workflow): not a change as long as nobody commits it.
@@ -159,8 +159,8 @@ def select(paths, rules=None):
             gone = not os.path.exists(os.path.join(ROOT, path))
             run = [area] if area else ["Engine"] if gone else ["All"]
         for word in run:
-            if word in ("World", "All"):
-                for part in WORLD + ["PlayMode"] + (["Window"] + ["Slow" + a for a in AREAS] if word == "All" else []):
+            if word in ("World", "WholeWorld", "All"):
+                for part in WORLD + ["PlayMode"] + {"World": [], "WholeWorld": ["Slow" + a for a in WORLD], "All": ["Window"] + ["Slow" + a for a in AREAS]}[word]:
                     s.add(part, why, path)
             elif word in AREAS:
                 s.add(word, why, path)
@@ -171,7 +171,7 @@ def select(paths, rules=None):
             for area in BASE:
                 s.add(area, "every code change", path)
         named = {}
-        if path.endswith(".cs") and run and "World" not in run and "All" not in run and (fixture or not path.startswith("Assets/Engine/Tests/")):
+        if path.endswith(".cs") and run and not {"World", "WholeWorld", "All"} & set(run) and (fixture or not path.startswith("Assets/Engine/Tests/")):
             named = uses.of(path)
             for area, (name, user) in named.items():
                 for part in WORLD if area == "World" else [area]:
@@ -184,7 +184,7 @@ def belongs_to(run, named=()):
     if "All" in run:
         return {"All"}
     areas = {w for w in run if w in AREAS or w in ("Smoke", "PlayMode")} | {a for a in named if a in WORLD}
-    if "World" in named or "World" in run and not areas & set(WORLD):
+    if "World" in named or "WholeWorld" in run or "World" in run and not areas & set(WORLD):
         areas |= set(WORLD)
     return areas - {"ChunkHash"} if len(areas) > 1 else areas
 

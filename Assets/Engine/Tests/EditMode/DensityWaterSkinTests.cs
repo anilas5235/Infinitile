@@ -245,6 +245,7 @@ namespace Engine.Tests.EditMode{
         ///     least the smallest skin away, and two chunks that overlap by half a chunk agree on every shared voxel.
         /// </summary>
         [Test]
+        [SlowTest]
         public void SeaCaves_FloodUnderTheSeaApartFromTheCaves(){
             WorldGenConfig w = _worldGen;
             Assume.That(w.Caves.SeaCaves, "the shipped settings have sea caves");

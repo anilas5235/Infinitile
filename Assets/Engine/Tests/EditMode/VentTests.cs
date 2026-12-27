@@ -436,6 +436,7 @@ namespace Engine.Tests.EditMode{
         ///     rise, though without the vent row some grow on the same columns.
         /// </summary>
         [Test]
+        [SlowTest]
         [Timeout(600000)]
         public void Fields_KeepPlantsOff_AndChangeNothingOutside(){
             int outside = 0, bare = 0, grown = 0;

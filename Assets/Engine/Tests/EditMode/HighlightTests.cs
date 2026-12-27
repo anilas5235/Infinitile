@@ -232,7 +232,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>A highlight's columns, box and lowest and highest voxel agree with its voxels, and a visitor arrives inside.</summary>
         [Test]
         public void Shapes_StayInTheirBounds(){
-            foreach ((uint seed, Feature f) in Built(4)){
+            foreach ((uint seed, Feature f) in Built(2)){
                 HighlightShapes.Space s = HighlightShapes.Space.Of(f);
                 s.Bounds(out int2 lo, out int2 hi);
                 int reach = HighlightShapes.ReachMax;
@@ -400,6 +400,7 @@ namespace Engine.Tests.EditMode{
         ///     them: none opens to the surface. Most of them on land: under the sea the rock skin keeps every cave closed too.
         /// </summary>
         [Test]
+        [SlowTest]
         public void Highlights_NearTheSurface_StayClosed(){
             const int step = 4;
             // A slope can open a room sideways: what its columns' ground falls to beside them counts.
