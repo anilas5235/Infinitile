@@ -257,7 +257,10 @@ class Runs(unittest.TestCase):
         self.assertIsNone(why(waits, "EDITOR"))
         self.assertIn("EDITOR2", why(runs, "EDITOR"))
         self.assertIn("EDITOR2", why(waits, "EDITOR", True))
-        self.assertIn("still taken", why("TAKEN by x: tests, no timing", "EDITOR", True))
+        self.assertIsNone(st.why_not_start(f"EDITOR2: {waits}", False, 0, 0, 10, begun=True))
+        for state in ("TAKEN by x: tests, no timing", "shapes (local_1), tests, no timing", "**TAKEN** by x"):
+            self.assertIn("still taken", why(state, "EDITOR", True), state)
+        self.assertIsNone(why("CLOSED until tomorrow", "EDITOR", True))
         self.assertIsNone(why(f"TAKEN by x: y, {st.SECOND} EDITOR, no Unity open, no timing", "EDITOR", True))
         self.assertIsNone(why("FREE", "EDITOR", True))
         self.assertIn("1 other Unity", why("FREE", "EDITOR", True, 1))
@@ -311,6 +314,23 @@ class Runs(unittest.TestCase):
                 args = type("A", (), {"queue": queue, "line": "EDITOR", "name": "me"})
                 st.on_the_line(args, "daily run", lambda: self.assertIsNone(time_it()))
                 self.assertEqual(mine, st.line_state(queue, "EDITOR"))
+                # What others wrote on it meanwhile stays, and a wait that somebody wrote over is announced again.
+                lines(EDITOR=mine, EDITOR2="TAKEN by x: tests, no timing")
+                steps += [lambda: lines(EDITOR=mine + ". NEXT: trees", EDITOR2="TAKEN by x: tests, no timing"), lambda: None, lambda: st.write_line(queue, "EDITOR2", "FREE", "done")]
+                st.on_the_line(args, "daily run", lambda: self.assertIsNone(time_it()))
+                self.assertIn(st.WAITS + ". NEXT: trees", seen[-1])
+                self.assertEqual(mine + ". NEXT: trees", st.line_state(queue, "EDITOR"))
+                lines(EDITOR=mine)
+                st.on_the_line(args, "tests", lambda: lines(EDITOR=mine + ". NEXT: moss"))
+                self.assertEqual(mine + ". NEXT: moss", st.line_state(queue, "EDITOR"))
+                # A run that was killed left its timing on the line: the next run of the same name clears it.
+                lines(EDITOR=f"TAKEN since 10:00 by me: daily run, {st.RUNS}")
+                st.on_the_line(args, "tests", lambda: self.assertFalse(st.is_timing(st.line_state(queue, "EDITOR"))))
+                self.assertTrue(st.line_state(queue, "EDITOR").startswith("FREE"))
+                # queue.md that cannot be written ends the run, but keeps the results.
+                with mock.patch.object(st, "write_line", side_effect=PermissionError("locked")), mock.patch.object(st, "refuse_open_project"):
+                    lines(EDITOR=mine)
+                    self.assertEqual([("Performance", 0.0, None, "locked")], st.execute(st.big_runs(False)[-1:], folder, queue, 1, "EDITOR", "me", "daily run"))
                 # Without queue.md only the other Unitys count.
                 unitys.add(7)
                 steps.append(unitys.clear)

@@ -31,7 +31,7 @@ coordinator's messages.
   its slot is over and it is still open.
 - **The daily test run** (`unity-tests`, "The daily run") takes one slot for about 40 min, and the screen for its last part. Book it
   like any other run. Others may run beside it until its last two parts, the benchmarks and the window part with the gates:
-  those are timing, and the script says so on its line and waits until it is alone.
+  those are timing, and the script says so on its line and waits up to 60 min until it is alone.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.
 - No Editor slot? Work without one: code, `dotnet build` syntax checks (`unity-cli`), sheets. If you need to try

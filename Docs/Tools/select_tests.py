@@ -51,7 +51,7 @@ AREAS = BASE + WORLD + NAMED
 PARTS = {"Smoke", "PlayMode", "Window", "World", "WholeWorld", "All", "Fixture"} | set(AREAS)
 SLOW_SECONDS = 5.0
 MOST_UNITYS, FREE_GB = 4, 6  # how many may run at once, and the memory a start needs (skill editor-queue-timing)
-WAITS, SECOND = "timing, waits until it is alone", "waits for the timing on"  # on the lock line of a timing that has not begun
+WAITS, RUNS, SECOND = "timing, waits until it is alone", "timing, runs now", "waits for the timing on"  # what a timing writes on its lock line
 SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
 NOT_EXPLICIT = "!^Slow$;!^SlowPlayMode$;!^Window$;!^Gate$;!^Report$"
 # What an Editor rewrites on its own (skill pr-workflow): not a change as long as nobody commits it.
@@ -537,14 +537,14 @@ def timing_elsewhere(queue, line):
     return next((name for name, state in other_lines(queue, line) if is_timing(state)), None)
 
 
-def why_not_start(queue, window, unitys, windows, free, line=None, alone=False):
+def why_not_start(queue, window, unitys, windows, free, line=None, alone=False, begun=False):
     """Why no Unity may start now, or None. queue: the text of the coordinator's queue.md, "" when it was not given.
-    line: the lock line this run holds. alone: for a timing, which needs the PC for itself."""
+    line: the lock line this run holds. alone: for a timing, which needs the PC for itself. begun: parts of this run are done."""
     for name, state in other_lines(queue, line):
         # Who holds a line may finish while a timing still waits for it, or both would wait for each other.
-        if is_timing(state) and not (line and not alone and WAITS in state):
+        if is_timing(state) and not ((line or begun) and not alone and WAITS in state):
             return f"A timing run holds the line {name}: nothing else may run beside it."
-        if alone and state.startswith("TAKEN") and SECOND not in state:
+        if alone and state and not state.startswith("CLOSED") and SECOND not in state:
             return f"{name} is still taken: {state[:100]}"
     if alone and unitys:
         return f"{unitys} other Unity{' still runs' if unitys == 1 else 's still run'}."
@@ -559,17 +559,17 @@ def why_not_start(queue, window, unitys, windows, free, line=None, alone=False):
     return None
 
 
-def look(queue, window, line=None, alone=False):
+def look(queue, window, line=None, alone=False, begun=False):
     text = queue_text(queue) if queue else ""
     ids = running_unitys()
-    return why_not_start(text, window, len(ids), len(with_a_window(ids)) if window else 0, free_gb(), line, alone)
+    return why_not_start(text, window, len(ids), len(with_a_window(ids)) if window else 0, free_gb(), line, alone, begun)
 
 
-def may_start(queue, window, patience=0, line=None):
+def may_start(queue, window, patience=0, line=None, begun=False):
     """None, or why not; waits up to patience seconds for a place."""
     end = time.monotonic() + patience
     while True:
-        why = look(queue, window, line)
+        why = look(queue, window, line, begun=begun)
         if why is None or time.monotonic() >= end:
             return why
         time.sleep(10)
@@ -578,22 +578,21 @@ def may_start(queue, window, patience=0, line=None):
 def may_time(queue, window, patience, line=None, name=None, what=""):
     """None, or why not; waits up to patience seconds until the PC is free for a timing, and says for what. The lock line
     says so before the last look, so that nobody starts in between: first that the timing waits, then that it runs."""
-    end, told, said = time.monotonic() + patience, None, None
+    end, told = time.monotonic() + patience, None
+
+    def says(words):
+        state = line_state(queue, line) or ""
+        return is_held_by(state, name) and words in state and is_timing(state) == is_timing(words)
 
     def tell(words):
         """Writes the line unless it says so already. Two timings may ask at once, and only one gets the word."""
-        nonlocal said
-        if said == words:
-            return True
-        state = f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, {words}"
-        if write_line(queue, line, state, f"{name}: {what}, {words}.", lambda old: is_held_by(old, name) and not (is_timing(state) and timing_elsewhere(queue_text(queue), line))):
-            said = words
-        return said == words
+        state = keep_next(f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, {words}", line_state(queue, line) or "")
+        return says(words) or write_line(queue, line, state, f"{name}: {what}, {words}.", lambda old: is_held_by(old, name) and not (is_timing(state) and timing_elsewhere(queue_text(queue), line)))
 
     while True:
-        announced = not line or said == WAITS
+        announced = not line or says(WAITS)
         why = look(queue, window, line, True)
-        if why is None and announced and (not line or tell("timing, runs now")):
+        if why is None and announced and (not line or tell(RUNS)):
             return None
         if line and not is_held_by(line_state(queue, line) or "", name):
             return f"{line} is not held by {name} any more."
@@ -671,6 +670,13 @@ def is_held_by(state, name):
     return bool(re.match(rf"TAKEN(?: since [\d: -]+)? by {re.escape(name)}(?![\w-])", state))
 
 
+def keep_next(state, old):
+    """The new state with the note NEXT of the old one, which another session wrote."""
+    kept = re.search(r"\bNEXT\b.*", old)
+    with_it = f"{state}. {kept.group(0)}" if kept and "NEXT" not in state else state
+    return with_it if is_timing(with_it) == is_timing(state) else state
+
+
 def free_line(queue, line, name):
     """Frees the line, unless it is somebody else's by now."""
     if not write_line(queue, line, f"FREE since {datetime.datetime.now():%H:%M %Y-%m-%d} ({name} done, no Unity open)", f"{name} done, line free.", lambda old: is_held_by(old, name)):
@@ -684,7 +690,11 @@ def take_line(queue, line, name, what, wait=2):
     if state is None:
         return False, f"queue.md has no line {line}."
     if is_held_by(state, name):
-        return False, None
+        if not any(words in state for words in (WAITS, RUNS, SECOND)):
+            return False, None
+        # Only this script writes that, and a run that was killed could not take it back.
+        fresh = f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, no timing"
+        return write_line(queue, line, keep_next(fresh, state), f"{name}: {what}.", lambda old: old == state), None
     kept = re.search(r"\bNEXT\b:? *(.*)", state)
     if not state.startswith("FREE") or kept and name not in kept.group(1):
         return False, f"{line} is not free for {name}: {state}"
@@ -719,8 +729,10 @@ def on_the_line(args, what, work):
     finally:
         if taken:
             free_line(args.queue, args.line, args.name)
-        elif args.line and line_state(args.queue, args.line) != before:
-            write_line(args.queue, args.line, before, f"{args.name}: {what} done.", lambda old: is_held_by(old, args.name))
+        elif args.line:
+            now = line_state(args.queue, args.line)
+            if any(words in now for words in (WAITS, RUNS, SECOND)):
+                write_line(args.queue, args.line, keep_next(before, now), f"{args.name}: {what} done.", lambda old: old == now and is_held_by(old, args.name))
 
 
 def refuse_open_project():
@@ -745,10 +757,13 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
         print("queue.md was not read (--queue): look yourself whether a timing run is on.")
     done = []
     for run in runs:
-        if is_timed(run):
-            why = may_time(queue, run[4], patience, line, name, what)
-        else:
-            why = may_start(queue, run[4], 600 if done else 0, line)
+        try:
+            if is_timed(run):
+                why = may_time(queue, run[4], patience, line, name, what)
+            else:
+                why = may_start(queue, run[4], 600 if done else 0, line, bool(done))
+        except (OSError, SystemExit) as error:  # queue.md is locked or gone: what is done so far still counts
+            why = str(error)
         if why:
             print(f"Not started, {run[0]}: {why}", flush=True)
             done.append((run[0], 0.0, None, why))
@@ -817,13 +832,14 @@ def big(args, folder):
     done = execute(runs, folder, args.queue, 60, args.line, args.name, "daily run")
     ran = [name for name, seconds, _, _ in done if seconds]  # what found no place is missing, not broken
     left = [r[0] for r in runs if r[0] not in ran]
+    why = "".join(f" ({problem})" for _, seconds, _, problem in done if not seconds)
     bad = [f"{name}: {problem}" for name, _, _, problem in done if problem and name in ran]
     bad += [c["fullname"] for _, _, r, _ in done if r for c in r.failed()]
     state = "RED" if bad else "GREEN" if args.window and head == master and not left else "PARTIAL"
     counts = ", ".join(f"{name} {r.count('Passed')}/{len(r.cases)}" if r else f"{name} -" for name, _, r, _ in done)
     line = (f"- {datetime.datetime.now():%Y-%m-%d %H:%M} {head[:8]} {state} {(time.monotonic() - start) / 60:.0f} min | {counts} | "
             f"merged since {green or 'the start'}: {' '.join(prs) or 'nothing new'}"
-            + ("" if args.window else " | window and gate tests not run") + (f" | not started: {', '.join(left)}" if left else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
+            + ("" if args.window else " | window and gate tests not run") + (f" | not started: {', '.join(left)}{why}" if left else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
     with open(args.log, "a", encoding="utf-8", newline="\n") as file:
         file.write(line + "\n")
     print("\n" + line)
