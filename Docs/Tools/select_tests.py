@@ -85,7 +85,7 @@ def area_of_fixture(path):
 
 def areas_with_slow_tests():
     files = git("ls-files", "--cached", "--others", "--exclude-standard", TESTS + "*.cs").splitlines()
-    return {area_of_fixture(path) for path in files if "[SlowTest]" in read(path)}
+    return {area_of_fixture(path) for path in files if re.search(r"^\s*\[SlowTest\]", read(path), re.M)}
 
 
 class Uses:
@@ -168,24 +168,32 @@ def select(paths, rules=None):
 
 
 def again(tested, own_paths, rules):
-    """What to repeat for a branch whose tests ran on another commit: its own later changes in full, and of its parts those
-    that a change from master shares the area with."""
-    own_paths = set(own_paths)
-    since = [p for p in git("diff", "--name-only", "--no-renames", tested, "HEAD").splitlines()]
-    mine, theirs = [p for p in since if p in own_paths], [p for p in since if p not in own_paths]
-    s, all_mine, incoming = select(mine, rules), select(sorted(own_paths), rules), select(theirs, rules)
-    if not all_mine.parts:
-        return s
-    mine_areas = {a for a in all_mine.own.values() if a}
+    """What to repeat for a branch whose tests ran on another commit."""
+    since = git("diff", "--name-only", "--no-renames", tested, "HEAD").splitlines()
+    return repeat(set(own_paths), since, rules)
+
+
+def repeat(own_paths, since, rules):
+    """The branch's own later changes in full. What came in from master repeats all parts of the branch when it is shared or
+    in an area of the branch, only its own area when the branch is what is shared, and nothing in between."""
+    s = select([p for p in since if p in own_paths], rules)
+    mine, incoming = select(sorted(own_paths), rules), select([p for p in since if p not in own_paths], rules)
+    areas = {a for a in mine.own.values() if a}
     for path, area in incoming.own.items():
-        if area is None:
+        if area is None or not areas:
             continue
-        shared = area == "All" or "All" in mine_areas or area in mine_areas or "World" in (area, *mine_areas) and bool((mine_areas | {area}) & set(WORLD))
-        if shared:
-            for part in all_mine.parts:
-                s.add(part, f"came in from master, in the area of this branch ({area})", path)
-        elif area in WORLD and mine_areas & set(WORLD):
-            s.add("ChunkHash", "another part of the world came in from master", path)
+        world = "World" in areas | {area} and areas & set(WORLD + ["World"]) and area in WORLD + ["World"]
+        why = f"came in from master ({area})"
+        if area == "All" or area in areas or world:
+            parts = list(mine.parts)
+        elif area == "Smoke":
+            parts = ["Smoke", "ChunkHash"]
+        elif "All" in areas or area == "PlayMode":
+            parts = [p for p in ([area, "Slow" + area, "ChunkHash"] + (["PlayMode", "Window"] if area == "Engine" else [])) if p in mine.parts]
+        else:
+            parts = ["ChunkHash"] if area in WORLD and areas & set(WORLD) else []
+        for part in parts:
+            s.add(part, why, path)
     return s
 
 
@@ -193,15 +201,12 @@ def again(tested, own_paths, rules):
 
 def unity_runs(s):
     """[(name, platform, assembly, category filter, needs a window)]"""
-    runs, plain = [], s.areas()
-    if "Smoke" in s.parts and "Engine" not in plain:
-        # The slow and the printing tests of the smoke fixtures stay out.
-        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", "^Smoke$;^AreaChunkHash$;!^Slow$;!^Report$", False))
-    elif plain:
-        left_out = [a for a in plain if a in s.has_slow and a not in s.slow()]
-        exclude = f"!^Slow({'|'.join(left_out)})$" if left_out else ""
-        areas = f"^Area({'|'.join(plain)})$"
-        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", ";".join(x for x in (areas, exclude, "!^Report$") if x), False))
+    runs = []
+    wanted = (["Smoke"] if "Smoke" in s.parts else []) + ["Area" + a for a in s.areas()]
+    if wanted:
+        left_out = [a for a in AREAS if a in s.has_slow and a not in s.slow()]
+        filters = [f"^({'|'.join(wanted)})$"] + ([f"!^Slow({'|'.join(left_out)})$"] if left_out else []) + ["!^Report$"]
+        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", ";".join(filters), False))
     if "PlayMode" in s.parts:
         runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", "!^Window$;!^Gate$;!^Report$", False))
     if "Window" in s.parts:
@@ -223,14 +228,11 @@ def command(run, folder):
 def open_editor_commands(s):
     """The same through an Editor that is already open: its runner takes one category at a time."""
     line = "unity cmd test run --mode {} --filter {} --filter-type category{} --async-tests true --timeout 1800"
-    if "Smoke" in s.parts and "Engine" not in s.areas():
-        yield line.format("editor", "Smoke", "")
-        yield line.format("editor", "AreaChunkHash", "")
-    elif set(s.areas()) == set(AREAS):
+    if set(s.areas()) == set(AREAS):
         yield "unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800"
     else:
-        for area in s.areas():
-            yield line.format("editor", "Area" + area, "")
+        for category in (["Smoke"] if "Smoke" in s.parts and "Engine" not in s.parts else []) + ["Area" + a for a in s.areas()]:
+            yield line.format("editor", category, "")
     if len(s.slow()) > 1 and len(s.slow()) == len(s.has_slow):
         yield line.format("editor", "Slow", " --include-explicit true")
     else:

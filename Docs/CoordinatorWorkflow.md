@@ -143,7 +143,7 @@ Prompt:
   - read first: <files>
   - deliverables, numbered (code, tests, pipeline doc, spec text or a hand-over section for the coordinator,
     baseline if cost changes)
-  - proofs: the test tier the unity-tests skill names for this kind of PR; timing runs only after the owner's go
+  - proofs: the tests Docs/Tools/select_tests.py picks (skill unity-tests); timing runs only after the owner's go
     for each run; UI, in-game behaviour and looks are listed for the owner to check, never claimed
   - forbidden: committing to master, merging, rebasing or force-pushing, `git stash`, file-based evals, guessed
     CLI commands, printing the Editor.log header, changing shipped tuning values without a DEC, fixing review
@@ -164,16 +164,16 @@ before the step, do not work from this summary.
 | Topic | Rule in short | Skill |
 |---|---|---|
 | Git and PRs | never commit to master; one PR per task on the worktree branch; update a PR by merging `origin/master` (no rebase, no force-push, no `git stash`); stage files by name and revert Editor churn; the attribution lines; review findings to the owner first; the owner signs off every merge; the ready message to the coordinator | `pr-workflow` |
-| Editor slots and timing | at most two Editors and only with a slot in `queue.md`; ask the coordinator first; timing windows run exactly one Editor and nothing else heavy; ask the owner before EVERY timing run with names and minutes; focus check; ABBA order; say "Timing batch done, the Editor is free again" at once; report p95, p99, max and frames over 8.33 ms against the 120 fps goal | `editor-queue-timing` |
+| Editor slots and timing | at most two Editors and only with a slot in `queue.md`; ask the coordinator first; timing windows run exactly one Editor and nothing else heavy; measure only an expected 0.2 ms or more, bundle the rest; ask the owner before EVERY timing run with names and minutes; focus check; ABBA order; say "Timing batch done, the Editor is free again" at once; report p95, p99, max and frames over 8.33 ms against the 120 fps goal | `editor-queue-timing` |
 | Driving the Editor | `unity cmd …` (pipeline 1.0.0 names, look them up, never guess); never file-based evals, plain `unity recompile` or `unity pipeline upgrade`; Unity Hub must run; agents may restart a broken Editor themselves and tell the owner; every long run starts the `watch-editor.ps1` watchdog; Burst traps; `dotnet build` syntax check without an Editor | `unity-cli` |
-| Tests | the tier per kind of PR (docs, spec and skills: no Unity run; assets: Smoke; code: PR tier; Full before a release or big merge); long runs async; read the worktree's own `Temp/TestResults.xml`; known noise such as "Found N leak(s)" | `unity-tests` |
+| Tests | `Docs/Tools/select_tests.py` picks a PR's tests from its files and says what to repeat after a merge from master; everything else runs once a day on master, one line per run in `<notes>/daily-tests.md`; known noise such as "Found N leak(s)" | `unity-tests` |
 | Play mode and shots | spectator mode, console `tp` / `locate`, HUD off, frozen daylight, `unity cmd capture game_view`; UI and in-game behaviour are the owner's to verify | `playtest-screenshots` |
 | Voxels | own sub session and PR; Kenney tile style; review sheets and the in-game test wall; the owner judges every look | `new-voxel`; a 3D shape: also `new-voxel-model` |
 | Templates | own sub session and PR; candidates, review sheets, checks, wiring, garden | `new-template` |
 
 Rules that sit in no skill:
 
-- Order work as edit → recompile → EditMode → PlayMode → explicit tiers → play-test, so crashes and hangs hit
+- Order work as edit → recompile → EditMode → PlayMode → slow tests → play-test, so crashes and hangs hit
   as late as possible.
 - New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %), and every generation change
   is benchmarked. Look-neutral optimisations need a bit-identical hash proof.
@@ -201,7 +201,7 @@ Rules that sit in no skill:
 
 ## 8. Proof pattern (before a task is "ready")
 
-- Tests: the tier `unity-tests` names for the PR, with total / passed / failed / skipped, duration and the head
+- Tests: what `select_tests.py` picked for the PR and what it left to the daily run, with total / passed / failed / skipped, duration and the head
   commit in the PR body. Scheduler or renderer changes also report the frame-time goal rows (p95, p99, max,
   frames over 8.33 ms) at draw distance 6 and 12.
 - Costs: every accepted regression is a `DEC-nn` with the measured percentage. Unmeasured cost is not accepted

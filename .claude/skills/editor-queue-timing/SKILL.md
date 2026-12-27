@@ -24,10 +24,29 @@ coordinator's messages.
 - Before you open an Editor, check that `Get-Process Unity` shows no Editor of your worktree already open.
 - An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
   its slot is over and it is still open.
+- **The daily test run** (`unity-tests`, "The daily run") takes one slot for about @BIG@, and the screen for its last part. Book it
+  like any other run; it is not a timing run, so a second Editor may be open.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.
 - No Editor slot? Work without one: code, `dotnet build` syntax checks (`unity-cli`), sheets. If you need to try
   a command live, ask the coordinator for a slot first.
+
+## Is a measurement worth it
+
+A clean ABBA costs about an hour of an empty PC, and rows of the same version differ by up to 0.1 ms. So measure only what can
+change a decision:
+
+- **Measure** when the expected gain or cost is about **0.2 ms or more** (per chunk, per frame, or per physics step), when
+  a DEC budget is nearly used up, or when the owner asks.
+- **Below that: bundle or leave out.** Several small changes of one kind share one build and one timing, each behind a switch
+  (a start option, a console command or a benchmark parameter), so each is still read on its own. If there is nothing to
+  bundle with, write the estimate and "not measured" into the PR.
+- **Estimate first:** calls per chunk or frame times the cost of one, from the baselines or a profiler row. A change that is
+  not on the measured path (UI, editor tools, tests, documents) is never timed.
+- **Same answer, no second run.** An old timing stays valid while nothing it measures has changed; a merge from master that
+  leaves the measured path alone does not void it.
+- **Look at the result before you repeat it.** A difference smaller than the one between two runs of the same version is "no
+  measurable cost". Repeat only a failed run, not an unwelcome one.
 
 ## Timing windows
 
@@ -52,7 +71,7 @@ u"). Before the go, the coordinator tells every working session to stop.
 4. **The moment the last run ends**, say first "Timing batch done, the Editor is free again", with the end time,
    before any analysis. Message the coordinator too. Never end your turn while a batch is running unless something
    will wake you when it ends.
-5. Run the timing first in the window and the test tiers after it.
+5. Run the timing first in the window and the tests after it.
 
 ## ABBA comparisons
 
