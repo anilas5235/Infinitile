@@ -57,7 +57,11 @@ namespace Player{
                 int3 column = transform.position.Int3();
                 Vector3 start = new(column.x + 0.5f, _body.Feet.y, column.z + 0.5f);
                 if (!TryStand(start, out Vector3 ground)) return;
-                if (!Spectating) _body.MoveFeetTo(ground);
+                if (!Spectating){
+                    _body.MoveFeetTo(ground);
+                    // From high up the ground was not going to be built; from here it is
+                    if (!TryStand(ground, out _)) return;
+                }
             }
             else{
                 if (!ReadyForPlayer(out int3 firstCollidableVoxel)) return;
@@ -134,7 +138,8 @@ namespace Player{
 
         /// <summary>
         ///     Where a box set down at <paramref name="feet" /> stands, once the voxels there are loaded and every partition
-        ///     under it is built.
+        ///     under it is built. A partition further below than the world is drawn is never built from up here, so it is not
+        ///     waited for: the voxels are enough to fall onto.
         /// </summary>
         private bool TryStand(Vector3 feet, out Vector3 ground){
             if (!_body.TryFindGround(feet, out ground)) return false;
@@ -144,7 +149,8 @@ namespace Player{
             for (int corner = 0; corner < 4; corner++){
                 float x = ground.x + ((corner & 1) == 0 ? -reach : reach), z = ground.z + ((corner & 2) == 0 ? -reach : reach);
                 int3 cell = new((int)math.floor(x), y, (int)math.floor(z));
-                if (!_world.IsBuilt(VoxelConstants.WorldToPartitionPos(cell))) return false;
+                int3 partition = VoxelConstants.WorldToPartitionPos(cell);
+                if (_world.IsInDrawWindow(partition) && !_world.IsBuilt(partition)) return false;
             }
 
             return true;
