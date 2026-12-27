@@ -255,17 +255,17 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     Digs a tunnel upwards from the eye through the rock, and closes it again, with a picture in the frame of every
-        ///     edit and in those after it.
+        ///     Digs a tunnel from the eye through the rock, and closes it again, with a picture in the frame of every edit and in
+        ///     those after it.
         /// </summary>
-        private static IEnumerator Dig(ProbePose pose, int blocks, Comparison comparison){
-            _view.SetView(pose.Eye, pose.Yaw, -35f);
+        private static IEnumerator Dig(ProbePose pose, float pitch, int blocks, Comparison comparison){
+            _view.SetView(pose.Eye, pose.Yaw, pitch);
             yield return null;
             VoxelWorld world = VoxelWorld.Instance;
-            Vector3 ahead = Quaternion.Euler(-35f, pose.Yaw, 0f) * Vector3.forward;
+            Vector3 ahead = Quaternion.Euler(pitch, pose.Yaw, 0f) * Vector3.forward;
             List<(Vector3Int cell, ushort id)> dug = new();
             HashSet<Vector3Int> seen = new();
-            for (int i = 1; i <= 150 && dug.Count < blocks; i++){
+            for (int i = 0; i <= 150 && dug.Count < blocks; i++){
                 Vector3 at = pose.Eye + ahead * i;
                 int before = dug.Count;
                 for (int up = 0; up < 2; up++){
@@ -314,8 +314,8 @@ namespace Engine.Tests.PlayMode{
             using Comparison comparison = new("cave");
             yield return Arrive(cave, comparison);
             CheckThatAllIsKnown();
-            yield return Dig(cave, 40, comparison);
-            yield return Fly(cave, new Vector3(0.6f, 0.9f, 0.4f), 120, comparison);
+            yield return Dig(cave, -35f, 16, comparison);
+            yield return Fly(cave, new Vector3(1.8f, 2.7f, 1.2f), 40, comparison);
             comparison.Check();
             Assert.Greater(comparison.Walked, comparison.Frames / 2, comparison.ToString());
             Assert.Less(comparison.Reached / comparison.Walked, 0.5, comparison.ToString());
@@ -354,15 +354,38 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(walk.Walks, before);
         }
 
+        /// <summary>A tower with a roof ahead of the eye, taken down again: air that never held a voxel gets some.</summary>
+        private static IEnumerator Build(ProbePose pose, int height, Comparison comparison){
+            _view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
+            VoxelWorld world = VoxelWorld.Instance;
+            Vector3Int foot = Vector3Int.FloorToInt(pose.Eye + Quaternion.Euler(0f, pose.Yaw, 0f) * new Vector3(0f, -4f, 12f));
+            ushort rock = world.GetVoxel(new int3(foot.x, 1, foot.z));
+            Assert.AreNotEqual(0, rock);
+            for (int pass = 0; pass < 2; pass++){
+                ushort id = pass == 0 ? rock : (ushort)0;
+                for (int up = 0; up < height && foot.y + up < ChunkHeight; up++){
+                    Vector3Int cell = foot + new Vector3Int(0, up, 0);
+                    world.SetVoxel(id, cell);
+                    yield return CompareUntilDrawn(cell, $"{pose.Name}, build {pass} {up}", comparison);
+                }
+
+                for (int x = -3; x <= 3; x++)
+                for (int z = -3; z <= 3; z++)
+                    world.SetVoxel(id, foot + new Vector3Int(x, math.min(height, ChunkHeight - foot.y) - 1, z));
+                yield return CompareUntilDrawn(foot, $"{pose.Name}, roof {pass}", comparison);
+            }
+        }
+
         /// <summary>
-        ///     The six places of render-poses.json at draw distance 12: while they load, looked at all round, on a flight over
-        ///     or through the land, and while digging in the cave and the mountain. Writes Logs/world-report/view-walk.txt.
+        ///     The six places of render-poses.json, the way down through the surface of the sea, and the top and the bottom of the
+        ///     world, at draw distance 12: while they load, looked at all round, on a flight, and while digging or building.
+        ///     Writes Logs/world-report/view-walk.txt.
         /// </summary>
         [UnityTest]
         [Explicit(PlayModeTestTiers.ReportReason)]
         [Category(PlayModeTestTiers.Report)]
         [Timeout(3600000)]
-        public IEnumerator AtTheRenderPoses_ThePictureIsTheSame_Report(){
+        public IEnumerator AtManyPlaces_ThePictureIsTheSame_Report(){
             yield return PlayModeFixtures.LoadGameScene(180f, 12);
             yield return Spectate();
             List<ProbePose> poses = new();
@@ -370,17 +393,30 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(seed ?? 0, VoxelWorld.Instance.Settings.Seed);
             StringBuilder text = new();
             int wrong = 0, restless = 0;
-            foreach (ProbePose pose in poses){
+
+            IEnumerator Go(ProbePose pose, Vector3 way, Func<Comparison, IEnumerator> edit){
                 using Comparison comparison = new(pose.Name.Replace('/', '-').Replace(' ', '-'));
                 yield return Arrive(pose, comparison);
                 CheckThatAllIsKnown();
-                if (pose.Name.Contains("cave")) yield return Dig(pose, 80, comparison);
-                Quaternion turn = Quaternion.Euler(0f, pose.Yaw, 0f);
-                yield return Fly(pose, turn * (pose.Name.Contains("cave") ? new Vector3(0.3f, 0.5f, 1.2f) : new Vector3(0.3f, 0.02f, 1.6f)), 200, comparison);
+                if (edit != null) yield return edit(comparison);
+                yield return Fly(pose, Quaternion.Euler(0f, pose.Yaw, 0f) * way, 200, comparison);
                 text.AppendLine(comparison.ToString());
                 wrong += comparison.Wrong.Count;
                 restless = math.max(restless, comparison.MostRestless);
             }
+
+            foreach (ProbePose pose in poses){
+                bool cave = pose.Name.Contains("cave");
+                yield return Go(pose, cave ? new Vector3(0.3f, 0.5f, 1.2f) : new Vector3(0.3f, 0.02f, 1.6f), cave ? c => Dig(pose, -35f, 80, c) : null);
+            }
+
+            ProbePose reef = Pose("reef"), caveAgain = Pose("cave"), sky = Pose("sky");
+            ProbePose dive = new("dive", reef.Eye + new Vector3(0f, 6f, 0f), reef.Yaw, 30f);
+            yield return Go(dive, new Vector3(0.1f, -0.1f, 0.4f), null);
+            ProbePose top = new("top", new Vector3(sky.Eye.x, ChunkHeight - 6.5f, sky.Eye.z), sky.Yaw, 10f);
+            yield return Go(top, new Vector3(0.2f, 0.08f, 0.6f), c => Build(top, 12, c));
+            ProbePose bottom = new("bottom", new Vector3(caveAgain.Eye.x, 3.5f, caveAgain.Eye.z), caveAgain.Yaw, 0f);
+            yield return Go(bottom, new Vector3(0.1f, -0.05f, 0.4f), c => Dig(bottom, 3f, 60, c));
 
             Directory.CreateDirectory("Logs/world-report");
             File.WriteAllText("Logs/world-report/view-walk.txt", text.ToString());

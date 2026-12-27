@@ -2275,7 +2275,8 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
   chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
   walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
-  `AtTheRenderPoses_ThePictureIsTheSame_Report` (explicit) does so at the six places at draw distance 12.
+  `AtManyPlaces_ThePictureIsTheSame_Report` (explicit, on request) does so at draw distance 12 at the six places, on a dive
+  through the surface of the sea, and at the top and the bottom of the world with blocks built and dug there.
 - **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
   where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
   order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
