@@ -16,25 +16,17 @@ using static Engine.Scripts.Utils.VoxelUtils;
 namespace Engine.Scripts.World{
     /// <summary>
     ///     Manages chunk data in memory. Maintains a limited pool of loaded chunks prioritized by focus position.
-    ///     Tracks remesh / recollider flags and provides voxel access.
+    ///     Tracks the remesh flags and provides voxel access.
     /// </summary>
     public class ChunkManager{
         private readonly int _chunkStoreSize;
         private readonly Dictionary<int2, Chunk> _chunks;
-        private readonly PartitionSet _reCollidePartitions;
-
         private readonly PartitionSet _reMeshPartitions;
         private readonly EvictionQueue _unloadingQueue;
         private readonly Stack<Chunk> _chunkObjectPool; // unloaded chunk objects are reused
         internal Action<Chunk> OnChunkChange;
 
         internal Action OnRemeshRequested;
-
-        /// <summary>
-        ///     Raised before a chunk that is part of the current <see cref="ChunkAccessor" /> is edited or
-        ///     disposed. Schedulers whose jobs read the accessor subscribe and complete their running job first.
-        /// </summary>
-        internal Action AccessorChunkWriting;
 
         /// <summary>
         ///     Raised after <see cref="UnloadChunk" /> removed a loaded chunk, so the world can tell listeners
@@ -54,7 +46,6 @@ namespace Engine.Scripts.World{
         /// <summary>Raised when a lit chunk lost its light and must be lit again.</summary>
         internal Action OnLightInvalidated;
 
-        private NativeParallelHashMap<int2, ChunkVoxelData> _accessorMap;
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
 
         /// <summary>
@@ -66,7 +57,6 @@ namespace Engine.Scripts.World{
             // Sized for every loaded chunk; re-lit chunks flag partitions up to the load ring
             int reMeshCapacity = _chunkStoreSize * PartitionsPerChunk;
             _reMeshPartitions = new PartitionSet(reMeshCapacity, _chunkStoreSize);
-            _reCollidePartitions = new PartitionSet(reMeshCapacity, _chunkStoreSize);
 
             _chunks = new Dictionary<int2, Chunk>(_chunkStoreSize);
             _unloadingQueue = new EvictionQueue(_chunkStoreSize + 1, true); // sized up front, never grows
@@ -76,10 +66,6 @@ namespace Engine.Scripts.World{
             _chunkObjectPool = new Stack<Chunk>(_chunkStoreSize);
             for (int i = 0; i < _chunkStoreSize; i++) _chunkObjectPool.Push(new Chunk());
 
-            _accessorMap = new NativeParallelHashMap<int2, ChunkVoxelData>(
-                settings.Scheduler.MeshBatchSizeAt(settings.Chunk.ActiveDrawDistance) * 6,
-                Allocator.Domain
-            );
             _lightJobMap = new NativeParallelHashMap<int2, ChunkVoxelData>(
                 math.max(1, settings.Scheduler.lightBatchSize) * 9,
                 Allocator.Domain
@@ -93,28 +79,15 @@ namespace Engine.Scripts.World{
             return _reMeshPartitions.Contains(position);
         }
 
-        /// <summary>
-        ///     Whether a chunk needs collider rebuild.
-        /// </summary>
-        internal bool ShouldReCollide(int3 position){
-            return _reCollidePartitions.Contains(position);
-        }
-
         /// <summary>Whether a partition of the chunk column is flagged for remeshing (one lookup, DEC-232).</summary>
         internal bool ColumnHasReMesh(int2 column){
             return _reMeshPartitions.AnyInColumn(column);
-        }
-
-        /// <summary>Whether a partition of the chunk column needs a collider rebuild (one lookup, DEC-232).</summary>
-        internal bool ColumnHasReCollide(int2 column){
-            return _reCollidePartitions.AnyInColumn(column);
         }
 
         /// <summary>
         ///     Disposes native resources and all chunk data.
         /// </summary>
         internal void Dispose(){
-            _accessorMap.Dispose();
             _lightJobMap.Dispose();
             foreach ((int2 _, Chunk chunk) in _chunks) chunk.Dispose();
         }
@@ -156,11 +129,6 @@ namespace Engine.Scripts.World{
         internal bool TryGetNextEviction(out int2 position){
             position = _unloadingQueue.Count > 0 ? _unloadingQueue.FirstColumn : default;
             return _unloadingQueue.Count > 0;
-        }
-
-        /// <summary>Whether the voxel data of the chunk is in the current <see cref="ChunkAccessor" /> (the mesh job reads it).</summary>
-        internal bool IsReadByAccessor(int2 position){
-            return _accessorMap.ContainsKey(position);
         }
 
         /// <summary>Whether the light job reads the voxel data of the chunk (see <see cref="GetLightJobChunks" />).</summary>
@@ -225,7 +193,6 @@ namespace Engine.Scripts.World{
             for (int pId = 0; pId < PartitionsPerChunk; pId++){
                 int3 partitionPos = new(position.x, pId, position.y);
                 _reMeshPartitions.Remove(partitionPos);
-                _reCollidePartitions.Remove(partitionPos);
             }
 
             // A lit neighbour's light may hold edits of this chunk that a reload regenerates away.
@@ -249,11 +216,10 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Completes any job that still reads <paramref name="chunkPos" /> through the current accessor
-        ///     before the chunk's data is written or disposed.
+        ///     Completes the light job when it still reads <paramref name="chunkPos" />, before the chunk's data is
+        ///     written or disposed.
         /// </summary>
         internal void CompleteReadersOf(int2 chunkPos){
-            if (_accessorMap.ContainsKey(chunkPos)) AccessorChunkWriting?.Invoke();
             if (_lightJobMap.ContainsKey(chunkPos)) LightJobReading?.Invoke();
         }
 
@@ -324,52 +290,19 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     True when the partition's chunk is loaded and the partition may hold a voxel that is not air (see
-        ///     <see cref="ChunkVoxelData.OccupiedPartitions" />). A partition without one has no geometry and no
-        ///     collider whatever its neighbours hold, because every face belongs to the voxel it is a face of.
+        ///     <see cref="ChunkVoxelData.OccupiedPartitions" />). A partition without one has no geometry,
+        ///     whatever its neighbours hold, because every face belongs to the voxel it is a face of.
         /// </summary>
         internal bool PartitionHasVoxels(int3 partition){
             return _chunks.TryGetValue(partition.xz, out Chunk chunk) && chunk.VoxelData.PartitionHasVoxels(partition.y);
         }
 
         /// <summary>
-        ///     Builds a <see cref="ChunkAccessor" /> that includes a 3x3 neighborhood for given positions.
-        /// </summary>
-        internal ChunkAccessor GetAccessor(HashSet<int3> positions){
-            _accessorMap.Clear();
-            foreach (int3 position in positions){
-                for (int x = -1; x <= 1; x++)
-                for (int z = -1; z <= 1; z++){
-                    int2 pos = position.xz + new int2(x, z);
-                    if (!_chunks.TryGetValue(pos, out Chunk chunk))
-                        throw new InvalidOperationException($"Chunk {pos} has not been generated");
-                    if (!_accessorMap.ContainsKey(pos)) _accessorMap.Add(pos, chunk.VoxelData);
-                }
-            }
-
-            return new ChunkAccessor(_accessorMap.AsReadOnly());
-        }
-
-        /// <summary>
-        ///     Called when a partition is handed to the mesh job: the job meshes the data as it is now, so the remesh
-        ///     flag is consumed here. An edit while the job runs flags the partition again and it is meshed once more;
-        ///     removing the flag when the batch completes would drop that edit.
+        ///     Called when the geometry of a partition is requested: the remesh flag is consumed here, so an edit
+        ///     afterwards flags the partition again and it is built once more.
         /// </summary>
         internal void ReMeshStarted(int3 position){
             _reMeshPartitions.Remove(position);
-        }
-
-        /// <summary>
-        ///     Callback after a partition's new mesh was applied: flag it for collider rebuild.
-        /// </summary>
-        internal void ReMeshedPartition(int3 position){
-            _reCollidePartitions.Add(position);
-        }
-
-        /// <summary>
-        ///     Callback after collider bake completes: remove flag.
-        /// </summary>
-        internal void ReCollidedPartition(int3 position){
-            _reCollidePartitions.Remove(position);
         }
 
         /// <summary>

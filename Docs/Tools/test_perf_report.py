@@ -17,7 +17,7 @@ import perf_report as pr  # noqa: E402
 
 ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert", "Volcanic.maar", "Cave.geode", "Land.river"]
 EXAMPLE = pr.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf_suite", "tour-example.json"))  # a Unity test holds its names against the player's
-MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
+MS = {"generation": 7.0, "light": 2.5, "points": 2.0}
 
 
 def like(example, values):

@@ -23,7 +23,7 @@ namespace Engine.Tests.Performance{
     ///     W2-PERF-03). Off means without their rows; their graph terms and surface rules still run.
     /// </summary>
     internal partial class DensityChunkBenchmark{
-        /// <summary>The places of the feature rows, at most eight chunks each (the light, collider and point rows hold no more).</summary>
+        /// <summary>The places of the feature rows, at most eight chunks each (the light and point rows hold no more).</summary>
         public enum FeaturePlace{
             /// <summary>Craters, flanks, a skirt and a cinder cone.</summary>
             Volcano,
@@ -269,14 +269,6 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void LightJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
             Downstream((config, volcanic) => MeasureLight(PlaceChunks(place), GameLightTable(), $"LightJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
-        }
-
-        /// <summary>The collider meshes where the volcanic features stand, with and without them.</summary>
-        [Test]
-        [Explicit(PerfTiers.DetailReason), Category(PerfTiers.Detail)]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
-            Downstream((config, volcanic) => MeasureColliders(PlaceChunks(place), GameRenderGenData(), $"CMeshBuildJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
         }
 
         /// <summary>

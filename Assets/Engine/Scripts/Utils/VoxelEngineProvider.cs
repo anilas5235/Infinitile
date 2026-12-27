@@ -1,15 +1,13 @@
 ﻿using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderBake;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Jobs.Meshing;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils.Provider;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Settings;
-using UnityEngine;
 
 namespace Engine.Scripts.Utils{
     /// <summary>
@@ -30,26 +28,24 @@ namespace Engine.Scripts.Utils{
         }
 
         /// <summary>
-        ///     Allocates a new <see cref="ChunkPool" /> for recycling chunk render objects.
+        ///     Allocates a new <see cref="ChunkPool" /> that keeps track of the active chunks and partitions.
         /// </summary>
-        /// <param name="transform">Parent transform for pooled chunk game objects.</param>
-        internal ChunkPool ChunkPool(Transform transform){
-            return new ChunkPool(transform, Settings);
+        internal ChunkPool ChunkPool(){
+            return new ChunkPool(Settings);
         }
 
         /// <summary>
         ///     Creates the top-level <see cref="VoxelEngineScheduler" /> coordinating all sub-schedulers.
         /// </summary>
         internal VoxelEngineScheduler VoxelEngineScheduler(
-            CMeshBuildScheduler cMeshBuildScheduler,
+            PartitionBuilder partitionBuilder,
             ChunkScheduler chunkScheduler,
-            ColliderBakeScheduler colliderBakeScheduler,
             ChunkManager chunkManager,
             ChunkPool chunkPool,
             LightScheduler lightScheduler
         ){
-            return new VoxelEngineScheduler(Settings, cMeshBuildScheduler, chunkScheduler, chunkManager,
-                colliderBakeScheduler, chunkPool, lightScheduler);
+            return new VoxelEngineScheduler(Settings, partitionBuilder, chunkScheduler, chunkManager, chunkPool,
+                lightScheduler);
         }
 
         /// <summary>
@@ -83,19 +79,10 @@ namespace Engine.Scripts.Utils{
         }
 
         /// <summary>
-        ///     Creates the <see cref="MeshBuildScheduler" /> for building chunk meshes.
+        ///     Creates the <see cref="PartitionBuilder" /> of the mesh stage.
         /// </summary>
-        internal CMeshBuildScheduler MeshBuildScheduler(
-            ChunkManager chunkManager,
-            ChunkPool chunkPool,
-            VoxelRegistry voxelRegistry,
-            VoxelWorld world
-        ){
-            return new CMeshBuildScheduler(Settings, chunkManager, chunkPool, voxelRegistry, world);
-        }
-
-        internal ColliderBakeScheduler ColliderBakeScheduler(ChunkManager chunkManager, ChunkPool chunkPool){
-            return new ColliderBakeScheduler(chunkManager, chunkPool);
+        internal PartitionBuilder PartitionBuilder(ChunkManager chunkManager, ChunkPool chunkPool, VoxelWorld world){
+            return new PartitionBuilder(Settings, chunkManager, chunkPool, world);
         }
     }
 }

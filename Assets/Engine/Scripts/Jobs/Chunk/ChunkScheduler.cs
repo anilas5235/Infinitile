@@ -59,8 +59,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         internal bool BatchAddInOneItem;
 
         /// <summary>
-        ///     Whether a job that reads the given chunk still runs on the worker threads (the collider mesh job, the
-        ///     light job, the collider bake while the pool renders the chunk); set by the
+        ///     Whether a job that reads the given chunk still runs on the worker threads (the light job); set by the
         ///     <see cref="VoxelEngineScheduler" />, null means none. Under a frame budget the collect does not wait
         ///     for such a job before an eviction: it ends the frame's turn and looks again in the next frame.
         /// </summary>
@@ -230,8 +229,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     Waits for the job to finish and moves its chunks into the chunk store, in the order of the batch.
         ///     Items of work for <paramref name="budget" />, per chunk of the batch: while the store is full, the
-        ///     wait for the jobs that read the chunk it evicts next (the collider mesh job, the light job with the
-        ///     apply of its batch, the collider bake while the pool renders the chunk) and then the eviction itself;
+        ///     wait for the jobs that read the chunk it evicts next (the light job with the apply of its batch)
+        ///     and then the eviction itself;
         ///     then adding the chunk with its upload (the world hands its voxel data to the renderer). When the
         ///     budget runs out in between, the next call continues at the item it stopped before. No other stage
         ///     runs until the batch is in (<see cref="StageRing" />), so no job starts that reads a chunk between

@@ -48,7 +48,6 @@ namespace Engine.Scripts.Commands{
             registry.Register(new DrawCommand());
             registry.Register(new TimeCommand());
             registry.Register(new ModeCommand());
-            registry.Register(new BodyCommand());
             registry.Register(new SpeedCommand());
             registry.Register(new GiveCommand());
             registry.Register(new PoseCommand());

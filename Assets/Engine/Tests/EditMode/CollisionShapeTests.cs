@@ -10,6 +10,7 @@ using Engine.Scripts.World.Collision;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
+using Engine.Tests.Shared;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -77,6 +78,50 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(expected.Length, actual.Length, text);
             foreach (CollisionBox box in expected)
                 Assert.IsTrue(actual.Any(a => math.all(math.abs(a.Min - box.Min) < 1e-4f) && math.all(math.abs(a.Max - box.Max) < 1e-4f)), text);
+        }
+
+        /// <summary>
+        ///     A body runs and jumps past every shipped form that is not a whole block: on the ground, at its head and
+        ///     overhead. Every form is a lane of one small world, all bodies move in the same frames.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Smoke)]
+        public void EveryForm_IsPassedWithoutEnteringIt([Values(60, 10)] int framesPerSecond){
+            const int apart = 8, form = 3;
+            CollisionShapes shapes = _registry.CollisionShapes;
+            using BodyWorld world = new();
+            List<(ushort id, int y, int z, float3 feet, BodyWalk walk, BodyWatch watch)> lanes = new();
+            for (int id = 0; id < shapes.Count; id++){
+                int2 range = shapes.RangeOf((ushort)id);
+                if (range.y == 0 || math.all(range == shapes.SolidRange)) continue;
+                for (int y = 0; y < 3; y++){
+                    int z = lanes.Count * apart;
+                    world[form, BodyWorld.Floor + y, z] = (ushort)id;
+                    lanes.Add(((ushort)id, y, z, new float3(0.5f, BodyWorld.Floor, z + 0.5f), default, new BodyWatch(shapes, BodyWorld.Player, 1f)));
+                }
+            }
+
+            List<string> wrong = new();
+            float time = 1f / framesPerSecond;
+            for (int i = 0; i < lanes.Count; i++){
+                (ushort id, int y, int z, float3 feet, BodyWalk walk, BodyWatch watch) = lanes[i];
+                string fault = null;
+                for (float at = 0f; at < 3f && fault == null; at += time){
+                    BodyMoveResult move = walk.Walk(ref world.World, shapes, feet, new float2(6f, 0f), at > 1f, 1.25f, -25f, time, BodyWorld.Player);
+                    feet = move.Feet;
+                    fault = watch.See(ref world.World, feet, move.Waiting, time);
+                }
+
+                // At the head a form may stop the body; on the ground it is jumped over, overhead there is room below
+                if (fault == null && y != 1 && feet.x < form + 1.3f) fault = $"stops the way at x {feet.x - form:F3}";
+                if (fault == null) continue;
+                _registry.TryGet(id, out Voxel voxel);
+                wrong.Add($"{(voxel ? voxel.name : "id")}#{id}, {(y == 0 ? "on the ground" : y == 1 ? "at the head" : "overhead")}: {fault}");
+            }
+
+            TestContext.WriteLine($"{lanes.Count} lanes");
+            Assert.Greater(lanes.Count, 300, "forms that are not whole blocks");
+            Assert.IsEmpty(wrong, $"{wrong.Count} of {lanes.Count} lanes:\n{string.Join("\n", wrong.Take(20))}");
         }
 
         [Test]

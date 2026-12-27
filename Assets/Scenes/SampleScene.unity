@@ -418,7 +418,6 @@ GameObject:
   - component: {fileID: 455605770}
   - component: {fileID: 455605769}
   - component: {fileID: 455605771}
-  - component: {fileID: 455605772}
   - component: {fileID: 455605777}
   - component: {fileID: 455605773}
   - component: {fileID: 455605774}
@@ -521,31 +520,6 @@ MonoBehaviour:
   moveSpeed: 20
   spectatorSpeed: 40
   targetCamera: {fileID: 330585545}
---- !u!143 &455605772
-CharacterController:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 455605763}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Height: 1.8
-  m_Radius: 0.4
-  m_SlopeLimit: 45
-  m_StepOffset: 0.55
-  m_SkinWidth: 0.1
-  m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &455605777
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -576,7 +550,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   moveSpeed: 6
   jumpHeight: 1.25
-  capsuleJumpHeight: 1
   gravity: -25
   targetCamera: {fileID: 330585545}
   isGrounded: 0
@@ -610,9 +583,6 @@ MonoBehaviour:
   destruct: 0
   place: 0
   voxelId: 1
-  voxelLayerMask:
-    serializedVersion: 2
-    m_Bits: 8
   outlineShader: {fileID: 4800000, guid: b6c4f368a3c648fd96639b20d71c34cc, type: 3}
 --- !u!114 &455605776
 MonoBehaviour:
@@ -993,7 +963,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   focus: {fileID: 330585546}
   settings: {fileID: 11400000, guid: 455fa891937aa3143ab4d3735c5e538d, type: 2}
-  ShowGizmos: 0
 --- !u!114 &1592505031
 MonoBehaviour:
   m_ObjectHideFlags: 0

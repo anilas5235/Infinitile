@@ -22,6 +22,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>Movement and collision of the player, picking, buttons.</summary>
         public const string Player = Prefix + "Player";
 
+        /// <summary>The edge cases of the player's body. Only a rule of the file map brings them, never every code change.</summary>
+        public const string Body = Prefix + "Body";
+
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";
 

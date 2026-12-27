@@ -453,7 +453,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             ///     width and depth (a snow layer 2 … 14, a slab 8, a full cube 16); 0 for every other shape. A face of
             ///     such a shape against a neighbour of this kind at least as high is hidden, and a face above it is
             ///     hidden by its closed bottom. For a voxel that is not solid, the height of its collision box
-            ///     (<see cref="Voxel.collisionHeight" />), which only the collider reads.
+            ///     (<see cref="Voxel.collisionHeight" />), which only the collision reads.
             /// </summary>
             public byte FloorHeight;
 

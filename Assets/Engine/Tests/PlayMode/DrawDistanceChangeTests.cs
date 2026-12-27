@@ -33,7 +33,7 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(PlayModeFixtures.BaselineDrawDistance, original);
             Assert.AreNotEqual(Smaller, original);
 
-            // The player must not fall while the colliders under it are gone. The focus is the player's camera, so
+            // The player must stay where it is while the world under it is gone. The focus is the player's camera, so
             // the scripts of the whole player object are paused, not only the camera's.
             Transform focus = PlayModeFixtures.GetPrivateField<Transform>(world, "focus");
             Transform player = focus.root;

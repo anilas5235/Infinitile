@@ -13,8 +13,8 @@ using UnityEngine.TestTools;
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     The player's body in the running game: it moves on the voxel data without Unity's physics, an edit counts in the
-    ///     same frame, a teleport sets it into free room, voxels do not go into it, the eye catches up with a step, and the
-    ///     console switches to the CharacterController and back. It stands on a platform of its own high over the ground.
+    ///     same frame, a teleport sets it into free room, voxels do not go into it, and the eye catches up with a step. It
+    ///     stands on a platform of its own high over the ground.
     /// </summary>
     public class PlayerBodyTests{
         private const float Timeout = 60f, Eye = 1.7f;
@@ -42,7 +42,6 @@ namespace Engine.Tests.PlayMode{
             _input = _player.GetComponent<PlayerInput>();
             _input.DeactivateInput();
             yield return Released();
-            Submit("body box");
             Submit("mode walk");
             _start = _body.Feet;
             _middle = new int3((int)math.floor(_start.x), 420, (int)math.floor(_start.z));
@@ -56,7 +55,6 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator TearDown(){
             if (!_world) yield break;
             if (_walking) _walking.enabled = true;
-            Submit("body box");
             Clear();
             Submit("mode walk");
             Submit(string.Format(CultureInfo.InvariantCulture, "teleport {0:F3} {1:F3} {2:F3}", _start.x, _start.y, _start.z));
@@ -112,9 +110,8 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator Stands_WithoutUnitysPhysics(){
-            Assert.AreEqual("Box", _body.Kind);
             Assert.AreEqual(SimulationMode.Script, Physics.simulationMode, "no physics steps");
-            Assert.IsFalse(_player.GetComponent<CharacterController>().enabled);
+            Assert.IsNull(Object.FindFirstObjectByType<Collider>(), "a collider in the scene");
             yield return new WaitForSeconds(0.3f);
             Assert.IsTrue(_body.Grounded);
             Near(new float3(0.5f, 0f, 0.5f), Feet, "on the platform");
@@ -214,34 +211,6 @@ namespace Engine.Tests.PlayMode{
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             _editor.GetType().GetField("voxelId", fields)!.SetValue(_editor, Id(name));
             return (bool)_editor.GetType().GetMethod("TryPlace", fields)!.Invoke(_editor, null);
-        }
-
-        [UnityTest]
-        public IEnumerator Switching_ToTheCapsuleAndBack(){
-            Submit("body capsule");
-            Assert.AreEqual(SimulationMode.FixedUpdate, Physics.simulationMode, "the capsule needs the physics");
-            yield return Released();
-            Assert.AreEqual("Capsule", _body.Kind);
-            // The controller says it is grounded only in some of the frames in which it stands
-            int grounded = 0, frames = 0;
-            float until = Time.time + 1f;
-            while (Time.time < until){
-                yield return null;
-                frames++;
-                if (_body.Grounded) grounded++;
-            }
-
-            TestContext.WriteLine($"feet at {Feet}, grounded in {grounded} of {frames} frames");
-            Assert.Greater(grounded, 0, $"stands on the platform, whose collider was built while no step ran; feet at {Feet}");
-            Assert.AreEqual(0.1f, Feet.y, 0.06f, "floats over it by its skin");
-            Assert.AreEqual(_middle.y + Eye, _camera.transform.position.y, 0.06f, "the same height of the eye");
-
-            Submit("body box");
-            yield return Released();
-            yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(SimulationMode.Script, Physics.simulationMode);
-            Assert.IsTrue(_body.Grounded);
-            Near(new float3(0.5f, 0f, 0.5f), new float3(0.5f, Feet.y, 0.5f), "on the platform again");
         }
     }
 }

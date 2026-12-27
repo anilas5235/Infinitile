@@ -30,7 +30,7 @@ namespace Player{
 
         /// <summary>
         ///     Moves the transform directly instead of the <see cref="PlayerBody" />, so the player passes through blocks
-        ///     (spectator mode). The body must not be solid meanwhile, or a CharacterController overwrites the move.
+        ///     (spectator mode).
         /// </summary>
         public bool PassThrough{ get; set; }
 

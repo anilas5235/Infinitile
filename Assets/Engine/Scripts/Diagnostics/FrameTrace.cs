@@ -62,7 +62,7 @@ namespace Engine.Scripts.Diagnostics{
             internal byte Phase;
             internal sbyte Stage;
             internal int FramesCut, Collections, StoreGrows, Waiting, InFlight;
-            internal int DataQueue, LightQueue, MeshQueue, BakeQueue;
+            internal int DataQueue, LightQueue, MeshQueue;
         }
 
         /// <summary>One frame of <see cref="FrameTimingManager" />, which hands it out some frames late.</summary>
@@ -242,7 +242,6 @@ namespace Engine.Scripts.Diagnostics{
                 row.DataQueue = scheduler.DataQueueCount;
                 row.LightQueue = scheduler.LightQueueCount;
                 row.MeshQueue = scheduler.MeshQueueCount;
-                row.BakeQueue = scheduler.BakeQueueCount;
             }
 
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
@@ -286,7 +285,7 @@ namespace Engine.Scripts.Diagnostics{
             using StreamWriter file = new(path, false, new UTF8Encoding(false), 1 << 16);
             StringBuilder line = new(2048);
             line.Append("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue," +
-                        "light_queue,mesh_queue,bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
+                        "light_queue,mesh_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
             foreach (Type phase in LoopPhases) line.Append(",loop ").Append(phase.Name);
             foreach (Type part in LoopParts) line.Append(",loop ").Append(part.DeclaringType?.Name).Append('.').Append(part.Name);
             for (int c = 0; c < (int)StageCount.Length; c++) line.Append(",n ").Append((StageCount)c);
@@ -311,7 +310,6 @@ namespace Engine.Scripts.Diagnostics{
                 Cell(line, row.DataQueue);
                 Cell(line, row.LightQueue);
                 Cell(line, row.MeshQueue);
-                Cell(line, row.BakeQueue);
                 Timing timing = timingOf[i] >= 0 ? _timings[timingOf[i]] : default;
                 if (timing.Cpu > 0f) cpuRows++;
                 if (timing.Gpu > 0f) gpuRows++;
