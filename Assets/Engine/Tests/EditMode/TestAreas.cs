@@ -61,7 +61,9 @@ namespace Engine.Tests.EditMode{
             if (test.RunState is RunState.NotRunnable or RunState.Ignored) return;
             test.RunState = RunState.Explicit;
             test.Properties.Set(PropertyNames.SkipReason, "Slow: runs in the daily run, and for a change to its area");
-            foreach (string category in Categories(test.TypeInfo?.Type)) test.Properties.Add(PropertyNames.Category, category);
+            // A method with cases is a suite, which knows its fixture only through the method.
+            Type fixture = test.TypeInfo?.Type ?? test.Method?.TypeInfo.Type;
+            foreach (string category in Categories(fixture)) test.Properties.Add(PropertyNames.Category, category);
         }
 
         public static IEnumerable<string> Categories(Type fixture){

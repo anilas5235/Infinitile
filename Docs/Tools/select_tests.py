@@ -348,11 +348,15 @@ class Results:
         with open(path, encoding="utf-8-sig") as file:
             text = file.read()
         self.cases = []
+        # A method with cases has its categories on the suite above them.
+        above = {}
+        for tag in re.finditer(r'<test-suite type="ParameterizedMethod"[^>]*fullname="([^"]*)"[^>]*>\s*<properties>(.*?)</properties>', text, re.S):
+            above[html.unescape(tag.group(1))] = re.findall(r'name="Category" value="([^"]*)"', tag.group(2))
         for tag in re.finditer(r"<test-case [^>]*?/?>", text):
             a = {k: html.unescape(v) for k, v in re.findall(r'([\w-]+)="([^"]*)"', tag.group(0))}
             body = "" if tag.group(0).endswith("/>") else text[tag.end():text.find("</test-case>", tag.end())]
             a["seconds"] = float((a.get("duration") or "0").replace(",", "."))
-            a["categories"] = re.findall(r'<property name="Category" value="([^"]*)"', body)
+            a["categories"] = re.findall(r'<property name="Category" value="([^"]*)"', body) + above.get(f"{a.get('classname')}.{a.get('methodname')}", [])
             message = re.search(r"<message>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</message>", body, re.S)
             a["message"] = message.group(1).strip() if message else ""
             self.cases.append(a)
@@ -463,7 +467,7 @@ def big(args, folder):
     state = "RED" if bad else "GREEN" if args.window and head == master else "PARTIAL"
     counts = ", ".join(f"{name} {r.count('Passed')}/{len(r.cases)}" if r else f"{name} -" for name, _, r, _ in done)
     line = (f"- {datetime.datetime.now():%Y-%m-%d %H:%M} {head[:8]} {state} {(time.monotonic() - start) / 60:.0f} min | {counts} | "
-            f"since {green or 'the start'}: {' '.join(prs) or 'nothing new'}"
+            f"merged since {green or 'the start'}: {' '.join(prs) or 'nothing new'}"
             + ("" if args.window else " | window and gate tests not run") + (" | FAILED " + "; ".join(bad) if bad else ""))
     with open(args.log, "a", encoding="utf-8", newline="\n") as file:
         file.write(line + "\n")

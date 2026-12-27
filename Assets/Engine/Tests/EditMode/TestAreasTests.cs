@@ -72,10 +72,12 @@ namespace Engine.Tests.EditMode{
                 Assert.IsFalse(method.GetCustomAttributes<CategoryAttribute>(true).Any(c => c.Name == TestTiers.Slow), $"{fixture.Name}.{method.Name}: [SlowTest] instead of the category");
                 if (method.GetCustomAttribute<SlowTestAttribute>() == null) continue;
                 slow++;
-                TestMethod test = new(new MethodWrapper(fixture, method));
-                new SlowTestAttribute().ApplyToTest(test);
-                Assert.AreEqual(RunState.Explicit, test.RunState, method.Name);
-                CollectionAssert.AreEquivalent(new[]{ "Slow", "Slow" + TestAreas.Of(fixture)[0].Substring(TestAreas.Prefix.Length) }, test.Properties[PropertyNames.Category], method.Name);
+                MethodWrapper wrapper = new(fixture, method);
+                foreach (Test test in new Test[]{ new TestMethod(wrapper), new ParameterizedMethodSuite(wrapper) }){
+                    new SlowTestAttribute().ApplyToTest(test);
+                    Assert.AreEqual(RunState.Explicit, test.RunState, method.Name);
+                    CollectionAssert.AreEquivalent(new[]{ "Slow", "Slow" + TestAreas.Of(fixture)[0].Substring(TestAreas.Prefix.Length) }, test.Properties[PropertyNames.Category], $"{test.GetType().Name} {method.Name}");
+                }
             }
 
             Assert.Greater(slow, 0);

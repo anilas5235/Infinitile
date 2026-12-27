@@ -142,6 +142,8 @@ class Files(unittest.TestCase):
             path = os.path.join(folder, "r.xml")
             with open(path, "w", encoding="utf-8") as file:
                 file.write("<test-run>" + case.format("A", "Passed", "7,5", "", "") + case.format("B", "Passed", "9.0", slow, "")
+                           + '<test-suite type="ParameterizedMethod" fullname="Engine.Tests.EditMode.X.D"><properties>' + slow + "</properties>"
+                           + case.format("D(1)", "Passed", "9.0", "", "").replace("<test-case", '<test-case classname="Engine.Tests.EditMode.X" methodname="D"') + "</test-suite>"
                            + case.format("C", "Failed", "0.1", "", "<failure><message><![CDATA[wrong]]></message></failure>") + "</test-run>")
             r = st.Results(path)
         self.assertEqual(["Engine.Tests.EditMode.X.A"], [c["fullname"] for c in r.grown()])

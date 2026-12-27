@@ -687,7 +687,13 @@ namespace Engine.Tests.EditMode{
                     int column = i / Height;
                     int3 p = new(column / Size, i % Height, column % Size);
                     bool edge = p.x == 0 || p.x == Size - 1 || p.z == 0 || p.z == Size - 1;
-                    if (before == 0 && !edge && back.Any(d => IsCrystal(plain.Voxels[Index(p.x + d.x, p.y + d.y, p.z + d.z)]))) free++;
+                    if (before == 0 && !edge)
+                        foreach (int3 d in back)
+                            if (IsCrystal(plain.Voxels[Index(p.x + d.x, p.y + d.y, p.z + d.z)])){
+                                free++;
+                                break;
+                            }
+
                     if (before == after) continue;
                     string where = $"chunk {origin} {p}: {_ids.Name(before)} -> {_ids.Name(after)}";
                     // The cave decor may take a neighbour's place another way beside a cluster.
