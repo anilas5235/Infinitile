@@ -238,10 +238,14 @@ namespace Engine.Scripts.Diagnostics{
     ///     Counts how full the render pages are and how many of the points the culling lets through no view from the
     ///     camera can come to (AD-386): with the plain walk through the partitions, and with walks that only follow
     ///     straight views: from the camera's cell inside the frustum, from any cell of its partition inside a wider
-    ///     frustum (<see cref="TurnMargin" />), and from any cell in all directions. A count for a standing world, not a measurement: it stops the main thread for a while.
+    ///     frustum (<see cref="TurnMargin" />), and from any cell in all directions. A count for a standing world, not a
+    ///     measurement: it stops the main thread for a while.
     /// </summary>
     internal static class ReachCount{
-        /// <summary>Degrees the camera may turn up or down before the walk in the wider frustum has to run again; sideways a little more.</summary>
+        /// <summary>
+        ///     Degrees the wider frustum shows more above and below, and at most as much sideways. It stands at the camera, so
+        ///     in the game that walk would have to run again after a turn by the margin and after a longer move.
+        /// </summary>
         internal const float TurnMargin = 15f;
 
         /// <summary>Pages and points of one render layer.</summary>
@@ -355,9 +359,15 @@ namespace Engine.Scripts.Diagnostics{
                     int anySides = start.y < size.y ? PartitionWalk.SidesFromAnyCell(links[walk.Index(start)]) : 0;
                     walk.Run(start, anySides, true, null, partition);
                     float fov = camera.fieldOfView;
-                    camera.fieldOfView = math.min(fov + 2f * TurnMargin, 170f);
-                    FrustumPlanes widePlanes = FrustumPlanes.FromCamera(camera, new Plane[FrustumPlanes.Count]);
-                    camera.fieldOfView = fov;
+                    FrustumPlanes widePlanes;
+                    try{
+                        camera.fieldOfView = math.min(fov + 2f * TurnMargin, 170f);
+                        widePlanes = FrustumPlanes.FromCamera(camera, new Plane[FrustumPlanes.Count]);
+                    }
+                    finally{
+                        camera.fieldOfView = fov;
+                    }
+
                     walk.Run(start, anySides, true, p => FrustumCulling.IsVisible(PageBounds.FromPartition(origin + p), widePlanes), wide);
                 }
 

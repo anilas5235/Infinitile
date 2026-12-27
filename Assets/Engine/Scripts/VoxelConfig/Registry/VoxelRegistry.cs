@@ -595,7 +595,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             VoxelTarget[] targets = new VoxelTarget[count];
             List<float3> boxes = new();
             _viewTable.Dispose();
-            _viewTable = new VoxelViewTable(count, Allocator.Persistent);
+            _viewTable = new VoxelViewTable(count, Allocator.Domain);
             for (int i = 0; i < count; i++){
                 if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
                     continue;

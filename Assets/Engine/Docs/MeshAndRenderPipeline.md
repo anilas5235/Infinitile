@@ -2181,7 +2181,7 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   walk takes every way, the straight one never turns back along an axis and stays in the frustum. Only a solid full cube
   blocks. A partition behind an open side counts even when its own border is rock, for its faces show there. A camera in
   rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. Two more
-  straight walks start from any cell of the camera's partition, one in a frustum 15° wider on each side and one in all
+  straight walks start from any cell of the camera's partition, one in a frustum 15° wider above and below and one in all
   directions: they would have to run less often in the game. The count stops the main thread for a moment, so it says nothing about time.
 - **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
@@ -2209,10 +2209,13 @@ base for leaving out what the camera cannot reach, and it changes no picture.
   generator makes none; such a chunk stays open.
 - **When they count** (`ChunkViewLinks`, AD-401). Open at once, closed only together with the new mesh. Every write to a
   voxel gets a number that grows. A write opens its partition and each neighbour whose faces it may change; a build notes
-  the last write it has seen, and only a drawn mesh that has seen the partition's last change lets the links count. A build
+  the last write it has seen, and only a drawn mesh that has seen the partition's last change lets the links count. The
+  partitions beside it must show such a write too: a block placed against a rock face takes that face away, and while the
+  block itself is not drawn, a view passes there. A build
   that starts while a big fill has not reached the renderer notes that it may have missed something. A released mesh, a chunk
   that is not loaded and the chunks beside an unloaded one are open. `ChunkManager.ViewLinksOf` gives the links as they count now.
 - **Tests.** `PartitionLinksTests`: the word fill against the cell by cell fill of the reach count over hand-made and random
-  chunks, the bits for shapes that reach out, the order of writes, builds and meshes. `FrameTraceWorldTests`: the same
-  comparison for every chunk of the game's world, and a block broken and placed at a partition border.
+  chunks, the bits for shapes that reach out, the order of writes, builds and meshes, also with
+  the mesh of a neighbour late, during a big fill and after a reload. `FrameTraceWorldTests`: the same
+  comparison for every chunk of the game's world, the bits of shipped voxels, and a block broken and placed at a partition border.
   `ReachCount_AtTheRenderPoses_Report` (explicit) counts what the walks leave out at the six places.

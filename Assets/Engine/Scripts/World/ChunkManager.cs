@@ -197,7 +197,7 @@ namespace Engine.Scripts.World{
             else chunk = new Chunk(position);
 
             chunk.VoxelData = data;
-            chunk.ViewLinks.Load(++_version, data.Links.IsCreated);
+            chunk.ViewLinks.Load(++_version, data.Links.IsCreated, data.OccupiedPartitions);
             _chunks.Add(position, chunk);
             _unloadingQueue.Enqueue(position);
             return true;
@@ -465,12 +465,17 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The joined sides of a partition as a view may use them now (<see cref="PartitionLinks" />); everything is open
-        ///     where they are not known or the drawn mesh is older.
+        ///     where they are not known, or where the drawn mesh of the partition or of one beside it is older.
         /// </summary>
         internal ulong ViewLinksOf(int3 partition){
-            return _chunks.TryGetValue(partition.xz, out Chunk chunk) && chunk.ViewLinks.Count(partition.y)
-                ? chunk.VoxelData.Links[partition.y]
-                : PartitionLinks.Unknown;
+            int y = partition.y;
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Count(y)) return PartitionLinks.Unknown;
+            int changed = chunk.ViewLinks.Changed(y);
+            bool settled = (y == 0 || chunk.ViewLinks.Settled(y - 1, changed)) && (y == PartitionsPerChunk - 1 || chunk.ViewLinks.Settled(y + 1, changed)) &&
+                           SettledAt(new int2(1, 0)) && SettledAt(new int2(-1, 0)) && SettledAt(new int2(0, 1)) && SettledAt(new int2(0, -1));
+            return settled ? chunk.VoxelData.Links[y] : PartitionLinks.Unknown;
+
+            bool SettledAt(int2 side) => _chunks.TryGetValue(partition.xz + side, out Chunk next) && next.ViewLinks.Settled(y, changed);
         }
 
         #region API
@@ -636,12 +641,32 @@ namespace Engine.Scripts.World{
 
                 if (!any) continue;
                 chunk.VoxelData.SetColumn(local, height, id);
-                _version++;
-                for (int y = local.y / PartitionHeight; y <= (local.y + height - 1) / PartitionHeight; y++)
-                    chunk.ViewLinks.Write(y, _version);
+                OpenLinks(chunk, local, height);
             }
 
             return set;
+        }
+
+        /// <summary>
+        ///     A column run of the chunk was written: its partitions and the ones it touches are open for the view until
+        ///     they are drawn again (<see cref="ChunkViewLinks" />).
+        /// </summary>
+        private void OpenLinks(Chunk chunk, int3 local, int height){
+            _version++;
+            int low = local.y / PartitionHeight, high = (local.y + height - 1) / PartitionHeight;
+            for (int y = low; y <= high; y++) chunk.ViewLinks.Write(y, _version);
+            if (low > 0 && local.y % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(low - 1, _version);
+            if (high < PartitionsPerChunk - 1 && (local.y + height) % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(high + 1, _version);
+            if (local.x == 0) OpenBeside(new int2(-1, 0));
+            if (local.x == ChunkWidth - 1) OpenBeside(new int2(1, 0));
+            if (local.z == 0) OpenBeside(new int2(0, -1));
+            if (local.z == ChunkDepth - 1) OpenBeside(new int2(0, 1));
+            return;
+
+            void OpenBeside(int2 side){
+                if (!_chunks.TryGetValue(chunk.Position + side, out Chunk next)) return;
+                for (int y = low; y <= high; y++) next.ViewLinks.WriteNextTo(y, _version);
+            }
         }
 
         /// <summary>

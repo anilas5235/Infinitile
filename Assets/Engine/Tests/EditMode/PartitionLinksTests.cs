@@ -159,7 +159,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void AWrite_Opens_AndOnlyAMeshThatHasSeenIt_Closes(){
             ChunkViewLinks links = new();
-            links.Load(10, true);
+            links.Load(10, true, 1u << 3);
             links.Upload();
             Assert.IsFalse(links.Count(3), "no mesh yet");
             Assert.IsFalse(links.Draw(3, 10), "the links came with the chunk");
@@ -180,45 +180,54 @@ namespace Engine.Tests.EditMode{
             links.WriteNextTo(3, 12);
             Assert.IsFalse(links.Count(3), "a face may have changed");
             Assert.AreEqual(11, links.Written, "but none of its voxels");
-            links.Draw(3, 12);
-            links.Link(3);
+            Assert.IsFalse(links.Draw(3, 12), "the links are still those of its voxels");
+            Assert.IsTrue(links.Count(3));
+            Assert.IsTrue(links.Settled(3, 12));
             links.Release(3);
             Assert.IsFalse(links.Count(3), "nothing is drawn, so nothing is hidden");
+            Assert.IsFalse(links.Settled(3, 12));
+            Assert.IsTrue(links.Settled(4, 12), "a partition without voxels draws nothing");
 
             links.Draw(3, 12);
-            links.Load(20, true);
+            links.Load(20, true, 1u << 3);
             links.Draw(3, 12); // a build of the chunk that stood here before
             Assert.IsFalse(links.Count(3));
-            links.Load(21, false);
+            links.Load(21, false, 1u << 3);
             Assert.IsFalse(links.Draw(3, 21));
             Assert.IsFalse(links.Count(3), "a chunk without links");
         }
 
         #region Chunk manager
 
-        /// <summary>3 × 3 chunks, rock up to y 99, all uploaded and drawn.</summary>
+        /// <summary>3 × 3 chunks and one more on every side, rock up to y 99, all uploaded and drawn.</summary>
         private void CreateManager(){
             _settings = TestFixtures.CreateSettings(2);
             _manager = new ChunkManager(_settings);
             for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++){
-                ChunkVoxelData data = new(2 * ChunkWidth * ChunkDepth);
-                for (int column = 0; column < ChunkWidth * ChunkDepth; column++){
-                    data.AddVoxels(Rock, 100);
-                    data.AddVoxels(0, ChunkHeight - 100);
-                }
-
-                data.CreateLinks(_table);
-                Assert.IsTrue(_manager.AddChunk(new int2(x, z), data, out _));
-                _manager.VoxelsUploaded(new int2(x, z));
-            }
+            for (int z = -1; z <= 1; z++)
+                AddRock(new int2(x, z));
+            foreach (int2 side in new[]{ new int2(2, 0), new int2(-2, 0), new int2(0, 2), new int2(0, -2) })
+                for (int across = -1; across <= 1; across++)
+                    AddRock(side + side.yx / 2 * across);
 
             Draw();
         }
 
+        private void AddRock(int2 position){
+            ChunkVoxelData data = new(2 * ChunkWidth * ChunkDepth);
+            for (int column = 0; column < ChunkWidth * ChunkDepth; column++){
+                data.AddVoxels(Rock, 100);
+                data.AddVoxels(0, ChunkHeight - 100);
+            }
+
+            data.CreateLinks(_table);
+            Assert.IsTrue(_manager.AddChunk(position, data, out _));
+            _manager.VoxelsUploaded(position);
+        }
+
         private void Draw(){
-            for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
+            for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
             for (int y = 0; y < PartitionsPerChunk; y++)
                 _manager.PartitionDrawn(new int3(x, y, z), _manager.BuildVersion(int2.zero), _table);
         }
@@ -251,6 +260,39 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void ANeighbourWithAnOldMesh_KeepsThePartitionOpen(){
+            CreateManager();
+            _manager.OnChunkChange += c => _manager.VoxelsUploaded(c.Position);
+            Assert.IsTrue(_manager.SetVoxel(0, new int3(31, 40, 5)));
+            Draw();
+            Assert.IsFalse(IsOpen(1, 1, 0));
+
+            // the hollow is filled again: the rock beside it loses the face that showed there
+            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(31, 40, 5)));
+            _manager.PartitionDrawn(new int3(1, 1, 0), _manager.BuildVersion(int2.zero), _table);
+            Assert.IsTrue(IsOpen(1, 1, 0), "the mesh with the block in front of it is not drawn yet");
+            _manager.PartitionDrawn(new int3(0, 1, 0), _manager.BuildVersion(int2.zero), _table);
+            Assert.IsFalse(IsOpen(1, 1, 0));
+
+            _manager.PartitionReleased(new int3(0, 1, 0));
+            Assert.IsTrue(IsOpen(1, 1, 0), "nothing is drawn beside it");
+        }
+
+        [Test]
+        public void ABigFill_OpensThePartitionsItTouchesAtOnce(){
+            CreateManager();
+            System.Collections.Generic.List<(int3, int, ushort)> changed = new();
+            _manager.WriteColumns(new[]{ (new int3(0, 32, 31), 32, (ushort)0) }, changed, out _);
+            Assert.IsTrue(IsOpen(0, 1, 0));
+            Assert.IsTrue(IsOpen(-1, 1, 0));
+            Assert.IsTrue(IsOpen(0, 1, 1));
+            Assert.IsTrue(IsOpen(0, 0, 0), "below");
+            Assert.IsTrue(IsOpen(0, 2, 0), "above");
+            Assert.IsFalse(IsOpen(-1, 0, 0));
+            Assert.IsFalse(IsOpen(1, 0, 0));
+        }
+
+        [Test]
         public void ABigFill_StaysOpenUntilItIsUploaded(){
             CreateManager();
             System.Collections.Generic.List<(int3, int, ushort)> changed = new();
@@ -275,6 +317,12 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(IsOpen(1, 0, 0));
             Assert.IsTrue(IsOpen(0, 0, 0), "its border faces may differ after a reload");
             Assert.IsFalse(IsOpen(-1, 0, 0));
+
+            AddRock(new int2(1, 0));
+            Assert.IsTrue(IsOpen(0, 0, 0));
+            Draw();
+            Assert.IsFalse(IsOpen(0, 0, 0));
+            Assert.IsFalse(IsOpen(1, 0, 0));
         }
 
         #endregion

@@ -221,6 +221,20 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(hits, 200);
         }
 
+        /// <summary>The voxels that reach out of their cell, by the shipped set.</summary>
+        private static void CheckReaches(){
+            var registry = DataImporter.Instance.VoxelRegistry;
+            int Flags(string name) => registry.ViewTable[registry.GetIdOrThrow("std:" + name)];
+            const int sides = 0b110011, up = 0b000100, down = 0b001000;
+            Assert.AreEqual(VoxelViewTable.Blocks, Flags("Stone"));
+            Assert.AreEqual(0, Flags("Glass"));
+            Assert.AreEqual(0, Flags("CoralWallFanBlue"));
+            Assert.AreEqual(sides | down, Flags("GrassF"), "shifted and sunk");
+            Assert.AreEqual(sides | up, Flags("GrassFTall"), "shifted, taller than its cell");
+            Assert.AreEqual(sides, Flags("Reeds"), "shifted");
+            Assert.AreEqual(down, Flags("LilyPad"), "lies on the water below");
+        }
+
         /// <summary>
         ///     The links the game made (AD-400) against those of the count's plain fill, for every loaded chunk.
         /// </summary>
@@ -251,7 +265,7 @@ namespace Engine.Tests.PlayMode{
                         int3 partition = new(chunk.Position.x, y, chunk.Position.y);
                         Assert.AreEqual(links[y], chunk.VoxelData.Links[y] & PartitionLinks.Open, $"partition {partition}");
                         if (links[y] != 0 && links[y] != PartitionLinks.Open) partial++;
-                        if (chunk.ViewLinks.Count(y)) counting++;
+                        if (world.ChunkManager.ViewLinksOf(partition) != PartitionLinks.Unknown) counting++;
                     }
                 }
             }
@@ -281,6 +295,7 @@ namespace Engine.Tests.PlayMode{
             while (!world.PipelineIdle && Time.realtimeSinceStartup < deadline) yield return null;
             for (int i = 0; i < 20; i++) yield return null;
             Assert.Greater(CheckLinks(world), 100, "partitions whose links count");
+            CheckReaches();
 
             // the last cell of the focus chunk's lowest rock partition along x
             int2 chunkPos = WorldToChunkPos((int3)math.floor((float3)world.FocusTransform.position));
