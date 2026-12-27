@@ -43,6 +43,12 @@ namespace Engine.Scripts.Data{
                 if (def.RandomOffset == VoxelRandomOffset.SidewaysAndDown) min.y -= VoxelRenderConstants.PlantOffsetDownMax;
             }
 
+            // The side of a step down to a lower liquid; which voxel makes one depends on its neighbours, so it counts for all
+            if (def.Liquid || def.InLiquid != 0){
+                min = math.min(min, new float3(-VoxelRenderConstants.LiquidStepOffset, -VoxelRenderConstants.LiquidSurfaceDrop, -VoxelRenderConstants.LiquidStepOffset));
+                max.xz = math.max(max.xz, 1f + VoxelRenderConstants.LiquidStepOffset);
+            }
+
             for (int axis = 0; axis < 3; axis++){
                 if (max[axis] > 1f + ReachTolerance) flags |= 1 << (2 * axis);
                 if (min[axis] < -ReachTolerance) flags |= 2 << (2 * axis);
@@ -88,24 +94,33 @@ namespace Engine.Scripts.Data{
 
         /// <summary>The links of every partition of a chunk, bottom first, into <paramref name="links" />.</summary>
         internal static void OfChunk(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, UnsafeList<ulong> links){
-            Compute(voxels, table, 0, PartitionsPerChunk, links.Ptr);
-        }
-
-        /// <summary>The links of one partition of a chunk, for the main thread.</summary>
-        [BurstCompile]
-        internal static void OfPartition(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, int partitionY, out ulong links){
-            fixed (ulong* to = &links) Compute(voxels, table, partitionY, 1, to);
+            Compute(voxels, table, uint.MaxValue >> (32 - PartitionsPerChunk), links.Ptr);
         }
 
         /// <summary>
-        ///     Writes the runs a view passes as one word per column and partition, bit y set, then joins the cells of each partition word by word.
+        ///     The links of some partitions of a chunk in one walk over its runs, for the main thread.
         /// </summary>
-        private static void Compute(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, int first, int count, ulong* links){
+        /// <param name="voxels">The chunk's voxels.</param>
+        /// <param name="table">What each voxel means for the view.</param>
+        /// <param name="wanted">The partitions to make them for, a bit each; at least one.</param>
+        /// <param name="links">The links of every partition of the chunk; the others stay as they are.</param>
+        [BurstCompile]
+        internal static void OfPartitions(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, uint wanted, ref UnsafeList<ulong> links){
+            Compute(voxels, table, wanted, links.Ptr);
+        }
+
+        /// <summary>
+        ///     Writes the runs a view passes as one word per column and partition, bit y set, then joins the cells of each
+        ///     partition word by word.
+        /// </summary>
+        private static void Compute(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, uint wanted, ulong* links){
+            int first = math.tzcnt(wanted), count = 32 - math.lzcnt(wanted) - first;
             NativeArray<uint> words = new(count * Columns, Allocator.Temp);
             NativeArray<uint> pending = new(Columns, Allocator.Temp);
             NativeArray<ushort> stack = new(Columns, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             uint* open = (uint*)words.GetUnsafePtr();
-            for (int p = 0; p < count; p++) links[p] = 0;
+            ulong* reach = stackalloc ulong[PartitionsPerChunk];
+            UnsafeUtility.MemClear(reach, PartitionsPerChunk * sizeof(ulong));
 
             int from = first * PartitionHeight, to = (first + count) * PartitionHeight;
             UnsafeList<UnsafeIntervalList<ushort>.Node>.ReadOnly nodes = voxels.Internal;
@@ -121,14 +136,14 @@ namespace Engine.Scripts.Data{
                     int low = math.max(y, from), high = math.min(end, to);
                     if (low >= high) continue;
                     if ((flags & VoxelViewTable.Blocks) == 0) Pass(open, column, low - from, high - from);
-                    if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(links, column, low - from, high - from, flags);
+                    if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(reach, column, low - from, high - from, flags);
                 }
 
                 start = node.Count;
             }
 
             for (int p = 0; p < count; p++)
-                links[p] |= Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
+                if ((wanted >> (first + p) & 1) != 0) links[first + p] = reach[p] | Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
             words.Dispose();
             pending.Dispose();
             stack.Dispose();
@@ -144,13 +159,13 @@ namespace Engine.Scripts.Data{
             }
         }
 
-        private static void Reach(ulong* links, int column, int low, int high, int flags){
+        private static void Reach(ulong* reach, int column, int low, int high, int flags){
             int x = column / PartitionDepth, z = column % PartitionDepth;
             int sideways = (x == PartitionWidth - 1 ? 1 : 0) | (x == 0 ? 2 : 0) | (z == PartitionDepth - 1 ? 16 : 0) | (z == 0 ? 32 : 0);
-            for (int y = low; y < high; y++){
-                int bottom = y % PartitionHeight;
-                int sides = flags & (sideways | (bottom == PartitionHeight - 1 ? 4 : 0) | (bottom == 0 ? 8 : 0));
-                links[y / PartitionHeight] |= (ulong)sides << ReachShift;
+            for (int p = low / PartitionHeight; p * PartitionHeight < high; p++){
+                int bottom = p * PartitionHeight;
+                int sides = flags & (sideways | (high >= bottom + PartitionHeight ? 4 : 0) | (low <= bottom ? 8 : 0));
+                reach[p] |= (ulong)sides << ReachShift;
             }
         }
 

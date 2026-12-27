@@ -597,8 +597,12 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             _viewTable.Dispose();
             _viewTable = new VoxelViewTable(count, Allocator.Domain);
             for (int i = 0; i < count; i++){
-                if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
+                if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir) continue;
+                if (def.Liquid){
+                    _viewTable.Set((ushort)i, def, float3.zero, new float3(1f));
                     continue;
+                }
+
                 float3 min = new(float.MaxValue), max = new(float.MinValue);
                 int sets = def.RandomRotation ? 4 : 1;
                 AddBounds(def.Always, sets, quads, ref min, ref max);

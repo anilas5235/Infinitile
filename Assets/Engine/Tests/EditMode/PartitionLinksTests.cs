@@ -7,6 +7,7 @@ using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -79,17 +80,29 @@ namespace Engine.Tests.EditMode{
         }
 
         private void AssertSameAsSlow(Func<int, int, int, ushort> voxel, string what){
+            const ulong Untouched = ulong.MaxValue;
             ChunkVoxelData data = Chunk(voxel);
+            UnsafeList<ulong> again = new(PartitionsPerChunk, Allocator.Persistent);
+            again.Resize(PartitionsPerChunk);
+            for (int p = 0; p < PartitionsPerChunk; p++) again[p] = Untouched;
             try{
                 data.CreateLinks(_table);
                 ulong[] slow = Slow(data);
+                const uint some = 0b0101_0010_0110_1000;
                 for (int p = 0; p < PartitionsPerChunk; p++){
                     Assert.AreEqual(slow[p], data.Links[p] & PartitionLinks.Open, $"{what}, partition {p}");
-                    PartitionLinks.OfPartition(data.Data, _table, p, out ulong one);
-                    Assert.AreEqual(data.Links[p], one, $"{what}, partition {p} on its own");
+                    again[p] = Untouched;
+                    PartitionLinks.OfPartitions(data.Data, _table, 1u << p, ref again);
+                    Assert.AreEqual(data.Links[p], again[p], $"{what}, partition {p} on its own");
+                    again[p] = Untouched;
                 }
+
+                PartitionLinks.OfPartitions(data.Data, _table, some, ref again);
+                for (int p = 0; p < PartitionsPerChunk; p++)
+                    Assert.AreEqual((some >> p & 1) != 0 ? data.Links[p] : Untouched, again[p], $"{what}, partition {p} of some");
             }
             finally{
+                again.Dispose();
                 data.Dispose();
             }
         }
@@ -155,6 +168,12 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0b110011, Flags(MeshLayer.Foliage, false, VoxelRandomOffset.Sideways, 0f, 1f), "shifted to the sides");
             Assert.AreEqual(0b111011, Flags(MeshLayer.Foliage, false, VoxelRandomOffset.SidewaysAndDown, 0f, 1f), "and down");
             Assert.AreEqual(0, _table[ushort.MaxValue], "an unknown id");
+
+            const int step = 0b111011; // over the sides and down, never up
+            _table.Set(5, new Voxel.VoxelDef{ MeshLayer = MeshLayer.Transparent, Liquid = true }, 0f, 1f);
+            Assert.AreEqual(step, _table[5], "the side of a liquid's step");
+            _table.Set(5, new Voxel.VoxelDef{ MeshLayer = MeshLayer.Foliage, InLiquid = 1 }, 0.2f, 0.8f);
+            Assert.AreEqual(step, _table[5], "the liquid round a plant");
         }
 
         [Test]
@@ -261,22 +280,48 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void ANeighbourWithAnOldMesh_KeepsThePartitionOpen(){
+        public void ANeighbourWithAnOldMesh_KeepsThePartitionOpen([Values(0, 1, 2, 3, 4, 5)] int side){
             CreateManager();
             _manager.OnChunkChange += c => _manager.VoxelsUploaded(c.Position);
-            Assert.IsTrue(_manager.SetVoxel(0, new int3(31, 40, 5)));
+            int3 late = new(0, 1, 0), way = int3.zero, hollow = new(5, 45, 7);
+            int axis = side / 2;
+            way[axis] = side % 2 == 0 ? 1 : -1;
+            hollow[axis] = late[axis] * 32 + (side % 2 == 0 ? 31 : 0);
+            int3 beside = late + way;
+            Assert.IsTrue(_manager.SetVoxel(0, hollow));
             Draw();
-            Assert.IsFalse(IsOpen(1, 1, 0));
+            Assert.IsFalse(IsOpen(beside.x, beside.y, beside.z));
 
             // the hollow is filled again: the rock beside it loses the face that showed there
-            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(31, 40, 5)));
-            _manager.PartitionDrawn(new int3(1, 1, 0), _manager.BuildVersion(int2.zero), _table);
-            Assert.IsTrue(IsOpen(1, 1, 0), "the mesh with the block in front of it is not drawn yet");
-            _manager.PartitionDrawn(new int3(0, 1, 0), _manager.BuildVersion(int2.zero), _table);
-            Assert.IsFalse(IsOpen(1, 1, 0));
+            Assert.IsTrue(_manager.SetVoxel(Rock, hollow));
+            _manager.PartitionDrawn(beside, _manager.BuildVersion(int2.zero), _table);
+            Assert.IsTrue(IsOpen(beside.x, beside.y, beside.z), "the mesh with the block in front of it is not drawn yet");
+            _manager.PartitionDrawn(late, _manager.BuildVersion(int2.zero), _table);
+            Assert.IsFalse(IsOpen(beside.x, beside.y, beside.z));
 
-            _manager.PartitionReleased(new int3(0, 1, 0));
-            Assert.IsTrue(IsOpen(1, 1, 0), "nothing is drawn beside it");
+            _manager.PartitionReleased(late);
+            Assert.IsTrue(IsOpen(beside.x, beside.y, beside.z), "nothing is drawn beside it");
+        }
+
+        [Test]
+        public void TheFirstPartitionDrawnAfterABigFill_LinksTheOthersToo_ButTheyWaitForTheirMesh(){
+            CreateManager();
+            System.Collections.Generic.List<(int3, int, ushort)> changed = new();
+            _manager.WriteColumns(new[]{ (new int3(4, 1, 4), 97, (ushort)0) }, changed, out _);
+            _manager.VoxelsUploaded(int2.zero);
+            _manager.PartitionDrawn(new int3(0, 0, 0), _manager.BuildVersion(int2.zero), _table);
+            Assert.IsTrue(IsOpen(0, 1, 0), "its old mesh is still drawn");
+            Draw();
+            Assert.AreEqual(0b000100UL << 12, _manager.ViewLinksOf(new int3(0, 0, 0)), "a shaft from the top, closed below");
+            Assert.AreEqual(0b001100UL << 12 | 0b001100UL << 18, _manager.ViewLinksOf(new int3(0, 1, 0)), "a shaft through it");
+            Assert.AreEqual(0b001100UL << 12 | 0b001100UL << 18, _manager.ViewLinksOf(new int3(0, 2, 0)));
+
+            // a write after the links were made counts again
+            Assert.IsTrue(_manager.SetVoxel(Rock, new int3(4, 40, 4)));
+            _manager.VoxelsUploaded(int2.zero);
+            Assert.IsTrue(IsOpen(0, 1, 0));
+            Draw();
+            Assert.AreEqual(0b000100UL << 12 | 0b001000UL << 18, _manager.ViewLinksOf(new int3(0, 1, 0)), "the shaft is blocked");
         }
 
         [Test]

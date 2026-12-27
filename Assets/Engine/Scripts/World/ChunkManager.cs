@@ -453,9 +453,10 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal void PartitionDrawn(int3 partition, int version, in VoxelViewTable table){
             if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Draw(partition.y, version)) return;
-            PartitionLinks.OfPartition(chunk.VoxelData.Data, table, partition.y, out ulong links);
-            chunk.VoxelData.Links[partition.y] = links;
-            chunk.ViewLinks.Link(partition.y);
+            uint stale = chunk.ViewLinks.Stale();
+            UnsafeList<ulong> links = chunk.VoxelData.Links; // the same memory
+            PartitionLinks.OfPartitions(chunk.VoxelData.Data, table, stale, ref links);
+            for (; stale != 0; stale &= stale - 1) chunk.ViewLinks.Link(math.tzcnt(stale));
         }
 
         /// <summary>The mesh of a partition was released.</summary>

@@ -233,6 +233,8 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(sides | up, Flags("GrassFTall"), "shifted, taller than its cell");
             Assert.AreEqual(sides, Flags("Reeds"), "shifted");
             Assert.AreEqual(down, Flags("LilyPad"), "lies on the water below");
+            Assert.AreEqual(sides | down, Flags("Water"), "the side of a step to lower water");
+            Assert.AreEqual(sides | down, Flags("Lava"), "the side of a step to lower lava");
         }
 
         /// <summary>

@@ -28,6 +28,12 @@ namespace Engine.Scripts.Utils{
         public const float LiquidSurfaceDrop = 0.1f;
 
         /// <summary>
+        ///     How far the side of a liquid step stands in front of its block, in blocks (LIQUID_STEP_OFFSET in
+        ///     VoxelShaderCommon.hlsl). It also hangs <see cref="LiquidSurfaceDrop" /> below its block.
+        /// </summary>
+        public const float LiquidStepOffset = 0.002f;
+
+        /// <summary>
         ///     Largest sideways shift, in blocks along x and along z, of a voxel with a
         ///     <see cref="VoxelConfig.Data.Voxel.Voxel.randomOffset" /> (PLANT_OFFSET_MAX in PointBuilder.compute). The
         ///     page bounds grow by it, so a shifted plant on a partition's edge is not culled.

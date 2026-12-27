@@ -68,6 +68,19 @@ namespace Engine.Scripts.Data{
             _drawn[y] = Never;
         }
 
+        /// <summary>
+        ///     The partitions whose links are older than their voxels, a bit each. One walk over the chunk's runs makes them
+        ///     all, so the first of them that is drawn takes the others along: a big fill walks once instead of once per
+        ///     partition. Links made before their mesh is drawn do not count yet (<see cref="Count" />).
+        /// </summary>
+        internal uint Stale(){
+            uint stale = 0;
+            for (int y = 0; y < PartitionsPerChunk; y++)
+                if (_linked[y] < _own[y])
+                    stale |= 1u << y;
+            return stale;
+        }
+
         /// <summary>The links of partition <paramref name="y" /> were made from the voxels as they are now.</summary>
         internal void Link(int y){
             _linked[y] = _own[y];
