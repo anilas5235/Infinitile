@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goal_trace  # noqa: E402
 
 HEAD = ("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue,light_queue,mesh_queue,"
-        "bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,loop Update,n BuildsStarted,n BuildsFinished,"
+        "bake_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,present_at,done_at,loop Update,loop Update.Part,n BuildsStarted,n BuildsFinished,"
         "Voxel.Focus.Check ms,Voxel.Focus.Check n,Voxel.Evict ms,Voxel.Evict n").split(",")
 
 
@@ -121,6 +121,20 @@ class GoalTraceTest(unittest.TestCase):
         for i, row in enumerate(rows):
             row[HEAD.index("cpu_ms")] = slow[i] - 0.1
         self.assertNotIn("WARNING", run(rows))
+
+    def test_parts_and_times_after_the_start(self):
+        rows = frames("flight 20", 1000, {i: 20.0 for i in range(100, 130)})
+        for i, row in enumerate(rows):
+            slow = 100 <= i < 130
+            row[HEAD.index("loop Update.Part")] = 12 if slow else 1
+            if i % 2:  # every second frame has none
+                row[HEAD.index("present_at")] = 18 if slow else 4
+                row[HEAD.index("done_at")] = 30 if slow else 6
+        text = run(rows)
+        self.assertIn("| done_at | 30.00 | 6.00 | +24.00 |", text)
+        self.assertIn("| loop Update.Part | 12.00 | 1.00 | +11.00 |", text)
+        self.assertIn("Voxel.Evict ms 30x", text, "neither is a marker")
+        self.assertNotRegex(text.split("slowest 25")[1], "done_at|present_at")
 
     def test_steady_frames_are_no_warning(self):
         noise = random.Random(1)

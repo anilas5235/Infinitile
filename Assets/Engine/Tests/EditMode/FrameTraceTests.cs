@@ -77,7 +77,9 @@ namespace Engine.Tests.EditMode{
             string before = Describe(PlayerLoop.GetCurrentPlayerLoop());
             FrameTrace trace = new(16);
             trace.Begin(null, "a");
-            Assert.AreNotEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()), "the hooks are in");
+            string hooked = Describe(PlayerLoop.GetCurrentPlayerLoop());
+            Assert.AreNotEqual(before, hooked, "the hooks are in");
+            StringAssert.Contains("(Hook)(FinishFrameRendering)(Hook)", hooked, "one before and one after a timed part");
             trace.Begin(null, "b");
             trace.End();
             Assert.AreEqual(before, Describe(PlayerLoop.GetCurrentPlayerLoop()));
@@ -135,6 +137,9 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(FrameTrace.SitOneRowLate(ms, new[]{ 0f, 2.01f, 5.01f, 3.01f, 0f, 2.51f, 4.01f, 7.01f }));
             Assert.IsFalse(FrameTrace.SitOneRowLate(ms, new float[8]), "no timings");
             Assert.IsFalse(FrameTrace.SitOneRowLate(new[]{ 2f, 2f, 2f }, new[]{ 2f, 2f, 2f }), "every frame alike");
+            float[] spike ={ 5f, 5f, 5f, 20f, 5f, 5f, 5f, 5f };
+            Assert.IsFalse(FrameTrace.SitOneRowLate(spike, spike));
+            Assert.IsTrue(FrameTrace.SitOneRowLate(spike, new[]{ 5f, 5f, 5f, 5f, 20f, 5f, 5f, 5f }), "one slow frame among steady ones");
         }
 
         [Test]

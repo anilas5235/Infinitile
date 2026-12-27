@@ -6,7 +6,7 @@ Per file and phase (build, stand, flight 20, stop after 20, ...):
   - frame times p50, p95, p99, max, frames over 8.33 and 16.7 ms
   - slow frames against normal ones: the mean of every column in both, sorted by the milliseconds the slow ones have more
   - how many frames have Unity's own CPU and GPU times, and whether those follow the frame times row by row; a warning
-    when most are missing or when they fit the row before or after better
+    when most are missing or when they fit a row up to eight away better
   - which of the columns was the largest in how many slow frames
   - where the slow frames lie in the half second after the last focus check
   - the slowest frames one by one, with their largest parts
@@ -50,9 +50,10 @@ def pick_slow(rows, ms, slow_ms):
 
 
 def timing_fit(rows, ms, cpu, shift):
-    """How far cpu_ms is from the ms of the row shift rows later, the median over the frames that have one."""
+    """How far cpu_ms is from the ms of the row shift rows later, the mean over the frames that have one. No
+    median: among steady frames only the few slow ones tell."""
     pairs = [(rows[i][cpu], rows[i + shift][ms]) for i in range(len(rows)) if 0 <= i + shift < len(rows) and rows[i][cpu] > 0]
-    return percentile(sorted(abs(a - b) for a, b in pairs), .5) if pairs else 0.0
+    return sum(abs(a - b) for a, b in pairs) / len(pairs) if pairs else 0.0
 
 
 def timings_line(col, rows):
@@ -69,7 +70,7 @@ def timings_line(col, rows):
     fits = {shift: timing_fit(rows, col["ms"], col["cpu_ms"], shift)
             for shift in sorted(range(-SHIFTS, SHIFTS + 1), key=abs)}
     best = min(fits, key=fits.get)
-    text += f"; cpu_ms is {fits[0]:.3f} ms from ms (median)"
+    text += f"; cpu_ms is {fits[0]:.3f} ms from ms (mean)"
     if fits[best] < 0.8 * fits[0] and fits[0] - fits[best] > 0.05:  # steady frames fit every row alike
         return f"WARNING: {text}, but only {fits[best]:.3f} from the row {best:+d}: the timings sit in the wrong rows"
     return text

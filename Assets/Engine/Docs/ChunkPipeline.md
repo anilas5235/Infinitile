@@ -230,20 +230,22 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   as CSV. Frame times are the wall-clock time between frames. The scheduler's milliseconds per frame are not in
   it; the trace below has them.
 - **The trace of the goal run** (`-goalrun-trace`, `FrameTrace`, AD-385) writes one CSV per draw distance next to the
-  result, with a row per frame: its time, the time of each phase of Unity's player loop and of a few systems inside them
-  (waiting for the last present, the physics step, the canvases, the cameras' rendering, handing the frame over), the time and calls of every
-  marker in `VoxelProfilerMarkers` (the parts of the focus update, the stages, evictions, job starts, uploads, page
-  tables, culling), the builds started and finished, points copied, bytes uploaded, the scheduler's stage and queues,
-  garbage collections, the GPU, main and render thread times, and when the GPU got its first work and was done. The markers are `StageMarker`s: profiler markers that
-  also add to the `StageClock` while a trace runs, because a release player records no profiler marker. Without a trace
-  each costs one test of a static field. The rows go into arrays made before the run, and the file is written after the
-  draw distance's last frame. A row runs from the start of the loop's Initialization phase to the next one, so a frame's
-  time and its work stand in the same row. GPU and render thread times need a build with `-goalrunFrameTiming`; Unity
-  hands them out some frames late, and they are matched to their row by their start. Unity stamps the start with the
-  system's clock, while Mono's `Stopwatch` starts at 0 with the program, so the difference of the two clocks is measured and
-  added (`SystemClockAhead`). A player with a window stamps a moment after the row's start and the Editor a moment before it;
-  the CPU time, which follows the row's own time, tells which (`SitOneRowLate`). The result says how many rows have a CPU and a GPU time and warns below half.
-  `python Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
+  result, with a row per frame: its time, the time of each phase of Unity's player loop and of a few systems inside
+  them (waiting for the last present, the physics step, the canvases, the renderers, the cameras' rendering, handing
+  the frame over), the time and calls of every marker in `VoxelProfilerMarkers` (the parts of the focus update, the
+  stages, evictions, job starts, uploads, page tables, culling), the builds started and finished, points copied, bytes
+  uploaded, the scheduler's stage and queues, garbage collections, the GPU, main and render thread times, and when the
+  GPU got its first work, the frame was presented and the GPU was done. The markers are `StageMarker`s: profiler
+  markers that also add to the `StageClock` while a trace runs, because a release player records no profiler marker.
+  Without a trace each costs one test of a static field. The rows go into arrays made before the run, and the file is
+  written after the draw distance's last frame. A row runs from the start of the loop's Initialization phase to the
+  next one, so a frame's time and its work stand in the same row. GPU and render thread times need a build with
+  `-goalrunFrameTiming`; Unity hands them out some frames late, and they are matched to their row by their start.
+  Unity stamps the start with the system's clock, while Mono's `Stopwatch` starts at 0 with the program, so the
+  difference of the two clocks is measured and added (`SystemClockAhead`). A player with a window stamps a moment
+  after the row's start and the Editor a moment before it; the CPU time, which follows the row's own time, tells which
+  (`SitOneRowLate`). The result says how many rows have a CPU and a GPU time and warns below half. `python
+  Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
   missing or fit a row up to eight away better.
 
 #### Goal run on another machine

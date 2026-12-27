@@ -39,7 +39,7 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>
         ///     Systems inside the phases that are timed on their own: waiting for the last frame's present, the physics
-        ///     step, the canvases, the cameras' rendering, and handing the frame over.
+        ///     step, the canvases, the renderers' update, the cameras' rendering, and handing the frame over.
         /// </summary>
         private static readonly Type[] LoopParts ={
             typeof(PlayerLoopPhases.TimeUpdate.WaitForLastPresentationAndUpdateTime),
@@ -377,17 +377,14 @@ namespace Engine.Scripts.Diagnostics{
         /// <param name="ms">Per row its time.</param>
         /// <param name="cpu">Per row the CPU time of its timing, 0 without one.</param>
         internal static bool SitOneRowLate(float[] ms, float[] cpu){
-            List<float> own = new(ms.Length), before = new(ms.Length);
+            double own = 0.0, before = 0.0; // sums, not medians: among steady frames only the few slow ones tell
             for (int r = 1; r < ms.Length; r++){
                 if (cpu[r] <= 0f) continue;
-                own.Add(Mathf.Abs(cpu[r] - ms[r]));
-                before.Add(Mathf.Abs(cpu[r] - ms[r - 1]));
+                own += Math.Abs(cpu[r] - ms[r]);
+                before += Math.Abs(cpu[r] - ms[r - 1]);
             }
 
-            if (own.Count == 0) return false;
-            own.Sort();
-            before.Sort();
-            return before[before.Count / 2] < own[own.Count / 2];
+            return before < own;
         }
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
