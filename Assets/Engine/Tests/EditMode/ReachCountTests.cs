@@ -11,6 +11,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The count of what the camera cannot reach (AD-386): the joined sides of a partition and the walk through them.</summary>
+    [Category(TestAreas.Engine)]
     public class ReachCountTests{
         private const int PlusX = 0, MinusX = 1, PlusY = 2, MinusY = 3, PlusZ = 4, MinusZ = 5;
         private const ushort Rock = 1;

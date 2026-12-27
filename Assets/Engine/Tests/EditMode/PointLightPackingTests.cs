@@ -5,6 +5,7 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>GPU light packing round trip through the C# port of the shader accessors.</summary>
+    [Category(TestAreas.Light)]
     public class PointLightPackingTests{
         [Test]
         public void CornerLight_RoundTripsEveryChannelAndCorner([Values(1, 2, 3)] int seed){

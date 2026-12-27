@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     seeds (where they lie, that every chunk lists the same ones, that their shaft reaches a cave), and the roots of the
     ///     trees over mossy caves.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class SurfaceHintTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

@@ -1,0 +1,290 @@
+"""Checks select_tests.py: what it picks for files whose tests are known, and what a merge from master repeats.
+
+    python Docs/Tools/test_select_tests.py
+"""
+import os
+import re
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import select_tests as st  # noqa: E402
+
+S = "Assets/Engine/Scripts/"
+RENDER, UI, CAVES, GEOLOGY = S + "Render/GpuCuller.cs", "Assets/Scripts/UI/HudInput.cs", S + "WorldGen/Caves/Worms.cs", S + "WorldGen/Geology/VolcanoShapes.cs"
+SHARED, DOC, TILE = S + "VoxelConfig/Data/Voxel/Voxel.cs", "Docs/README.md", "Assets/Engine/Resources/Artwork/KenneyDerived/moss.png"
+RULES = st.load_rules()
+
+
+def picked(*paths):
+    return st.select(list(paths), RULES)
+
+
+def repeated(own, incoming):
+    return set(st.repeat(set(own), incoming, RULES).parts)
+
+
+class Select(unittest.TestCase):
+    def test_the_files_used_here_exist(self):
+        for path in (RENDER, UI, CAVES, GEOLOGY, SHARED, DOC):
+            self.assertTrue(os.path.exists(os.path.join(st.ROOT, path)), path)
+
+    def test_documents_need_nothing(self):
+        self.assertEqual({}, picked(DOC, ".claude/skills/unity-tests/SKILL.md").parts)
+
+    def test_an_asset_needs_smoke_and_the_chunk_hashes(self):
+        self.assertEqual({"Smoke", "ChunkHash"}, set(picked(TILE, TILE + ".meta").parts))
+
+    def test_rendering_runs_the_engine_not_the_world(self):
+        s = picked(RENDER)
+        self.assertEqual(st.BASE, s.areas())
+        self.assertIn("PlayMode", s.parts)
+        self.assertNotIn("Window", s.parts)
+        self.assertIn("Window", picked(UI).parts)
+
+    def test_a_world_change_runs_every_plain_test_and_its_own_slow_ones(self):
+        s = picked(CAVES)
+        self.assertEqual(st.AREAS, s.areas())
+        self.assertLessEqual(set(s.slow()), {"Caves"})
+
+    def test_a_shared_or_unknown_file_runs_every_plain_test_and_no_slow_one(self):
+        for path in (SHARED, S + "Jobs/Chunk/ChunkScheduler.cs", "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
+            s = picked(path)
+            self.assertEqual(st.AREAS, s.areas(), path)
+            self.assertEqual([], s.slow(), path)
+            self.assertIn("PlayMode", s.parts, path)
+            self.assertNotIn("Window", s.parts, path)
+
+    def test_a_file_that_only_decides_when_work_runs_needs_no_world_test(self):
+        for path in (S + "Settings/SchedulerSettings.cs", S + "Jobs/Core/JobWorkers.cs", S + "Jobs/Core/FrameBudget.cs", S + "Jobs/Core/DataJobStateHandler.cs"):
+            self.assertEqual({*st.BASE, "PlayMode"}, set(picked(path).parts), path)
+
+    def test_a_changed_fixture_brings_its_slow_tests_only_when_it_has_some(self):
+        self.assertEqual(["Caves"], picked(st.TESTS + "RiverStretchTests.cs").slow())
+        self.assertEqual([], picked(st.TESTS + "DensityCaveTests.cs").slow())
+
+    def test_what_is_left_out_is_named(self):
+        self.assertIn("PlayMode", st.left_out(picked(TILE)))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora", st.left_out(picked(RENDER)))
+        self.assertFalse(any("plain" in lost for lost in st.left_out(picked(SHARED))))
+
+    def test_the_estimate_grows_with_the_set(self):
+        times = [st.minutes(picked(p)) for p in (DOC, TILE, RENDER, SHARED, S + "WorldGen/Core/Hash.cs")]
+        self.assertEqual(sorted(times), times)
+        self.assertEqual(0, times[0])
+
+    def test_the_core_of_the_generator_runs_the_whole_world(self):
+        s = picked(S + "WorldGen/Core/Hash.cs")
+        self.assertEqual(st.AREAS, s.areas())
+        self.assertEqual(s.has_slow & set(st.WORLD), set(s.slow()))
+        self.assertNotIn("Window", s.parts)
+
+    def test_a_document_beside_code_takes_nothing_away(self):
+        self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))
+
+    def test_a_fixture_other_fixtures_use_brings_their_area(self):
+        self.assertIn("Flora", picked(st.TESTS + "CaveCarverTests.cs").parts)
+
+    def test_a_pin_a_new_voxel_moves_stays_with_the_voxels(self):
+        self.assertEqual({"Smoke", "ChunkHash"}, {p for p in picked(TILE, st.TESTS + "PointBuildTests.cs").parts})
+
+    def test_a_type_the_world_tests_name_brings_their_area(self):
+        self.assertIn("Caves", picked(S + "Render/CaveWaterTint.cs").parts)
+
+
+class Repeat(unittest.TestCase):
+    def test_other_areas_and_documents_repeat_nothing(self):
+        self.assertEqual(set(), repeated([RENDER], [DOC, CAVES]))
+        self.assertEqual(set(), repeated([CAVES], [RENDER]))
+        self.assertEqual(set(), repeated([DOC], [SHARED]))
+
+    def test_the_same_area_or_a_shared_file_repeats_the_branch(self):
+        self.assertEqual(set(picked(RENDER).parts), repeated([RENDER], [UI]))
+        self.assertEqual(set(picked(RENDER).parts), repeated([RENDER], [SHARED]))
+
+    def test_two_world_areas_repeat_the_chunk_hashes(self):
+        self.assertEqual({"ChunkHash"}, repeated([CAVES], [GEOLOGY]))
+
+    def test_a_shared_branch_repeats_the_area_that_came_in(self):
+        parts = repeated([SHARED], [CAVES])
+        self.assertIn("Caves", parts)
+        self.assertNotIn("Engine", parts)
+
+    def test_own_later_changes_run_in_full(self):
+        self.assertEqual(set(picked(RENDER).parts), repeated([RENDER, DOC], [RENDER]))
+        self.assertEqual(set(), repeated([RENDER, DOC], [DOC]))
+
+    def test_churn_is_left_out_only_while_nobody_committed_it(self):
+        settings, git = "ProjectSettings/ProjectVersion.txt", st.git
+        try:
+            for committed, expected in ((settings, set(picked(CAVES).parts)), ("", set())):
+                st.git = lambda *a, c=committed: git(*a) if a[0] != "diff" and ("--others" not in a or "--cached" in a) else c if "abc" in a else settings if "HEAD" in a else ""
+                self.assertEqual(expected, set(st.again("abc", [CAVES], RULES).parts))
+        finally:
+            st.git = git
+
+    def test_new_voxels_from_master_repeat_smoke(self):
+        self.assertEqual({"Smoke", "ChunkHash"}, repeated([RENDER], [TILE]))
+
+
+    def test_a_file_with_two_areas_counts_in_both(self):
+        self.assertIn("Caves", repeated([S + "Render/CaveWaterTint.cs"], [CAVES]))
+        self.assertEqual(set(picked(RENDER).parts), repeated([RENDER], [S + "Jobs/Light/LightPropagationJob.cs"]))
+
+    def test_a_voxel_branch_repeats_its_minute_for_any_code(self):
+        self.assertEqual({"Smoke", "ChunkHash"}, repeated([TILE], [CAVES]))
+        self.assertEqual(set(), repeated([TILE], [DOC]))
+
+
+class Runs(unittest.TestCase):
+    def test_a_run_for_explicit_tests_leaves_nothing_out(self):
+        for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
+            self.assertEqual(name in ("Slow", "Window"), "!" not in filters, name)
+
+    def test_the_slow_tests_have_their_own_run(self):
+        self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
+        self.assertEqual(["EditMode", "PlayMode"], [r[0] for r in st.unity_runs(picked(RENDER))])
+
+
+    def test_a_start_waits_for_timing_runs_places_and_memory(self):
+        def why(queue="", window=False, unitys=1, windows=0, free=10.0):
+            return st.why_not_start(queue, window, unitys, windows, free)
+
+        self.assertIsNone(why())
+        self.assertIsNone(why("EDITOR2: TAKEN since 15:41 by x: tests, no window, no timing\n- 14:50 EDITOR: timing over\nEDITOR3: FREE, last: timing"))
+        self.assertIn("EDITOR2", why("EDITOR: FREE\nEDITOR2: TAKEN since 15:41 by x: Timing of the leaves"))
+        self.assertIn("EDITOR", why("EDITOR: TAKEN by x: ABBA, two builds"))
+        for state in ("TIMING since 12:00 by x", "CLOSED, TIMING WINDOW since 12:00", "TAKEN by x: timings of the clouds", "TAKEN by x: goal run", "TAKEN by x: no window, timing of the leaves"):
+            self.assertIsNotNone(why("EDITOR: " + state), state)
+        for state in ("TAKEN by x: no window or timing", "TAKEN by x: no-timing", "TAKEN by x: fix of the timing gate, no timing", "TAKEN by x: tests, no ABBA"):
+            self.assertIsNone(why("EDITOR: " + state), state)
+        self.assertIn("4", why(unitys=4))
+        self.assertIsNone(why(unitys=3))
+        self.assertIn("1 may", why("LIMIT: 1 (the owner plays)"))
+        self.assertIn("window", why(window=True, windows=1))
+        self.assertIsNone(why(windows=1))
+        self.assertIn("5.9 GB", why(free=5.9))
+
+    def test_a_lock_line_is_taken_read_back_and_freed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            queue = os.path.join(folder, "queue.md")
+
+            def write(state):
+                with open(queue, "wb") as file:
+                    file.write(b"# Queue\r\nEDITOR: TAKEN since 10:00 by other: x\r\nEDITOR2: " + state + b"\r\n- 09:00 EDITOR2: old\xe4\r\n")
+
+            write(b"FREE since 9:00")
+            self.assertEqual((True, None), st.take_line(queue, "EDITOR2", "tests", "a run", 0))
+            self.assertRegex(st.line_state(queue, "EDITOR2"), r"^TAKEN since .* by tests: a run, no timing$")
+            self.assertIsNone(st.why_not_start("EDITOR2: " + st.line_state(queue, "EDITOR2"), False, 0, 0, 10))
+            self.assertEqual((False, None), st.take_line(queue, "EDITOR2", "tests", "again", 0))
+            self.assertIn("not free", st.take_line(queue, "EDITOR", "tests", "a run", 0)[1])
+            self.assertIn("not free", st.take_line(queue, "EDITOR2", "test", "a run", 0)[1])
+            write(b"FREE since 9:00. NEXT: trees")
+            self.assertIn("NEXT: trees", st.take_line(queue, "EDITOR2", "tests", "a run", 0)[1])
+            self.assertEqual((True, None), st.take_line(queue, "EDITOR2", "trees", "a run", 0))
+            write(b"TAKEN since 10:00 2026-01-01 by other: x, asked for by tests")
+            self.assertIn("not free", st.take_line(queue, "EDITOR2", "tests", "a run", 0)[1])
+            self.assertIn("no line", st.take_line(queue, "EDITOR9", "tests", "a run", 0)[1])
+            write(b"FREE since 9:00")
+            sleep = st.time.sleep
+            try:
+                st.time.sleep = lambda _: write(b"TAKEN since 10:01 by other: quicker")
+                taken, why = st.take_line(queue, "EDITOR2", "tests", "a run")
+            finally:
+                st.time.sleep = sleep
+            self.assertFalse(taken)
+            self.assertIn("quicker", why)
+            write(b"FREE since 9:00")
+            args = type("A", (), {"queue": queue, "line": "EDITOR2", "name": "tests"})
+            seen = []
+            with self.assertRaises(ZeroDivisionError):
+                st.on_the_line(args, "a run", lambda: seen.append(st.line_state(queue, "EDITOR2")) or 1 / 0)
+            self.assertIn("by tests", seen[0])
+            self.assertTrue(st.line_state(queue, "EDITOR2").startswith("FREE"))
+            st.on_the_line(args, "a run", lambda: write(b"TAKEN since 10:05 by other: TIMING"))
+            self.assertEqual("TAKEN since 10:05 by other: TIMING", st.line_state(queue, "EDITOR2"))
+            write(b"FREE since 9:00")
+
+            def interrupted(_):
+                raise KeyboardInterrupt
+
+            try:
+                st.time.sleep = interrupted
+                with self.assertRaises(KeyboardInterrupt):
+                    st.take_line(queue, "EDITOR2", "tests", "a run")
+            finally:
+                st.time.sleep = sleep
+            self.assertTrue(st.line_state(queue, "EDITOR2").startswith("FREE"))
+            writers = [threading.Thread(target=lambda n=n: [st.write_line(queue, "EDITOR", f"TAKEN by {n}", f"note {n} {k}") for k in range(10)]) for n in range(4)]
+            for writer in writers:
+                writer.start()
+            for writer in writers:
+                writer.join()
+            self.assertEqual(40, len(set(re.findall(rb"note \d \d", st.read_queue(queue)))))
+            self.assertEqual(["queue.md"], os.listdir(folder))
+            with open(queue, "rb") as file:
+                text = file.read()
+            self.assertIn(b"old\xe4\r\n", text)
+            self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
+
+    def test_the_numbers_for_the_start_can_be_read(self):
+        self.assertGreater(st.free_gb(), 0)
+        self.assertEqual(set(), st.with_a_window(set()))
+        self.assertIsInstance(st.running_unitys(), set)
+
+    def test_tests_that_did_not_run_are_named(self):
+        def results(*cases):
+            return type("R", (), {"cases": [{"classname": "Engine.Tests." + c, "methodname": m, "result": r} for c, m, r in cases]})
+
+        there = st.slow_tests()
+        self.assertEqual("Caves", there["RiverStretchTests.Rivers_AreSeldom"])
+        self.assertIn("NoiseGraphCodeTests.ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds", there)
+        self.assertNotIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Passed"))))
+        self.assertIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Skipped"))))
+        self.assertIn(f"of {len(there)} slow", st.missing_tests("Slow", "^Slow$", results()))
+        self.assertIsNone(st.missing_tests("Slow", "^Slow$", results(*[(*name.split("."), "Passed") for name in there])))
+        self.assertEqual(5, len(st.window_tests()))
+        self.assertIn("EveryPlant", st.missing_tests("Window", "^Window$", results()))
+        plain = "^(AreaEngine|AreaCaves)$;" + st.NOT_EXPLICIT
+        self.assertIsNone(st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Failed"))))
+        self.assertEqual("no test ran of Caves", st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Skipped"))))
+
+
+class Files(unittest.TestCase):
+    def test_the_last_green_run_in_a_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "log.md")
+            self.assertIsNone(st.last_green(log))
+            with open(log, "w", encoding="utf-8") as file:
+                file.write("# Daily\n- 2026-01-01 20:00 1111111a GREEN 30 min | x\n- 2026-01-02 20:00 2222222b PARTIAL 20 min | x\n- 2026-01-03 20:00 3333333c RED 30 min | x\n")
+            self.assertEqual("1111111a", st.last_green(log))
+
+    def test_a_failed_tear_down_counts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "r.xml")
+            with open(path, "w", encoding="utf-8") as file:
+                file.write('<test-run result="Failed"><test-suite fullname="All" result="Failed" site="Child"><test-suite fullname="X" result="Failed" site="TearDown">'
+                           '<failure><message><![CDATA[broken]]></message></failure><test-case fullname="X.A" result="Passed" duration="0.1" /></test-suite></test-suite></test-run>')
+            self.assertEqual([("X (TearDown)", "broken")], [(c["fullname"], c["message"]) for c in st.Results(path).failed()])
+
+    def test_results_name_failures_and_slow_tests(self):
+        case = '<test-case name="{0}" fullname="Engine.Tests.EditMode.X.{0}" result="{1}" duration="{2}"><properties>{3}</properties>{4}</test-case>'
+        slow = '<property name="Category" value="Slow" />'
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "r.xml")
+            with open(path, "w", encoding="utf-8") as file:
+                file.write("<test-run>" + case.format("A", "Passed", "7,5", "", "") + case.format("B", "Passed", "9.0", slow, "")
+                           + '<test-suite type="ParameterizedMethod" fullname="Engine.Tests.EditMode.X.D"><properties>' + slow + "</properties>"
+                           + case.format("D(1)", "Passed", "9.0", "", "").replace("<test-case", '<test-case classname="Engine.Tests.EditMode.X" methodname="D"') + "</test-suite>"
+                           + case.format("C", "Failed", "0.1", "", "<failure><message><![CDATA[wrong]]></message></failure>") + "</test-run>")
+            r = st.Results(path)
+        self.assertEqual(["Engine.Tests.EditMode.X.A"], [c["fullname"] for c in r.grown()])
+        self.assertEqual(["wrong"], [c["message"] for c in r.failed()])
+
+
+if __name__ == "__main__":
+    unittest.main()

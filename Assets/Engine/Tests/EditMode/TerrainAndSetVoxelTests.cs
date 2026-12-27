@@ -9,6 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace Engine.Tests.EditMode{
     /// <summary>ChunkManager.SetVoxel writes inside the chunk and rejects Y outside it.</summary>
+    [Category(TestAreas.Engine)]
     public class TerrainAndSetVoxelTests{
         private ChunkManager _manager;
         private NativeParallelHashMap<int2, ChunkVoxelData> _chunks;

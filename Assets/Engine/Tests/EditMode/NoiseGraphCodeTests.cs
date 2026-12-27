@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     values bit for bit (every operation, 2D and 3D, both cell heights) and any other graph runs in the
     ///     interpreter.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseGraphCodeTests{
         private const string TestCodePath = "Assets/Engine/Tests/EditMode/NoiseGraphTestCode.cs";
 
@@ -205,8 +206,7 @@ namespace Engine.Tests.EditMode{
         ///     generated code gives the interpreter's bits on a sample of the batches.
         /// </summary>
         [Test]
-        [Category(TestTiers.Slow)]
-        [Explicit(TestTiers.SlowReason)]
+        [SlowTest]
         public unsafe void ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds(){
             GraphCompileResult result = ShippedNoiseGraph.Compile();
             Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));

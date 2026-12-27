@@ -21,6 +21,7 @@ namespace Engine.Tests.EditMode{
     ///     unique ID, every biome resolves and CreateConfig() yields usable arrays.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class DataImporterTests{
         private GameObject _host;
         private DataImporter _importer;

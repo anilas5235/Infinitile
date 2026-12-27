@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     Light block.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class BlockInventoryTests{
         private static readonly Dictionary<string, ushort> Ids = new(){ { "std:Grass", 2 }, { "std:Stone", 5 }, { "std:Glass", 9 } };
 

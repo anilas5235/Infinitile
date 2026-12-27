@@ -8,6 +8,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Boundary lengths between biome pairs and the implausible-neighbour flags.</summary>
+    [Category(TestAreas.Biomes)]
     public class BiomeBoundaryStatsTests{
         private readonly List<Object> _created = new();
         private BiomeSet _set;

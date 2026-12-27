@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     The joined sides of a partition from the chunk's runs (AD-400) against the plain cell by cell fill of the reach
     ///     count, and the rule when they count (AD-401): open at once, closed only with the new mesh.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class PartitionLinksTests{
         private const ushort Rock = TestFixtures.Stone, Plant = 4;
         private const byte ReachesUp = 1 << 2, ReachesPlusX = 1 << 0;

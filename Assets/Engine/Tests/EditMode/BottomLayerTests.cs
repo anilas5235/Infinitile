@@ -11,6 +11,7 @@ using Voxel = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 namespace Engine.Tests.EditMode{
     /// <summary>The bedrock floor: always at y 0, ragged at y 1 and y 2, nothing above; the Bedrock asset.</summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Terrain)]
     public class BottomLayerTests{
         private const ushort Bedrock = TestFixtures.VoxelTypeCount;
 
@@ -47,12 +48,12 @@ namespace Engine.Tests.EditMode{
                 for (int x = 0; x < ChunkWidth; x++)
                 for (int z = 0; z < ChunkDepth; z++){
                     columns++;
-                    Assert.AreEqual(Bedrock, _vox[ChunkSize.Flatten(x, 0, z)], "y 0 is always bedrock");
+                    if (_vox[ChunkSize.Flatten(x, 0, z)] != Bedrock) Assert.Fail($"y 0 is always bedrock ({x},{z})");
                     for (int y = 1; y <= 2; y++)
                         if (_vox[ChunkSize.Flatten(x, y, z)] == Bedrock)
                             count[y]++;
                     for (int y = 3; y < ChunkHeight; y++)
-                        Assert.AreEqual(TestFixtures.Stone, _vox[ChunkSize.Flatten(x, y, z)], $"nothing above y 2 ({x},{y},{z})");
+                        if (_vox[ChunkSize.Flatten(x, y, z)] != TestFixtures.Stone) Assert.Fail($"nothing above y 2 ({x},{y},{z})");
                 }
             }
 
@@ -81,7 +82,8 @@ namespace Engine.Tests.EditMode{
         public void BottomLayer_OffWhenCavesDisabled(){
             _config.WorldGen.Caves.Enabled = false;
             Run(new int2(0, 0));
-            for (int i = 0; i < _vox.Length; i++) Assert.AreEqual(TestFixtures.Stone, _vox[i]);
+            for (int i = 0; i < _vox.Length; i++)
+                if (_vox[i] != TestFixtures.Stone) Assert.Fail($"voxel {i} is {_vox[i]}");
         }
 
         [Test]

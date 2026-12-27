@@ -54,11 +54,10 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   ```
 - PR title: the area or phase and the topic, with the DEC numbers where there are any, like
   `WorldGen v2 V6b S3a: ten ocean biomes, … (DEC-622…630)` or `Docs: …`.
-- Tests before "ready" (owner rules of 2026-11-29): spec-, docs- or skills-only PRs need no Unity run and no
-  Editor slot. Asset-only PRs (voxels, tile textures, `make_tiles.py`) run the voxel smoke set from the
-  `new-voxel` skill (the Smoke tier, about 20 s). Code, shader and settings changes run the PR tier. The table is in `unity-tests`, "Which tests for which PR".
-- The PR body states what was built, what was proven (test tiers with total/passed/failed/skipped, duration, head
-  commit; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
+- Tests before "ready": those `python Docs/Tools/select_tests.py` names, run on the head you report (`unity-tests`, "Which
+  tests for which PR"; there too what to repeat after a merge from master). Documents and skills need no Unity run.
+- The PR body states what was built, what was proven (the tests the script chose, with total/passed/failed/skipped, duration, tested
+  commit, and what it left to the daily run; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
   the owner as options with a recommendation.
 - Rule R8 (`Docs/EngineSpec.html`, amended 2026-12-09): code comments may cite `DEC-n`, `AD-n` and § numbers as a
   short pointer to the why, never requirement IDs (`W2-…`, `PERF-…`, `GEN-…`). A § outside the WorldGen v2 spec names

@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     fluid leaks into carved air or terrain air, inside a chunk or across its seams; and a report of the flooded
     ///     shares per height band.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class DensityAquiferTests{
         private const int Height = DensityLayout.Height;
         private const int Size = DensityLayout.ChunkSize;
@@ -161,8 +162,8 @@ namespace Engine.Tests.EditMode{
                 .Select(c => c * Size).Concat(TestChunks()).Concat(SeaChunks).Concat(FloodedWalls).Distinct();
             long[] classes = new long[5];
             int chunks = 0;
-            foreach (int2 origin in origins){
-                using DensityProbeResult p = Probe(w, origin);
+            foreach (DensityProbeResult p in Probes.Each(_graph, w, origins, DensityChunk.PassTerrain)){
+                int2 origin = p.Origin;
                 chunks++;
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++)
@@ -575,10 +576,11 @@ namespace Engine.Tests.EditMode{
             int lavaLevel = _worldGen.Caves.LavaLevel;
             long cells = 0, voxels = 0, fluid = 0;
             foreach (int2 origin in TestChunks()){
-                using DensityProbeResult a = Probe(off, origin);
+                using ProbeMap chunks = Probes.Map(_graph, off, new[]{ origin, origin + new int2(Size, 0), origin + new int2(0, Size) }, DensityChunk.PassTerrain);
+                DensityProbeResult a = chunks[origin];
                 foreach (bool alongX in new[]{ true, false }){
                     int2 step = alongX ? new int2(Size, 0) : new int2(0, Size);
-                    using DensityProbeResult b = Probe(off, origin + step);
+                    DensityProbeResult b = chunks[origin + step];
                     Reference ra = new(_graph, on, origin, a, alongX ? new[]{ null, b, null, null } : new[]{ null, null, null, b });
                     Reference rb = new(_graph, on, origin + step, b, alongX ? new[]{ a, null, null, null } : new[]{ null, null, a, null });
                     // The world cells both tables hold: the two cell columns next to the seam.

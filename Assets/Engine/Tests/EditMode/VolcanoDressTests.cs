@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     without it, so what the dress did is what differs. Scoria on the cinder cones, magma and glowing crust only near
     ///     the lava of active volcanoes, columns on the plugs and the warm islands' rocky headlands, which only build up.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class VolcanoDressTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -84,15 +85,13 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Calls <paramref name="see" /> with both builds, the column's world place and index, for every column round <paramref name="f" />.</summary>
         private void Compare(Feature f, int reach, Action<DensityProbeResult, DensityProbeResult, int2, int> see){
-            foreach (int2 origin in Around(f, reach)){
-                // Without the cave decor: it hangs on the rock, so it differs wherever the dress does.
-                WorldGenConfig with = _on, without = _off;
-                with.Caves.Decor.Enabled = without.Caves.Decor.Enabled = false;
-                using DensityProbeResult on = DensityProbe.Run(_graph, with, origin), off = DensityProbe.Run(_graph, without, origin);
+            // Without the cave decor: it hangs on the rock, so it differs wherever the dress does.
+            WorldGenConfig with = _on, without = _off;
+            with.Caves.Decor.Enabled = without.Caves.Decor.Enabled = false;
+            foreach ((DensityProbeResult on, DensityProbeResult off) in Probes.Pairs(_graph, with, without, Around(f, reach)))
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
-                    see(on, off, origin + new int2(x, z), x * N + z);
-            }
+                    see(on, off, on.Origin + new int2(x, z), x * N + z);
         }
 
 
@@ -449,18 +448,22 @@ namespace Engine.Tests.EditMode{
                 HashSet<int> heights = new();
                 Compare(f, (int)VolcanoDress.FieldReach(f) + 2, (on, off, column, c) => {
                     int top = on.Heightmap[c], before = off.Heightmap[c];
-                    Assert.GreaterOrEqual(top, before, $"the dress dug at {column}");
+                    if (top < before) Assert.Fail($"the dress dug at {column}");
                     if (top >= 1 && on.Voxels[c * H + top] == _on.VolcanoDress.Columns) columns++;
                     if (top >= (int)IslandShapes.Sea - 1) dry.Add(column);
                     if (top == before) return;
                     if (top < (int)IslandShapes.Sea - 1 && VolcanoDress.FieldBare(f, column.x, column.y)) wet.Add(column);
                     raised++;
                     heights.Add(top);
-                    if (before >= (int)IslandShapes.Sea - 1) Assert.LessOrEqual(top - before, VolcanoDress.FieldRise, $"the cliff stands too high out of the land at {column}");
-                    Assert.IsTrue(islands.Any(i => VolcanoDress.FieldBare(i, column.x, column.y)), $"plants may stand on the raised column at {column}");
-                    for (int y = before + 1; y <= top; y++) Assert.AreEqual(1, on.Solid[c * H + y], $"a gap in the column at {column}, y {y}");
+                    if (before >= (int)IslandShapes.Sea - 1 && top - before > VolcanoDress.FieldRise) Assert.Fail($"the cliff stands {top - before} high out of the land at {column}");
+                    if (!islands.Any(i => VolcanoDress.FieldBare(i, column.x, column.y))) Assert.Fail($"plants may stand on the raised column at {column}");
+                    for (int y = before + 1; y <= top; y++)
+                        if (on.Solid[c * H + y] != 1) Assert.Fail($"a gap in the column at {column}, y {y}");
                 });
-                List<float> shore = wet.Select(w => dry.Min(l => math.distance(l, w))).OrderBy(d => d).ToList();
+                // The nearest dry column to a wet one has a neighbour that is not dry.
+                HashSet<int2> land = new(dry);
+                int2[] edge = dry.Where(l => !land.Contains(l + new int2(1, 0)) || !land.Contains(l - new int2(1, 0)) || !land.Contains(l + new int2(0, 1)) || !land.Contains(l - new int2(0, 1))).ToArray();
+                List<float> shore = wet.Select(w => edge.Min(l => math.distance(l, w))).OrderBy(d => d).ToList();
                 float far = shore.Count == 0 ? 0f : shore[shore.Count * 19 / 20];
                 TestContext.WriteLine($"{(age == IslandShapes.Shield ? "shield" : "forested")} at {f.Centre}, R {f.ShapeRadius}: {raised} raised columns on {heights.Count} heights, {columns} column tops, {wet.Count} raised under water, most out to {far:0} blocks off the shore, all to {shore.LastOrDefault():0}");
                 if (raised == 0) continue; // A cold island has none.
@@ -480,7 +483,7 @@ namespace Engine.Tests.EditMode{
             int cold = 0, columns = 0;
             Compare(f, (int)VolcanoDress.FieldReach(f) + 2, (on, off, column, c) => {
                 if (on.Voxels[c * H + math.max(0, on.Heightmap[c])] == _ids.ByName("std:Snow")) cold++;
-                Assert.AreEqual(off.Heightmap[c], on.Heightmap[c], $"the dress moved the ground at {column}");
+                if (off.Heightmap[c] != on.Heightmap[c]) Assert.Fail($"the dress moved the ground at {column}");
                 for (int y = 0; y < H; y++)
                     if (on.Voxels[c * H + y] == _on.VolcanoDress.Columns && off.Voxels[c * H + y] != _on.VolcanoDress.Columns) columns++;
             });
@@ -496,9 +499,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void ColumnFields_DoNotCutPlantsAtChunkBorders(){
             Feature f = Of(_hotspot, h => h.Variant == IslandShapes.Forested && Raises(h)).First();
-            Dictionary<int2, DensityProbeResult> built = new();
-            try{
-                foreach (int2 origin in Around(f, (int)VolcanoDress.FieldReach(f))) built[origin] = DensityProbe.RunFlora(_graph, _on, origin);
+            using (ProbeMap built = Probes.Map(_graph, _on, Around(f, (int)VolcanoDress.FieldReach(f)), flora: true)){
                 const int off = DensityLayout.FloraRing, side = FloraPass.ProbeGridSide;
                 int reach = _on.FloraReach, anchors = 0, raised = 0;
                 List<string> failures = new();
@@ -522,9 +523,6 @@ namespace Engine.Tests.EditMode{
                 Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
                 Assert.Greater(anchors, 20);
                 Assert.Greater(raised, 20);
-            }
-            finally{
-                foreach (DensityProbeResult p in built.Values) p.Dispose();
             }
         }
 
