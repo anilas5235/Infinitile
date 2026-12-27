@@ -309,8 +309,8 @@ namespace Player{
             VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
             if (!_camera || !world || registry == null) return false;
             Transform view = _camera.transform;
-            // A lambda that captures nothing is cached, so a cast allocates nothing
-            return VoxelRaycast.Cast(view.position, view.forward, Reach, p => VoxelWorld.Instance.GetVoxel(p),
+            // A lambda that captures nothing is cached, so a cast allocates nothing. A chunk that is not loaded is air.
+            return VoxelRaycast.Cast(view.position, view.forward, Reach, p => VoxelWorld.Instance.TryGetVoxel(p, out ushort id) ? id : (ushort)0,
                 registry.TargetShapes, out hit);
         }
     }

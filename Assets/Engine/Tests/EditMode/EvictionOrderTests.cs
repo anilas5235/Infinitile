@@ -92,5 +92,18 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(TestFixtures.Dirt, _manager.GetVoxel(new int3(VoxelConstants.ChunkWidth, 10, 0)),
                 "the other chunk of the batch is added");
         }
+
+        [Test]
+        public void VoxelOfAChunkThatIsNotLoaded_IsReportedOncePerChunk(){
+            LogAssert.Expect(LogType.Warning, new Regex("chunk int2\\(3, 0\\), which is not loaded"));
+            LogAssert.Expect(LogType.Warning, new Regex("chunk int2\\(4, 0\\), which is not loaded"));
+            for (int i = 0; i < 3; i++){
+                Assert.AreEqual(0, _manager.GetVoxel(new int3(3 * VoxelConstants.ChunkWidth, 10 + i, 0)));
+                Assert.IsFalse(_manager.SetVoxel(TestFixtures.Stone, new int3(4 * VoxelConstants.ChunkWidth, 10 + i, 0)));
+                Assert.IsFalse(_manager.TryGetVoxel(new int3(5 * VoxelConstants.ChunkWidth, 10 + i, 0), out _), "asks first, so nothing to report");
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
     }
 }
