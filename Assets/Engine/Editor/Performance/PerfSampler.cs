@@ -166,8 +166,14 @@ namespace Engine.Editor.Performance{
             Candidate first = chosen[0];
             int2 middle = first.Chunk * VoxelLimits.ChunkWidth + VoxelLimits.ChunkWidth / 2;
             int top = math.max(facts[0].Top, _world.Config.WorldGen.WaterLevel);
-            // The pinned chunk may have lost its hollow: its times still count, and the player goes where it stood before.
-            Vector3 eye = row.Visible ? PerfPlaces.Eye(_world, row, first.Chunk, first.Place) ?? pin?.eye ?? throw new InvalidOperationException($"{row.Name}: no place to stand in the chunk {first.Chunk.x}, {first.Chunk.y}") : default;
+            Vector3 eye = default;
+            if (row.Visible){
+                Vector3? found = chosen.Select(c => PerfPlaces.Eye(_world, row, c.Chunk, c.Place)).FirstOrDefault(e => e != null);
+                // Pinned chunks may have lost their hollows: their times still count, and the player goes where it stood before.
+                if (found == null && pin?.eye.y > 0f) found = pin.eye;
+                eye = found ?? throw new InvalidOperationException($"{row.Name}: no place to stand in any of its chunks");
+            }
+
             return new PerfSample{
                 row = row.Name,
                 chunks = chosen.Select(c => new PerfChunk{ x = c.Chunk.x, z = c.Chunk.y }).ToArray(),

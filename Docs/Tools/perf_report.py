@@ -2,6 +2,7 @@
 
     python Docs/Tools/perf_report.py collect <run folder> [--out Docs/Performance/runs]
     python Docs/Tools/perf_report.py check <TestResults.xml>
+    python Docs/Tools/perf_report.py check-player <pass folder> [--only] [--dry]
     python Docs/Tools/perf_report.py report <result.json> [--against <result.json> | --alone] [--html <file>]
 
 A run folder is what Docs/Tools/perf_suite/run.sh leaves: run.json and one folder pass1, pass2 … per Editor start,
@@ -9,7 +10,7 @@ each with suite.json (the Performance Testing results of FullPerfSuite), suite.x
 samples.json (the chunks and what they hold), everyday.json and everyday.xml (the plain benchmarks), and from the
 player goal.txt (its goal run) and tour/tour.json (the frame times at every place). collect refuses a run with a failed
 test, a missing row or place, too few rounds or other chunks in its second pass, because a report on it would be wrong
-without a word. check does the first of these for one file.
+without a word. check does the first of these for one file, check-player looks at the player's half of one pass.
 
 report compares with the last accepted run: results reach origin/master only with the owner's yes, so it is the newest
 older one that lies there, in the folder of this result. A pinned run is compared with the newest one that timed the same
@@ -17,9 +18,9 @@ chunks, and is never the last accepted run itself. A row with other chunks than 
 against it: its change may come from the place. A change smaller than the spread between the passes is no change.
 
 Red: a limit is broken. Yellow: a chunk over 12 ms, a stage more than 10 % slower than in the last run on the same
-chunks, passes so far apart that such a change could hide
-between them, or a place where the player stutters in every pass. A yellow row wants a sentence of explanation: write it into the result file under "explained", with the name
-the page shows ("Biome.Jungle/light"), and make the page again. Exit code of report: 0 green or explained, 1 not.
+chunks, passes so far apart that such a change could hide between them, a place where the player stutters in every pass,
+or no frame times at all. A yellow row wants a sentence of explanation: write it into the result file under "explained",
+with the name the page shows ("Biome.Jungle/light"), and make the page again. Exit code of report: 0 green or explained, 1 not.
 """
 import argparse
 import csv
@@ -44,8 +45,8 @@ ROUNDS = 20
 MEAN_GENERATION_MS = 10.0  # DEC-235, on the mean of the six classes
 MEAN_LIGHT_MS = 3.0  # DEC-805, on the same mean
 WARN_GENERATION_MS = 12.0  # DEC-1142
-WARN_SLOWER = 0.10  # Engine spec PERF-03
-GOAL_FRAME_MS = 1000 / 120  # Engine spec PERF-13, on the p95
+WARN_SLOWER = 0.10  # DEC-1142
+GOAL_FRAME_MS = 1000 / 120  # DEC-104, on the p95
 LEAST_FRAME_CHANGE_MS = 0.5  # a tenth of a short frame is too little to feel or to explain
 PARTS = {"turn": "Full turn", "above": "From above", "flight": "Flight"}
 WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
@@ -161,7 +162,7 @@ def collect(folder):
             **(player_of(folder, passes, samples[0], with_goal=not run.get("only"), dry=run.get("dry", False)) if run.get("player") else {})}
 
 
-def goal_of(path):
+def goal_of(path, dry=False):
     """The judged phases of a goal run's report: name -> numbers, from the table it ends with."""
     with open(path, encoding="utf-8-sig") as f:
         text = f.read()
@@ -170,9 +171,9 @@ def goal_of(path):
         raise Refused(f"{path}: the goal run did not finish")
     phases = {}
     for row in csv.DictReader(text[head + 1:].strip().splitlines()):
-        if row["judged"] != "1" or int(row["frames"]) < 100:  # a stop is over in a frame when the world kept up
+        if row["judged"] != "1" or row["phase"].startswith("stop"):  # over in a frame when the world kept up
             continue
-        if int(row["unfocused"]):
+        if int(row["unfocused"]) and not dry:
             raise Refused(f"{path}: {row['phase']} has frames without the focus")
         phases[row["phase"]] = {"p95": float(row["p95_ms"]), "p99": float(row["p99_ms"]), "max": float(row["max_ms"]), "over_stutter": int(row["over_16_67"])}
     if not any(p.startswith("flight") for p in phases):
@@ -187,6 +188,8 @@ def tour_of(path, visible, dry):
         raise Refused(f"{path}: the tour did not finish: {tour['problem']}")
     if tour["shortened"] and not dry:
         raise Refused(f"{path}: the tour was cut short to try it, its numbers do not count")
+    if not dry and (not tour["window"].startswith("1920 x 1080,") or "Windowed" in tour["window"]):
+        raise Refused(f"{path}: the window was {tour['window']}, not 1920 x 1080 on the whole screen")
     stops = {s["row"]: s for s in tour["stops"]}
     if set(stops) != set(visible):
         raise Refused(f"{path}: no stop, or an unknown one: {', '.join(sorted(set(stops) ^ set(visible)))}")
@@ -194,9 +197,17 @@ def tour_of(path, visible, dry):
         if stop["problem"]:
             raise Refused(f"{path}: {row}: {stop['problem']}")
         for part in stop["parts"]:
-            if part["unfocused"]:
+            if part["unfocused"] and not dry:
                 raise Refused(f"{path}: {row}/{part['kind']} has {part['unfocused']} frames without the focus")
     return tour, stops
+
+
+def check_player(folder, only, dry):
+    """What run.sh asks after the player's half of a pass: whether it counts, before the next pass takes its time."""
+    samples = read(os.path.join(folder, "samples.json"))
+    if not only:
+        goal_of(os.path.join(folder, "goal.txt"), dry)
+    tour_of(os.path.join(folder, "tour", "tour.json"), {s["row"] for s in samples["samples"] if s["visible"]}, dry)
 
 
 def player_of(folder, passes, samples, with_goal, dry):
@@ -204,7 +215,7 @@ def player_of(folder, passes, samples, with_goal, dry):
     for name in passes:
         if not os.path.exists(os.path.join(folder, name, "player-done")):
             raise Refused(f"{name} has no finished player's half")
-    goals = [goal_of(os.path.join(folder, name, "goal.txt")) for name in passes] if with_goal else [{}]
+    goals = [goal_of(os.path.join(folder, name, "goal.txt"), dry) for name in passes] if with_goal else [{}]
     visible = {s["row"]: s for s in samples["samples"] if s["visible"]}
     tours = [tour_of(os.path.join(folder, name, "tour", "tour.json"), visible, dry) for name in passes]
     if len({t["build"] for t, _ in tours}) > 1 or len({t["window"] for t, _ in tours}) > 1:
@@ -221,10 +232,10 @@ def player_of(folder, passes, samples, with_goal, dry):
                 raise Refused(f"{name}: {row} was not toured whole")
         parts = {kind: {key: [round(s["parts"][i][key], 3) for s in stops] for key in ("p95", "p99", "max", "over_goal", "over_stutter", "cut")} for i, kind in enumerate(kinds)}
         eye, flight = sample["eye"], sample["flight"]
-        places[row] = {"at": [eye["x"], eye["y"], eye["z"], flight["x"], flight["z"], flight["yaw"]], "flight_share": round(flight["share"], 2), "parts": parts,
+        places[row] = {"at": [eye["x"], eye["y"], eye["z"], flight["x"], flight["y"], flight["z"], flight["yaw"]], "flight_share": round(flight["share"], 2), "parts": parts,
                        "worst_yaw": [s["parts"][0]["worst_yaw"] for s in stops], "load_seconds": [round(s["load_seconds"], 2) for s in stops],
                        "store_pages": [s["store_pages"] for s in stops], "points": [s["points"] for s in stops], "buffers": [s["buffers"] for s in stops]}
-    return {"window": tours[0][0]["window"], "draw": tours[0][0]["draw"], "workers": tours[0][0]["workers"],
+    return {"window": tours[0][0]["window"], "draw": tours[0][0]["draw"], "player_workers": tours[0][0]["workers"],
             "goal": {phase: {key: [g[phase][key] for g in goals] for key in goals[0][phase]} for phase in goals[0]}, "places": places}
 
 
@@ -342,6 +353,8 @@ class Judged:
         for phase, part in run.get("goal", {}).items():
             before = old.get("goal", {}).get(phase) if old else None
             self.findings.append(frame_finding(f"Goal run/{phase}", part, before, explained))
+        if "places" not in run:
+            self.findings.append(Finding("yellow", "Game/frame times", "not measured: whether the game reaches 120 fps is open", explained.get("Game/frame times")))
         self.findings = [f for f in self.findings if f]
         self.findings.sort(key=lambda f: (f.level != "red", f.explained is not None))
 
@@ -360,6 +373,7 @@ class Judged:
 def comparable(run, old):
     """Why two runs should not be compared, or nothing."""
     why = [f"{what}: {old.get(key)} then, {run.get(key)} now" for key, what in (("unity", "Unity"), ("seed", "seed")) if run.get(key) != old.get(key)]
+    why += [f"{what} of the game: {old[key]} then, {run[key]} now" for key, what in (("window", "window"), ("draw", "draw distance")) if key in run and key in old and run[key] != old[key]]
     why += [f"{what}: {old['machine'].get(key)} then, {run['machine'].get(key)} now" for key, what in (("cpu", "processor"), ("gpu", "graphics card"), ("graphics_api", "graphics API"))
             if run["machine"].get(key) != old["machine"].get(key)]
     return why
@@ -586,7 +600,9 @@ def notes(judged, against):
         lines.append("There is no earlier run to compare with: this one is the first reference.")
     if "places" not in run:
         lines.append("The finished game was not measured in this run: no frame times.")
-    elif judged.old and "places" in judged.old:
+    elif judged.old and "places" not in judged.old:
+        lines.append("The last run did not measure the finished game, so there is nothing to compare the frame times with.")
+    elif judged.old:
         other = [n for n, before in judged.toured.items() if before is None and n in judged.old["places"]]
         if other:
             lines.append(f"The player stood or flew elsewhere than last time, so the frame times are not compared: {', '.join(other)}.")
@@ -636,6 +652,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check").add_argument("xml")
+    p = commands.add_parser("check-player")
+    p.add_argument("folder", help="the folder of one pass")
+    p.add_argument("--only", action="store_true", help="a run of one row: without the goal run")
+    p.add_argument("--dry", action="store_true")
     c = commands.add_parser("collect")
     c.add_argument("folder")
     c.add_argument("--out", default="Docs/Performance/runs")
@@ -649,12 +669,19 @@ def main(argv=None):
         if args.command == "check":
             print(f"{len(cases_of(args.xml))} tests passed")
             return 0
+        if args.command == "check-player":
+            check_player(args.folder, args.only, args.dry)
+            print("the player's half counts")
+            return 0
         if args.command == "collect":
             result = collect(args.folder)
             os.makedirs(args.out, exist_ok=True)
             path = os.path.join(args.out, f"{result['date'][:10]}-{result['commit'][:8]}{'-pinned' if result['pinned'] else ''}.json")
-            if os.path.exists(path):
-                raise Refused(f"{path} exists already; move it away first")
+            if os.path.exists(path):  # the same passes again, or now with the player's half: the explanations stay
+                there = read_result(path)
+                if there["rows"] != result["rows"] or "places" in there and there["places"] != result.get("places"):
+                    raise Refused(f"{path} holds another run; move it away first")
+                result["explained"] = there["explained"]
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(dump(result) + "\n")
             print(path)

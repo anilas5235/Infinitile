@@ -7,7 +7,7 @@ namespace Engine.Scripts.Diagnostics{
     /// <summary>A flight of the tour: from a column in a direction (yaw 0 to +z, 90 to +x), and the share of its way over its biome; 0: no flight.</summary>
     [Serializable]
     public struct PerfTourFlight{
-        public float x, z, yaw, share;
+        public float x, y, z, yaw, share;
     }
 
     /// <summary>One place of the chunk list of a suite run, as far as the player needs it.</summary>
@@ -32,6 +32,7 @@ namespace Engine.Scripts.Diagnostics{
             list.samples = Array.FindAll(list.samples, s => s.visible);
             foreach (PerfTourPlace place in list.samples)
                 if (string.IsNullOrEmpty(place.row) || place.eye.y <= 0f) throw new FormatException($"the list gives no eye for '{place.row}': it is older than the tour");
+                else if (place.flight.share > 0f && place.flight.y <= 0f) throw new FormatException($"the list gives no height for the flight of '{place.row}'");
             return list;
         }
     }

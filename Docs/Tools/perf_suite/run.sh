@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do case "$1" in
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite EDITOR="" WATCH="" EXE=Builds/Mono/Infinitile.exe
+LISTS=Logs/perf-suite EDITOR="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
 hidden(){ powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass "$@"; }
@@ -36,12 +36,17 @@ eval_(){ cmd 25 eval -- "$1" | grep -viE 'token|bearer|authorization' | grep -v 
 cpu(){ hidden -Command "Get-Process | Where-Object CPU | ForEach-Object { '{0};{1};{2}' -f \$_.Id,\$_.ProcessName,[int]\$_.CPU }" | tr -d '\r' > "$1"; }
 # An Editor starts further Unity.exe for its imports: those are not Editors.
 editors(){ hidden -Command "@(Get-CimInstance Win32_Process -Filter \"Name='Unity.exe'\" | Where-Object { \$_.CommandLine -notmatch 'AssetImportWorker' }).Count" | tr -d '\r'; }
+# What other programs computed between two looks of cpu. <name> <seconds>; writes <name> and, with the largest one, <name>-top
+others(){
+  awk -F';' -v s="$2" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~/^(Unity|Infinitile)/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
+}
 alone(){ [ $DRY = yes ] || [ "$(editors)" = "$1" ]; }
 runs(){ hidden -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } exit 1"; }
 changes(){ git status --porcelain -- Assets Packages ProjectSettings; }
 # Only what this run's Editor wrote: the checkout was clean when it began.
 churn(){ git checkout -q -- ProjectSettings/ Assets/Engine/Shaders/Urp/Mats/ Assets/Settings/ 2>/dev/null; }
 same(){ churn; [ "$(git rev-parse HEAD)" = "$COMMIT" ] && [ -z "$(changes)" ] || fail 2 "the checkout changed during the run, pass $n does not count"; }
+close_player(){ [ -z "$PLAYERJOB" ] || kill "$PLAYERJOB" 2>/dev/null; PLAYERJOB=""; }
 close_editor(){
   [ -n "$EDITOR" ] || return 0
   timeout 60 unity close "$ROOTW" --discard > /dev/null 2>&1
@@ -49,12 +54,12 @@ close_editor(){
   hidden -Command "Stop-Process -Id $EDITOR -Force"; sleep 5 # the one this script opened, and it hangs
   runs "$EDITOR" && return 1; EDITOR=""
 }
-fail(){ local code=$1; shift; say "STOP: $*"; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_editor; exit "$code"; }
+fail(){ local code=$1; shift; say "STOP: $*"; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; close_editor; exit "$code"; }
 
 # The watcher looks every 5 s: at the focus, and whether the process still runs. <name> <process id> <seconds it has run>
-watch(){ WATCH="$PASS/$1.focus"; rm -f "$WATCH"*; hidden -File "$TOOLS/focus.ps1" -Id "$2" -Watch "$WATCH" & }
+watch(){ WATCH="$PASS/$1.focus"; rm -f "$WATCH"*; hidden -File "$TOOLS/focus.ps1" -Id "$2" -Watch "$WATCH" & WATCHER=$!; }
 watched(){
-  touch "$WATCH.stop"
+  touch "$WATCH.stop"; wait "$WATCHER" 2>/dev/null # its last look counts too
   local looks; looks=$(tr -dc 0-9 < "$WATCH.looks" 2>/dev/null)
   if [ $DRY = no ]; then
     [ $(( ${looks:-0} * 6 + 20 )) -ge "$2" ] || fail 5 "$1: the focus was looked at only ${looks:-0} times in $2 s"
@@ -91,17 +96,17 @@ tests(){
 player(){
   local name=$1 cap=$2 full=1 code=0 job id began; shift 2
   [ $DRY = yes ] && full=0
-  cmp -s Builds/Mono/build-info.txt "$OUT/build-info.txt" || fail 9 "another player lies in Builds/Mono than the one of this run"
   alone 0 || fail 3 "an Editor is open"
-  MSYS_NO_PATHCONV=1 "$EXE" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
-  job=$!; began=$(date +%s); sleep 5
+  MSYS_NO_PATHCONV=1 "$GAME/Infinitile.exe" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
+  job=$!; PLAYERJOB=$job; began=$(date +%s); sleep 5
   id=$(cat "/proc/$job/winpid" 2>/dev/null) && [ -n "$id" ] || fail 9 "$name: the player ended at once, see $PASS/$name.log"
   if [ $DRY = no ]; then
-    hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null || { sleep 5; hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null; } || { kill $job; fail 5 "$name: the player does not get the focus"; }
+    hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null || { sleep 5; hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null; } || { fail 5 "$name: the player does not get the focus"; }
   fi
   watch "$name" "$id"
-  timeout "$cap" tail --pid=$job -f /dev/null || { kill $job; fail 9 "$name took longer than $cap s"; }
+  timeout "$cap" tail --pid=$job -f /dev/null || { fail 9 "$name took longer than $cap s"; }
   wait $job || code=$?
+  PLAYERJOB=""
   watched "$name" $(( $(date +%s) - began - 15 ))
   [ $code = 0 ] || fail 9 "$name ended with code $code, see $PASS/$name.log"
 }
@@ -115,13 +120,14 @@ CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] |
 [ ! -f "$OUT/call" ] || [ "$(cat "$OUT/call")" = "$CALL" ] || fail 1 "$OUT holds passes of another commit or other options; take a new folder"
 echo "$CALL" > "$OUT/call"; echo "$COMMIT" > "$OUT/commit"
 mkdir -p $LISTS; rm -f $LISTS/pinned.json; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
-trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; churn' EXIT
+trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; churn' EXIT
 
-if [ $PLAYER = yes ] && ! cmp -s Builds/Mono/build-info.txt "$OUT/build-info.txt"; then
-  say "building the player"; mkdir -p Builds/Mono; n=1; same; alone 0 || fail 3 "an Editor is open"; rm -f "$EXE"
+# The run keeps its player in its own folder: another build in Builds/Mono meanwhile changes nothing.
+if [ $PLAYER = yes ] && [ ! -f "$GAME/build-info.txt" ]; then
+  say "building the player"; mkdir -p Builds/Mono; n=1; same; alone 0 || fail 3 "an Editor is open"; rm -f Builds/Mono/Infinitile.exe
   MSYS_NO_PATHCONV=1 timeout 3000 "/c/Program Files/Unity/Hub/Editor/$UNITY/Editor/Unity.exe" -batchmode -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
-    -goalrunBackend Mono -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f "$EXE" ] || fail 9 "the player was not built, see $OUT/build.log"
-  churn; cp Builds/Mono/build-info.txt "$OUT/build-info.txt"
+    -goalrunBackend Mono -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f Builds/Mono/Infinitile.exe ] || fail 9 "the player was not built, see $OUT/build.log"
+  churn; rm -rf "$GAME.part"; mkdir "$GAME.part" && cp -r Builds/Mono/. "$GAME.part" && rm -rf "$GAME.part"/*_DoNotShip "$GAME.part"/*_ButDontShipItWithYourBuild && mv "$GAME.part" "$GAME" || fail 9 "the player cannot be copied to $GAME"
 fi
 
 editor_half(){
@@ -143,26 +149,28 @@ editor_half(){
   burst=99; for _ in 1 2 3; do burst=$(cmd 200 test run --mode editor --filter ShippedVolcanoChunks --timeout 180 | grep -oE 'Passed +[0-9]+' | grep -oE '[0-9]+$' | head -1); [ "${burst:-99}" -le 5 ] && break; done
   [ "${burst:-99}" -le 5 ] || fail 6 "Burst is off (${burst:-no} s for the test that makes chunks)"
   alone 1 || fail 3 "another Editor is open"
-  cpu "$PASS/cpu-before"; T=$(date +%s)
+  cpu "$PASS/others-before"; T=$(date +%s)
   say "pass $n: the suite"
   if [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
   cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
   if [ $EVERYDAY = yes ]; then say "pass $n: the everyday benchmarks"; tests everyday 1800 --filter Engine.Tests.Performance; fi
-  cpu "$PASS/cpu-after"
-  awk -F';' -v s=$(( $(date +%s) - T )) -v top="$PASS/top" 'NR==FNR{a[$1]=$3;next} $2!~/^Unity/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/cpu-before" "$PASS/cpu-after" > "$PASS/others"
+  cpu "$PASS/others-after"; others others $(( $(date +%s) - T ))
   alone 1 || fail 3 "another Editor was opened meanwhile"
   close_editor || fail 4 "the Editor does not close"
   same; date +%Y-%m-%dT%H:%M:%S > "$OUT/date"; touch "$PASS/done"
-  say "pass $n: the Editor is through in $(( ($(date +%s) - START) / 60 )) min. Other programs used $(cat "$PASS/others"), most of it $(cat "$PASS/top")"
+  say "pass $n: the Editor is through in $(( ($(date +%s) - START) / 60 )) min. Other programs used $(cat "$PASS/others"), most of it $(cat "$PASS/others-top")"
 }
 
 player_half(){
   local list extra=(); list=$(cygpath -w "$PASS/samples.json"); [ $DRY = yes ] && extra=(-perftour-short)
   rm -rf "$PASS/tour" "$PASS/goal.txt"; [ ! -f "$PASS/focused" ] || sed -i '/^goal\|^tour/d' "$PASS/focused"
-  sleep 10; same
+  sleep 10; same; cpu "$PASS/others-player-before"; T=$(date +%s)
   if [ -z "$ONLY" ]; then say "pass $n: the goal run"; player goal 900 -goalrun -goalrun-draw 12 -goalrun-out "$(cygpath -w "$PASS/goal.txt")"; fi
   say "pass $n: the tour"; player tour 5400 -perftour "$list" -perftour-out "$(cygpath -w "$PASS/tour")" ${extra[@]+"${extra[@]}"}
-  same; date +%Y-%m-%dT%H:%M:%S > "$OUT/date"; touch "$PASS/player-done"; say "pass $n: the player is through"
+  cpu "$PASS/others-player-after"; others others-player $(( $(date +%s) - T )); alone 0 || fail 3 "an Editor was opened meanwhile"
+  python "$REPORT" check-player "$PASS" $([ -z "$ONLY" ] || echo --only) $([ $DRY = no ] || echo --dry) || fail 9 "the player's half of pass $n does not count"
+  same; date +%Y-%m-%dT%H:%M:%S > "$OUT/date"; touch "$PASS/player-done"
+  say "pass $n: the player is through. Other programs used $(cat "$PASS/others-player"), most of it $(cat "$PASS/others-player-top")"
 }
 
 for n in $(seq "$PASSES"); do
@@ -175,7 +183,8 @@ python - "$OUT" "$DRY" "$PINNED" "$ONLY" "$PASSES" "$(git branch --show-current)
 import json, os, sys
 out, dry, pinned, only, passes, branch, player = sys.argv[1:]
 text = lambda name: open(os.path.join(out, name), encoding="utf-8", errors="replace").read().strip()
-checks = [f"Pass {n}: other programs used {text(f'pass{n}/others')}." for n in range(1, int(passes) + 1)]
+checks = [f"Pass {n}, {half}: other programs used {text(f'pass{n}/{name}')}." for n in range(1, int(passes) + 1)
+          for half, name in [("Editor", "others")] + ([("game", "others-player")] if player == "yes" else [])]
 if dry == "no":
     looks = sum(int(line.split()[1]) for n in range(1, int(passes) + 1) for line in text(f"pass{n}/focused").splitlines())
     checks.insert(0, f"The measured window had the focus at every one of {looks} looks, one every 5 s.")

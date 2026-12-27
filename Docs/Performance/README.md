@@ -29,9 +29,10 @@ same commit.
 
 - **Red**: a limit is broken. Generation at most 10 ms and light at most 3 ms on the mean of the six classes. In the
   game, 8.33 ms (120 fps) for 95 % of the frames, at every place, on every flight and in the goal run.
-- **Yellow**: a chunk takes more than 12 ms to generate, or a stage is more than 10 % slower than in the last run, or a
-  place in the game has a frame over 16.67 ms in both passes. A yellow row wants an explanation. Write one sentence into the result file under `explained`, with the name the page shows
-  (`"Biome.Jungle/light": "…"`), and make the page again:
+- **Yellow**: a chunk takes more than 12 ms to generate, or a stage is more than 10 % slower than in the last run. In
+  the game: a frame over 16.67 ms at a place in both passes, p95 more than 10 % and 0.5 ms slower than last time at the
+  same place, passes that far apart, or no frame times at all. A yellow row wants an explanation. Write one sentence into
+  the result file under `explained`, with the name the page shows (`"Biome.Jungle/light": "…"`), and make the page again:
   `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner decides.
 - **No change**: the difference is under 1 %, or not larger than what the two passes of one run differ by. When the passes
   differ by more than 10 %, the row is yellow: a change could hide between them.

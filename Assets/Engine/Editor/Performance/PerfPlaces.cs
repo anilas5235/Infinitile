@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Scripts.Data;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Biomes;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -21,6 +22,9 @@ namespace Engine.Editor.Performance{
 
         /// <summary>The free blocks a hollow needs over its floor.</summary>
         private const int Room = 3;
+
+        /// <summary>What a flight keeps free under it, and the columns looked at for that: every so many blocks, along the way and to both sides.</summary>
+        private const int Clearance = 15, ClearStep = 8, ClearAcross = 24;
 
         /// <summary>Blocks round a standing place that count as seen from it, sideways and up or down; and how many of them are enough.</summary>
         private const int SeenAcross = 5, SeenUp = 4, SeenEnough = 60;
@@ -76,12 +80,14 @@ namespace Engine.Editor.Performance{
 
         /// <summary>
         ///     The floor of a hollow under rock or water. Of all of them the one with the most of the row's content round it; where
-        ///     the content is no voxel, the one nearest to the found place, or the highest one when that lies elsewhere.
+        ///     the content is no voxel, the one nearest to the found place, or the highest one when that lies elsewhere. A place found
+        ///     in water is given at the water's surface: there the nearest one counts sideways, first one with water in it.
         /// </summary>
         private static int3? Hollow(PerfWorld world, PerfRow row, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs, int3? place){
             bool[] shown = Shown(world, row), tree = Trees(world);
             bool look = voxels.Any(id => shown[id]);
             if (place is{ } found && (math.any(found.xz < 0) || math.any(found.xz >= ChunkWidth))) place = null;
+            bool atSurface = place is{ } wet && wet.y == world.Config.WorldGen.WaterLevel + 1;
             int3? best = null;
             float bestScore = float.MinValue;
             for (int x = 1; x < ChunkWidth - 1; x++)
@@ -98,7 +104,7 @@ namespace Engine.Editor.Performance{
                     free = 0;
                 }
 
-                // Water open to the sky: a sea floor.
+                if (!row.OnSeaFloor) continue;
                 int bed = roof;
                 if (bed > 0 && Enumerable.Range(1, Room).All(i => bed + i < ChunkHeight && defs[voxels[Index(x, bed + i, z)]].Liquid && Free(defs[voxels[Index(x, bed + i, z)]]))) Rate(bed, Room);
                 continue;
@@ -106,7 +112,8 @@ namespace Engine.Editor.Performance{
                 void Rate(int floor, int height){
                     if (!defs[voxels[Index(x, floor, z)]].Collision || floor + Room > roof && !defs[voxels[Index(x, floor + 2, z)]].Liquid) return;
                     int3 at = new(x, floor, z);
-                    float score = look ? math.min(Seen(voxels, shown, at), SeenEnough) + math.min(height, 12) * .5f : place is{ } p ? -math.distance(at, p) : height;
+                    float score = look ? math.min(Seen(voxels, shown, at), SeenEnough) + math.min(height, 12) * .5f : place is not{ } p ? height :
+                        atSurface ? (defs[voxels[Index(x, floor + 1, z)]].Liquid ? 5f : 0f) - math.distance(at.xz, p.xz) + floor * .001f : -math.distance(at, p);
                     if (score <= bestScore) return;
                     bestScore = score;
                     best = at;
@@ -134,7 +141,8 @@ namespace Engine.Editor.Performance{
 
         /// <summary>
         ///     A flight over the biome of a biome row: through the middle of one of its chunks along the line that keeps longest to the
-        ///     biome. The share says how much of the way lies over it: a rare biome is smaller than a flight.
+        ///     biome. The share says how much of the way lies over it: a rare biome is smaller than a flight. The height is that of the
+        ///     goal run, or higher where the ground under the way comes too near to it.
         /// </summary>
         public static PerfTourFlight Flight(PerfWorld world, PerfRow row, IEnumerable<int2> chunks){
             int[] map = world.Map(out _);
@@ -154,6 +162,15 @@ namespace Engine.Editor.Performance{
                     best = new PerfTourFlight{ x = from.x, z = from.y, yaw = yaw, share = (float)over / steps };
                 }
 
+            if (best.share <= 0f) return best;
+            float2 start = new(best.x, best.z), ahead = new(math.sin(math.radians(best.yaw)), math.cos(math.radians(best.yaw))), side = new(-ahead.y, ahead.x);
+            List<float2> points = new();
+            for (float t = 0f; t <= PerfTour.FlightLength; t += ClearStep)
+                for (float s = -ClearAcross; s <= ClearAcross; s += ClearStep)
+                    points.Add(math.floor(start + ahead * t + side * s));
+            using BiomeColumns columns = BiomeColumnSampler.Sample(world.Graph, world.Config.WorldGen.Layout, PerfWorld.Seed, points.ToArray(), true, waterLevel: world.Config.WorldGen.WaterLevel);
+            best.y = GoalRunRig.FlightHeight;
+            for (int i = 0; i < points.Count; i++) best.y = math.max(best.y, columns.Top[i] + Clearance);
             return best;
         }
     }

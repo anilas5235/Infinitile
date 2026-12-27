@@ -63,6 +63,9 @@ namespace Engine.Editor.Performance{
         /// <summary>Whether the place lies under the ground or the water: a camera belongs into it, not above it.</summary>
         public bool Underground;
 
+        /// <summary>For a place under the water: whether its floor is open to the sea, as a reef is, and not a cave under the sea floor.</summary>
+        public bool OnSeaFloor;
+
         /// <summary>
         ///     The voxels that show the row's content to a player standing under the ground, separated by <c>|</c>, a <c>*</c> at the end for
         ///     every name with this start; null: the voxels of <see cref="Needs" />.
@@ -124,8 +127,8 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "cone_terraces", 14, false, "dormant_volcano", true, ("TravertineSlab|SpringFloorSlab", 10));
             yield return Place("Volcanic", "shield_island", 8, false, ("island:shield_island", 1));
             yield return Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1));
-            yield return Place("Volcanic", "guyot", 6, false, ("island:guyot", 1));
-            yield return Place("Volcanic", "vent", 3, true, ("Sulfide|TubeWorm", 1));
+            yield return SeaFloor(Place("Volcanic", "guyot", 6, true, ("island:guyot", 1)));
+            yield return SeaFloor(Place("Volcanic", "vent", 3, true, ("Sulfide|TubeWorm", 1)));
 
             yield return Place("Cave", "cave", 1, true, ("Caves.CarvedVoxels", 500));
             yield return Place("Cave", "cave_mossy", 3, true, ("MossBlock", 50));
@@ -140,7 +143,8 @@ namespace Engine.Editor.Performance{
             };
             yield return Look(Place("Cave", "rooted_trees", 6, true, "cave_mossy", true, ("Flora.RootedTrunks", 1)), "HangingRoots*|Roots*");
             yield return Place("Cave", "sea_cave", 3, true, ("Caves.SeaCaveVoxels", 200));
-            foreach (string kind in new[]{ "surf_cave", "blue_hole", "sea_grotto" }) yield return Place("Cave", kind, 2, true, ("Caves.SeaRoomVoxels", 200));
+            foreach (string kind in new[]{ "surf_cave", "sea_grotto" }) yield return Place("Cave", kind, 2, true, ("Caves.SeaRoomVoxels", 200));
+            yield return SeaFloor(Place("Cave", "blue_hole", 2, true, ("Caves.SeaRoomVoxels", 200)));
 
             yield return Place("Land", "river", 1, false, ("river.points", 5));
             yield return Place("Land", "frozen_river", 2, false, ("river.frozen", 50));
@@ -150,7 +154,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Land", "salt_dome", 6, true, "salt_dome", false, ("RockSalt", 1000));
             yield return Place("Land", "pluton", 6, true, "pluton", false, ("feature:pluton", 1), ("Granite", 5000));
             yield return new PerfRow{ Name = "Land.desert_shore", Area = PerfArea.BiomeWater, Target = "Desert", Needs = Needs(("ReedsTall", 3)) };
-            yield return new PerfRow{ Name = "Land.close_reef", Area = PerfArea.Biome, Target = "CoralReef", Needs = Needs(("coral.high", 30)), Underground = true, Look = "Coral*" };
+            yield return new PerfRow{ Name = "Land.close_reef", Area = PerfArea.Biome, Target = "CoralReef", Needs = Needs(("coral.high", 30)), Underground = true, OnSeaFloor = true, Look = "Coral*" };
         }
 
         /// <summary>Content the chunks of a row hold. The sampler looks for a chunk with it when the row's first chunks have none.</summary>
@@ -241,6 +245,11 @@ namespace Engine.Editor.Performance{
 
         private static PerfRow Place(string group, string name, int reach, bool underground, string target, bool visible, params (string, long)[] needs){
             return new PerfRow{ Name = group + "." + name, Area = PerfArea.Place, Target = target, Reach = reach, Needs = Needs(needs), Underground = underground, Visible = visible };
+        }
+
+        private static PerfRow SeaFloor(PerfRow row){
+            row.OnSeaFloor = true;
+            return row;
         }
 
         private static PerfRow Look(PerfRow row, string voxels){

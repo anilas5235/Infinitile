@@ -38,6 +38,7 @@ if ($Watch) {
     $looks++; Set-Content -Encoding ascii "$Watch.looks" $looks
     Start-Sleep -Seconds 5
   }
+  if ($lost -and (Get-Process -Id $Id -ErrorAction SilentlyContinue)) { Add-Content -Encoding ascii $Watch $lost }
   exit 0
 }
 

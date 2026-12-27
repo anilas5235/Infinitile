@@ -77,7 +77,7 @@ namespace Engine.Tests.EditMode{
             PerfSampleFile file = new();
             PerfSample sample = new(){
                 row = "Cave.geode", chunks = new[]{ new PerfChunk{ x = -3, z = 12 }, new PerfChunk{ x = 4, z = 0 } }, content = new[]{ new PerfCount{ name = "Amethyst", count = 1234 } },
-                lost = new[]{ "x" }, place = new Vector3Int(-90, 41, 400), eye = new Vector3(-89.5f, 42.6f, 400.5f), flight = new PerfTourFlight{ x = 1f, z = 2f, yaw = 45f, share = .5f }, underground = true, visible = false
+                lost = new[]{ "x" }, place = new Vector3Int(-90, 41, 400), eye = new Vector3(-89.5f, 42.6f, 400.5f), flight = new PerfTourFlight{ x = 1f, y = 245f, z = 2f, yaw = 45f, share = .5f }, underground = true, visible = false
             };
             file.Set(sample);
             PerfSampleFile read = PerfSampleFile.Parse(file.ToJson());
@@ -102,7 +102,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Tour_ReadsTheSampleFile(){
             PerfSampleFile file = new();
-            PerfTourFlight flight = new(){ x = -300f, z = 16f, yaw = 90f, share = .75f };
+            PerfTourFlight flight = new(){ x = -300f, y = 260f, z = 16f, yaw = 90f, share = .75f };
             file.Set(new PerfSample{ row = "Biome.Taiga", chunks = new PerfChunk[1], eye = new Vector3(1.5f, 140.6f, 2.5f), flight = flight, visible = true });
             file.Set(new PerfSample{ row = "Cave.geode", chunks = new PerfChunk[1] });
             PerfTourList list = PerfTourList.Parse(file.ToJson());
@@ -167,7 +167,7 @@ namespace Engine.Tests.EditMode{
                     PerfSample sample = sampler.Sample(row);
                     file.Set(sample);
                     if (sample.lost.Length > 0) failed.Add($"{row.Name}: lost {string.Join(", ", sample.lost)}");
-                    TestContext.WriteLine($"{row.Name} {EditorApplication.timeSinceStartup - start:F1} s: {string.Join(" ", sample.chunks.Select(c => $"({c.x} {c.z})"))}; eye {sample.eye}{(sample.flight.share > 0f ? $", flight {sample.flight.yaw}° over {sample.flight.share:P0}" : "")}");
+                    TestContext.WriteLine($"{row.Name} {EditorApplication.timeSinceStartup - start:F1} s: {string.Join(" ", sample.chunks.Select(c => $"({c.x} {c.z})"))}; eye {sample.eye}{(sample.flight.share > 0f ? $", flight {sample.flight.yaw}° at y {sample.flight.y} over {sample.flight.share:P0}" : "")}");
                 }
                 catch (InvalidOperationException e){
                     failed.Add(e.Message);

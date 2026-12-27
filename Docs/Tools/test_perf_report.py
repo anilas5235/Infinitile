@@ -55,7 +55,7 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, p
             tests.append({"Name": row, "SampleGroups": groups})
             at = 1000 if row in (shift or []) else 0
             samples.append({"row": row, "chunks": [{"x": at + i, "z": k} for k in range(8)], "lost": [], "pinned": pinned, "visible": row != "Volcanic.maar", "eye": {"x": at + i, "y": 140.6, "z": 0.5},
-                            "flight": {"x": at, "z": 0, "yaw": 45, "share": 0.8 if row.startswith("Biome.") else 0}})
+                            "flight": {"x": at, "y": 245, "z": 0, "yaw": 45, "share": 0.8 if row.startswith("Biome.") else 0}})
         head = {"Hardware": {"ProcessorType": "A CPU ", "ProcessorCount": 16, "GraphicsDeviceName": "A GPU", "SystemMemorySizeMB": 32768, "OperatingSystem": "An  OS", "DeviceName": "somebody"},
                 "Player": {"GraphicsApi": "Direct3D11"}, "Editor": {"Version": "6000.3.28f1"}}
         for name, results in (("suite", tests), ("everyday", [{"Name": "x", "SampleGroups": [{"Name": "Intervals", "Samples": [1.0 + 0.001 * p] * 20}]}])):
@@ -186,6 +186,7 @@ class PerfReport(unittest.TestCase):
         tour("stop", lambda d: d["stops"].pop(), "no stop, or an unknown one: Land.river")
         tour("half", lambda d: d.update(finished=False, problem="stopped"), "did not finish: stopped")
         tour("short", lambda d: d.update(shortened=True), "cut short")
+        tour("window", lambda d: d.update(window="1280 x 720, Windowed"), "not 1920 x 1080")
         tour("focus", lambda d: d["stops"][3]["parts"][2].update(unfocused=7), "Biome.Jungle/flight has 7 frames without the focus")
         tour("part", lambda d: d["stops"][3]["parts"].pop(), "Biome.Jungle was not toured whole")
         tour("built", lambda d: d["stops"][0].update(problem="not built"), "Class.Ocean: not built")
@@ -203,18 +204,45 @@ class PerfReport(unittest.TestCase):
         judged = pr.Judged(self.run_of("c", scale={"Biome.Jungle/turn": 1.3}, shift=["Biome.Jungle"]), old)
         self.assertEqual(judged.findings, [])
 
+    def test_the_players_half_is_checked_after_every_pass(self):
+        folder = write_run(os.path.join(self.tmp.name, "half"))
+        one = os.path.join(folder, "pass1")
+        self.assertEqual(pr.main(["check-player", one]), 0)
+        self.edit(folder, "pass1/tour/tour.json", lambda d: d["stops"][0]["parts"][0].update(unfocused=3))
+        self.assertEqual(pr.main(["check-player", one]), 2)
+        self.assertEqual(pr.main(["check-player", one, "--dry"]), 0)
+        os.remove(os.path.join(one, "goal.txt"))
+        self.assertEqual(pr.main(["check-player", one, "--dry"]), 2)
+        self.assertEqual(pr.main(["check-player", one, "--dry", "--only"]), 0)
+
+    def test_the_players_half_can_come_later(self):
+        folder, out = write_run(os.path.join(self.tmp.name, "later")), os.path.join(self.tmp.name, "out")
+        self.edit(folder, "run.json", lambda d: d.update(player=False))
+        self.assertEqual(pr.main(["collect", folder, "--out", out]), 0)
+        path = os.path.join(out, os.listdir(out)[0])
+        result = pr.read(path)
+        result["explained"] = {"Biome.Jungle/light": "known"}
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(pr.dump(result))
+        self.edit(folder, "run.json", lambda d: d.update(player=True))
+        self.assertEqual(pr.main(["collect", folder, "--out", out]), 0)
+        self.assertEqual((len(os.listdir(out)), pr.read(path)["explained"], "places" in pr.read(path)), (1, {"Biome.Jungle/light": "known"}, True))
+        other = write_run(os.path.join(self.tmp.name, "other"), scale={"Biome.Jungle/light": 2})
+        self.assertEqual(pr.main(["collect", other, "--out", out]), 2)
+
     def test_a_run_without_the_player_says_so(self):
         folder = write_run(os.path.join(self.tmp.name, "a"))
         self.edit(folder, "run.json", lambda d: d.update(player=False))
         run = pr.collect(folder)
         self.assertNotIn("places", run)
+        self.assertEqual([f.name for f in pr.Judged(run).findings], ["Game/frame times"])
         self.assertIn("no frame times", pr.page(pr.Judged(run)))
 
     def test_command_line_takes_the_last_accepted_run(self):
         runs = os.path.join(self.tmp.name, "runs")
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pr.main(["collect", write_run(os.path.join(self.tmp.name, "a")), "--out", runs]), 0)
-            self.assertEqual(pr.main(["collect", os.path.join(self.tmp.name, "a"), "--out", runs]), 2, "never over an older result")
+            self.assertEqual(pr.main(["collect", os.path.join(self.tmp.name, "a"), "--out", runs]), 0, "the same passes again")
             path = out.getvalue().strip()
             older = pr.read(path)
             older["date"], older["commit"] = "2026-12-28T01:00:00", "b" * 40

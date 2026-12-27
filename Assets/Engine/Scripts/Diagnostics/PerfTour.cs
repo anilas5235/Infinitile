@@ -23,7 +23,7 @@ namespace Engine.Scripts.Diagnostics{
     ///         One world at draw distance 12, uncapped, the player in spectator mode with the HUD hidden, the clock standing at
     ///         midday. At every place: a jump there and the time until the world round it is built, then one full turn at eye height.
     ///         At a biome also a look from <see cref="AboveHeight" /> blocks higher, and a flight of <see cref="FlightLength" /> blocks
-    ///         at the height of the goal run (<see cref="GoalRunRig.FlightHeight" />), so the numbers compare with its flights.
+    ///         at the height of the goal run (<see cref="GoalRunRig.FlightHeight" />), so the numbers compare with its flights; over high mountains it goes higher.
     ///     </para>
     ///     <para>
     ///         Optional arguments: <c>-perftour-out &lt;folder&gt;</c> (default: <c>GoalRunResults</c> next to the executable),
@@ -69,7 +69,13 @@ namespace Engine.Scripts.Diagnostics{
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartIfRequested(){
-            if (Value(Flag) is not{ } list) return;
+            if (Value(Flag) is not{ } list){
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), Flag) < 0) return;
+                Debug.LogError($"{Flag} needs the path of a chunk list");
+                Application.Quit(1);
+                return;
+            }
+
             GameObject host = new("PerfTour");
             DontDestroyOnLoad(host);
             PerfTour tour = host.AddComponent<PerfTour>();
@@ -153,8 +159,7 @@ namespace Engine.Scripts.Diagnostics{
         private IEnumerator Visit(ICommandView view, PerfTourPlace place, PerfTourStop stop){
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             Vector3 eye = place.eye;
-            view.SetView(eye, 0f, 0f);
-            yield return Build(eye, stop, true);
+            yield return Build(view, eye, 0f, 0f, stop, true);
             if (stop.problem.Length > 0) yield break;
             stop.store_pages = renderer.IntervalStoreUsedPages;
             for (int l = 0; l < 4; l++){
@@ -182,15 +187,15 @@ namespace Engine.Scripts.Diagnostics{
             Vector3 above = eye + Vector3.up * AboveHeight;
             yield return Measure(Part("above"), AboveSeconds, _ => view.SetView(above, flight.yaw, GoalRunRig.FlightPitch));
 
-            Vector3 from = new(flight.x, GoalRunRig.FlightHeight, flight.z), way = Quaternion.Euler(0f, flight.yaw, 0f) * Vector3.forward;
-            view.SetView(from, flight.yaw, GoalRunRig.FlightPitch);
-            yield return Build(from, stop, false);
+            Vector3 from = new(flight.x, flight.y, flight.z), way = Quaternion.Euler(0f, flight.yaw, 0f) * Vector3.forward;
+            yield return Build(view, from, flight.yaw, GoalRunRig.FlightPitch, stop, false);
             if (stop.problem.Length > 0) yield break;
             yield return Measure(Part("flight"), FlightSeconds, t => view.SetView(from + way * (FlightSpeed * FlightSeconds * _scale * t), flight.yaw, GoalRunRig.FlightPitch));
         }
 
-        /// <summary>Until the chunk of <paramref name="eye" /> is loaded and no stage and no build has had work for 20 frames.</summary>
-        private IEnumerator Build(Vector3 eye, PerfTourStop stop, bool record){
+        /// <summary>Stands at <paramref name="eye" /> until its chunk is loaded and no stage and no build has had work for 20 frames.</summary>
+        private IEnumerator Build(ICommandView view, Vector3 eye, float yaw, float pitch, PerfTourStop stop, bool record){
+            view.SetView(eye, yaw, pitch);
             VoxelWorld world = VoxelWorld.Instance;
             int3 column = new(Mathf.FloorToInt(eye.x), 0, Mathf.FloorToInt(eye.z));
             float start = Time.realtimeSinceStartup, built = 0f, slowest = 0f;
@@ -198,6 +203,7 @@ namespace Engine.Scripts.Diagnostics{
             yield return null; // the world takes the new focus
             while (quiet < 20){
                 yield return null;
+                view.SetView(eye, yaw, pitch); // a key that is pressed moves the player otherwise
                 slowest = math.max(slowest, Time.unscaledDeltaTime * 1000f);
                 float now = Time.realtimeSinceStartup - start;
                 if (!world.PipelineIdle || !world.IsChunkLoaded(column)){
