@@ -2264,7 +2264,7 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
   lack a face, and one sees through the rock there. So everything behind it in the view counts as reached too. While much of the
   view is loading, little is left out. A partition that never held a voxel is plainly open.
 - **What reaches out.** A partition that was not reached is still drawn when something in it reaches over a side, an edge
-  or a corner into one that was.
+  or a corner into one that was. The air above the world counts as reached.
 - **When nothing is left out.** The eye or the near plane is in rock (its near faces are cut away), the eye is below the
   world, or the camera is orthographic. Only the camera tagged MainCamera leaves anything out; the Scene view, other
   cameras and the shadow list draw everything. With the culling frozen, every camera draws what the game's camera kept.
@@ -2273,6 +2273,12 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
   per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`.
 - **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
-  chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn off, on and off again
-  and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
+  chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
+  walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
   `AtTheRenderPoses_ThePictureIsTheSame_Report` (explicit) does so at the six places at draw distance 12.
+- **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
+  where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
+  order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
+  each way and lets a pixel pass when any of them agree, and at most eight others per frame.
+- **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
+  camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
