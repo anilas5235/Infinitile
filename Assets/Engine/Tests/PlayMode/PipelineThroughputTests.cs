@@ -15,7 +15,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     How fast the pipeline (data, light, mesh, collider bake) builds the world at the shipped draw distance:
+    ///     How fast the pipeline (data, light, mesh) builds the world at the shipped draw distance:
     ///     a fresh world, and a flight that starts while the world is still building. The numbers are logged as
     ///     "[PipelineProbe] ..." lines. The frame rate is capped, so the result depends on what the scheduler does
     ///     per frame and not on how many frames the machine renders; the budgets are counted in frames for the same
@@ -191,9 +191,8 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(cut.BuildFrames, whole.BuildFrames, "the cut turns took more frames");
             Assert.AreEqual(whole.LoadedChunks, cut.LoadedChunks, "chunks loaded");
             Assert.AreEqual(whole.ActivePartitions, cut.ActivePartitions, "active partitions");
-            Assert.AreEqual(whole.CollidablePartitions, cut.CollidablePartitions, "collidable partitions");
             AssertQueuesInsideWindows(cut);
-            Assert.AreEqual(0, cut.DispatchedWithoutVoxels, "partitions without a voxel that got a mesh job");
+            Assert.AreEqual(0, cut.DispatchedWithoutVoxels, "partitions without a voxel that got a GPU build");
         }
 
         private static void AssertQueuesInsideWindows(PipelineRun run){
@@ -205,8 +204,6 @@ namespace Engine.Tests.PlayMode{
                 "data queue against the load window");
             Assert.LessOrEqual(run.PeakQueue[PipelineProbe.Light], (chunk.LoadDistance - 1).SquareSize(),
                 "light queue against the light window");
-            Assert.LessOrEqual(run.PeakQueue[PipelineProbe.Bake], chunk.UpdateDistance.SquareSize() * PartitionsPerChunk,
-                "bake queue against the update window");
         }
 
         /// <summary>What a run measured, for the asserts of the caller.</summary>
@@ -224,31 +221,21 @@ namespace Engine.Tests.PlayMode{
 
             internal float WindowCoverage;
 
-            /// <summary>
-            ///     Average collidable share during the flight: the focus column with its eight neighbours, and the
-            ///     columns within <see cref="GoalRunRig.NearRadius" /> of the focus.
-            /// </summary>
-            internal float PlayerCollidable;
-
-            internal float NearCollidable;
-
             /// <summary>The scheduler's largest item of work during the flight, in milliseconds.</summary>
             internal float FlightMaxItemMs;
 
-            /// <summary>Partitions that went through a mesh job, and the ones without a voxel that needed none.</summary>
-            internal int MeshedPartitions;
+            /// <summary>Partitions a GPU build was requested for, and the ones without a voxel that needed none.</summary>
+            internal int RequestedPartitions;
 
             internal int PartitionsWithoutMesh;
 
-            /// <summary>Partitions without a voxel that were handed to a mesh job all the same.</summary>
+            /// <summary>Partitions without a voxel that were requested from the renderer all the same.</summary>
             internal int DispatchedWithoutVoxels;
 
-            /// <summary>The world at the end of the run: chunks in the store, active and collidable partitions.</summary>
+            /// <summary>The world at the end of the run: chunks in the store, active partitions.</summary>
             internal int LoadedChunks;
 
             internal int ActivePartitions;
-
-            internal int CollidablePartitions;
 
             /// <summary>Frames in which the main-thread budget stopped a stage's turn.</summary>
             internal int FramesCut;
@@ -266,8 +253,7 @@ namespace Engine.Tests.PlayMode{
                 probe.PeakQueue.CopyTo(PeakQueue, 0);
                 LoadedChunks = probe.LoadedChunks;
                 ActivePartitions = probe.ActivePartitions;
-                CollidablePartitions = probe.CollidablePartitions;
-                MeshedPartitions = probe.MeshedPartitions;
+                RequestedPartitions = probe.RequestedPartitions;
                 PartitionsWithoutMesh = probe.PartitionsWithoutMesh;
                 DispatchedWithoutVoxels = probe.DispatchedWithoutVoxels;
             }
@@ -324,7 +310,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     Loads a fresh world, flies along +x as soon as the focus column is collidable, then stops and samples
+        ///     Loads a fresh world, flies along +x as soon as the focus column is built, then stops and samples
         ///     until the world around the focus is complete. With <paramref name="attribute" /> the probe records
         ///     every row of <see cref="FrameAttribution" />, and the log gets the table keyed on the scheduler's time
         ///     per frame for the flight and for the settling after it (which frames went over the budget, and in
@@ -347,7 +333,7 @@ namespace Engine.Tests.PlayMode{
             Transform body = FlightBody(focus);
             Vector3 start = body.position;
             float flightStart = Time.realtimeSinceStartup;
-            double nearSum = 0, windowSum = 0, playerCollidableSum = 0, nearCollidableSum = 0;
+            double nearSum = 0, windowSum = 0;
             int coverageSamples = 0;
             PathGround ground = new();
             while (true){
@@ -359,8 +345,6 @@ namespace Engine.Tests.PlayMode{
                 if (probe.Frames % GoalRunRig.CoverageEveryFrames != 0) continue;
                 nearSum += probe.Coverage(NearRadius);
                 windowSum += probe.Coverage(draw);
-                playerCollidableSum += probe.CollidableShare(1);
-                nearCollidableSum += probe.CollidableShare(NearRadius);
                 coverageSamples++;
                 ground.Sample(world, focus);
             }
@@ -372,16 +356,12 @@ namespace Engine.Tests.PlayMode{
             ground.AssertBelow(focus);
             run.NearCoverage = (float)(nearSum / math.max(coverageSamples, 1));
             run.WindowCoverage = (float)(windowSum / math.max(coverageSamples, 1));
-            run.PlayerCollidable = (float)(playerCollidableSum / math.max(coverageSamples, 1));
-            run.NearCollidable = (float)(nearCollidableSum / math.max(coverageSamples, 1));
             run.FlightMaxItemMs = probe.MaxItemMs(flightBegin, flightEnd);
             Debug.Log(probe.Report(label) + string.Format(inv,
                 "[PipelineProbe] {0}: flew {1:0} units ({2:0} chunks); meshed share of the columns within {3} of the " +
                 "focus: average {4:0.000}, at the end {5:0.000}; of the draw window: average {6:0.000}, at the end {7:0.000}",
                 label, distance, distance / ChunkWidth, NearRadius, run.NearCoverage, probe.Coverage(NearRadius),
-                run.WindowCoverage, probe.Coverage(draw)) + string.Format(inv,
-                "; collidable share of the focus column and its neighbours: average {0:0.000}, within {1}: average {2:0.000}",
-                run.PlayerCollidable, NearRadius, run.NearCollidable) + "\n" +
+                run.WindowCoverage, probe.Coverage(draw)) + "\n" +
                 probe.FrameTimes($"{label}, flight frames only", flightBegin, flightEnd) +
                 probe.ItemTimes($"{label}, flight frames only", flightBegin, flightEnd));
 
@@ -593,8 +573,8 @@ namespace Engine.Tests.PlayMode{
             int flightEnd = probe.Frames;
             places += Place(world, focus, flight, "end of the flight");
             int peakData = probe.PeakQueue[PipelineProbe.Data], peakLight = probe.PeakQueue[PipelineProbe.Light];
-            int peakMesh = probe.PeakQueue[PipelineProbe.Mesh], peakBake = probe.PeakQueue[PipelineProbe.Bake];
-            int peakBuilds = probe.PeakPendingBuilds, meshQueue = world.Stats.MeshQueue, bakeQueue = world.Stats.BakeQueue;
+            int peakMesh = probe.PeakQueue[PipelineProbe.Mesh];
+            int peakBuilds = probe.PeakPendingBuilds, meshQueue = world.Stats.MeshQueue;
             float nearEnd = probe.Coverage(NearRadius), windowEnd = probe.Coverage(draw);
 
             // The player stops; how long until the world around them is complete?
@@ -612,12 +592,12 @@ namespace Engine.Tests.PlayMode{
             places += Place(world, focus, flight, "world complete after the flight");
             string report = places + ground.Report(flight) + probe.FrameTimes(flight, flightBegin, flightEnd) +
                             string.Format(inv,
-                "[PipelineProbe] {0}: {1} frames ({2:0} fps); queue peaks data {3}, light {4}, mesh {5}, bake {6}, " +
-                "renderer pending builds {7}; at the end of the flight mesh queue {8}, bake queue {9}; meshed share of " +
-                "the columns within {10} of the focus: average {11:0.000}, lowest {12:0.000}, at the end {13:0.000}; " +
-                "of the draw window: average {14:0.000}, at the end {15:0.000}\n",
+                "[PipelineProbe] {0}: {1} frames ({2:0} fps); queue peaks data {3}, light {4}, mesh {5}, " +
+                "renderer pending builds {6}; at the end of the flight mesh queue {7}; meshed share of " +
+                "the columns within {8} of the focus: average {9:0.000}, lowest {10:0.000}, at the end {11:0.000}; " +
+                "of the draw window: average {12:0.000}, at the end {13:0.000}\n",
                 flight, flightEnd - flightBegin, (flightEnd - flightBegin) / FlightSeconds, peakData, peakLight, peakMesh,
-                peakBake, peakBuilds, meshQueue, bakeQueue, NearRadius, nearSum / math.max(coverageSamples, 1), nearMin,
+                peakBuilds, meshQueue, NearRadius, nearSum / math.max(coverageSamples, 1), nearMin,
                 nearEnd, windowSum / math.max(coverageSamples, 1), windowEnd) +
                             probe.Attribution(flight, flightBegin, flightEnd) + string.Format(inv,
                                 "[PipelineProbe] {0}: world complete {1:0.0} s ({2} frames) after the flight\n",

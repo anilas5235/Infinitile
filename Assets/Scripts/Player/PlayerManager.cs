@@ -54,10 +54,11 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and built again,
-        ///     e.g. while the world is built anew at another draw distance, after
+        ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and built
+        ///     again, e.g. while the world is built anew at another draw distance, after
         ///     <see cref="VoxelWorld.Regenerate" /> or after a teleport. Then the player goes on from where it was; only
-        ///     a body that is in something is set free (onto the ground or into the free room beside it), and a spectator is never moved. A movement mode switched to while held applies on release
+        ///     a body that is in something is set free (onto the ground or into the free room beside it), and a spectator
+        ///     is never moved. A movement mode switched to while held applies on release
         ///     (<see cref="PlayerControllerManager.RequestedMode" />).
         /// </summary>
         public void HoldUntilGrounded(){

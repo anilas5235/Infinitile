@@ -18,7 +18,7 @@ namespace Engine.Tests.PlayMode{
     public class SchedulerBatchSizeTests{
         private const float BuildTimeoutSeconds = 120f;
 
-        private int _chunkGen, _light, _collider;
+        private int _chunkGen, _light;
 
         [UnitySetUp]
         public IEnumerator SetUp(){
@@ -26,18 +26,15 @@ namespace Engine.Tests.PlayMode{
             SchedulerSettings scheduler = VoxelWorld.Instance.Settings.Scheduler;
             _chunkGen = scheduler.chunkGenBatchSize;
             _light = scheduler.lightBatchSize;
-            _collider = scheduler.colliderBatchSize;
         }
 
         [UnityTearDown]
         public IEnumerator TearDown(){
             // The settings object is the asset in memory: the next tests must find it, and the world, as before
             SchedulerSettings scheduler = VoxelWorld.Instance.Settings.Scheduler;
-            bool changed = scheduler.chunkGenBatchSize != _chunkGen || scheduler.lightBatchSize != _light ||
-                           scheduler.colliderBatchSize != _collider;
+            bool changed = scheduler.chunkGenBatchSize != _chunkGen || scheduler.lightBatchSize != _light;
             scheduler.chunkGenBatchSize = _chunkGen;
             scheduler.lightBatchSize = _light;
-            scheduler.colliderBatchSize = _collider;
             if (!changed) yield break;
 
             yield return Rebuild();
@@ -47,7 +44,7 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         [Timeout(300000)]
-        public IEnumerator ABatchSizeOfZero_DoesNotStallItsStage([Values("data", "light", "collider")] string stage){
+        public IEnumerator ABatchSizeOfZero_DoesNotStallItsStage([Values("data", "light")] string stage){
             // An idle scheduler before the scene is unloaded (see ReloadWorldWithDrawDistance), and before the
             // setting changes: the running world must not see it
             yield return WaitUntilAllStagesSleep();
@@ -56,8 +53,7 @@ namespace Engine.Tests.PlayMode{
             SchedulerSettings scheduler = VoxelWorld.Instance.Settings.Scheduler;
             switch (stage){
                 case "data": scheduler.chunkGenBatchSize = 0; break;
-                case "light": scheduler.lightBatchSize = 0; break;
-                default: scheduler.colliderBatchSize = 0; break;
+                default: scheduler.lightBatchSize = 0; break;
             }
 
             yield return Rebuild();
@@ -85,7 +81,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     True when all four stages sleep. The light stage is asked as well: when it stalls, the mesh stage
+        ///     True when all three stages sleep. The light stage is asked as well: when it stalls, the mesh stage
         ///     finds no lit chunk and goes to sleep with nothing built.
         /// </summary>
         private static bool AllStagesSleep(){

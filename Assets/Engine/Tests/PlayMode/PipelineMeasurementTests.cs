@@ -52,7 +52,6 @@ namespace Engine.Tests.PlayMode{
         private int _savedReference;
         private float _savedBudget;
         private float _savedCapShare;
-        private int _savedColliderBatch;
 
         /// <summary>Takes the shared scheduler settings and remembers the shipped values for the tear-down.</summary>
         private void TakeSchedulerSettings(){
@@ -62,7 +61,6 @@ namespace Engine.Tests.PlayMode{
             _savedReference = _scheduler.referenceDrawDistance;
             _savedBudget = _scheduler.mainThreadBudgetMs;
             _savedCapShare = _scheduler.cappedFrameSpareShare;
-            _savedColliderBatch = _scheduler.colliderBatchSize;
         }
 
         [SetUp]
@@ -98,7 +96,6 @@ namespace Engine.Tests.PlayMode{
             _scheduler.referenceDrawDistance = _savedReference;
             _scheduler.mainThreadBudgetMs = _savedBudget;
             _scheduler.cappedFrameSpareShare = _savedCapShare;
-            _scheduler.colliderBatchSize = _savedColliderBatch;
             yield return PlayModeFixtures.ReloadWorldWithDrawDistance(PlayModeFixtures.ShippedDrawDistance);
             yield return PipelineThroughputTests.WaitForBuiltWorld();
         }
@@ -326,9 +323,8 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     The order of <see cref="DataCollectSplit_IsCompared" /> per frame cap: true is the old collect
-        ///     (the data batch with its evictions in one item, the mesh collect waits for a running bake,
-        ///     the light batch applied in one item), false every eviction, data add and chunk's light its own item
-        ///     and no wait for a running reader or bake under the budget; A B B A.
+        ///     (the data batch with its evictions in one item, the light batch applied in one item), false every eviction, data add and chunk's light its own item
+        ///     and no wait for a running reader under the budget; A B B A.
         /// </summary>
         private static readonly bool[] DataCollectOrder ={ true, false, false, true };
 
@@ -451,36 +447,12 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        /// <summary>
-        ///     Collider batch sizes of <see cref="ColliderBatchSizes_AreCompared" /> in the order of the runs (Engine spec §16.19):
-        ///     the class's 4, the asset's 6 and 8, every value twice, A B C C B A.
-        /// </summary>
-        private static readonly int[] ColliderBatches ={ 4, 6, 8, 8, 6, 4 };
-
-        [UnityTest]
-        [Order(16)]
-        [Timeout(3600000)]
-        public IEnumerator ColliderBatchSizes_AreCompared(){
-            // Engine spec §16.19: the uncapped sprint flight once per collider batch size: the bake queue's peak, the
-            // collidable share around the focus and the largest item
-            yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
-            TakeSchedulerSettings();
-            for (int i = 0; i < ColliderBatches.Length; i++){
-                _scheduler.colliderBatchSize = ColliderBatches[i];
-                string variant = $"collider batch {ColliderBatches[i]}, part {i + 1}: ";
-                yield return PipelineThroughputTests.FreshSceneAfterFlight();
-                yield return PipelineThroughputTests.FlyThroughBuildingWorld(0, new PipelineThroughputTests.PipelineRun(),
-                    variant, PlayModeFixtures.ShippedDrawDistance);
-            }
-        }
-
         private static string DataCollectName(bool batchInOneItem){
             return batchInOneItem ? "collect before the split" : "collect split per chunk";
         }
 
         private static void SetDataCollect(VoxelWorld world, bool batchInOneItem){
             world.Scheduler.DataJobs.BatchAddInOneItem = batchInOneItem;
-            world.Scheduler.MeshJobs.WaitForBake = batchInOneItem;
             world.Scheduler.LightJobs.ApplyInOneItem = batchInOneItem;
         }
 
@@ -612,51 +584,27 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     The world's memory and load at build height 512 (WorldGen v2 §5.7): at the shipped draw distance
-        ///     the time a reload of the world takes (the pool's warm-up included), then the goal run with the
-        ///     memory sampled every frame (the loading peak, the standing world at rest, the peak of the whole run),
-        ///     then the pool's warm-up alone (a second pool built and disposed three times). Editor numbers: the
-        ///     player's goal run is a later phase.
+        ///     the time a reload of the world takes, then the goal run with the memory sampled every frame (the loading peak, the
+        ///     standing world at rest, the peak of the whole run). Editor numbers: the player's goal run is a later
+        ///     phase.
         /// </summary>
         [UnityTest]
         [Order(20)]
         [Timeout(1200000)]
-        public IEnumerator WorldMemoryAndWarmUp_AreMeasured(){
+        public IEnumerator WorldMemory_IsMeasured(){
             int draw = PlayModeFixtures.ShippedDrawDistance;
             CultureInfo inv = CultureInfo.InvariantCulture;
             yield return PlayModeFixtures.LoadGameScene(drawDistance: draw);
             yield return PipelineThroughputTests.WaitForBuiltWorld();
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             yield return PlayModeFixtures.ReloadWorldWithDrawDistance(draw);
-            Debug.Log(string.Format(inv, "[PipelineProbe] memory and warm-up, draw {0}: world reload {1:0} ms", draw,
+            Debug.Log(string.Format(inv, "[PipelineProbe] memory, draw {0}: world reload {1:0} ms", draw,
                 watch.Elapsed.TotalMilliseconds));
 
             MemorySampler sampler = MemorySampler.Begin();
             yield return PipelineThroughputTests.StandThenFly(0);
-            Debug.Log(sampler.Report($"memory and warm-up, draw {draw}"));
+            Debug.Log(sampler.Report($"memory, draw {draw}"));
             UnityEngine.Object.Destroy(sampler.gameObject);
-
-            VoxelEngineSettings settings = PlayModeFixtures.CreateSettings(draw, VoxelWorld.Instance.Settings.Chunk.ChunkPrefab);
-            GameObject root = new("PipelineMeasurementTests.WarmUpPool");
-            try{
-                StringBuilder text = new();
-                text.Append(string.Format(inv, "[PipelineProbe] memory and warm-up, draw {0}: pool warm-up of {1} chunk " +
-                                               "objects ({2} partitions each), ms:", draw,
-                    (settings.Chunk.ActiveDrawDistance + 2).SquareSize(), Engine.Scripts.Utils.VoxelConstants.PartitionsPerChunk));
-                for (int i = 0; i < 3; i++){
-                    yield return null;
-                    watch.Restart();
-                    ChunkPool pool = new(root.transform, settings);
-                    double ms = watch.Elapsed.TotalMilliseconds;
-                    pool.Dispose();
-                    text.Append(string.Format(inv, " {0:0}", ms));
-                }
-
-                Debug.Log(text.ToString());
-            }
-            finally{
-                UnityEngine.Object.Destroy(root);
-                UnityEngine.Object.Destroy(settings);
-            }
         }
 
         /// <summary>

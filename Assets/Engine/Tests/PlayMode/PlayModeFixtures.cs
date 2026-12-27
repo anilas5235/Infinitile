@@ -73,7 +73,7 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     Reloads the game scene with another draw distance; the settings asset is shared in memory. Waits for
-        ///     an idle scheduler first: unloading the scene while a CMeshBuildJob runs frees the registry's
+        ///     an idle scheduler first: unloading the scene while a light job runs frees the registry's
         ///     VoxelRenderDefs under the job (shutdown order between DataImporter and VoxelWorld).
         /// </summary>
         public static IEnumerator ReloadWorldWithDrawDistance(int drawDistance, float timeoutSeconds = 60f){
@@ -91,8 +91,7 @@ namespace Engine.Tests.PlayMode{
             VoxelEngineScheduler scheduler = GetPrivateField<VoxelEngineScheduler>(VoxelWorld.Instance, "_scheduler");
             DataJobStateHandler data = GetPrivateField<DataJobStateHandler>(scheduler, "_dataJobHandler");
             MeshJobStateHandler mesh = GetPrivateField<MeshJobStateHandler>(scheduler, "_meshJobHandler");
-            ColliderJobStateHandler collider = GetPrivateField<ColliderJobStateHandler>(scheduler, "_colliderJobHandler");
-            return data.Sleeping && mesh.Sleeping && collider.Sleeping;
+            return data.Sleeping && mesh.Sleeping;
         }
 
         /// <summary>
@@ -118,11 +117,10 @@ namespace Engine.Tests.PlayMode{
             yield return null; // let Start() run on everything
         }
 
-        public static VoxelEngineSettings CreateSettings(int drawDistance, GameObject chunkPrefab){
+        public static VoxelEngineSettings CreateSettings(int drawDistance){
             VoxelEngineSettings settings = ScriptableObject.CreateInstance<VoxelEngineSettings>();
             settings.Seed = 1337;
             settings.Chunk = new ChunkSettings{
-                ChunkPrefab = chunkPrefab,
                 DrawDistance = drawDistance
             };
             // Fixed sizes for the rigs, whatever their draw distance is

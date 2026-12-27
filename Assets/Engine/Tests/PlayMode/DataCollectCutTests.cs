@@ -57,7 +57,7 @@ namespace Engine.Tests.PlayMode{
             private bool _dataDisposed;
 
             public DataRig(){
-                _settings = PlayModeFixtures.CreateSettings(1, VoxelWorld.Instance.Settings.Chunk.ChunkPrefab);
+                _settings = PlayModeFixtures.CreateSettings(1);
                 _settings.Chunk.LoadDistanceOverride = LoadDistance;
                 _worldObject = new GameObject("DataCollectCutTests.World");
                 _worldObject.SetActive(false); // only the event hub is used; Awake must not run

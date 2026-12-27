@@ -6,7 +6,6 @@ using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Light;
 using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.Render;
@@ -36,7 +35,7 @@ namespace Engine.Tests.Performance{
     ///     The density generator of WorldGen v2 on the benchmark fixture (DEC-147, §17.5), ms per chunk per chunk class on
     ///     a single worker: P1 alone, P1 with P4's terrain (P4 is the difference), the same with cells 4 × 4 × 4
     ///     (§5.3) and the whole chunk job with the placeholder fill and the run-length encoding. The downstream rows
-    ///     (§13.5) light and mesh the class chunks for colliders. The fixture graph runs as generated code, as the
+    ///     (§13.5) light the class chunks. The fixture graph runs as generated code, as the
     ///     shipped graph does in the game.
     /// </summary>
     [TestFixture]
@@ -377,7 +376,7 @@ namespace Engine.Tests.Performance{
 
         /// <summary>
         ///     Eight chunks of a cave decor row: two by two round the row's two chunks of <see cref="CaveBiomeChunks" />. Eight
-        ///     is all the light and collider rows time (their job lists hold eight chunks).
+        ///     is all the light rows time (their job lists hold eight chunks).
         /// </summary>
         private static int2[] DecorChunks(string row){
             int first = row == "Mossy" ? 0 : 6;
@@ -397,13 +396,6 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void LightJob_Run_Game_CaveDecor_MsPerChunk([ValueSource(nameof(CaveDecorRows))] string row, [Values] bool decor){
             MeasureLight(DecorChunks(row), true, GameLightTable(), $"LightJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
-        }
-
-        /// <summary>The collider meshes of the chunks of a cave decor row with and without the decor (W2-PERF-03).</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_CaveDecor_MsPerChunk([ValueSource(nameof(CaveDecorRows))] string row, [Values] bool decor){
-            MeasureColliders(DecorChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
         }
 
         /// <summary>The rows of the surface hints and the highlights (§10.19): the dolines' shafts, the trees with roots in a mossy cave, the halls, domes, lakes and ravines, the crystal caves, the river stretches, the geodes with their clusters, and the sea caves.</summary>
@@ -437,13 +429,6 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void LightJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
             MeasureLight(HintChunks(row), true, GameLightTable(), $"LightJob.Run game config {row} ms/chunk");
-        }
-
-        /// <summary>The collider meshes of the chunks of a surface hint row (W2-PERF-03).</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
-            MeasureColliders(HintChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config {row} ms/chunk");
         }
 
         /// <summary>The GPU point build on the chunks of a surface hint row (W2-PERF-03).</summary>
@@ -803,84 +788,6 @@ namespace Engine.Tests.Performance{
                 results.Dispose();
                 table.Dispose();
                 jobs.Dispose();
-                DisposeChunks(chunks);
-                chunks.Dispose();
-            }
-        }
-
-        /// <summary>Collider meshes of every partition of the class's chunks, ms per chunk (all partitions).</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Density_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
-            MeasureColliders(DensityFixture.Chunks(c), false, BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent), $"CMeshBuildJob.Run density {c} ms/chunk");
-        }
-
-        /// <summary>Collider meshes of the game's chunks: caves, every voxel's own collision flag.</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
-            MeasureColliders(DensityFixture.Chunks(c), true, GameRenderGenData(), $"CMeshBuildJob.Run game config {c} ms/chunk");
-        }
-
-        private VoxelEngineRenderGenData GameRenderGenData(){
-            VoxelEngineRenderGenData data = BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent);
-            data.VoxelRenderDefs.Dispose();
-            data.VoxelRenderDefs = new NativeArray<Voxel.VoxelDef>(_gameIds.Count, Allocator.Persistent);
-            for (int id = 0; id < _gameIds.Count; id++) data.VoxelRenderDefs[id] = GameDef(id);
-            return data;
-        }
-
-        /// <summary>Collider meshes of a flora row with and without the flora (W2-PERF-03).</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_Flora_MsPerChunk([ValueSource(nameof(FloraRows))] string row, [Values] bool flora){
-            using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
-            MeasureColliders(RowChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, flora {(flora ? "on" : "off")} {row} ms/chunk",
-                GameConfig(flora, noFlora));
-        }
-
-        /// <summary>Collider meshes of the volcano chunks (W2-PERF-03): the lava faces and the steep cone; beside <see cref="CMeshBuildJob_Run_Game_MsPerChunk" />.</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_Volcano_MsPerChunk(){
-            MeasureColliders(VolcanoChunks, true, GameRenderGenData(), "CMeshBuildJob.Run game config Volcano ms/chunk");
-        }
-
-        /// <summary>Takes ownership of <paramref name="renderGenData" />.</summary>
-        private void MeasureColliders(IReadOnlyList<int2> centers, bool game, VoxelEngineRenderGenData renderGenData, string sampleGroup, GeneratorConfig? gameConfig = null){
-            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, game, gameConfig);
-            NativeArray<UnityEngine.Rendering.VertexAttributeDescriptor> vertexParams = CVertex.CreateLayout(Allocator.Persistent);
-            NativeList<int3> jobs = new(8 * PartitionsPerChunk, Allocator.Persistent);
-            NativeParallelHashMap<int3, CMeshBuildJob.PartitionJobResult> results = new(8 * PartitionsPerChunk, Allocator.Persistent);
-            try{
-                foreach (int2 chunk in centers)
-                    for (int py = 0; py < PartitionsPerChunk; py++)
-                        jobs.Add(new int3(chunk.x, py, chunk.y));
-                ChunkAccessor accessor = new(chunks.AsReadOnly());
-                SampleGroup group = new(sampleGroup, SampleUnit.Millisecond);
-                for (int i = 0; i < WarmupCount + MeasurementCount; i++){
-                    Mesh.MeshDataArray meshData = Mesh.AllocateWritableMeshData(jobs.Length);
-                    CMeshBuildJob job = new(){
-                        ColliderVertexParams = vertexParams,
-                        Accessor = accessor,
-                        Jobs = jobs,
-                        RenderGenData = renderGenData,
-                        Results = results.AsParallelWriter(),
-                        ColliderMeshDataArray = meshData
-                    };
-                    Stopwatch watch = Stopwatch.StartNew();
-                    job.Run(jobs.Length);
-                    watch.Stop();
-                    meshData.Dispose();
-                    results.Clear();
-                    if (i >= WarmupCount) Measure.Custom(group, watch.Elapsed.TotalMilliseconds / centers.Count);
-                }
-            }
-            finally{
-                results.Dispose();
-                jobs.Dispose();
-                renderGenData.Dispose();
-                vertexParams.Dispose();
                 DisposeChunks(chunks);
                 chunks.Dispose();
             }

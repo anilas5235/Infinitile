@@ -383,7 +383,7 @@ namespace UI{
             _asideMeta.text = turns.Length == 0 ? $"id {id}" : $"id {id} · {turns}";
             if (voxel.category != VoxelCategory.None) AddAsideChip(voxel.category.ToString());
 
-            // the same data as the F3 Looking-at panel: registry name, mesh layer, collider flag
+            // the same data as the F3 Looking-at panel: registry name, mesh layer, collision flag
             _asidePackage.text = voxel.package ? voxel.package.name : "–";
             _asideFullId.text = registry.TryGetName(id, out FixedString32Bytes fullName) ? fullName.ToString() : "–";
             _asideLayer.text = voxel.meshLayer.ToString();
