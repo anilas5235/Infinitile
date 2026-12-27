@@ -19,8 +19,11 @@ against it: its change may come from the place. A change smaller than the spread
 
 Red: a limit is broken. Yellow: a chunk over 12 ms, a stage more than 10 % slower than in the last run on the same
 chunks, passes so far apart that such a change could hide between them, a place where the player stutters in every pass,
-or no frame times at all. A yellow row wants a sentence of explanation: write it into the result file under "explained",
-with the name the page shows ("Biome.Jungle/light"), and make the page again. Exit code of report: 0 green or explained, 1 not.
+or no frame times at all. The 10 % and the passes far apart also go for the everyday benchmarks.
+Yellow, and first on the page: another computer, Unity, seed or number of worker threads than in the last run, no row to
+compare, or other programs that computed meanwhile. A yellow row wants a sentence of explanation: write it into the result
+file under "explained", with the name the page shows ("Biome.Jungle/light"), and make the page again. Exit code of
+report: 0 green or explained, 10 not, 2 refused.
 """
 import argparse
 import csv
@@ -41,6 +44,8 @@ COUNTS = ["solid points", "transparent points", "foliage points", "cut-out point
           "partitions with points", "pages", "runs per column"]
 CLASS = "Class."
 ROUNDS = 20
+RUNS = "Docs/Performance/runs"
+NOT_GREEN = 10  # the exit code of a page with something red or yellow; Python itself ends with 1 when a script breaks
 
 MEAN_GENERATION_MS = 10.0  # DEC-235, on the mean of the six classes
 MEAN_LIGHT_MS = 3.0  # DEC-805, on the same mean
@@ -49,6 +54,7 @@ WARN_SLOWER = 0.10  # DEC-1142
 GOAL_FRAME_MS = 1000 / 120  # DEC-104, on the p95
 LEAST_FRAME_CHANGE_MS = 0.5  # a tenth of a short frame is too little to feel or to explain
 PARTS = {"turn": "Full turn", "above": "From above", "flight": "Flight"}
+BUSY_CORES = 0.5  # other programs that keep more than this busy are in the numbers; a resting computer stays under 0.3
 WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
 LEAST_CHANGE = 0.01  # below this a change is noise, however close the passes lie
 
@@ -158,7 +164,8 @@ def collect(folder):
         everyday[group] = [round(quantile(t, 0.5), 5) for t in timed]
     return {"format": FORMAT, "date": run["date"], "commit": run["commit"], "branch": run.get("branch", ""), "unity": unity, "seed": samples[0]["seed"],
             "pinned": bool(run.get("pinned")), "workers": run.get("workers"), "passes": len(passes), "machine": machine,
-            "checks": run.get("checks", []), "explained": {}, "rows": rows, "everyday": everyday,
+            "try": bool(run.get("only") or run.get("dry") or not everyday or len(passes) < 2),
+            "checks": run.get("checks", []), "others": run.get("others", []), "explained": {}, "rows": rows, "everyday": everyday,
             **(player_of(folder, passes, samples[0], with_goal=not run.get("only"), dry=run.get("dry", False)) if run.get("player") else {})}
 
 
@@ -275,6 +282,14 @@ def change(new, old):
     return 0.0 if old.ms <= 0 or abs(delta) <= max(new.spread, old.spread) or abs(delta) < LEAST_CHANGE * old.ms else delta / old.ms
 
 
+def slower_or_wide(new, old):
+    """What wants an explanation about a time: slower than in the last run, or passes too far apart to tell."""
+    by = change(new, old) if old else None
+    why = [f"{by:+.0%} against the last run"] if by is not None and by > WARN_SLOWER else []
+    apart = wide(new, old)
+    return why + ([apart] if apart else [])
+
+
 def wide(new, old):
     """Whether the passes lie too far apart to say that nothing got slower, and in which words."""
     if new.spread > WIDE * new.ms:
@@ -313,15 +328,12 @@ class Judged:
                 self.moved.append(name)
             for stage in STAGES:
                 value = self.values[name, stage] = Value(row["ms"][stage]["p50"])
-                by = self.changes[name, stage] = change(value, Value(before["ms"][stage]["p50"])) if same else None
+                last = Value(before["ms"][stage]["p50"]) if same else None
+                self.changes[name, stage] = change(value, last) if last else None
                 why = []
                 if stage == "generation" and value.ms > WARN_GENERATION_MS:
                     why.append(f"{value.ms:.2f} ms per chunk, over {WARN_GENERATION_MS:g} ms")
-                if by is not None and by > WARN_SLOWER:
-                    why.append(f"{by:+.0%} against the last run")
-                apart = wide(value, Value(before["ms"][stage]["p50"]) if same else None)
-                if apart:
-                    why.append(apart)
+                why += slower_or_wide(value, last)
                 if why:
                     key = f"{name}/{stage}"
                     self.findings.append(Finding("yellow", key, " and ".join(why), explained.get(key)))
@@ -338,10 +350,11 @@ class Judged:
         self.everyday = {}
         for name, passes in run.get("everyday", {}).items():
             before = old.get("everyday", {}).get(name) if old else None
-            by = change(Value(passes), Value(before)) if before else None
-            self.everyday[name] = (Value(passes), by)
-            if by is not None and by > WARN_SLOWER:
-                self.findings.append(Finding("yellow", name, f"{by:+.0%} against the last run", explained.get(name)))
+            value, last = Value(passes), Value(before) if before else None
+            self.everyday[name] = (value, change(value, last) if last else None)
+            why = slower_or_wide(value, last)
+            if why:
+                self.findings.append(Finding("yellow", name, " and ".join(why), explained.get(name)))
 
         self.toured = {}  # row -> its place in the last run, when that is the same one
         for name, place in run.get("places", {}).items():
@@ -356,6 +369,15 @@ class Judged:
         if "places" not in run:
             self.findings.append(Finding("yellow", "Game/frame times", "not measured: whether the game reaches 120 fps is open", explained.get("Game/frame times")))
         self.findings = [f for f in self.findings if f]
+
+        # What puts the whole comparison in doubt stands first.
+        doubts = [(f"Run/{what}", text) for what, text in (comparable(run, old) if old else [])]
+        if old and not self.compared:
+            doubts.append(("Run/comparison", "no row stands on the chunks of the last run, so nothing was compared"))
+        doubts += [(f"Run/{o['where']}", f"other programs kept {o['used'] / o['seconds']:.1f} processor cores busy, most of it {o['most']}")
+                   for o in run.get("others", []) if o["used"] > BUSY_CORES * o["seconds"]]
+        self.doubts = [Finding("yellow", name, text, explained.get(name)) for name, text in doubts]
+        self.findings = self.doubts + self.findings
         self.findings.sort(key=lambda f: (f.level != "red", f.explained is not None))
 
     @property
@@ -371,12 +393,11 @@ class Judged:
 
 
 def comparable(run, old):
-    """Why two runs should not be compared, or nothing."""
-    why = [f"{what}: {old.get(key)} then, {run.get(key)} now" for key, what in (("unity", "Unity"), ("seed", "seed")) if run.get(key) != old.get(key)]
-    why += [f"{what} of the game: {old[key]} then, {run[key]} now" for key, what in (("window", "window"), ("draw", "draw distance")) if key in run and key in old and run[key] != old[key]]
-    why += [f"{what}: {old['machine'].get(key)} then, {run['machine'].get(key)} now" for key, what in (("cpu", "processor"), ("gpu", "graphics card"), ("graphics_api", "graphics API"))
-            if run["machine"].get(key) != old["machine"].get(key)]
-    return why
+    """What is not the same in two runs, so that their difference is not the code's alone: (what, then and now)."""
+    pairs = [(what, old.get(key), run.get(key)) for key, what in (("unity", "Unity"), ("seed", "seed"), ("workers", "worker threads"))]
+    pairs += [(f"{what} of the game", old[key], run[key]) for key, what in (("window", "window"), ("draw", "draw distance"), ("player_workers", "worker threads")) if key in run and key in old]
+    pairs += [(what, old["machine"].get(key), run["machine"].get(key)) for key, what in (("cpu", "processor"), ("gpu", "graphics card"), ("graphics_api", "graphics API"))]
+    return [(what, f"{then} in the last run, {now} in this one") for what, then, now in pairs if then != now]
 
 
 def read_result(path):
@@ -584,7 +605,6 @@ def notes(judged, against):
     run, lines = judged.run, []
     if judged.old:
         lines.append(f"Compared with the run of {judged.old['date'][:10]} on {judged.old['commit'][:8]} ({against}).")
-        lines += [f"The two runs are hardly comparable: {why}." for why in comparable(run, judged.old)]
         old_everyday, new_everyday = set(judged.old.get("everyday", {})), set(run.get("everyday", {}))
         if new_everyday and old_everyday - new_everyday:
             lines.append(f"Everyday benchmarks that are gone: {', '.join(sorted(old_everyday - new_everyday))}.")
@@ -614,6 +634,7 @@ def notes(judged, against):
     if run["passes"] < 2:
         lines.append("Only one pass: the spread is unknown, so small changes may be chance.")
     lines += run.get("checks", [])
+    lines += [f"{o['where']}: other programs used {o['used']} s of processor time in {o['seconds']} s, most of it {o['most']}." for o in run.get("others", [])]
     lines.append("What a volcanic feature costs its own chunks (at most 1 ms, DEC-541) is not a row here: DensityChunkBenchmark times it with and without the features, on request.")
     m = run["machine"]
     where = f"{m['cpu']} ({m['threads']} threads), {m['gpu']}, {m['memory_mb'] / 1024:.0f} GB, {m['os']}, Unity {run['unity']}, {m['graphics_api']}, seed {run['seed']}, {run['passes']} passes"
@@ -633,6 +654,8 @@ def verdict(judged):
         text += f" {judged.compared} rows compared with the last run, {len(judged.moved)} moved" + (f", {gone} gone." if gone else ".")
     else:
         text += " Nothing to compare with."
+    if any(not f.explained for f in judged.doubts):
+        text += " Read first: " + "; ".join(f"{f.name.split('/', 1)[-1]}: {f.text}" for f in judged.doubts if not f.explained) + "."
     return f'<div class="card verdict {judged.level}"><span class="mark"></span><div><strong>{LABELS[judged.level]}</strong><br>{esc(text)}</div></div>'
 
 
@@ -658,7 +681,7 @@ def main(argv=None):
     p.add_argument("--dry", action="store_true")
     c = commands.add_parser("collect")
     c.add_argument("folder")
-    c.add_argument("--out", default="Docs/Performance/runs")
+    c.add_argument("--out", help=f"instead of {RUNS}")
     r = commands.add_parser("report")
     r.add_argument("result")
     r.add_argument("--against")
@@ -675,8 +698,11 @@ def main(argv=None):
             return 0
         if args.command == "collect":
             result = collect(args.folder)
-            os.makedirs(args.out, exist_ok=True)
-            path = os.path.join(args.out, f"{result['date'][:10]}-{result['commit'][:8]}{'-pinned' if result['pinned'] else ''}.json")
+            if result["try"] and not args.out:
+                raise Refused(f"a try, not a result for {RUNS}: a whole run has every row, two passes and the everyday benchmarks")
+            folder = args.out or RUNS
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, f"{result['date'][:10]}-{result['commit'][:8]}{'-pinned' if result['pinned'] else ''}.json")
             if os.path.exists(path):  # the same passes again, or now with the player's half: the explanations stay
                 there = read_result(path)
                 if there["rows"] != result["rows"] or "places" in there and there["places"] != result.get("places"):
@@ -694,7 +720,7 @@ def main(argv=None):
         print(f"{judged.level}: {out}")
         for f in judged.findings:
             print(f"  {'explained' if f.explained else f.level}  {f.name}: {f.text}")
-        return 0 if judged.level == "green" else 1
+        return 0 if judged.level == "green" else NOT_GREEN
     except (Refused, FileNotFoundError, KeyError, ElementTree.ParseError, json.JSONDecodeError) as e:
         print(f"refused: {e if isinstance(e, Refused) else repr(e)}", file=sys.stderr)
         return 2

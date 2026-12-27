@@ -7,7 +7,9 @@
 #   --only         one row by its name (Biome.Jungle), to try the scripts
 #   --pinned       time the chunks of an earlier run (its pass1/samples.json) instead of searching them
 #   --no-player    only the Editor's half; the same call without it adds the player's half later, on the same commit
-#   --dry          take no focus and make no result: the numbers are thrown away. Another Editor may be open
+#   --dry          take no focus and make no result: the numbers are thrown away. An Editor of another checkout may be open
+#
+# A run with --only, --no-everyday, --passes 1 or --dry is a try: its result stays in the run folder.
 #
 # A pass is the chunk timings in a fresh Editor, then in a fresh player the goal run and the tour through every place. The
 # player is built once, without a window, before the first pass.
@@ -24,40 +26,53 @@ while [ $# -gt 0 ]; do case "$1" in
   --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
 [ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
+[[ $PASSES =~ ^[1-9]$ ]] || { echo "--passes wants a number from 1 to 9"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite EDITOR="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
+LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
-hidden(){ powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass "$@"; }
+# Every look has an end: a PowerShell that hangs must not hold the run.
+hidden(){ timeout "${CAP:-60}" powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass "$@"; }
 cmd(){ timeout "$1" unity cmd "${@:2}" 2>&1; }
 eval_(){ cmd 25 eval -- "$1" | grep -viE 'token|bearer|authorization' | grep -v '^$' | tail -1 | tr -d '\r'; }
 cpu(){ hidden -Command "Get-Process | Where-Object CPU | ForEach-Object { '{0};{1};{2}' -f \$_.Id,\$_.ProcessName,[int]\$_.CPU }" | tr -d '\r' > "$1"; }
-# An Editor starts further Unity.exe for its imports: those are not Editors.
-editors(){ hidden -Command "@(Get-CimInstance Win32_Process -Filter \"Name='Unity.exe'\" | Where-Object { \$_.CommandLine -notmatch 'AssetImportWorker' }).Count" | tr -d '\r'; }
 # What other programs computed between two looks of cpu. <name> <seconds>; writes <name> and, with the largest one, <name>-top
 others(){
   awk -F';' -v s="$2" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~/^(Unity|Infinitile)/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
 }
-alone(){ [ $DRY = yes ] || [ "$(editors)" = "$1" ]; }
-runs(){ hidden -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } exit 1"; }
+# "<how many Editors are open>;<open or closed: this checkout>;<process id of the Editor this run started>", or nothing when the look failed
+editors(){ hidden -File "$TOOLS/editors.ps1" -Project "$ROOTW" -Mark "${LOG:-no log yet}" | tr -d '\r' | grep -xE '[0-9]+;(open|closed);[0-9 ]*'; }
+alone(){ [ $DRY = yes ] || [[ $(editors) == "$1;"* ]]; }
+closed(){ [[ $(editors) == *";closed;"* ]]; }
+runs(){ hidden -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } exit 7"; [ $? != 7 ]; }
 changes(){ git status --porcelain -- Assets Packages ProjectSettings; }
 # Only what this run's Editor wrote: the checkout was clean when it began.
 churn(){ git checkout -q -- ProjectSettings/ Assets/Engine/Shaders/Urp/Mats/ Assets/Settings/ 2>/dev/null; }
 same(){ churn; [ "$(git rev-parse HEAD)" = "$COMMIT" ] && [ -z "$(changes)" ] || fail 2 "the checkout changed during the run, pass $n does not count"; }
 close_player(){ [ -z "$PLAYERJOB" ] || kill "$PLAYERJOB" 2>/dev/null; PLAYERJOB=""; }
+# Closes the Editor this run started, and no other: it alone has this run's log file on its command line.
 close_editor(){
-  [ -n "$EDITOR" ] || return 0
+  local seen=""
+  [ -n "$LOG" ] || return 0
+  if [ -z "$EDITOR" ]; then
+    for _ in 1 2 3; do seen=$(editors); [ -n "$seen" ] && break; sleep 5; done
+    [ -n "$seen" ] || say "the look at the open Editors failed: the one this run opened may still be open"
+    EDITOR=${seen##*;}
+  fi
+  [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR="" LOG=""; return 0; }
   timeout 60 unity close "$ROOTW" --discard > /dev/null 2>&1
-  for _ in $(seq 20); do runs "$EDITOR" || { EDITOR=""; return 0; }; sleep 3; done
-  hidden -Command "Stop-Process -Id $EDITOR -Force"; sleep 5 # the one this script opened, and it hangs
-  runs "$EDITOR" && return 1; EDITOR=""
+  for _ in $(seq 20); do runs "$EDITOR" || { EDITOR="" LOG=""; return 0; }; sleep 3; done
+  hidden -Command "Stop-Process -Id $EDITOR -Force"; sleep 5 # it hangs
+  runs "$EDITOR" && return 1; EDITOR="" LOG=""
 }
+# Makes the page; the report ends with 0 for green and 10 for yellow or red, and with anything else when it failed.
+shown(){ python "$REPORT" report "$@"; case $? in 0|10) ;; *) exit 8;; esac; }
 fail(){ local code=$1; shift; say "STOP: $*"; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; close_editor; exit "$code"; }
 
 # The watcher looks every 5 s: at the focus, and whether the process still runs. <name> <process id> <seconds it has run>
-watch(){ WATCH="$PASS/$1.focus"; rm -f "$WATCH"*; hidden -File "$TOOLS/focus.ps1" -Id "$2" -Watch "$WATCH" & WATCHER=$!; }
+watch(){ WATCH="$PASS/$1.focus"; rm -f "$WATCH"*; CAP=7200 hidden -File "$TOOLS/focus.ps1" -Id "$2" -Watch "$WATCH" & WATCHER=$!; }
 watched(){
   touch "$WATCH.stop"; wait "$WATCHER" 2>/dev/null # its last look counts too
   local looks; looks=$(tr -dc 0-9 < "$WATCH.looks" 2>/dev/null)
@@ -73,18 +88,18 @@ watched(){
 tests(){
   local name=$1 cap=$2 from began status=""; shift 2
   rm -f Temp/pipeline_test_status.json Temp/TestResults.xml Temp/PerformanceTestResults.json
-  from=$(( $(wc -c < Logs/editor.log) + 1 ))
+  from=$(( $(wc -c < "$LOG") + 1 ))
   [ $DRY = yes ] || hidden -File "$TOOLS/focus.ps1" -Id "$EDITOR" > /dev/null || fail 5 "$name: the Editor does not get the focus"
   began=$(date +%s); watch "$name" "$EDITOR"
   cmd 60 test run --mode editor "$@" --async-tests true --timeout "$cap" > "$PASS/$name.start.log" || fail 7 "$name did not start, see $PASS/$name.start.log"
   until [ -n "$status" ]; do
     sleep 5
     status=$(grep -oE '"(status|state)" *: *"(completed|error|cancelled)"' Temp/pipeline_test_status.json 2>/dev/null | head -1 | grep -oE 'completed|error|cancelled')
-    [ -e "$WATCH.gone" ] && fail 7 "$name: the Editor is gone, see Logs/editor.log"
+    [ -e "$WATCH.gone" ] && fail 7 "$name: the Editor is gone, see $LOG"
     [ $(( $(date +%s) - began )) -lt "$cap" ] || fail 7 "$name took longer than $cap s"
   done
   watched "$name" $(( $(date +%s) - began )); sleep 3
-  tail -c +$from Logs/editor.log | grep -viE 'token|bearer|authorization' > "$PASS/$name.log"
+  tail -c +$from "$LOG" | grep -viE 'token|bearer|authorization' > "$PASS/$name.log"
   [ "$status" = completed ] || fail 7 "$name ended with $status"
   cp Temp/TestResults.xml "$PASS/$name.xml" && cp Temp/PerformanceTestResults.json "$PASS/$name.json" || fail 7 "$name left no results"
   python "$REPORT" check "$PASS/$name.xml" || fail 7 "$name has a failed test"
@@ -112,6 +127,7 @@ player(){
 }
 
 [ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
+closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed; the run opens its own"
 alone 0 || fail 3 "an Editor is open"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
 COMMIT=$(git rev-parse HEAD)
@@ -119,12 +135,13 @@ COMMIT=$(git rev-parse HEAD)
 CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)"
 [ ! -f "$OUT/call" ] || [ "$(cat "$OUT/call")" = "$CALL" ] || fail 1 "$OUT holds passes of another commit or other options; take a new folder"
 echo "$CALL" > "$OUT/call"; echo "$COMMIT" > "$OUT/commit"
-mkdir -p $LISTS; rm -f $LISTS/pinned.json; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
-trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; churn' EXIT
+mkdir -p $LISTS; rm -f $LISTS/pinned.json $LISTS/editor-*.log; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
+trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_player; close_editor; churn' EXIT
+trap 'exit 130' INT TERM HUP
 
 # The run keeps its player in its own folder: another build in Builds/Mono meanwhile changes nothing.
 if [ $PLAYER = yes ] && [ ! -f "$GAME/build-info.txt" ]; then
-  say "building the player"; mkdir -p Builds/Mono; n=1; same; alone 0 || fail 3 "an Editor is open"; rm -f Builds/Mono/Infinitile.exe
+  say "building the player"; mkdir -p Builds/Mono; n=1; same; closed || fail 3 "this checkout is open in an Editor"; alone 0 || fail 3 "an Editor is open"; rm -f Builds/Mono/Infinitile.exe
   MSYS_NO_PATHCONV=1 timeout 3000 "/c/Program Files/Unity/Hub/Editor/$UNITY/Editor/Unity.exe" -batchmode -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
     -goalrunBackend Mono -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f Builds/Mono/Infinitile.exe ] || fail 9 "the player was not built, see $OUT/build.log"
   churn; rm -rf "$GAME.part"; mkdir "$GAME.part" && cp -r Builds/Mono/. "$GAME.part" && rm -rf "$GAME.part"/*_DoNotShip "$GAME.part"/*_ButDontShipItWithYourBuild && mv "$GAME.part" "$GAME" || fail 9 "the player cannot be copied to $GAME"
@@ -134,15 +151,20 @@ editor_half(){
   rm -rf "$PASS"; mkdir -p "$PASS" Logs; START=$(date +%s)
   say "pass $n of $PASSES: opening the Editor"
   sleep 20 # what the last Editor left running ends first
+  closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed"
   alone 0 || fail 3 "an Editor is open"
   same
-  MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\Logs\\editor.log" > "$PASS/open.log" 2>&1
-  EDITOR=$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')
-  [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR=""; fail 4 "the Editor does not answer; close it by hand"; }
+  LOG="$LISTS/editor-$$-$n.log" # its name is the mark of this run's Editor
+  MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\${LOG//\//\\}" > "$PASS/open.log" 2>&1
+  EDITOR=$(editors | cut -d';' -f3)
+  [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR=""; fail 4 "the Editor did not start, see $PASS/open.log"; }
+  [ "$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')" = "$EDITOR" ] || fail 4 "the Editor does not answer, see $LOG"
   ready=no; for _ in $(seq 30); do [ "$(eval_ 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";')" = idle ] && { ready=yes; break; }; sleep 10; done
-  [ $ready = yes ] || fail 4 "the Editor is not ready, see Logs/editor.log"
+  [ $ready = yes ] || fail 4 "the Editor is not ready, see $LOG"
+  [ "$(eval_ 'return UnityEditor.EditorUtility.scriptCompilationFailed ? "failed" : "good";')" = good ] || fail 4 "the scripts do not compile, see $LOG"
   WORKERS=$(eval_ 'return Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount.ToString();')
   [[ $WORKERS =~ ^[0-9]+$ ]] || fail 4 "the Editor does not answer"
+  [ ! -f "$OUT/workers" ] || [ "$(cat "$OUT/workers")" = "$WORKERS" ] || fail 4 "this Editor has $WORKERS worker threads, the pass before had $(cat "$OUT/workers")"
   echo "$WORKERS" > "$OUT/workers"
   # Burst can stay off after a start without a word, and code it has not compiled yet runs managed: the second run of a
   # test that makes chunks takes about a second with Burst and half a minute without.
@@ -183,19 +205,23 @@ python - "$OUT" "$DRY" "$PINNED" "$ONLY" "$PASSES" "$(git branch --show-current)
 import json, os, sys
 out, dry, pinned, only, passes, branch, player = sys.argv[1:]
 text = lambda name: open(os.path.join(out, name), encoding="utf-8", errors="replace").read().strip()
-checks = [f"Pass {n}, {half}: other programs used {text(f'pass{n}/{name}')}." for n in range(1, int(passes) + 1)
-          for half, name in [("Editor", "others")] + ([("game", "others-player")] if player == "yes" else [])]
+checks, others = [], []
+for n in range(1, int(passes) + 1):
+    for half, name in [("Editor", "others")] + ([("game", "others-player")] if player == "yes" else []):
+        used, _, _, _, _, _, seconds, _ = text(f"pass{n}/{name}").split() # "12 s of processor time in 700 s"
+        others.append({"where": f"Pass {n}, {half}", "used": int(used), "seconds": int(seconds), "most": text(f"pass{n}/{name}-top")})
 if dry == "no":
     looks = sum(int(line.split()[1]) for n in range(1, int(passes) + 1) for line in text(f"pass{n}/focused").splitlines())
     checks.insert(0, f"The measured window had the focus at every one of {looks} looks, one every 5 s.")
 json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "passes": int(passes), "only": only, "dry": dry == "yes", "player": player == "yes",
-           "pinned": bool(pinned), "checks": checks}, open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
+           "pinned": bool(pinned), "checks": checks, "others": others}, open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
 P
-if [ $DRY = yes ] || [ -n "$ONLY" ]; then
+# Only a whole run is a result: two passes or more, every row, the everyday benchmarks too.
+if [ $DRY = yes ] || [ -n "$ONLY" ] || [ $EVERYDAY = no ] || [ "$PASSES" -lt 2 ]; then
   rm -rf "$OUT/try"; python "$REPORT" collect "$OUT" --out "$OUT/try" || exit 8
-  python "$REPORT" report "$OUT"/try/*.json --alone; [ $? -le 1 ] || exit 8
+  shown "$OUT"/try/*.json --alone
   say "a try: no result in the repo"; exit 0
 fi
 RESULT=$(python "$REPORT" collect "$OUT" | tr -d '\r'); [ -f "$RESULT" ] || exit 8
-python "$REPORT" report "$RESULT" --html "$OUT/report.html"; [ $? -le 1 ] || exit 8
+shown "$RESULT" --html "$OUT/report.html"
 say "result: $RESULT, page: $OUT/report.html"
