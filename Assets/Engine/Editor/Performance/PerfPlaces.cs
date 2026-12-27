@@ -40,7 +40,9 @@ namespace Engine.Editor.Performance{
                         voxels[Index(x, y, z)] = made[chunk].GetVoxel(new int3(x, y, z));
                 NativeArray<Voxel.VoxelDef> defs = world.Registry.GetVoxelGenData().VoxelRenderDefs;
                 int2 corner = chunk * ChunkWidth;
-                int3? floor = row.Underground ? Hollow(world, row, voxels, defs, place is{ } p ? new int3(p.x - corner.x, p.y, p.z - corner.y) : null) : Ground(world, voxels, defs);
+                int3? found = place is{ } p ? new int3(p.x - corner.x, p.y, p.z - corner.y) : null;
+                if (found is{ } f && (math.any(f.xz < 0) || math.any(f.xz >= ChunkWidth))) found = null;
+                int3? floor = row.Underground ? Hollow(world, row, voxels, defs, found) : Ground(world, voxels, defs, found);
                 if (floor is not{ } at) return null;
                 return new Vector3(corner.x + at.x + .5f, at.y + 1 + EyeHeight, corner.y + at.z + .5f);
             }
@@ -59,8 +61,9 @@ namespace Engine.Editor.Performance{
         /// <summary>Whether an eye may be in the block: air or water; no lava, no leaf and no plant right before it.</summary>
         private static bool Free(in Voxel.VoxelDef def) => def.IsAir || def.Liquid && def.LightEmission == 0;
 
-        /// <summary>The block nearest to the middle of the chunk that has only sky over it; one that is not a part of a tree when there is any.</summary>
-        private static int3? Ground(PerfWorld world, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs){
+        /// <summary>The block nearest to the found place, or to the middle of the chunk, that has only sky over it; one that is not a part of a tree when there is any.</summary>
+        private static int3? Ground(PerfWorld world, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs, int3? place){
+            float2 middle = place is{ } p ? p.xz : ChunkWidth / 2;
             bool[] tree = Trees(world);
             int3? best = null;
             float bestScore = float.MaxValue;
@@ -69,7 +72,7 @@ namespace Engine.Editor.Performance{
                 int y = ChunkHeight - 4;
                 while (y > 0 && !defs[voxels[Index(x, y, z)]].Collision && !defs[voxels[Index(x, y, z)]].Liquid) y--;
                 if (y == 0 || !Free(defs[voxels[Index(x, y + 2, z)]])) continue;
-                float score = math.distance(new float2(x, z), ChunkWidth / 2f) + (tree[voxels[Index(x, y, z)]] ? 1000f : 0f);
+                float score = math.distance(new float2(x, z), middle) + (tree[voxels[Index(x, y, z)]] ? 1000f : 0f);
                 if (score >= bestScore) continue;
                 bestScore = score;
                 best = new int3(x, y, z);
@@ -86,7 +89,6 @@ namespace Engine.Editor.Performance{
         private static int3? Hollow(PerfWorld world, PerfRow row, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs, int3? place){
             bool[] shown = Shown(world, row), tree = Trees(world);
             bool look = voxels.Any(id => shown[id]);
-            if (place is{ } found && (math.any(found.xz < 0) || math.any(found.xz >= ChunkWidth))) place = null;
             bool atSurface = place is{ } wet && wet.y == world.Config.WorldGen.WaterLevel + 1;
             int3? best = null;
             float bestScore = float.MinValue;
