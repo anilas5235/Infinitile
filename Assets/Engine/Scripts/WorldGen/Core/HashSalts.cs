@@ -187,7 +187,7 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The strata bodies' and ribbons' noise salt bases.</summary>
         public const uint StrataBody = 0x5E2C9A73u, StrataRibbon = 0x8D41B6E9u;
 
-        /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.6).</summary>
+        /// <summary>The two waves of the deep slate's border between DeepSlateFull and DeepSlateTop, at + 1 and + 2 (§10.6).</summary>
         public const uint DeepSlate = 0xC4F6182Au;
 
         /// <summary>Per-voxel rolls of the large ore veins: solidness, richness (§10.6).</summary>
