@@ -24,6 +24,7 @@ namespace Engine.Tests.EditMode{
         private readonly List<IDisposable> _disposables = new();
         private VoxelDataPackage _package;
         private Texture2D _tex;
+        private VoxelRegistry _standard;
 
         [SetUp]
         public void SetUp(){
@@ -37,6 +38,12 @@ namespace Engine.Tests.EditMode{
             foreach (IDisposable disposable in _disposables) disposable.Dispose();
             _disposables.Clear();
             _fixtures.DestroyAll();
+        }
+
+        [OneTimeTearDown]
+        public void DisposeStandard(){
+            _standard?.Dispose();
+            _standard = null;
         }
 
         private static TextAsset Shape(string name){
@@ -143,17 +150,18 @@ namespace Engine.Tests.EditMode{
                 Assert.IsFalse(voxels.Any(v => v.name == name), name);
         }
 
+        /// <summary>The shipped voxels, registered once for the fixture; only read it.</summary>
         private VoxelRegistry StandardRegistry(out Voxel[] voxels){
             VoxelDataPackage package = Resources.Load<VoxelDataPackage>("VoxelDataPackages/Standard/Standard");
             Assert.IsNotNull(package);
             voxels = package.voxel.Where(v => v).ToArray();
+            if (_standard != null) return _standard;
             VoxelRegistry registry = new();
-            _disposables.Add(registry);
             registry.Initialize(Resources.Load<Texture2D>("Artwork/TexError"), Resources.Load<Texture2D>("Artwork/TexErrorT"),
                 Resources.Load<Texture2D>("Artwork/TexErrorT"));
             foreach (Voxel voxel in voxels) registry.Register(package.packagePrefix, voxel);
             registry.FinalizeRegistry();
-            return registry;
+            return _standard = registry;
         }
 
         [Test]

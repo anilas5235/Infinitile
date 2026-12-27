@@ -18,6 +18,9 @@ python Docs/Tools/select_tests.py          # what this branch needs, why, and th
 python Docs/Tools/select_tests.py --run    # the same, and runs it without a window, Editor closed
 ```
 
+Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. It stops its Unity when it is
+stopped itself.
+
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
 | only documents, skills, review tools | nothing, and no Editor slot | – |
@@ -26,8 +29,8 @@ python Docs/Tools/select_tests.py --run    # the same, and runs it without a win
 | world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area, PlayMode without a window | @WORLD@ |
 | something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | the same with the slow tests of every area | @ALL@ |
 
-- **What a green PR has not proven:** the script prints the areas it left to the daily run, the slow tests of other
-  areas, and the tests that need a window. Say so in the PR in one line.
+- **What a green PR has not proven:** the script prints a line "Left to the daily run". Put it into the PR.
+- **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
 - **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
 - **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches the UI,
   the player, picking, edits, the inventory or colliders. They open a window: ask the coordinator, then
@@ -42,8 +45,9 @@ python Docs/Tools/select_tests.py --tested <commit>
 ```
 
 - **Nothing to repeat** when only documents or code of another area came in. The old result counts; name both commits.
-- **Repeat your parts** when master brought a change in an area of yours, or a shared file.
-- **Your own later changes** always run their own tests again; a changed comment or document does not.
+- **Repeat your parts** when master brought a change in an area of yours, or a shared file. If yours is the shared file,
+  only the area that came in.
+- **Your own later changes** always run their own tests again, uncommitted ones too; a changed document does not.
 - Another world area came in beside your world change: only the chunk hashes, because two placements can meet.
 - A look the owner accepted is not repeated for any of this, unless the change is visible.
 
@@ -57,7 +61,7 @@ git fetch && git switch --detach origin/master      # in a clean worktree of its
 python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
 ```
 
-- It takes about @BIG@ and one slot. `--window` opens an Editor window for its last part (it takes the focus), so use it
+- Run it in the background. It takes about @BIG@ and one slot. `--window` opens an Editor window for its last part (it takes the focus), so use it
   only when nobody sits at the PC; without it the log line says PARTIAL.
 - **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
   green run, failures.
@@ -78,6 +82,22 @@ python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
   once, and most samples can shrink. If it needs the time, put `[SlowTest]` on it and keep one quick test of the same
   feature.
 
+### A new area
+
+For a new part of the game (items, mobs, far terrain, save games) or a part that outgrows `Engine`:
+
+1. **One entry:** a constant in `TestAreas.cs`, like `public const string Items = Prefix + "Items";`. The script and the
+   guard read the areas from there.
+2. **The fixtures:** `[Category(TestAreas.Items)]` on each. Exactly one area per fixture.
+3. **The files:** a line in `Docs/Tools/test_areas.json` above the general one of the same folder, the own area first:
+   `{"path": "Assets/Engine/Scripts/Items/**", "run": ["Items", "Engine", "PlayMode"], "why": "items"}`.
+   Without it the general line counts, and the area's slow tests wait for the daily run.
+4. **Quick and long:** the plain tests of the area run in every code PR, so keep them at a few seconds altogether. The big
+   version (a random walk of 100,000 steps, a whole world) gets `[SlowTest]`: it runs for changes to the area and once a day.
+
+Only an area whose plain tests take minutes belongs into `"world"` at the top of the map: then only changes to the world
+run it. Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
+
 | Category | Meaning |
 |---|---|
 | `Area…` | the fixture's area, plain |
@@ -89,8 +109,9 @@ python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md"
 
 ## The commands behind it
 
-`--run` starts `Unity.exe -batchmode -runTests` once per platform, with the area categories as a filter, and stops a run
-that stands still. Its results are in `Logs/select_tests/`. This is the quickest way: no window, no pipeline, no polling.
+`--run` starts `Unity.exe -batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and stops
+a run that stands still. **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
+Unity then skips every one of them without a word, and the run is green. Its results are in `Logs/select_tests/`. This is the quickest way: no window, no pipeline, no polling.
 Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Editor open on it.
 
 **In an Editor that is already open**, use the second list the script prints. Rules for `unity cmd test run`:

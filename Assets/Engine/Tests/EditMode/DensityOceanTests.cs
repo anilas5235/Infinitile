@@ -253,7 +253,7 @@ namespace Engine.Tests.EditMode{
                             if (!IsBerg(id, ids)) continue;
                             if (lowest < 0) lowest = y;
                             string below = ids.Name(p.Voxels[c * Height + y - 1]);
-                            if (below.StartsWith("std:SnowLayer", System.System.StringComparison.Ordinal) && IsBerg(p.Voxels[c * Height + y - 2], ids)){
+                            if (below.StartsWith("std:SnowLayer", System.StringComparison.Ordinal) && IsBerg(p.Voxels[c * Height + y - 2], ids)){
                                 if (y - 1 == waterLevel) notches++;
                                 else failures.Add($"chunk {chunk}, column {c}, y {y}: {below} inside a berg");
                             }

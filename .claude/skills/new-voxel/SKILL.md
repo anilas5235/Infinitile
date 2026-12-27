@@ -200,7 +200,8 @@ twice (#102 waited for #103).
   textures, variants, placement, models, point build, tints, plants that hold and break, held buttons, and that the shipped
   quads stay inside the page bounds. `grep -l TestTiers.Smoke Assets/Engine/Tests/EditMode/*.cs` lists the fixtures. A new
   fixture that guards voxels gets the category too.
-- **Any shader, C# or generator change in the same PR** brings that area's tests; the script adds them.
+- **Any shader, C# or generator change in the same PR** brings that area's tests; the script adds them. Re-recorded pins in
+  `PointBuildTests`, `VoxelVariantTests` and `ShippedChunkHashTests` do not.
 - Run the whole set; don't pick single tests out of it.
 
 | Test | Breaks when | Fix |

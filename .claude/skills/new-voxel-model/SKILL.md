@@ -293,9 +293,10 @@ fixtures named here; `select_tests.py` adds `ShippedChunkHashTests`. On top of i
 | models out of a wall, leaning or turned | `FaceDirectionTests` (its check of the shipped quads is in Smoke). It checks only faces that still lie in an axis plane, against the page bounds; leaning ones need your own case |
 | one voxel becomes several pieces that the world places | the proof that nothing else moved: read all pieces as the old voxel, take the new ids out, and every pin of `ShippedChunkHashTests` must give its old value; then re-record. It does not prove which piece stands where: test the order too [one: hanging roots] |
 | only the look changes | `ShippedChunkHashTests` must **not** move: ids and placement are the same |
-| `VoxelModel.cs`, a shader or the registry changes | what the script picks (every area), and a proof that every other model bakes the same quads bit for bit |
+| `VoxelModel.cs`, a shader or the registry changes | what the script picks, and a proof that every other model bakes the same quads bit for bit |
 
-A new test case is C# code, so the script then picks every engine test and PlayMode as well (`unity-tests`).
+A new test case is C# code, so the script then picks every engine test as well; only the re-recorded pins in `PointBuildTests`,
+`VoxelVariantTests` and `ShippedChunkHashTests` stay with Smoke (`unity-tests`).
 
 No test has caught a wrong look so far. All real defects were found by eye on close pictures.
 

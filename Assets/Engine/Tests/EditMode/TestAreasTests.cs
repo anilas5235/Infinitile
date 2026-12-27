@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
 
         [Serializable]
         private class Map{
+            public string[] world;
             public Rule[] rules;
         }
 
@@ -29,8 +30,12 @@ namespace Engine.Tests.EditMode{
 
         private static string Root => Directory.GetParent(Application.dataPath)!.FullName;
 
+        private static Map ReadMap(){
+            return JsonUtility.FromJson<Map>(File.ReadAllText(Path.Combine(Root, "Docs/Tools/test_areas.json")));
+        }
+
         private static Rule[] Rules(){
-            Rule[] rules = JsonUtility.FromJson<Map>(File.ReadAllText(Path.Combine(Root, "Docs/Tools/test_areas.json"))).rules;
+            Rule[] rules = ReadMap().rules;
             Assert.Greater(rules.Length, 50, "the rules of Docs/Tools/test_areas.json");
             return rules;
         }
@@ -101,6 +106,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Rules_NameKnownAreas(){
             HashSet<string> known = new(Areas.Select(a => a.Substring(TestAreas.Prefix.Length))){ TestTiers.Smoke, "PlayMode", "Window", "World", "All", "Fixture" };
+            foreach (string area in ReadMap().world) Assert.IsTrue(Areas.Contains(TestAreas.Prefix + area), $"world: {area}");
             foreach (Rule rule in Rules())
             foreach (string word in rule.run)
                 Assert.IsTrue(known.Contains(word), $"{rule.path}: {word}");

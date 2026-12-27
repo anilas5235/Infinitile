@@ -30,11 +30,25 @@ RULES = os.path.join(HERE, "test_areas.json")
 TESTS = "Assets/Engine/Tests/EditMode/"
 UNITY = r"C:\Program Files\Unity\Hub\Editor\{0}\Editor\Unity.exe"
 
-WORLD = ["Terrain", "Biomes", "Water", "Caves", "Geology", "Flora"]
-BASE = ["Engine", "Light", "ChunkHash"]  # quick, so every code change runs them
+
+
+def read_areas():
+    """The areas of TestAreas.cs, the world areas of the map last."""
+    with open(os.path.join(ROOT, TESTS, "TestAreas.cs"), encoding="utf-8-sig") as file:
+        names = re.findall(r"public const string (\w+) = Prefix \+", file.read())
+    with open(RULES, encoding="utf-8") as file:
+        world = json.load(file)["world"]
+    return [a for a in names if a not in world], [a for a in names if a in world]
+
+
+BASE, WORLD = read_areas()  # every code change runs the plain tests of BASE; those of WORLD only a change to the world
 AREAS = BASE + WORLD
 PARTS = {"Smoke", "PlayMode", "Window", "World", "All", "Fixture"} | set(AREAS)
 SLOW_SECONDS = 5.0
+SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
+# What an Editor rewrites on its own (skill pr-workflow): not a change as long as nobody commits it.
+NOT_EXPLICIT = "!^Slow$;!^Window$;!^Gate$;!^Report$"
+CHURN = re.compile(r"^ProjectSettings/|\.mat$|/PC_RPAsset\.asset$|/UniversalRenderPipelineGlobalSettings\.asset$|^Assets/InitTestScene")
 
 
 def git(*args):
@@ -85,7 +99,7 @@ def area_of_fixture(path):
 
 def areas_with_slow_tests():
     files = git("ls-files", "--cached", "--others", "--exclude-standard", TESTS + "*.cs").splitlines()
-    return {area_of_fixture(path) for path in files if re.search(r"^\s*\[SlowTest\]", read(path), re.M)}
+    return {area_of_fixture(path) for path in files if SLOW_TEST.search(read(path))}
 
 
 class Uses:
@@ -117,7 +131,7 @@ class Uses:
 class Selection:
     def __init__(self):
         self.parts = {}  # what to run: the reasons, reason -> files
-        self.own = {}  # file -> its own area
+        self.own = {}  # file -> the areas it belongs to, "All" for a shared one
         self.has_slow = areas_with_slow_tests()
 
     def add(self, part, why, path):
@@ -138,77 +152,85 @@ def select(paths, rules=None):
     rules, uses, s = rules or load_rules(), Uses(), Selection()
     for path in paths:
         rule = rule_of(path, rules)
-        run, why = (rule["run"], rule["why"]) if rule else (["All"], "no rule in test_areas.json names the file")
-        s.own[path] = run[0] if run else None
+        run, why = (list(rule["run"]), rule["why"]) if rule else (["All"], "no rule in test_areas.json names the file")
+        fixture = "Fixture" in run
+        if fixture:
+            area = area_of_fixture(path)
+            gone = not os.path.exists(os.path.join(ROOT, path))
+            run = [area] if area else ["Engine"] if gone else ["All"]
         for word in run:
-            if word == "Fixture":
-                area = area_of_fixture(path)
-                if area is None and os.path.exists(os.path.join(ROOT, path)):
-                    word, s.own[path] = "All", "All"
-                else:
-                    s.own[path] = area or "Engine"
-                    for part in [area, "Slow" + area] if area else []:
-                        s.add(part, why, path)
             if word in ("World", "All"):
-                for part in WORLD + ["PlayMode"] + (["Slow" + a for a in AREAS] if word == "All" else []):
+                for part in WORLD + ["PlayMode"] + (["Window"] + ["Slow" + a for a in AREAS] if word == "All" else []):
                     s.add(part, why, path)
             elif word in AREAS:
                 s.add(word, why, path)
                 s.add("Slow" + word, why, path)
-            elif word != "Fixture":
+            else:
                 s.add(word, why, path)
         if run and run != ["Smoke", "ChunkHash"]:
             for area in BASE:
                 s.add(area, "every code change", path)
-        if path.endswith(".cs") and run and "World" not in run and "All" not in run and not path.startswith("Assets/Engine/Tests/"):
-            for area, (name, user) in uses.of(path).items():
+        named = {}
+        if path.endswith(".cs") and run and "World" not in run and "All" not in run and (fixture or not path.startswith("Assets/Engine/Tests/")):
+            named = uses.of(path)
+            for area, (name, user) in named.items():
                 for part in WORLD if area == "World" else [area]:
                     s.add(part, f"{user} uses {name}", path)
+        s.own[path] = belongs_to(run, named)
     return s
 
 
+def belongs_to(run, named=()):
+    if "All" in run:
+        return {"All"}
+    areas = {w for w in run if w in AREAS or w in ("Smoke", "PlayMode")} | {a for a in named if a in WORLD}
+    if "World" in named or "World" in run and not areas & set(WORLD):
+        areas |= set(WORLD)
+    return areas - {"ChunkHash"} if len(areas) > 1 else areas
+
+
 def again(tested, own_paths, rules):
-    """What to repeat for a branch whose tests ran on another commit."""
-    since = git("diff", "--name-only", "--no-renames", tested, "HEAD").splitlines()
-    return repeat(set(own_paths), since, rules)
+    """What to repeat for a branch whose tests ran on another commit. What is not committed counts as later."""
+    since = git("diff", "--name-only", "--no-renames", tested).splitlines() + git("ls-files", "--others", "--exclude-standard").splitlines()
+    return repeat(set(own_paths), [p for p in since if p in own_paths or not CHURN.search(p)], rules)
 
 
 def repeat(own_paths, since, rules):
     """The branch's own later changes in full. What came in from master repeats all parts of the branch when it is shared or
-    in an area of the branch, only its own area when the branch is what is shared, and nothing in between."""
+    in an area of the branch, and only its own area when the branch is what is shared."""
     s = select([p for p in since if p in own_paths], rules)
     mine, incoming = select(sorted(own_paths), rules), select([p for p in since if p not in own_paths], rules)
-    areas = {a for a in mine.own.values() if a}
-    for path, area in incoming.own.items():
-        if area is None or not areas:
+    areas = set().union(*mine.own.values())
+    for path, theirs in incoming.own.items():
+        if not theirs or not areas:
             continue
-        world = "World" in areas | {area} and areas & set(WORLD + ["World"]) and area in WORLD + ["World"]
-        why = f"came in from master ({area})"
-        if area == "All" or area in areas or world:
+        if "All" in theirs or theirs & areas or areas == {"Smoke"}:
             parts = list(mine.parts)
-        elif area == "Smoke":
+        elif "Smoke" in theirs:
             parts = ["Smoke", "ChunkHash"]
-        elif "All" in areas or area == "PlayMode":
-            parts = [p for p in ([area, "Slow" + area, "ChunkHash"] + (["PlayMode", "Window"] if area == "Engine" else [])) if p in mine.parts]
+        elif "All" in areas:
+            parts = [*theirs, *("Slow" + a for a in theirs), "ChunkHash"] + (["PlayMode", "Window"] if theirs - set(WORLD) else [])
+            parts = [p for p in parts if p in mine.parts]
         else:
-            parts = ["ChunkHash"] if area in WORLD and areas & set(WORLD) else []
+            parts = ["ChunkHash"] if theirs & set(WORLD) and areas & set(WORLD) else []
         for part in parts:
-            s.add(part, why, path)
+            s.add(part, f"came in from master ({', '.join(sorted(theirs))})", path)
     return s
 
 
 # ---- The commands ----------------------------------------------------------------------------------------------------
 
 def unity_runs(s):
-    """[(name, platform, assembly, category filter, needs a window)]"""
+    """[(name, platform, assembly, category filter, needs a window)]. Unity skips every explicit test, silently, when the
+    filter leaves out anything with "!", so the slow tests and the window tests have a run of their own without one."""
     runs = []
     wanted = (["Smoke"] if "Smoke" in s.parts else []) + ["Area" + a for a in s.areas()]
     if wanted:
-        left_out = [a for a in AREAS if a in s.has_slow and a not in s.slow()]
-        filters = [f"^({'|'.join(wanted)})$"] + ([f"!^Slow({'|'.join(left_out)})$"] if left_out else []) + ["!^Report$"]
-        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", ";".join(filters), False))
+        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", f"^({'|'.join(wanted)})$;{NOT_EXPLICIT}", False))
+    if s.slow():
+        runs.append(("Slow", "EditMode", "Engine.Tests.EditMode", f"^Slow({'|'.join(s.slow())})$", False))
     if "PlayMode" in s.parts:
-        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", "!^Window$;!^Gate$;!^Report$", False))
+        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, False))
     if "Window" in s.parts:
         runs.append(("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", True))
     return runs
@@ -244,9 +266,9 @@ def open_editor_commands(s):
         yield line.format("playmode", "Window", " --include-explicit true")
 
 
-def report(s, folder):
+def report(s, folder, again=False):
     if not s.parts:
-        print("No Unity test needed: only documents, skills or tools changed.")
+        print("Nothing to repeat." if again else "No Unity test needed: only documents, skills or tools changed.")
         return
     shown = {}
     for part, reasons in s.parts.items():
@@ -256,9 +278,13 @@ def report(s, folder):
         print("  " + ", ".join(parts))
         for why, files in json.loads(key).items():
             print(f"      {why}: {', '.join(files[:3])}{f' and {len(files) - 3} more' if len(files) > 3 else ''}")
-    lost = [a for a in WORLD if a not in s.areas()]
-    if "Engine" in s.parts and lost:
-        print(f"Left to the daily run: the plain tests of {', '.join(lost)}")
+    lost = [f"the plain tests of {', '.join(a for a in WORLD if a not in s.areas())}"] if "Engine" in s.parts and not set(WORLD) <= set(s.areas()) else []
+    lost += [f"the slow tests of {', '.join(a for a in AREAS if a in s.has_slow and a not in s.slow())}"] if s.has_slow - set(s.slow()) else []
+    lost += [] if "Window" in s.parts else ["the tests that need a window"]
+    print(f"Left to the daily run: {'; '.join(lost)}; the timing gates and benchmarks")
+    changed = sorted({p for p in s.own if p.endswith(".cs") and p.startswith("Assets/Engine/Tests/") and re.search(r"Performance\]|Tiers\.(?:Gate|Report)\b", read(p)) and "Tiers.cs" not in p})
+    if changed:
+        print(f"Changed, but its benchmarks, gates or reports are not run here; run the changed ones yourself: {', '.join(changed)}")
     print("\nWithout a window (--run does this, one after the other; needs an Editor slot):")
     for run in unity_runs(s):
         print("  " + " ".join(a if re.fullmatch(r"[\w.-]+", a) else f'"{a}"' for a in command(run, folder)) + ("   <- opens a window: ask the coordinator first" if run[4] else ""))
@@ -276,6 +302,13 @@ def cpu_seconds(process):
     return (times[2].value + times[3].value) / 1e7
 
 
+def compile_errors(log):
+    if not os.path.exists(log):
+        return []
+    with open(log, encoding="utf-8", errors="replace") as file:
+        return sorted(set(re.findall(r".*(?:error CS\d+|Burst error).*", file.read())))[:20]
+
+
 def run_unity(args, minutes, stall=240):
     """Runs Unity and stops it when it stands still or takes too long. Returns seconds and what went wrong, or None."""
     log, xml = args[args.index("-logFile") + 1], args[args.index("-testResults") + 1]
@@ -283,23 +316,30 @@ def run_unity(args, minutes, stall=240):
     for old in (log, xml):
         if os.path.exists(old):
             os.remove(old)
-    start = moved = time.monotonic()
+    start = moved = looked = time.monotonic()
     process, cpu, size = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), 0.0, 0
     problem = None
-    while process.poll() is None:
-        time.sleep(2)
-        now, now_cpu, now_size = time.monotonic(), cpu_seconds(process), os.path.getsize(log) if os.path.exists(log) else 0
-        if now_cpu - cpu > 0.5 or now_size != size:
-            cpu, size, moved = now_cpu, now_size, now
-        if now - moved > stall:
-            problem = f"stood still for {stall} s"
-        elif now - start > minutes * 60:
-            problem = f"took longer than {minutes} min"
-        if problem:
+    try:
+        while process.poll() is None and problem is None:
+            time.sleep(1)
+            now = time.monotonic()
+            if now - looked >= 20:  # an idle Unity uses a little time too, so it counts from 2 s in 20 s
+                now_cpu, now_size = cpu_seconds(process), os.path.getsize(log) if os.path.exists(log) else 0
+                if now_cpu - cpu > 2 or now_size != size:
+                    moved = now
+                cpu, size, looked = now_cpu, now_size, now
+            if now - moved > stall:
+                problem = f"stood still for {stall} s"
+            elif now - start > minutes * 60:
+                problem = f"took longer than {minutes} min"
+    finally:
+        if process.poll() is None:  # also when this script is stopped: no Unity stays behind in the slot
             process.kill()
             process.wait()
     if problem is None and not os.path.exists(xml):
-        problem = f"no results (exit code {process.returncode}; see {log})"
+        problem = f"no results (exit code {process.returncode}; see {log})" + "".join("\n    " + line for line in compile_errors(log))
+    if problem is None and process.returncode and not Results(xml).failed():
+        problem = f"exit code {process.returncode} without a failed test; see {log}"
     return time.monotonic() - start, problem
 
 
@@ -316,6 +356,12 @@ class Results:
             message = re.search(r"<message>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</message>", body, re.S)
             a["message"] = message.group(1).strip() if message else ""
             self.cases.append(a)
+        # A set-up or tear-down that fails after its tests is only in the suite.
+        for tag in re.finditer(r'<test-suite [^>]*result="Failed"[^>]*>', text):
+            a = {k: html.unescape(v) for k, v in re.findall(r'([\w-]+)="([^"]*)"', tag.group(0))}
+            if a.get("site") not in (None, "Child", "Parent"):
+                message = re.search(r"<message>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</message>", text[tag.end():], re.S)
+                self.cases.append({"fullname": f"{a.get('fullname')} ({a['site']})", "result": "Failed", "seconds": 0.0, "categories": [], "message": message.group(1).strip() if message else ""})
 
     def count(self, result):
         return sum(c["result"] == result for c in self.cases)
@@ -363,17 +409,22 @@ def execute(runs, folder, minutes=40):
         results = show_results(os.path.join(folder, run[0] + ".xml")) if problem is None else None
         if results is not None and results.count("Passed") == 0:
             problem = "no test passed: does the category filter still fit?"
+        elif results is not None and run[0] in ("Slow", "Window") and results.count("Skipped"):
+            problem = f"{results.count('Skipped')} explicit tests were skipped"
         print(f"  {seconds / 60:.1f} min with the Editor start" + (f"  PROBLEM: {problem}" if problem else ""), flush=True)
         done.append((run[0], seconds, results, problem))
+        if results is None:
+            break  # what does not compile or start does not do it the next time either
     return done
 
 
 # ---- The daily run ---------------------------------------------------------------------------------------------------
 
 def big_runs(window):
-    runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;!^Report$", False),
-            ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", "!^Window$;!^Gate$;!^Report$", False),
-            ("Performance", "EditMode", "Engine.Tests.Performance", "!^Perf;!^Report$;!^Slow$", False)]
+    runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;{NOT_EXPLICIT}", False),
+            ("Slow", "EditMode", "Engine.Tests.EditMode", "^Slow$", False),
+            ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, False),
+            ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, False)]
     return runs + ([("Window", "PlayMode", "Engine.Tests.PlayMode", "^(Window|Gate)$", True)] if window else [])
 
 
@@ -401,7 +452,7 @@ def big(args, folder):
     head, master = git("rev-parse", "HEAD").strip(), git("rev-parse", "origin/master").strip()
     if head != master and not args.any_commit:
         sys.exit(f"The daily run tests master: HEAD is {head[:8]}, origin/master {master[:8]}. Check out origin/master, or pass --any-commit.")
-    dirty = [line for line in git("status", "--porcelain", "--untracked-files=no").splitlines() if line]
+    dirty = [line for line in git("status", "--porcelain", "--untracked-files=no").splitlines() if line and not CHURN.search(line[3:])]
     if dirty:
         sys.exit("The worktree has changes, so the run would not test the commit:\n" + "\n".join(dirty[:10]))
     green, start = last_green(args.log), time.monotonic()
@@ -471,15 +522,23 @@ def main():
     elif args.range:
         paths = git("diff", "--name-only", "--no-renames", *args.range.split("..")).splitlines()
     else:
-        # The files of the working tree too: what is not committed yet belongs to the change.
+        # What is not committed yet belongs to the change too.
         fork = git("merge-base", args.base, "HEAD").strip()
-        paths = sorted(set(git("diff", "--name-only", "--no-renames", fork).splitlines() + git("ls-files", "--others", "--exclude-standard").splitlines()))
+        committed = git("diff", "--name-only", "--no-renames", fork, "HEAD").splitlines()
+        uncommitted = git("diff", "--name-only", "--no-renames", "HEAD").splitlines() + git("ls-files", "--others", "--exclude-standard").splitlines()
+        churn = [p for p in uncommitted if CHURN.search(p) and p not in committed]
+        paths = sorted(set(committed + uncommitted) - set(churn))
+        if churn:
+            print(f"Not counted, the Editor rewrites them and they are not committed: {', '.join(churn)}\n")
     selection = again(args.tested, paths, rules) if args.tested else select(paths, rules)
-    report(selection, args.out)
+    report(selection, args.out, bool(args.tested))
     if not args.run or not selection.parts:
         return 0
     runs = [r for r in unity_runs(selection) if args.window or not r[4]]
-    return 1 if any(problem or r.failed() for _, _, r, problem in execute(runs, args.out)) else 0
+    bad = any(problem or r.failed() for _, _, r, problem in execute(runs, args.out))
+    if "Window" in selection.parts and not args.window:
+        print("Not run: the tests that need a window (--window, ask the coordinator first).")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

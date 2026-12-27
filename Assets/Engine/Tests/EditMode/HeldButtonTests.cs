@@ -8,7 +8,7 @@ namespace Engine.Tests.EditMode{
     ///     every frame rate, at most once per frame and without catching up.
     /// </summary>
     [Category(TestTiers.Smoke)]
-    [Category(TestAreas.Engine)]
+    [Category(TestAreas.Player)]
     public class HeldButtonTests{
         private const double Interval = 0.2;
 

@@ -39,7 +39,7 @@ namespace Engine.Tests.EditMode{
         private GameObject _host;
         private DataImporter _importer;
 
-        [SetUp]
+        [OneTimeSetUp]
         public void SetUp(){
             _host = new GameObject("PointBuildTests");
             _host.SetActive(false); // Awake must not run: the test loads the voxels itself
@@ -56,7 +56,7 @@ namespace Engine.Tests.EditMode{
             _importer.VoxelRegistry.FinalizeRegistry();
         }
 
-        [TearDown]
+        [OneTimeTearDown]
         public void TearDown(){
             _importer.VoxelRegistry.Dispose();
             Object.DestroyImmediate(_host);

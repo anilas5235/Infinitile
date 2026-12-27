@@ -8,15 +8,19 @@ using NUnit.Framework.Internal;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     What a fixture tests. Every fixture has exactly one area as a category, and Docs/Tools/select_tests.py picks a pull
-    ///     request's tests by it. <see cref="TestAreasTests" /> fails for a fixture without one.
+    ///     request's tests by it; it reads the areas from here. <see cref="TestAreasTests" /> fails for a fixture without one.
+    ///     How to add an area: the skill unity-tests.
     /// </summary>
     internal static class TestAreas{
         public const string Prefix = "Area";
 
-        /// <summary>Chunk data, meshing, rendering, UI, console, voxels, scheduler, tools: everything outside the light and the world.</summary>
+        /// <summary>Chunk data, meshing, rendering, UI, console, voxels, scheduler, tools: everything without an area of its own.</summary>
         public const string Engine = Prefix + "Engine";
 
         public const string Light = Prefix + "Light";
+
+        /// <summary>Movement and collision of the player, picking, buttons.</summary>
+        public const string Player = Prefix + "Player";
 
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";

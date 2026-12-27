@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     the biomes and the assets it needs. The biome tint map is in <see cref="BiomeTintTests" />.
     /// </summary>
     [Category(TestAreas.Engine)]
+    [Category(TestTiers.Smoke)]
     public class WaterRenderingTests{
         private ChunkVoxelData _data;
 

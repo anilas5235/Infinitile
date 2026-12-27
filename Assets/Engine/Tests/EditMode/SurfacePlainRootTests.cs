@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
