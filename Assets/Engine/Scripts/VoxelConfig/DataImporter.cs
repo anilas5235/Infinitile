@@ -184,7 +184,8 @@ namespace Engine.Scripts.VoxelConfig{
         /// <returns>Filled generator configuration structure.</returns>
         public GeneratorConfig CreateConfig(){
             GeneratorConfig config = new(){
-                Voxels = VoxelRegistry.VoxelMap
+                Voxels = VoxelRegistry.VoxelMap,
+                View = VoxelRegistry.ViewTable
             };
 
             return config;

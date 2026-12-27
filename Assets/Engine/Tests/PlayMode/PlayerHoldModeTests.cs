@@ -106,6 +106,37 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
+        ///     A spectator who jumps to a place that is not loaded yet: what looks at the world every tick (the fog at the
+        ///     camera, the block looked at) asks whether the chunk is there instead of reading into it.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator SpectatorWhereNothingIsLoaded_ReadsNoVoxelThere(){
+            Switch("Spectator");
+            int reports = 0, ticksBefore = 0;
+            void Count(string message, string stackTrace, LogType type){
+                if (type == LogType.Warning && message.Contains("not loaded")) reports++;
+            }
+
+            Application.logMessageReceived += Count;
+            try{
+                _player.position = _stood + new Vector3(6000f, PoseHeight, 0f);
+                Vector3Int cell = Vector3Int.FloorToInt(_player.position);
+                float until = Time.realtimeSinceStartup + 10f;
+                while (!VoxelWorld.Instance.IsChunkLoaded(new int3(cell.x, cell.y, cell.z)) && Time.realtimeSinceStartup < until){
+                    yield return new WaitForFixedUpdate();
+                    ticksBefore++;
+                }
+            }
+            finally{
+                Application.logMessageReceived -= Count;
+            }
+
+            Assert.Greater(ticksBefore, 1, "the place was not loaded at first");
+            Assert.AreEqual(0, reports, "voxels read in chunks that are not loaded");
+        }
+
+        /// <summary>
         ///     The ground far below is outside the draw distance, so nothing builds it: the voxels are enough to fall onto. Back
         ///     on the ground a change of the draw distance holds the player until the ground is built.
         /// </summary>

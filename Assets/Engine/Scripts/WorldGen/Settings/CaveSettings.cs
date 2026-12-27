@@ -505,7 +505,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The only voxel the deep rock layer replaces (Minecraft's default block rule: stone).")]
         public Voxel DeepSlateHost;
 
-        [Tooltip("Lowest y without deep slate: from here down the share grows linearly to all at DeepSlateFull.")]
+        [Tooltip("Lowest y without deep slate: between DeepSlateFull and here the two rocks meet in a wavy line.")]
         public int DeepSlateTop = 72;
 
         [Tooltip("Highest y that is all deep slate.")]

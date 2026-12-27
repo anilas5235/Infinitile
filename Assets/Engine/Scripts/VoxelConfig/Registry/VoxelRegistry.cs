@@ -591,6 +591,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>The pick shapes of every voxel id, for <see cref="VoxelRaycast" /> and the selection outline.</summary>
         public VoxelTargetShapes TargetShapes => _targetShapes;
 
+        private VoxelViewTable _viewTable;
+
+        /// <summary>
+        ///     Which voxels block the view and which reach out of their cell. A liquid does neither, it stays inside its cell.
+        /// </summary>
+        internal VoxelViewTable ViewTable => _viewTable;
+
         /// <summary>
         ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
         ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant gets the dry
@@ -604,9 +611,15 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             int count = _voxelRenderDefRegistry.Count;
             VoxelTarget[] targets = new VoxelTarget[count];
             List<float3> boxes = new();
+            _viewTable.Dispose();
+            _viewTable = new VoxelViewTable(count, Allocator.Domain);
             for (int i = 0; i < count; i++){
-                if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
+                if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir) continue;
+                if (def.Liquid){
+                    _viewTable.Set((ushort)i, def, float3.zero, new float3(1f));
                     continue;
+                }
+
                 float3 min = new(float.MaxValue), max = new(float.MinValue);
                 int sets = def.RandomRotation ? 4 : 1;
                 AddBounds(def.Always, sets, quads, ref min, ref max);
@@ -621,6 +634,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     max = new float3(1f);
                 }
 
+                _viewTable.Set((ushort)i, def, min, max);
                 if (_pickInBlock.Contains((ushort)i)) max.y = math.min(max.y, 1f);
                 if (_elementBoxes.TryGetValue((ushort)i, out List<(float3 min, float3 max)> parts) &&
                     VoxelTargetShapes.KeepsElementBoxes(parts, def.RandomRotation)){
@@ -1020,6 +1034,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             _lightTable.Dispose();
             _collisionShapes.Dispose();
             _variantTable.Dispose();
+            _viewTable.Dispose();
             VoxelRenderDefBuffer?.Dispose();
             QuadBuffer?.Dispose();
             QuadTexPairBuffer?.Dispose();

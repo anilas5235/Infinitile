@@ -377,9 +377,14 @@ namespace Engine.Tests.EditMode{
             VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
             Dictionary<ushort, int> near = new(), far = new(), shaft = new();
             int bare = 0, touching = 0;
+            // Of the unchanged voxels only those round the chamber count.
+            int low = math.max(1, (int)(ch.Centre.y - ch.HalfHeight) - 3), high = math.min((int)f.BaseY, (int)(ch.Centre.y + ch.HalfHeight) + 4);
             Compare(f, (int)ch.HalfWidth + 9, (on, off, column, c) => {
-                for (int y = 1; y < (int)f.BaseY; y++){
+                bool same = Probes.SameVoxels(on, c, off, c);
+                if (same && math.distance((float2)column + .5f, ch.Centre.xz) > ch.HalfWidth + 2f) return;
+                for (int y = same ? low : 1; y < (same ? high : (int)f.BaseY); y++){
                     ushort v = on.Voxels[c * H + y], was = off.Voxels[c * H + y];
+                    if (v == was && (y < low || y >= high)) continue;
                     float3 at = new(column.x + .5f, y + .5f, column.y + .5f);
                     bool shell = VolcanoUnderground.HasChamber(f) && ch.Value(at) >= 1f && ch.Grown(at, 1f) < 1f;
                     if (shell && was != 0 && was != _on.Caves.LavaVoxel){
@@ -388,12 +393,12 @@ namespace Engine.Tests.EditMode{
                     }
 
                     if (v == was) continue;
-                    Assert.AreNotEqual(_on.Caves.LavaVoxel, was, $"lava changed at {column}, y {y}");
-                    Assert.AreNotEqual(0, was, $"a cave was filled at {column}, y {y}");
+                    if (was == _on.Caves.LavaVoxel) Assert.Fail($"lava changed at {column}, y {y}");
+                    if (was == 0) Assert.Fail($"a cave was filled at {column}, y {y}");
                     bool atChamber = VolcanoUnderground.HasChamber(f) && ch.Grown(at, VolcanoDress.CrustMax + 2f) < 1f;
                     float beside = math.distance((float2)column, pipe.Axis(y)) - pipe.RadiusAt(y);
                     bool atPipe = VolcanoUnderground.HasLavaPipe(f) && y >= pipe.Lowest && beside <= VolcanoDress.CrustMax;
-                    Assert.IsTrue(atChamber || atPipe, $"{_ids.Name(v)} far from the lava at {column}, y {y}");
+                    if (!atChamber && !atPipe) Assert.Fail($"{_ids.Name(v)} far from the lava at {column}, y {y}");
                     Dictionary<ushort, int> to = !atChamber ? shaft : ch.Grown(at, 2f) < 1f ? near : far;
                     to[v] = to.GetValueOrDefault(v) + 1;
                 }

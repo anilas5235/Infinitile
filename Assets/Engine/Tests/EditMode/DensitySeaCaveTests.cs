@@ -327,15 +327,17 @@ namespace Engine.Tests.EditMode{
                 using World a = new(_graph, cfg), b = new(_graph, cfg, N / 2);
                 SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
                 Box(s, 2, a, out int3 lo, out int3 hi);
-                int compared = 0, apart = 0, seal = 0;
+                b.Prepare(lo.xz, hi.xz);
+                bool[] near = NearRoom(s, lo, hi);
+                int compared = 0, apart = 0, seal = 0, at = 0;
                 HashSet<ushort> own = new(Dress(cfg.Caves.Decor.SeaCaves, false)), walls = new(Dress(cfg.Caves.Decor.SeaCaves, true));
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++){
                     bool any = s.At(x, z, out SeaCaveShapes.Column c);
-                    for (int y = lo.y; y <= hi.y; y++){
-                        int3 p = new(x, y, z);
+                    for (int y = lo.y; y <= hi.y; y++, at++){
                         // The seal's rock lies up to two blocks beside a room.
-                        if (!any && !Beside(s, p)) continue;
+                        if (!any && !near[at]) continue;
+                        int3 p = new(x, y, z);
                         compared++;
                         if (!any) seal++;
                         ushort va = a.Voxel(p), vb = b.Voxel(p);
@@ -352,15 +354,24 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
-        /// <summary>Whether a voxel of a column without the cave lies within two blocks of one of its room.</summary>
-        private static bool Beside(in SeaCaveShapes.Space s, int3 p){
-            for (int dx = -2; dx <= 2; dx++)
-            for (int dz = -2; dz <= 2; dz++)
-                if (s.At(p.x + dx, p.z + dz, out SeaCaveShapes.Column c) && c.Room)
-                    for (int dy = -2; dy <= 2; dy++)
-                        if (s.TakesRoom(c, p.y + dy))
-                            return true;
-            return false;
+        /// <summary>For every voxel of the box, [x][z][y], whether one of the cave's room lies within two blocks of it on every axis.</summary>
+        private static bool[] NearRoom(in SeaCaveShapes.Space s, int3 lo, int3 hi){
+            const int far = 2;
+            int3 size = hi - lo + 1;
+            bool[] near = new bool[size.x * size.y * size.z];
+            for (int x = -far; x < size.x + far; x++)
+            for (int z = -far; z < size.z + far; z++){
+                if (!s.At(lo.x + x, lo.z + z, out SeaCaveShapes.Column c) || !c.Room) continue;
+                for (int y = -far; y < size.y + far; y++){
+                    if (!s.TakesRoom(c, lo.y + y)) continue;
+                    for (int nx = math.max(0, x - far); nx <= math.min(size.x - 1, x + far); nx++)
+                    for (int nz = math.max(0, z - far); nz <= math.min(size.z - 1, z + far); nz++)
+                    for (int ny = math.max(0, y - far); ny <= math.min(size.y - 1, y + far); ny++)
+                        near[(nx * size.z + nz) * size.y + ny] = true;
+                }
+            }
+
+            return near;
         }
 
         private static IEnumerable<ushort> Dress(SeaCaveDressConfig d, bool wall){

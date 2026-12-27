@@ -18,6 +18,9 @@ namespace Engine.Scripts.Data{
 
         public ChunkVoxelData VoxelData;
 
+        /// <summary>When the <see cref="ChunkVoxelData.Links" /> count; the chunk manager keeps it.</summary>
+        internal readonly ChunkViewLinks ViewLinks = new();
+
         /// <summary>
         ///     True once <see cref="LightData" /> holds the result of a light job (or later incremental
         ///     updates). Meshing waits until the chunk and its 8 neighbours are lit.
@@ -222,6 +225,20 @@ namespace Engine.Scripts.Data{
             for (int i = 0; i < cells.Length; i++) CaveBiomeCells[i] = cells[i];
         }
 
+        /// <summary>
+        ///     The joined sides of every partition (<see cref="PartitionLinks" />), bottom first, made from the voxels by the
+        ///     chunk job. Not created for data that did not come from the density generator.
+        /// </summary>
+        internal UnsafeList<ulong> Links;
+
+        /// <summary>Makes <see cref="Links" /> from the voxels as they are; nothing without a table.</summary>
+        internal void CreateLinks(in VoxelViewTable table){
+            if (Links.IsCreated || !table.IsCreated) return;
+            Links = new UnsafeList<ulong>(PartitionsPerChunk, ChunkLists.Allocator);
+            Links.Resize(PartitionsPerChunk);
+            PartitionLinks.OfChunk(Data, table, Links);
+        }
+
         /// <summary>True when partition <paramref name="partitionY" /> may hold a voxel that is not air.</summary>
         public bool PartitionHasVoxels(int partitionY){
             return (uint)partitionY < PartitionsPerChunk && (OccupiedPartitions & (1u << partitionY)) != 0;
@@ -237,6 +254,7 @@ namespace Engine.Scripts.Data{
             Biomes = default;
             SurfaceBiomes = default;
             CaveBiomeCells = default;
+            Links = default;
         }
 
         /// <summary>
@@ -310,6 +328,7 @@ namespace Engine.Scripts.Data{
             if (Biomes.IsCreated) Biomes.Dispose();
             if (SurfaceBiomes.IsCreated) SurfaceBiomes.Dispose();
             if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
+            if (Links.IsCreated) Links.Dispose();
         }
 
         private static int GetIndex(in int3 pos){
