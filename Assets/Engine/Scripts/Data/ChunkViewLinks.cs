@@ -103,6 +103,14 @@ namespace Engine.Scripts.Data{
         }
 
         /// <summary>
+        ///     Whether partition <paramref name="y" /> never held a voxel since its chunk came in: it draws nothing and a view
+        ///     passes it, whatever happens beside it.
+        /// </summary>
+        internal bool Empty(int y){
+            return _own[y] == Never;
+        }
+
+        /// <summary>
         ///     Whether the links of partition <paramref name="y" /> count as far as it knows itself; its neighbours must be
         ///     <see cref="Settled" /> too. Otherwise it is open.
         /// </summary>

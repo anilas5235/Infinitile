@@ -24,6 +24,8 @@ namespace Engine.Tests.EditMode{
             ["POINTS_PER_PAGE"] = PointsPerPage,
             ["VERTICES_PER_QUAD"] = VerticesPerQuad,
             ["INDICES_PER_QUAD"] = IndicesPerQuad,
+            ["PARTITION_SIZE"] = VoxelConstants.PartitionWidth,
+            ["PARTITIONS_PER_CHUNK"] = VoxelConstants.PartitionsPerChunk,
             ["CHUNK_INDEX_SHIFT_X"] = ChunkIndexShiftX,
             ["CHUNK_INDEX_SHIFT_Z"] = ChunkIndexShiftZ,
             ["COMP_PAGE_SHIFT"] = CompPageShift,

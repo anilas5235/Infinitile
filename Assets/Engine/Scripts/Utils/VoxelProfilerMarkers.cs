@@ -37,6 +37,7 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker PointBuildCopy = new("Voxel.PointBuild.Copy");
         internal static readonly StageMarker RenderRebuildBuffers = new("Voxel.Render.RebuildBuffers");
         internal static readonly StageMarker RenderCulling = new("Voxel.Render.Culling");
+        internal static readonly StageMarker RenderWalk = new("Voxel.Render.Walk");
         internal static readonly StageMarker RenderDraw = new("Voxel.Render.Draw");
         internal static readonly StageMarker PointBuildComplete = new("Voxel.PointBuild.Complete");
         internal static readonly StageMarker RenderRelease = new("Voxel.Render.Release");

@@ -92,8 +92,14 @@ namespace Engine.Scripts.Data{
         /// <summary>The links of a partition without a blocking voxel, and of one not known: every side joined with every other.</summary>
         internal const ulong Open = (1UL << ReachShift) - 1;
 
-        /// <summary>Everything is joined and may reach out: nothing is left out because of this partition.</summary>
-        internal const ulong Unknown = (1UL << (ReachShift + Sides)) - 1;
+        internal const int WildShift = ReachShift + Sides;
+
+        /// <summary>
+        ///     Not known, or drawn from older voxels: everything is joined and may reach out. The bit above the others tells
+        ///     it from a partition that is as open: its mesh, or the one beside it, may lack a face, and through such a gap
+        ///     one sees through the rock behind it too.
+        /// </summary>
+        internal const ulong Unknown = (1UL << (WildShift + 1)) - 1;
 
         private const int Columns = PartitionWidth * PartitionDepth;
         private const int Block = 512; // runs looked at in one go
@@ -128,6 +134,20 @@ namespace Engine.Scripts.Data{
             ulong* reach = stackalloc ulong[PartitionsPerChunk];
             UnsafeUtility.MemClear(reach, PartitionsPerChunk * sizeof(ulong));
 
+            ReadRuns(voxels, table, first, count, open, reach);
+            for (int p = 0; p < count; p++)
+                if ((wanted >> (first + p) & 1) != 0)
+                    links[first + p] = reach[p] | Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
+            words.Dispose();
+            pending.Dispose();
+            stack.Dispose();
+        }
+
+        /// <summary>
+        ///     Writes the runs a view passes into <paramref name="open" />, and per partition the sides its voxels reach out
+        ///     over into <paramref name="reach" />; both start empty.
+        /// </summary>
+        private static void ReadRuns(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, int first, int count, uint* open, ulong* reach){
             int from = first * PartitionHeight, to = (first + count) * PartitionHeight;
             UnsafeList<UnsafeIntervalList<ushort>.Node>.ReadOnly nodes = voxels.Internal;
             UnsafeIntervalList<ushort>.Node* runs = nodes.Ptr;
@@ -158,13 +178,28 @@ namespace Engine.Scripts.Data{
                     }
                 }
             }
+        }
 
-            for (int p = 0; p < count; p++)
-                if ((wanted >> (first + p) & 1) != 0)
-                    links[first + p] = reach[p] | Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
+        /// <summary>
+        ///     The sides of its partition an open cell reaches through cells a view passes, one bit each.
+        /// </summary>
+        [BurstCompile]
+        internal static int SidesFrom(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, int x, int y, int z){
+            NativeArray<uint> words = new(Columns, Allocator.Temp);
+            NativeArray<uint> pending = new(Columns, Allocator.Temp);
+            NativeArray<ushort> stack = new(Columns, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            ulong* reach = stackalloc ulong[1];
+            uint* open = (uint*)words.GetUnsafePtr();
+            ReadRuns(voxels, table, y / PartitionHeight, 1, open, reach);
+            int column = x * PartitionDepth + z;
+            uint cell = 1u << (y % PartitionHeight);
+            int sides = (open[column] & cell) == 0
+                ? 0
+                : Fill(open, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr(), column, cell, (1 << Sides) - 1);
             words.Dispose();
             pending.Dispose();
             stack.Dispose();
+            return sides;
         }
 
         private static void Pass(uint* open, int column, int low, int high){
