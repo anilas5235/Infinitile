@@ -758,8 +758,8 @@ namespace Engine.Tests.EditMode{
                 caves.DeepSlateFull = 64;
                 OreRuleDef rule = new(){ Ore = ore, DeepOre = deep, Hosts = OreHosts.Rock };
                 Assert.AreEqual(ore, OreVeins.OreAt(tuff, 100, rule, caves), "tuff above the deep-slate top");
-                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff in the deep-slate gradient");
-                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone in the deep-slate gradient");
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff between DeepSlateFull and DeepSlateTop");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone between DeepSlateFull and DeepSlateTop");
                 Assert.AreEqual(deep, OreVeins.OreAt(stone, 63, rule, caves), "stone below the full deep slate");
                 Assert.AreEqual(0, OreVeins.OreAt(3, 10, rule, caves), "no host");
                 caves.DeepSlateTop = 0;

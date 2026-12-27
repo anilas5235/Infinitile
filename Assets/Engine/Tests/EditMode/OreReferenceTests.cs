@@ -313,14 +313,26 @@ namespace Engine.Tests.EditMode{
 
         private static unsafe void PlainDeepSlate(ushort* vox, int3 origin, in WorldGenConfig cfg, int topY){
             ref readonly CaveConfig c = ref cfg.Caves;
-            float span = math.max(1, c.DeepSlateTop - c.DeepSlateFull);
+            float span = c.DeepSlateTop - c.DeepSlateFull;
             for (int x = 0; x < N; x++)
-            for (int z = 0; z < N; z++)
-            for (int y = 0; y <= math.min(c.DeepSlateTop - 1, topY); y++){
-                int i = Index(new int3(x, y, z));
-                if (vox[i] != c.DeepSlateHost) continue;
-                if (y <= c.DeepSlateFull || Hash.Hash01(origin.x + x, y, origin.z + z, cfg.Seed, HashSalts.DeepSlate) < (c.DeepSlateTop - y) / span) vox[i] = c.DeepSlateVoxel;
+            for (int z = 0; z < N; z++){
+                int2 column = origin.xz + new int2(x, z);
+                float border = c.DeepSlateFull + span * .55f + span * .45f * BorderWave(column, 34f, cfg.Seed, HashSalts.DeepSlate + 1u) +
+                               span * .1625f * BorderWave(column, 14f, cfg.Seed, HashSalts.DeepSlate + 2u);
+                for (int y = 0; y <= math.min(c.DeepSlateTop - 1, topY); y++){
+                    int i = Index(new int3(x, y, z));
+                    if (vox[i] == c.DeepSlateHost && (y <= c.DeepSlateFull || y + .5f < border)) vox[i] = c.DeepSlateVoxel;
+                }
             }
+        }
+
+        /// <summary>A wave of the deep slate's border: the noise at the four corners of the column's 4 × 4 world cell, straight between them.</summary>
+        private static float BorderWave(int2 column, float length, uint seed, uint salt){
+            int2 cell = column >> 2;
+            float2 f = (float2)(column - cell * 4) / 4f;
+            float4 v = default;
+            for (int k = 0; k < 4; k++) v[k] = SeededSimplex.Noise((float2)((cell + new int2(k & 1, k >> 1)) * 4) / length, seed, salt);
+            return math.lerp(math.lerp(v.x, v.y, f.x), math.lerp(v.z, v.w, f.x), f.y);
         }
 
         /// <summary>Every noise at every corner of the 4 × 8 × 4 lattice, every voxel interpolated.</summary>

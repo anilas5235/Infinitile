@@ -5,6 +5,7 @@ using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -921,34 +922,97 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
-        ///     up; between them both, the share of deep slate falling with y.
+        ///     The deep slate layer (§10.6, DEC-1169): in every column all of the stone is deep slate up to the border's height and
+        ///     none above it, whether the fill or the strata's basement rule placed it, so no block lies loose within a column.
         /// </summary>
         [Test]
-        public void DeepSlate_FollowsTheGradient(){
+        public unsafe void DeepSlate_EndsAtTheBorder(){
             CaveConfig c = _worldGen.Caves;
             Assert.AreNotEqual(0, c.DeepSlateVoxel, "the shipped settings have the deep slate layer");
             WorldGenConfig withoutOres = _worldGen;
             withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            WorldGenConfig withoutStrata = withoutOres;
+            withoutStrata.Strata = StrataConfig.Empty(Allocator.Persistent);
             long[] slate = new long[Height], stone = new long[Height];
+            int* heights = stackalloc int[Size * Size];
+            List<string> failures = new();
+            int basementSlate = 0, basementStone = 0;
             try{
-                foreach (int2 origin in SomeChunks()){
+                // The chunks of the Badlands, where the basement rule turns the terracotta into the two rocks.
+                int2[] badlands ={ new(-1920, -2816), new(-1888, -2816) };
+                foreach (int2 origin in SomeChunks().Concat(badlands)){
                     using DensityProbeResult r = DensityProbe.Run(_graph, withoutOres, origin);
+                    DeepSlateBorder.Heights(heights, origin, c.DeepSlateFull, c.DeepSlateTop, _worldGen.Seed);
                     for (int i = 0; i < r.Voxels.Length; i++){
-                        if (r.Voxels[i] == c.DeepSlateVoxel) slate[i % Height]++;
-                        else if (r.Voxels[i] == c.DeepSlateHost) stone[i % Height]++;
+                        int y = i % Height, column = i / Height;
+                        bool isSlate = r.Voxels[i] == c.DeepSlateVoxel, isStone = r.Voxels[i] == c.DeepSlateHost;
+                        if (isSlate) slate[y]++;
+                        else if (isStone) stone[y]++;
+                        // The lowest layers belong to the bottom of the world.
+                        if (y >= 3 && failures.Count < 20 && (isSlate ? y > heights[column] : isStone && y <= heights[column]))
+                            failures.Add($"chunk {origin} column ({column / Size}, {column % Size}) y {y}: {(isSlate ? "deep slate above" : "stone below")} the border, which is deep up to {heights[column]}");
+                    }
+
+                    if (!badlands.Contains(origin)) continue;
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, withoutStrata, origin);
+                    for (int i = 0; i < r.Voxels.Length; i++){
+                        int y = i % Height;
+                        if (y <= c.DeepSlateFull || y >= c.DeepSlateTop || plain.Voxels[i] == c.DeepSlateVoxel || plain.Voxels[i] == c.DeepSlateHost) continue;
+                        if (r.Voxels[i] == c.DeepSlateVoxel) basementSlate++;
+                        else if (r.Voxels[i] == c.DeepSlateHost) basementStone++;
                     }
                 }
             }
             finally{
                 withoutOres.Caves.Ores.Dispose();
+                withoutStrata.Strata.Dispose();
             }
 
-            for (int y = 3; y <= c.DeepSlateFull; y++) Assert.AreEqual(0, stone[y], $"stone at y {y}");
-            for (int y = c.DeepSlateTop; y < Height; y++) Assert.AreEqual(0, slate[y], $"deep slate at y {y}");
-            float Share(int y) => slate[y] / (float)math.max(1, slate[y] + stone[y]);
-            TestContext.WriteLine(string.Join(", ", Enumerable.Range(c.DeepSlateFull, c.DeepSlateTop - c.DeepSlateFull + 1).Select(y => $"y {y}: {Share(y):P0}")));
-            Assert.Greater(Share(c.DeepSlateFull + 2), Share(c.DeepSlateTop - 2), "the share falls with y");
+            TestContext.WriteLine($"placed by the basement rule at the border: {basementSlate} deep slate, {basementStone} stone; " + string.Join(", ", Enumerable.Range(c.DeepSlateFull, c.DeepSlateTop - c.DeepSlateFull + 1)
+                .Select(y => $"y {y}: {slate[y] / (float)math.max(1, slate[y] + stone[y]):P0} of {slate[y] + stone[y]}")));
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.IsTrue(basementSlate > 1000 && basementStone > 1000, "the Badlands' chunks show the basement rule at the border");
+            for (int y = c.DeepSlateFull + 1; y < c.DeepSlateTop; y++) Assert.IsTrue(slate[y] > 0 && stone[y] > 0, $"both rocks at y {y}");
+        }
+
+        /// <summary>
+        ///     The border's shape over 16 × 16 chunks on both sides of the origin: it stays between DeepSlateFull and
+        ///     DeepSlateTop, uses every height between them, and moves by one block at most from a column to the next. A step of two
+        ///     is possible elsewhere, about once in ten million neighbours; that the chunks agree at their edges to the block is
+        ///     shown by the reference in <see cref="OreReferenceTests" />.
+        /// </summary>
+        [Test]
+        public unsafe void DeepSlateBorder_IsACalmWave(){
+            const int chunks = 16, side = chunks * Size;
+            int full = _worldGen.Caves.DeepSlateFull, top = _worldGen.Caves.DeepSlateTop;
+            int[] all = new int[side * side], share = new int[Height];
+            int* heights = stackalloc int[Size * Size];
+            for (int cx = 0; cx < chunks; cx++)
+            for (int cz = 0; cz < chunks; cz++){
+                DeepSlateBorder.Heights(heights, (new int2(cx, cz) - chunks / 2) * Size, full, top, _worldGen.Seed);
+                for (int i = 0; i < Size * Size; i++) all[(cx * Size + i / Size) * side + cz * Size + i % Size] = heights[i];
+            }
+
+            int steps = 0, largest = 0, atSeams = 0;
+            for (int x = 0; x < side; x++)
+            for (int z = 0; z < side; z++){
+                int h = all[x * side + z];
+                Assert.IsTrue(h >= full && h < top, $"column ({x}, {z}) is deep up to {h}");
+                share[h]++;
+                for (int k = 0; k < 2; k++){
+                    int2 next = new int2(x, z) + (k == 0 ? new int2(1, 0) : new int2(0, 1));
+                    if (math.any(next >= side)) continue;
+                    int step = math.abs(all[next.x * side + next.y] - h);
+                    if (step > 0) steps++;
+                    largest = math.max(largest, step);
+                    if (next[k] % Size == 0) atSeams = math.max(atSeams, step);
+                }
+            }
+
+            TestContext.WriteLine($"largest step {largest}, at the chunks' edges {atSeams}, a step at {steps / (2f * side * side):P1} of the neighbours; " +
+                                  string.Join(", ", Enumerable.Range(full, top - full).Select(y => $"y {y}: {share[y] / (float)(side * side):P1}")));
+            Assert.LessOrEqual(largest, 1, "the border has no cliffs");
+            for (int y = full; y < top; y++) Assert.Greater(share[y], 0, $"no column is deep up to y {y}");
         }
 
         /// <summary>
