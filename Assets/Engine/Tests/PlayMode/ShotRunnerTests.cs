@@ -65,14 +65,18 @@ namespace Engine.Tests.PlayMode{
             return list;
         }
 
-        /// <summary>Waits until the eye has not moved for half a second (10 s at most).</summary>
+        /// <summary>
+        ///     Waits until the eye has not moved for half a second (60 s at most: over water the player starts at the surface
+        ///     and sinks slowly to the ground).
+        /// </summary>
         private static IEnumerator WaitUntilStill(ICommandView view){
-            float deadline = Time.realtimeSinceStartup + 10f, stillSince = Time.realtimeSinceStartup;
+            float deadline = Time.realtimeSinceStartup + 60f, stillSince = Time.realtimeSinceStartup;
             Vector3 last = view.Eye;
             while (Time.realtimeSinceStartup - stillSince < 0.5f){
                 if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player did not come to rest: " + view.Eye);
                 yield return null;
-                if (Vector3.Distance(last, view.Eye) > 1e-3f) stillSince = Time.realtimeSinceStartup;
+                if (Vector3.Distance(last, view.Eye) <= 1e-3f) continue;
+                stillSince = Time.realtimeSinceStartup;
                 last = view.Eye;
             }
         }

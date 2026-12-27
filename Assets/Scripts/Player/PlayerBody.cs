@@ -185,6 +185,7 @@ namespace Player{
             SetFeet(move.Feet);
             float most = math.max(MaxLag, math.abs(_lag));
             _lag = math.clamp(_lag - move.Stepped, -most, most);
+            if (move.Stepped != 0f) ApplyLag();
         }
 
         private void SetFeet(float3 feet){
