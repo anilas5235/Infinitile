@@ -236,6 +236,19 @@ namespace Engine.Tests.EditMode{
             AreEqual(At(0.7f, 0f, 0.5f), ground, "a teleport beside it ends at its foot");
         }
 
+        [Test]
+        public void InAColumn_GoesBesideIt_NotUpThroughTheCeiling(){
+            // A low cave with a column from floor to ceiling, open on one side only
+            _world.Fill(new int3(-3, Floor, -3), new int3(3, Floor + 9, 3), Stone);
+            _world.Fill(new int3(0, Floor, 0), new int3(1, Floor + 2, 0), Air);
+            _world.Fill(new int3(0, Floor, 0), new int3(0, Floor + 2, 0), Post);
+            AreEqual(At(1.3f, 0f, 0.5f), _world.Move(At(0.4f, 0f, 0.5f), float3.zero).Feet, "in the free cell");
+            Assert.IsTrue(VoxelBoxMover.TryFindGround(ref _world.World, _world.Shapes, At(0.4f, 0.5f, 0.5f), Player, out float3 ground));
+            AreEqual(At(1.3f, 0f, 0.5f), ground, "a teleport into it");
+            _world[1, Floor, 0] = Slab;
+            AreEqual(At(1.3f, 0.5f, 0.5f), _world.Move(At(0.4f, 0f, 0.5f), float3.zero).Feet, "up by a step beside it");
+        }
+
         // ── Ground, room, placing ────────────────────────────────────────────
 
         [Test]

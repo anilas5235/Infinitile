@@ -15,7 +15,8 @@ started with `-body capsule` begins with the capsule.
 | `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover |
 | `PlayerBody` | The player's body in the scene, box or capsule: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step |
 
-The first four are plain structs and static methods without managed memory; they also run in a Burst job.
+The shapes, the mover and the walk are plain structs and static methods without managed memory; with a source of native
+memory they also run in a Burst job. `WorldVoxelSource` reads the world and belongs to the main thread.
 
 ## What stops the player
 
@@ -33,10 +34,12 @@ The box is 0.6 wide and 1.8 high, the eye 1.7 over the feet (DEC-1151).
 
 1. A way is cut into parts of at most half the box's width (AD-396).
 2. A body that is in a box is first set free: a little deep in the ground it is lifted by up to a step, a shoulder in a wall goes
-   back into its cell, and a body that is buried comes out in the first room above that is high enough.
-3. Each part goes along y, then x and z (the longer one first), and stops at the first box on its way.
+   back into its cell, a body in a rock column goes into the nearest free cell beside it, and one that is buried comes
+   out in the first room above that is high enough.
+3. Each part goes along x and z (the longer one first), then along y, and stops at the first box on its way.
 4. When a wall stops it and the body is on the ground, it tries again half a block (0.55) higher and comes down on the step
-   (DEC-1153). In a jump there is no step up.
+   (DEC-1153). In a jump there is no step up. The way over the edge is at least 0.02 long, or a step would not hold
+   the body at frame rates where a single way is shorter than that.
 5. A body on the ground follows the ground down by as much, so stairs down are walked, not fallen.
 
 A box closer than 0.01 does not count as met, more far from the centre of the world, where a float is coarser.
@@ -47,7 +50,7 @@ rate. A jump starts only on the ground, and a ceiling ends it.
 ## In the game
 
 - The body moves in `Update`, so it is at its place in every frame, and an edit counts at once.
-- A step moves the body at once; the eye catches up in about 0.04 s (AD-397). A teleport or a `pose` skips that.
+- A step moves the body at once; the eye catches up in about 0.1 s (AD-397). A teleport or a `pose` skips that.
 - A teleport and the start of the world look for the ground under the whole box, on the voxel data.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
   or a block under the feet in a jump that is almost high enough.

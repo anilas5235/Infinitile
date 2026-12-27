@@ -95,7 +95,7 @@ namespace Player{
             if (_body.Kind == kind) return;
             _body.SetKind(kind);
             // Before the first ground the start does the same
-            if (_readyForPlayer) HoldUntilGrounded();
+            if (_readyForPlayer || _playerEnabled || _holding) HoldUntilGrounded();
         }
 
         private void OnDrawDistanceChanged(int drawDistance){
@@ -108,7 +108,7 @@ namespace Player{
                 Vector3 at = _body.Feet;
                 if (!TryStand(at, out Vector3 ground)) return;
                 // over its ground it falls from where it is; in something it goes to the free room
-                bool free = ground.x == at.x && ground.z == at.z && ground.y <= at.y;
+                bool free = Mathf.Abs(ground.x - at.x) + Mathf.Abs(ground.z - at.z) < VoxelBoxMover.Tolerance && ground.y <= at.y;
                 if (!free && !Spectating) _body.MoveFeetTo(ground);
                 _holding = false;
                 EnablePlayer();

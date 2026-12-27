@@ -254,6 +254,23 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, stuck, $"places one cannot leave:{first}");
         }
 
+        // The registry's id for a name of the generator tests' own id table: std:Name, then #layers or ~liquid, then @orientation
+        private ushort RealId(string name){
+            string[] turned = name.Split('@');
+            string[] wet = turned[0].Split('~');
+            ushort id = _registry.GetIdOrThrow(wet[0]);
+            if (turned.Length > 1){
+                ushort variant = _registry.VariantOf(id, byte.Parse(turned[1]));
+                Assert.AreNotEqual(id, variant, name);
+                id = variant;
+            }
+
+            if (wet.Length < 2) return id;
+            id = _registry.InLiquidOf(id);
+            Assert.AreNotEqual(0, id, name);
+            return id;
+        }
+
         /// <summary>
         ///     Three by three chunks with real ids, and the open voxels around the clusters of <paramref name="cluster" />
         ///     (the hollow): what is reached from a cluster through air and clusters, up to 16 blocks from it.
@@ -283,8 +300,7 @@ namespace Engine.Tests.EditMode{
                         ushort id = chunk.Voxels[(x * n + z) * h + y];
                         if (!real.TryGetValue(id, out ushort mapped)){
                             string name = ids.Name(id);
-                            // A turned or wet form the two id tables name differently only has to be solid or not
-                            if (!_registry.TryGetId(name, out mapped)) mapped = Id("Stone");
+                            mapped = RealId(name);
                             real.Add(id, mapped);
                             if (name.StartsWith(cluster, StringComparison.Ordinal)) clusters.Add(mapped);
                         }
@@ -299,6 +315,8 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.IsNotEmpty(found, "a geode");
+            Assert.Greater(clusters.Count, 3, "clusters on floor, walls and ceiling");
+            foreach (ushort id in clusters) Assert.AreEqual(1, Boxes(id).Length, "every cluster stops the player");
             int3 seed = found.OrderBy(c => math.csum(math.abs(c.xz - (world.Origin.xz + 3 * n / 2)))).First();
             hollow = new HashSet<int3>{ seed };
             Queue<int3> open = new(hollow);

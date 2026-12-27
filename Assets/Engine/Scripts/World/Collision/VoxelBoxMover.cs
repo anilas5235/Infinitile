@@ -220,15 +220,23 @@ namespace Engine.Scripts.World.Collision{
 
         /// <summary>
         ///     The sideways way once more from a step higher, then down onto what is there; taken when it leads further than
-        ///     <paramref name="next" />.
+        ///     <paramref name="next" />. The way over the edge is at least so long that the body stands on the step
+        ///     afterwards: at a high frame rate a single way is shorter than the tolerance, and no step would ever hold it.
         /// </summary>
         private static bool TryStepUp<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, ref float3 next,
             float3 way, in BodyBox body, float eps, ref bool blocked) where T : struct, IVoxelSource{
             float up = Clip(ref world, shapes, origin, p, body, 1, body.StepHeight, eps);
             if (up <= eps) return false;
-            float3 q = p;
+            float3 q = p, over = way;
+            for (int axis = 0; axis <= 2; axis += 2){
+                float gone = next[axis] - p[axis];
+                // A way along the wall whose rounding points into it does not climb it
+                if (gone == way[axis] || math.abs(way[axis]) < 0.01f * math.cmax(math.abs(way.xz))) continue;
+                over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(gone) + 2f * eps);
+            }
+
             q.y += up;
-            bool stillBlocked = Slide(ref world, shapes, origin, ref q, way, body, eps);
+            bool stillBlocked = Slide(ref world, shapes, origin, ref q, over, body, eps);
             if (math.dot(way.xz, q.xz - p.xz) <= math.dot(way.xz, next.xz - p.xz) + 1e-9f) return false;
             q.y += Clip(ref world, shapes, origin, q, body, 1, -up, eps);
             if (q.y <= p.y + eps) return false; // nothing to stand on up there
@@ -282,33 +290,60 @@ namespace Engine.Scripts.World.Collision{
         }
 
         /// <summary>
-        ///     Sets a body that is in something into the nearest free room: up by no more than a step (a voxel placed under
-        ///     its feet), else away from the walls of its own cell, else up from there. False when it would need voxels that
-        ///     are not loaded.
+        ///     Sets a body that is in something into free room near it: where it is or up by no more than a step (a voxel
+        ///     placed under its feet), else the same away from the walls of its own cell, else in the nearest of the four
+        ///     cells beside it (a body in a rock column), else up from its own cell. False when it would need voxels that are
+        ///     not loaded.
         /// </summary>
         private static bool TryFree<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, in BodyBox body,
             float eps) where T : struct, IVoxelSource{
-            if (!Overlap(ref world, shapes, origin, p, body, eps, out float top, out bool loaded)) return true;
+            if (HasRoom(ref world, shapes, origin, ref p, body, eps, out bool loaded)) return true;
             if (!loaded) return false;
-            if (top - p.y <= body.StepHeight){
-                float3 raised = new(p.x, top, p.z);
-                if (!Overlap(ref world, shapes, origin, raised, body, eps, out _, out _)){
-                    p = raised;
+            if (body.HalfWidth < 0.5f){
+                float3 start = p;
+                float2 cell = math.floor(p.xz);
+                p.xz = InCell(start.xz, cell, body);
+                if (HasRoom(ref world, shapes, origin, ref p, body, eps, out _)) return true;
+                float nearest = float.MaxValue;
+                float3 beside = p;
+                for (int side = 0; side < 4; side++){
+                    float2 step = float2.zero;
+                    step[side >> 1] = (side & 1) * 2 - 1;
+                    float3 q = new(0f, start.y, 0f){ xz = InCell(start.xz, cell + step, body) };
+                    float distance = math.distancesq(q.xz, start.xz);
+                    if (distance >= nearest || !HasRoom(ref world, shapes, origin, ref q, body, eps, out _)) continue;
+                    nearest = distance;
+                    beside = q;
+                }
+
+                if (nearest < float.MaxValue){
+                    p = beside;
                     return true;
                 }
             }
 
-            if (body.HalfWidth < 0.5f){
-                float2 corner = math.floor(p.xz);
-                p.xz = corner + math.clamp(p.xz - corner, body.HalfWidth, 1f - body.HalfWidth);
-            }
-
             // Each round ends above a box that was in the body, so the feet rise until nothing is
-            while (Overlap(ref world, shapes, origin, p, body, eps, out top, out loaded)){
+            while (Overlap(ref world, shapes, origin, p, body, eps, out float top, out loaded)){
                 if (!loaded) return false;
                 p.y = top;
             }
 
+            return true;
+        }
+
+        // The place in a cell nearest to p where the body keeps off the cells beside it
+        private static float2 InCell(float2 p, float2 cell, in BodyBox body){
+            return cell + math.clamp(p - cell, body.HalfWidth, 1f - body.HalfWidth);
+        }
+
+        // Whether the body has room at p or up to a step above it; p is then that place
+        private static bool HasRoom<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, in BodyBox body,
+            float eps, out bool loaded) where T : struct, IVoxelSource{
+            if (!Overlap(ref world, shapes, origin, p, body, eps, out float top, out loaded)) return true;
+            if (!loaded || top - p.y > body.StepHeight) return false;
+            float3 raised = new(p.x, top, p.z);
+            if (Overlap(ref world, shapes, origin, raised, body, eps, out _, out _)) return false;
+            p = raised;
             return true;
         }
 

@@ -185,9 +185,10 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator Placing_IsRefusedInThePlayer(){
-            _walking.enabled = false;
+            Submit("look 0 80");
+            yield return Released();
+            _walking.enabled = false; // the release turned it on again
             // Straight down at the block under the feet
-            Submit(string.Format(CultureInfo.InvariantCulture, "look {0} {1}", 0, 80));
             _camera.transform.localEulerAngles = new Vector3(90f, 0f, 0f);
             yield return null;
             Assert.IsFalse(Place("Stone"), "a block at the feet");

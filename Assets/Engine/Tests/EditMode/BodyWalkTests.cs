@@ -92,6 +92,40 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Floor, _feet.y, 1e-4f);
         }
 
+        /// <summary>
+        ///     A second into a slab and a stair at every frame rate and angle to the edge: a way per frame shorter than the
+        ///     tolerance must still climb.
+        /// </summary>
+        [Test]
+        public void Step_IsClimbedAtEveryFrameRate([Values(30, 60, 144, 300, 500, 1000)] int framesPerSecond, [Values(0, 45, 75, 85)] int degrees){
+            Climb(framesPerSecond, degrees, 0);
+        }
+
+        // Flatter angles than that move less per frame than a float can hold out there
+        [Test]
+        public void Step_IsClimbedFarFromTheCentre([Values(30, 144, 300, 500)] int framesPerSecond, [Values(0, 45)] int degrees,
+            [Values(-50000, 100000)] int far){
+            Climb(framesPerSecond, degrees, far);
+        }
+
+        private void Climb(int framesPerSecond, int degrees, int far){
+            _world.Fill(new int3(far, Floor, -12), new int3(far + 12, Floor, 12), degrees == 45 ? Stair : Slab);
+            float height = degrees == 45 ? 1f : 0.5f;
+            _feet = new float3(far - 0.4f, Floor, 0.5f);
+            math.sincos(math.radians(degrees), out float along, out float into);
+            for (int i = 0; i < framesPerSecond; i++) Frame(1f / framesPerSecond, new float2(into, along) * Speed, false);
+            Assert.AreEqual(Floor + height, _feet.y, 1e-3f, $"up on it, at {_feet}");
+        }
+
+        [Test]
+        public void WalkingAlongAStep_DoesNotClimbIt(){
+            _world.Fill(new int3(0, Floor, -12), new int3(3, Floor, 12), Slab);
+            _feet = new float3(-0.3f, Floor, 0.5f);
+            for (int i = 0; i < 60; i++) Frame(1f / 60f, new float2(Speed * 4e-8f, Speed), false);
+            Assert.AreEqual(Floor, _feet.y, 1e-4f);
+            Assert.AreEqual(6.5f, _feet.z, 1e-2f);
+        }
+
         [Test]
         public void Ceiling_EndsTheJump(){
             _world.Fill(new int3(-4, Floor + 2, -2), new int3(2, Floor + 2, 2), Stone);
