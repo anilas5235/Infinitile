@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     The performance suite covers the shipped world. New content (a biome, a feature row, a template set, a cave kind)
     ///     has to be named in <see cref="PerfSamples" />, and what is named there has to exist, in the names and in the chunks.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class PerfSamplesTests{
         private PerfWorld _world;
 
@@ -138,7 +139,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Every row finds its chunks and its carried content, without a timing; prints what they hold.</summary>
-        [Test, Explicit(TestTiers.SlowReason), Category(TestTiers.Slow)]
+        [Test, SlowTest]
         [Timeout(600000)]
         public void EveryRow_FindsItsContent(){
             PerfSampler sampler = new(_world);

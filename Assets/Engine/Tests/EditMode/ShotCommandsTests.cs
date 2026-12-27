@@ -8,6 +8,7 @@ namespace Engine.Tests.EditMode{
     ///     The view and picture commands on a fake player: pose (eye position, "~" relative to the eye, yaw and pitch
     ///     kept when left out, back), look, hud, and shots stop / status and a missing list.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class ShotCommandsTests{
         private static readonly Vector3 Feet = new(10.5f, 64f, -3.5f);
         private const float EyeHeight = 1.6f;

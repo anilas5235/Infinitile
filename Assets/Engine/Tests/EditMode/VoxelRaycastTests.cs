@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     without collision and a liquid, a two-block-tall plant, a stair of two boxes and shifted plants, with the
     ///     reach and the start inside a box.
     /// </summary>
+    [Category(TestAreas.Player)]
     public class VoxelRaycastTests{
         private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8,
             SunkWide = 9, Pad = 10, Footed = 11;

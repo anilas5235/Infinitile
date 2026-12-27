@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     a chunk and in its neighbour's padding (§6.8), the stored biome ids, and the blend (the port of
     ///     BlendingTests: DistanceBlend against the kernel sum over the padded map, and None).
     /// </summary>
+    [Category(TestAreas.Biomes)]
     public class BiomePassesTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Pad = DensityLayout.BiomePadding;
@@ -138,7 +139,8 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult b = DensityProbe.Run(shipped, _config.WorldGen, chunk * Size);
                 CollectionAssert.AreEqual(a.PaddedHard.ToArray(), b.PaddedHard.ToArray(), $"chunk {chunk}");
                 CollectionAssert.AreEqual(a.Surface.ToArray(), b.Surface.ToArray(), $"chunk {chunk}");
-                CollectionAssert.AreEqual(a.Voxels.ToArray(), b.Voxels.ToArray(), $"chunk {chunk}");
+                // Not a CollectionAssert: it takes seconds over a chunk's voxels.
+                Assert.IsTrue(System.MemoryExtensions.SequenceEqual(a.Voxels.AsSpan(), b.Voxels.AsReadOnlySpan()), $"chunk {chunk}: the voxels differ");
             }
         }
 

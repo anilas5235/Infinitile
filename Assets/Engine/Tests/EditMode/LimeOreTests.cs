@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     The ores in pale rock (WorldGen v2 §10.6): in limestone, in the calcite and flowstone lenses and under the karst
     ///     caves' flowstone and dripstone an ore takes its limestone version, at every height. Seed 1337, shipped settings.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class LimeOreTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

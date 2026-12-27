@@ -11,6 +11,7 @@ namespace Engine.Tests.EditMode{
     ///     through the config's material kernel: the lattice stride, the taps against a reference enumeration with the
     ///     biweight weights, the phase of negative columns, and the rejection of widths that are not positive.
     /// </summary>
+    [Category(TestAreas.Biomes)]
     public class KernelSetTests{
         [TestCase(2f, 1)]
         [TestCase(8f, 1)]

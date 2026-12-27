@@ -21,6 +21,7 @@ namespace Engine.Tests.EditMode{
     ///     the allocator derives from the direction counts, the C# reference of the facing test and the shipped quads,
     ///     whose winding must agree with the direction the pages are culled by.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class FaceDirectionTests{
         /// <summary>Rounding a turned voxel's corners may leave them this far outside the page bounds.</summary>
         private const float CellTolerance = 1e-4f;

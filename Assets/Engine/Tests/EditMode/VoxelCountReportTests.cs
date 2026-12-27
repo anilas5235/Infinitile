@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
+    [Category(TestAreas.Terrain)]
     public class VoxelCountReportTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;

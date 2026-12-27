@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     The shaped sea caves (§10.19) as the shipped world carves them, on the caves of each kind nearest the origin of three
     ///     seeds: what is water and what is air, that they open to the sea and to no other cave, their ground, and that chunks agree.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class DensitySeaCaveTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height, Sea = 127, Half = 6144;
 
@@ -83,6 +84,9 @@ namespace Engine.Tests.EditMode{
             private readonly CompiledNoiseGraph _graph;
             private readonly int _shift;
             private readonly bool _flora;
+
+            // The chunk asked for last: a scan stays in one for a while.
+            private DensityProbeResult _last;
             public WorldGenConfig Cfg;
 
             public World(CompiledNoiseGraph graph, in WorldGenConfig cfg, int shift = 0, bool flora = false){
@@ -98,9 +102,22 @@ namespace Engine.Tests.EditMode{
                 return p;
             }
 
+            /// <summary>Generates the chunks of a box of columns, many at once.</summary>
+            public void Prepare(int2 lo, int2 hi){
+                List<int2> origins = new();
+                for (int x = Origin(lo).x; x <= hi.x; x += N)
+                for (int z = Origin(lo).y; z <= hi.y; z += N)
+                    origins.Add(new int2(x, z));
+                Probes.Fill(_chunks, _graph, Cfg, origins, flora: _flora);
+            }
+
+            private int2 Origin(int2 column){
+                return (int2)math.floor((float2)(column - _shift) / N) * N + _shift;
+            }
+
             private (DensityProbeResult, int) At(int x, int z){
-                int2 origin = (int2)math.floor((new float2(x, z) - _shift) / N) * N + _shift;
-                return (Chunk(origin), (x - origin.x) * N + z - origin.y);
+                if (_last == null || x < _last.Origin.x || z < _last.Origin.y || x >= _last.Origin.x + N || z >= _last.Origin.y + N) _last = Chunk(Origin(new int2(x, z)));
+                return (_last, (x - _last.Origin.x) * N + z - _last.Origin.y);
             }
 
             public byte Solid(int3 p){
@@ -143,6 +160,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The box of a cave with <paramref name="pad" /> voxels round it.</summary>
         private static void Box(in SeaCaveShapes.Space s, int pad, World world, out int3 lo, out int3 hi){
             s.Bounds(out int2 a, out int2 b);
+            world.Prepare(a - pad, b + pad);
             int top = s.Sea + 2;
             for (int x = a.x; x <= b.x; x += 2)
             for (int z = a.y; z <= b.y; z += 2)
@@ -246,17 +264,26 @@ namespace Engine.Tests.EditMode{
                 if (!seen.Contains(stand)) Fail($"{stand} is not reached from the sea at {from}");
 
                 // What is solid in the box hangs together with its rim; the ground has a loose voxel here and there without a cave too.
-                HashSet<int3> held = new();
+                int3 size = hi - lo + 1;
+                int Index(int3 p) => ((p.x - lo.x) * size.z + p.z - lo.z) * size.y + p.y - lo.y;
+                byte[] solids = new byte[size.x * size.y * size.z];
+                bool[] held = new bool[solids.Length];
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++)
-                for (int y = lo.y; y <= hi.y; y++)
-                    if ((x == lo.x || x == hi.x || z == lo.z || z == hi.z || y == lo.y || y == hi.y) && world.Solid(new int3(x, y, z)) == 1 && held.Add(new int3(x, y, z)))
-                        next.Enqueue(new int3(x, y, z));
+                for (int y = lo.y; y <= hi.y; y++){
+                    int3 p = new(x, y, z);
+                    solids[Index(p)] = world.Solid(p);
+                    if (solids[Index(p)] != 1 || !(x == lo.x || x == hi.x || z == lo.z || z == hi.z || y == lo.y || y == hi.y)) continue;
+                    held[Index(p)] = true;
+                    next.Enqueue(p);
+                }
+
                 while (next.Count > 0){
                     int3 p = next.Dequeue();
                     foreach (int3 d in Six){
                         int3 q = p + d;
-                        if (math.any(q < lo) || math.any(q > hi) || world.Solid(q) != 1 || !held.Add(q)) continue;
+                        if (math.any(q < lo) || math.any(q > hi) || solids[Index(q)] != 1 || held[Index(q)]) continue;
+                        held[Index(q)] = true;
                         next.Enqueue(q);
                     }
                 }
@@ -265,7 +292,7 @@ namespace Engine.Tests.EditMode{
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++)
                 for (int y = lo.y; y <= hi.y; y++)
-                    if (world.Solid(new int3(x, y, z)) == 1 && !held.Contains(new int3(x, y, z)) && s.At(x, z, out SeaCaveShapes.Column over) && over.Room && ++loose == 3)
+                    if (solids[Index(new int3(x, y, z))] == 1 && !held[Index(new int3(x, y, z))] && s.At(x, z, out SeaCaveShapes.Column over) && over.Room && ++loose == 3)
                         Fail($"loose rock at {new int3(x, y, z)}");
 
                 if (site.Link != 0){

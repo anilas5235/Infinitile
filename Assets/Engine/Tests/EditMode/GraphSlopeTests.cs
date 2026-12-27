@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     (<see cref="GraphSlopes.SimplexSlope" />, measured once and kept here), and the climate parameters of the
     ///     shipped graph, whose step between neighbouring columns (diagonal ones included) must stay within ε = 2 · s.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class GraphSlopeTests{
         [Test]
         public void SimplexSlope_BoundsTheMeasuredSlope_AndStaysTight(){

@@ -11,6 +11,7 @@ namespace Engine.Tests.EditMode{
     ///     Monotone splines whose values are constants: the compiler stores their tangents and merges equal curves. The
     ///     direct evaluation keeps working the tangents out at every position, so it is the reference, bit for bit.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseGraphSplineTests{
         private static Dictionary<string, object> Monotone(object coordinate, params Dictionary<string, object>[] points){
             Dictionary<string, object> spline = Spline(coordinate, false, points);

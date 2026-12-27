@@ -12,6 +12,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The canyon carver: the pure path, and the carving on the shipped world with canyons forced on.</summary>
+    [Category(TestAreas.Caves)]
     public class CanyonTests{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;

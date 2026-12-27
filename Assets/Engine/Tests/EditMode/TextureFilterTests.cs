@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     masks, and the <c>_VoxelTexFilter</c> global the shaders' sharp texel lookup reads.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class TextureFilterTests{
         private readonly List<IDisposable> _disposables = new();
         private RegistryTestFixtures _fixtures;

@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     The flora density factor that the v2 surface rules read for their density conditions and the forest-floor
     ///     flag (SurfacePass): clearings at 0, groves at 2, mean 1, with the settings' default wavelength and contrast.
     /// </summary>
+    [Category(TestAreas.Flora)]
     public class FloraDensityFactorTests{
         [Test]
         public void DensityFactor_SpansZeroToTwoWithMeanOne(){

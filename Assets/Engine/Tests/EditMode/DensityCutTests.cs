@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     a floor block of the land surface; and no dry-ground block lies under water at the Savanna spot of the
     ///     owner's look.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class DensityCutTests{
         private const int Height = DensityLayout.Height;
         private const int Size = DensityLayout.ChunkSize;
@@ -91,9 +92,8 @@ namespace Engine.Tests.EditMode{
             ushort stone = _worldGen.DensityStoneVoxel, waterId = _worldGen.WaterVoxel, lava = _worldGen.Caves.LavaVoxel;
             long carved = 0, walls = 0, coveredFloors = 0;
             List<string> failures = new();
-            foreach (int2 origin in TestChunks()){
-                using DensityProbeResult on = DensityProbe.Run(_graph, _worldGen, origin, DensityChunk.PassSurface);
-                using DensityProbeResult plain = DensityProbe.Run(_graph, off, origin, DensityChunk.PassSurface);
+            foreach ((DensityProbeResult on, DensityProbeResult plain) in Probes.Pairs(_graph, _worldGen, off, TestChunks(), DensityChunk.PassSurface)){
+                int2 origin = on.Origin;
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int floor = ExposedFloor(on, x, z);
@@ -101,27 +101,26 @@ namespace Engine.Tests.EditMode{
                         int i = Index(x, y, z);
                         byte s = on.Solid[i];
                         ushort got = on.Voxels[i], before = plain.Voxels[i];
-                        string where = $"({origin.x + x}, {y}, {origin.y + z})";
                         if (s >= 2){
                             carved++;
                             // The exposed floor's cover (a snow layer) lies in the carved air on it.
                             if (y == floor + 1 && s == 2) continue;
                             ushort expected = s == 3 ? lava : s == 4 ? waterId : (ushort)0;
-                            if (got != expected) failures.Add($"{where}: carved class {s} is {_ids.Name(got)}, not {_ids.Name(expected)}");
+                            if (got != expected) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): carved class {s} is {_ids.Name(got)}, not {_ids.Name(expected)}");
                             continue;
                         }
 
                         if (y == floor) continue;
                         // The open voxel over a carved top: the cover of the uncut top is gone with it.
                         if (s == 0 && y > 0 && on.Solid[i - 1] >= 2){
-                            if (y >= water && got != 0) failures.Add($"{where}: {_ids.Name(got)} over a carved top");
+                            if (y >= water && got != 0) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(got)} over a carved top");
                             continue;
                         }
 
                         // The open voxel over the exposed floor may take the floor's cover.
                         if (s == 0 && y == floor + 1) continue;
                         if (got != before){
-                            failures.Add($"{where}: {_ids.Name(got)}, the caves-off fill gives {_ids.Name(before)} (class {s})");
+                            failures.Add($"({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(got)}, the caves-off fill gives {_ids.Name(before)} (class {s})");
                             continue;
                         }
 
