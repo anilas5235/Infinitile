@@ -96,6 +96,7 @@ namespace Engine.Scripts.Data{
         internal const ulong Unknown = (1UL << (ReachShift + Sides)) - 1;
 
         private const int Columns = PartitionWidth * PartitionDepth;
+        private const int Block = 512; // runs looked at in one go
 
         /// <summary>The links of every partition of a chunk, bottom first, into <paramref name="links" />.</summary>
         internal static void OfChunk(in UnsafeIntervalList<ushort> voxels, in VoxelViewTable table, UnsafeList<ulong> links){
@@ -132,19 +133,29 @@ namespace Engine.Scripts.Data{
             UnsafeIntervalList<ushort>.Node* runs = nodes.Ptr;
             byte* flagsOf = table.Ptr;
             int known = table.Length;
-            for (int n = 0; n < nodes.Length; n++){
-                UnsafeIntervalList<ushort>.Node node = runs[n];
-                byte flags = node.Value < known ? flagsOf[node.Value] : (byte)0;
-                if (flags == VoxelViewTable.Blocks) continue;
-                // a run may go on over the top of its column
-                for (int at = n == 0 ? 0 : runs[n - 1].Count; at < node.Count;){
-                    int column = at / ChunkHeight, y = at - column * ChunkHeight;
-                    int end = math.min(ChunkHeight, y + node.Count - at);
-                    at += end - y;
-                    int low = math.max(y, from), high = math.min(end, to);
-                    if (low >= high) continue;
-                    if ((flags & VoxelViewTable.Blocks) == 0) Pass(open, column, low - from, high - from);
-                    if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(reach, column, low - from, high - from, flags);
+            // Four of five runs are rock: the others are picked out first without a branch, which would be guessed wrong too often
+            int* passing = stackalloc int[Block];
+            for (int block = 0; block < nodes.Length; block += Block){
+                int picked = 0, last = math.min(block + Block, nodes.Length);
+                for (int n = block; n < last; n++){
+                    int id = runs[n].Value;
+                    passing[picked] = n;
+                    picked += math.select(0, flagsOf[math.min(id, known - 1)], id < known) == VoxelViewTable.Blocks ? 0 : 1;
+                }
+
+                for (int i = 0; i < picked; i++){
+                    UnsafeIntervalList<ushort>.Node* run = runs + passing[i];
+                    int at = passing[i] == 0 ? 0 : run[-1].Count, flags = run->Value < known ? flagsOf[run->Value] : 0;
+                    // a run may go on over the top of its column
+                    while (at < run->Count){
+                        int column = at / ChunkHeight, y = at - column * ChunkHeight;
+                        int end = math.min(ChunkHeight, y + run->Count - at);
+                        at += end - y;
+                        int low = math.max(y, from), high = math.min(end, to);
+                        if (low >= high) continue;
+                        if ((flags & VoxelViewTable.Blocks) == 0) Pass(open, column, low - from, high - from);
+                        if ((flags & ~VoxelViewTable.Blocks) != 0) Reach(reach, column, low - from, high - from, flags);
+                    }
                 }
             }
 
@@ -156,13 +167,16 @@ namespace Engine.Scripts.Data{
         }
 
         private static void Pass(uint* open, int column, int low, int high){
-            for (int y = low; y < high;){
-                int p = y / PartitionHeight, bottom = y - p * PartitionHeight;
-                int height = math.min(PartitionHeight - bottom, high - y);
-                uint run = height == PartitionHeight ? uint.MaxValue : ((1u << height) - 1) << bottom;
-                open[p * Columns + column] |= run;
-                y += height;
+            int p = low / PartitionHeight, top = (high - 1) / PartitionHeight;
+            uint first = uint.MaxValue << (low % PartitionHeight), last = uint.MaxValue >> (PartitionHeight - 1 - (high - 1) % PartitionHeight);
+            if (p == top){
+                open[p * Columns + column] |= first & last;
+                return;
             }
+
+            open[p * Columns + column] |= first;
+            for (p++; p < top; p++) open[p * Columns + column] = uint.MaxValue;
+            open[top * Columns + column] |= last;
         }
 
         private static void Reach(ulong* reach, int column, int low, int high, int flags){
