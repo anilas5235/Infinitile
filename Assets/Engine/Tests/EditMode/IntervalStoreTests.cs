@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     Page bookkeeping of the shared interval store (<see cref="IntervalPages" />) and the decompress
     ///     kernel reading lists through the page table (<see cref="ChunkIntervalStore" />, BuildPrepBox).
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class IntervalStoreTests{
         private const int PageSize = IntervalPages.PageSize;
 

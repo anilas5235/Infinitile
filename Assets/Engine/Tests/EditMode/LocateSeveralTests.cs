@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     at least <see cref="BiomeLocator.PlaceSeparation" /> apart (less the lattice refinement), the first is the one
     ///     the single search finds, and the peaks come highest first.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class LocateSeveralTests{
         /// <summary>How far the lattice refinement may move a place from its 16-block grid point (a step each way).</summary>
         private const float Refine = BiomeLocator.Step * 1.5f;

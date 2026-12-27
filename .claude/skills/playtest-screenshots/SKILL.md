@@ -6,7 +6,7 @@ description: Load before you take in-game screenshots in this project, run a wor
 # In-game shots
 
 You need your own Editor and an Editor slot (`editor-queue-timing`), and the `unity-cli` rules apply. Take shots
-**after** the test tiers (`unity-tests`), because a Play session before a test run has led to crashes. UI and
+**after** the tests (`unity-tests`), because a Play session before a test run has led to crashes. UI and
 in-game behaviour are the owner's to judge. List what they should look at, and never claim that something works
 in the game.
 

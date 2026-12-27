@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     border, its depth limits, the store and its lookup, the form weights of the shipped graph against the placement's
     ///     and the search for a cave of a biome. Seed 1337, shipped settings.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class CaveBiomeTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

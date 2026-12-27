@@ -12,6 +12,7 @@ namespace Engine.Tests.EditMode{
     ///     ChunkJob.WriteToChunkData packing order round-trips through ChunkVoxelData.GetVoxel, and ChunkLightData
     ///     (chunk-wide 16-bit light) round trips.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class ChunkDataTests{
         private bool _hasVoxelData;
         private ChunkVoxelData _voxelData;

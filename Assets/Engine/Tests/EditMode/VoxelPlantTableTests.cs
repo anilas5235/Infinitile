@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     reported and leaves its voxels plain blocks.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class VoxelPlantTableTests{
         private readonly List<VoxelPlant> _plants = new();
         private RegistryTestFixtures _fixtures;

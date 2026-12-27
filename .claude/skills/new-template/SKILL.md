@@ -15,7 +15,7 @@ Details (every JSON field, the biome rule YAML, the orientation suffixes, a PR b
 Tool skills cover the rest; this skill doesn't repeat them:
 - `new-voxel`: a voxel that a template needs and that does not exist yet.
 - `unity-cli`: Editor commands and eval.
-- `unity-tests`: test runs and tiers.
+- `unity-tests`: which tests, and running them.
 - `playtest-screenshots`: Play mode, the camera, `locate`/`goto`, captures, finding biome spots.
 - `editor-queue-timing`: Editor slots, the owner's go and ABBA for timing.
 - `pr-workflow`: commits, files never to commit, updating and reporting a PR.
@@ -243,9 +243,8 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
 
 ## 8. Tests
 
-Run them with `unity-tests`, on the merged head (origin/master merged in). T2 and S1c ran the **PR tier** (plain
-EditMode + PlayMode) because they touch biome and settings assets. There is no owner rule for a PR that only adds
-template JSON; run the PR tier unless the owner or coordinator says otherwise.
+Run what `python Docs/Tools/select_tests.py` names (`unity-tests`), on the merged head (origin/master merged in). Template
+JSON and biome assets count as world generation: all plain EditMode tests, the slow flora tests, PlayMode.
 
 | Test | Guards | Breaks when |
 |---|---|---|

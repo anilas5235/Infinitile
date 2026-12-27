@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     into columns and ash), everything is carried, the passages stay open, and what is decided by position is the same
     ///     whichever chunk computes it. Seed 1337, shipped settings.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class CaveDecorTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

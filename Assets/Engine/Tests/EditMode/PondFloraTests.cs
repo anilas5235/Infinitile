@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     its plants on, so a plant's ground may turn into a pond. Each chunk is made three times: as shipped, without the
     ///     flora, and without the flora and the ponds, so the water at a plant's foot is known and whose it is.
     /// </summary>
+    [Category(TestAreas.Flora)]
     public class PondFloraTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;

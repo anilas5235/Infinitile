@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     sizes buffers and dispatches with <see cref="VoxelRenderConstants" />. A value changed on one side only
     ///     builds and runs, but drops points or reads the wrong voxels.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class GpuConstantsTests{
         private const string IncludePath = "Assets/Engine/Shaders/Urp/VoxelGpuConstants.hlsl";
 

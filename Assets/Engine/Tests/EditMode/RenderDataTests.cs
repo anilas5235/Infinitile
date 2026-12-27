@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     GPU struct sizes, PageAllocator, RenderBufferManager spill-over, read-back clamp
     ///     and AllocInfo.ToIndexAndCount.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class RenderDataTests{
         private PageAllocator _pages;
         private RenderBufferManager _bufferManager;

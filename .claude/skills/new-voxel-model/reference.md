@@ -121,7 +121,7 @@ What shipped models print, so that you can tell news from old news:
 Seen in one session, for a change to `VoxelModel.cs`: a small console program with `VoxelModel.cs`, `QuadDef.cs`,
 `QuadDrawCondition.cs`, `JsonReader.cs` and `Unity.Mathematics.dll`, built once from master and once from the branch, prints
 the quads of every model; the two outputs must be equal bit for bit. It takes seconds and finds mistakes long before an
-Editor slot is free. It does not replace the PR tier.
+Editor slot is free. It does not replace the test run.
 
 ## Look at a model in the game
 

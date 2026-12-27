@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     generator's included; compiling each as a function pointer surfaces it as a test failure. Kept from the v1
     ///     tests that were deleted (WorldSamplerTests, BlendingTests); delete with the v1 code.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class V1BurstEntryPointTests{
         private delegate void SampleColumnFn(int x, int z, in WorldGenConfig cfg, out ColumnSample sample);
 

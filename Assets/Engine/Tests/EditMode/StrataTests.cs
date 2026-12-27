@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     a surface-top voxel, stays out of the deep slate (the basement rule aside) and keeps the rock skin on gentle bare
     ///     rock; the ores stay within ±10 % of the world without strata; the validator refuses surface-top hosts (AD-86).
     /// </summary>
+    [Category(TestAreas.Geology)]
     public unsafe class StrataTests{
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;
 

@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     same result whichever chunk computes a voxel, only rock hosts change, new water is closed, and the pool kinds per
     ///     biome. Seed 1337, shipped settings; the chunks rich in a cave biome of <see cref="CaveBiomeTests" />.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class CaveDressTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

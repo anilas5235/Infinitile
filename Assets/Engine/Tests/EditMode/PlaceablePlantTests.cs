@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     written out by hand in <see cref="Rows" />; a new plant without a row fails.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class PlaceablePlantTests : PlantEditFixture{
         private const VoxelHolder AnyBlock = Soil | Sand | Rock | Wood | Built, Seabed = Soil | Sand | Rock;
         private static readonly int3[] Floor = { new(0, 1, 0) }, Ceiling = { new(0, -1, 0) }, FloorAndCeiling = { new(0, 1, 0), new(0, -1, 0) };

@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The day/night curve of the DayNightCycle.</summary>
+    [Category(TestAreas.Engine)]
     public class DayNightCycleTests{
         [TestCase(0f, -1f)]
         [TestCase(6f, 0f)]

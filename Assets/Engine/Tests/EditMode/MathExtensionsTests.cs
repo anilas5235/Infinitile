@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>BurstMathExtensions, MathExtension, VectorExtension.</summary>
+    [Category(TestAreas.Engine)]
     public class MathExtensionsTests{
         [Test]
         public void Flatten_Int3_IsBijectionOntoSize(){

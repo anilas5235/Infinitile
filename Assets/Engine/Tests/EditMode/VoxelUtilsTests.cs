@@ -7,6 +7,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.EditMode{
     /// <summary>VoxelUtils and VoxelConstants coordinate helpers, including negative positions.</summary>
+    [Category(TestAreas.Engine)]
     public class VoxelUtilsTests{
         private static readonly int[] EdgeValues ={ -33, -32, -1, 0, 31, 32 };
         private static readonly int[] HeightValues ={ 0, 31, 32, 255 };

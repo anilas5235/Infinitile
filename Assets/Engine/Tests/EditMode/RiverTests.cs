@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     none above, the river's centre line in the plain lowland is wet,
     ///     the beds take gravel, sand, clay or mud (DEC-195) and the gentle banks the shore sand.
     /// </summary>
+    [Category(TestAreas.Water)]
     public class RiverTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;

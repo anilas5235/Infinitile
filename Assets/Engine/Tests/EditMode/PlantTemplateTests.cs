@@ -10,6 +10,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The template plants (§11.5): the file format, the validator, the flattening and the Burst shape.</summary>
+    [Category(TestAreas.Flora)]
     public class PlantTemplateTests{
         /// <summary>A small oak: a trunk 5 high, a crown of 5 × 5, a lying branch along x, a trunk band of layers 1–2.</summary>
         internal const string OakJson = @"{

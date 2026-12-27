@@ -24,6 +24,7 @@ namespace Engine.Tests.EditMode{
     ///     SurfaceCoverTests and UnderwaterTopBlockTests: beach band, shallow sand, underwater top, steep and alpine rock,
     ///     meadow below the tree line, the under layers, snow over all).
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class SurfaceRuleTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;
