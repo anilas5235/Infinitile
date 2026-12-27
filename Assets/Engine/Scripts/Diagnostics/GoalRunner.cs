@@ -678,7 +678,11 @@ namespace Engine.Scripts.Diagnostics{
                 : Path.Combine(ExecutableFolder, ResultFolder);
             try{
                 _trace.Write(Path.Combine(folder, name));
-                run.TraceFile = string.Format(Inv, "{0} ({1} frames, {2} more did not fit)", name, _trace.Frames, _trace.Lost);
+                (string timings, bool bad) = FrameTrace.DescribeTimings(_trace.TakesTimings, _trace.Frames, _trace.TimedRows.cpu,
+                    _trace.TimedRows.gpu);
+                run.TraceFile = string.Format(Inv, "{0} ({1} frames, {2} more did not fit); {3}", name, _trace.Frames, _trace.Lost,
+                    timings);
+                if (bad) Debug.LogWarning("[GoalRun] " + name + ": " + timings);
             }
             catch (Exception e){
                 run.TraceFile = "not written: " + e.Message;

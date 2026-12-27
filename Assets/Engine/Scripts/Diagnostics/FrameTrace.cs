@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
@@ -90,6 +91,15 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>Frames after the capacity was used up.</summary>
         internal int Lost{ get; private set; }
+
+        /// <summary>True when Unity takes frame timings here: a player needs to be built with them.</summary>
+        internal bool TakesTimings => _frameTiming;
+
+        /// <summary>Frame timings Unity handed out since <see cref="Begin" />.</summary>
+        internal int TimingsTaken => _timingCount;
+
+        /// <summary>Rows with a CPU and with a GPU time in the file <see cref="Write" /> wrote last.</summary>
+        internal (int cpu, int gpu) TimedRows{ get; private set; }
 
         /// <summary>True between <see cref="Begin" /> and <see cref="End" />.</summary>
         internal bool Active => _active;
@@ -241,6 +251,7 @@ namespace Engine.Scripts.Diagnostics{
                 line.Append(',').Append(StageClock.Names[m]).Append(" ms,").Append(StageClock.Names[m]).Append(" n");
             file.WriteLine(line);
 
+            int cpuRows = 0, gpuRows = 0;
             for (int i = 0; i < _rowCount; i++){
                 Row row = _rows[i], before = i > 0 ? _rows[i - 1] : row;
                 line.Clear();
@@ -259,6 +270,8 @@ namespace Engine.Scripts.Diagnostics{
                 Cell(line, row.MeshQueue);
                 Cell(line, row.BakeQueue);
                 Timing timing = timingOf[i] >= 0 ? _timings[timingOf[i]] : default;
+                if (timing.Cpu > 0f) cpuRows++;
+                if (timing.Gpu > 0f) gpuRows++;
                 Cell(line, timing.Cpu);
                 Cell(line, timing.Main);
                 Cell(line, timing.MainWait);
@@ -273,15 +286,59 @@ namespace Engine.Scripts.Diagnostics{
 
                 file.WriteLine(line);
             }
+
+            TimedRows = (cpuRows, gpuRows);
+        }
+
+        /// <summary>
+        ///     What to say about the frame timings of a trace: how many rows have them, and a warning when fewer than
+        ///     half do although Unity takes them. Some frames always miss one, but never most of them.
+        /// </summary>
+        internal static (string text, bool bad) DescribeTimings(bool taken, int rows, int cpu, int gpu){
+            if (!taken) return ("no CPU and GPU times, the player was built without frame timing stats", false);
+            string text = string.Format(Inv, "CPU time in {0} and GPU time in {1} of {2} rows", cpu, gpu, rows);
+            bool bad = rows > 0 && (cpu < 0.5f * rows || gpu < 0.5f * rows);
+            return (bad ? "WARNING: only " + text + "; do not judge the waits from this trace" : text, bad);
         }
 
         /// <summary>Per row the index of its frame timing, or -1.</summary>
         private int[] MatchTimings(){
-            double toTicks = _frameTiming ? Stopwatch.Frequency / (double)FrameTimingManager.GetCpuTimerFrequency() : 1.0;
-            long[] rows = new long[_rowCount], timings = new long[_timingCount];
-            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start;
+            ulong frequency = _frameTiming ? FrameTimingManager.GetCpuTimerFrequency() : 0;
+            // without a frequency the stamps cannot be placed; no timing is better than one in the wrong row
+            long[] rows = new long[_rowCount], timings = new long[frequency > 0 ? _timingCount : 0];
+            double toTicks = frequency > 0 ? Stopwatch.Frequency / (double)frequency : 0.0;
+            long ahead = SystemClockAhead();
+            for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start + ahead;
             for (int t = 0; t < timings.Length; t++) timings[t] = (long)(_timings[t].Start * toTicks);
             return MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+        }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        [DllImport("kernel32.dll")]
+        private static extern bool QueryPerformanceCounter(out long count);
+#endif
+
+        /// <summary>
+        ///     How many ticks the system's clock, with which Unity stamps a frame, is ahead of <see cref="Stopwatch" />.
+        ///     On Windows Mono's Stopwatch runs as fast but starts at 0 with the program; the system's clock starts with
+        ///     the machine. Elsewhere both are taken as the same clock.
+        /// </summary>
+        internal static long SystemClockAhead(){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            long ahead = 0, shortest = long.MaxValue;
+            for (int i = 0; i < 16; i++){ // the closest pair of reads: the thread may lose its core between two
+                long before = Stopwatch.GetTimestamp();
+                if (!QueryPerformanceCounter(out long system)) return 0;
+                long after = Stopwatch.GetTimestamp();
+                if (after - before >= shortest) continue;
+                shortest = after - before;
+                ahead = system - before - shortest / 2;
+            }
+
+            return ahead;
+#else
+            return 0;
+#endif
         }
 
         /// <summary>

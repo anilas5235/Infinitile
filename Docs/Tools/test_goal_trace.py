@@ -101,9 +101,28 @@ class GoalTraceTest(unittest.TestCase):
         self.assertIn("GPU time over 80 % of the frame in 0 of 20 slow frames with a GPU time", text)
         self.assertIn("gpu     ?", text)
 
+    def test_most_timings_missing_is_a_warning(self):
+        rows = frames("flight 20", 1000, {})
+        self.assertRegex(run(rows), r"\nframe timings: CPU in 666, GPU in 666 of 1000 frames; cpu_ms is 0.000 ms from ms")
+        for row in rows[100:]:
+            row[HEAD.index("gpu_ms")] = ""
+        self.assertIn("WARNING: only frame timings: CPU in 666, GPU in 66 of 1000", run(rows))
+
+    def test_timings_in_the_wrong_rows_are_a_warning(self):
+        slow = {i: 5 + (i * 7 % 11) for i in range(1000)}
+        rows = frames("flight 20", 1000, slow)
+        for i, row in enumerate(rows):
+            row[HEAD.index("cpu_ms")] = slow[max(i - 1, 0)]
+            row[HEAD.index("gpu_ms")] = 4
+        self.assertIn("0.000 from the row -1: the timings sit in the wrong rows", run(rows))
+        for i, row in enumerate(rows):
+            row[HEAD.index("cpu_ms")] = slow[i] - 0.1
+        self.assertNotIn("WARNING", run(rows))
+
     def test_a_build_without_timings(self):
         text = run(frames("flight 20", 1000, {i: 20.0 for i in range(100, 130)}, timed=False))
         self.assertNotIn("GPU time over", text)
+        self.assertIn("WARNING: only frame timings: CPU in 0, GPU in 0 of 1000", text)
         self.assertNotIn("| cpu_ms", text)
 
 

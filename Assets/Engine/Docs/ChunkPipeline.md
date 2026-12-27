@@ -238,8 +238,11 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   each costs one test of a static field. The rows go into arrays made before the run, and the file is written after the
   draw distance's last frame. A row runs from the start of the loop's Initialization phase to the next one, so a frame's
   time and its work stand in the same row. GPU and render thread times need a build with `-goalrunFrameTiming`; Unity
-  hands them out some frames late, and they are matched to their row by their start. `python Docs/Tools/goal_trace.py
-  <file>` compares the slow frames with the normal ones.
+  hands them out some frames late, and they are matched to their row by their start. Unity stamps the start with the
+  system's clock, while Mono's `Stopwatch` starts at 0 with the program, so the difference of the two clocks is measured and
+  added (`SystemClockAhead`). The result says how many rows have a CPU and a GPU time and warns below half.
+  `python Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
+  missing or fit another row better.
 
 #### Goal run on another machine
 

@@ -111,6 +111,27 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.IsEmpty(FrameTrace.MatchTimings(Array.Empty<long>(), timings, 50));
         }
 
+        /// <summary>The times Unity stamps on a frame come from the system's clock, the rows' from Stopwatch.</summary>
+        [Test]
+        public void TheSystemClock_IsAheadByTheSameTicks(){
+            long first = FrameTrace.SystemClockAhead();
+            System.Threading.Thread.Sleep(50);
+            long second = FrameTrace.SystemClockAhead();
+            Assert.That(second, Is.EqualTo(first).Within(System.Diagnostics.Stopwatch.Frequency / 10000), "within 0.1 ms");
+        }
+
+        [Test]
+        public void TooFewTimings_AreComplainedAbout(){
+            Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 0, 0).bad);
+            Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 990, 10).bad);
+            StringAssert.StartsWith("WARNING", FrameTrace.DescribeTimings(true, 1000, 0, 0).text);
+            Assert.IsFalse(FrameTrace.DescribeTimings(true, 1000, 990, 870).bad);
+            StringAssert.Contains("990", FrameTrace.DescribeTimings(true, 1000, 990, 870).text);
+            Assert.IsFalse(FrameTrace.DescribeTimings(true, 0, 0, 0).bad);
+            Assert.IsFalse(FrameTrace.DescribeTimings(false, 1000, 0, 0).bad, "a build without frame timing stats");
+            StringAssert.Contains("without frame timing stats", FrameTrace.DescribeTimings(false, 1000, 0, 0).text);
+        }
+
         /// <summary>The render probe ends and says why when one of its coroutines throws, also a nested one.</summary>
         [Test]
         public void AnExceptionInAGuardedRun_IsHandedOn(){
