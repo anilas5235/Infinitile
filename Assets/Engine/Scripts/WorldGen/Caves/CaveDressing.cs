@@ -188,6 +188,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             private int _firstX, _firstZ, _countZ, _countY;
             private uint _seed, _salt;
             private float* _corners;
+            // Smooth of the first offsets in a lattice cell, sideways and up; a larger cell computes the rest.
+            private float* _smooth, _smoothY;
+            private const int Weights = 64;
 
             /// <summary>For the chunk at <paramref name="origin" /> and heights 0 … H − 1.</summary>
             public static Lattice Of(int cell, int cellY, uint seed, uint salt, int2 origin){
@@ -198,8 +201,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                 n._countZ = DensityPasses.FloorDiv(origin.y + N - 1, cell) - n._firstZ + 2;
                 n._countY = (H - 1) / cellY + 2;
                 long bytes = (long)countX * n._countZ * n._countY * sizeof(float);
-                n._corners = (float*)UnsafeUtility.Malloc(bytes, 16, Allocator.Temp);
+                n._corners = (float*)UnsafeUtility.Malloc(bytes + 2 * Weights * sizeof(float), 16, Allocator.Temp);
                 UnsafeUtility.MemSet(n._corners, 0xFF, bytes); // NaN: not hashed yet
+                n._smooth = n._corners + (long)countX * n._countZ * n._countY;
+                n._smoothY = n._smooth + Weights;
+                for (int i = 0; i < math.min(cell, Weights); i++) n._smooth[i] = Smooth(i, cell);
+                for (int i = 0; i < math.min(cellY, Weights); i++) n._smoothY[i] = Smooth(i, cellY);
                 return n;
             }
 
@@ -214,9 +221,19 @@ namespace Engine.Scripts.WorldGen.Caves{
                 return *at;
             }
 
-            /// <summary>How far block <paramref name="offset" /> of a lattice cell lies between its corners, smoothstep.</summary>
+            /// <summary>How far block <paramref name="offset" /> of a lattice cell lies between its corners sideways, smoothstep.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static float Smooth(int offset, int size){
+            public readonly float Along(int offset){
+                return offset < Weights ? _smooth[offset] : Smooth(offset, Cell);
+            }
+
+            /// <summary>The same upwards.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly float Up(int offset){
+                return offset < Weights ? _smoothY[offset] : Smooth(offset, CellY);
+            }
+
+            private static float Smooth(int offset, int size){
                 float t = (offset + .5f) / size;
                 return t * t * (3f - 2f * t);
             }
@@ -246,8 +263,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (!_placed){
                     _kx = DensityPasses.FloorDiv(_x, Lattice.Cell);
                     _kz = DensityPasses.FloorDiv(_z, Lattice.Cell);
-                    _tx = Lattice.Smooth(_x - _kx * Lattice.Cell, Lattice.Cell);
-                    _tz = Lattice.Smooth(_z - _kz * Lattice.Cell, Lattice.Cell);
+                    _tx = Lattice.Along(_x - _kx * Lattice.Cell);
+                    _tz = Lattice.Along(_z - _kz * Lattice.Cell);
                     _placed = true;
                 }
 
@@ -263,7 +280,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public float At(int y){
                 if (y < _start || y >= _end) Load(y);
-                float ty = Lattice.Smooth(y - _start, Lattice.CellY);
+                float ty = Lattice.Up(y - _start);
                 return math.lerp(math.lerp(_x00, _x10, ty), math.lerp(_x01, _x11, ty), _tz);
             }
         }
@@ -477,11 +494,11 @@ namespace Engine.Scripts.WorldGen.Caves{
             float* tx = stackalloc float[4], ty = stackalloc float[CaveBiomes.Cell];
             for (int xa = 0; xa < 4;){
                 int kx = DensityPasses.FloorDiv(wx + xa, n.Cell), xb = math.min(4, (kx + 1) * n.Cell - wx);
-                for (int x = xa; x < xb; x++) tx[x] = Lattice.Smooth(wx + x - kx * n.Cell, n.Cell);
+                for (int x = xa; x < xb; x++) tx[x] = n.Along(wx + x - kx * n.Cell);
                 for (int za = 0; za < 4;){
                     int kz = DensityPasses.FloorDiv(wz + za, n.Cell), zb = math.min(4, (kz + 1) * n.Cell - wz);
                     float4 tz = default;
-                    for (int z = za; z < zb; z++) tz[z] = Lattice.Smooth(wz + z - kz * n.Cell, n.Cell);
+                    for (int z = za; z < zb; z++) tz[z] = n.Along(wz + z - kz * n.Cell);
                     uint line = (1u << zb) - (1u << za), box = 0;
                     for (int x = xa; x < xb; x++) box |= line << (x * 4);
                     float4 px = new(tx[xa], tx[xb - 1], tx[xa], tx[xb - 1]), pz = new(tz[za], tz[za], tz[zb - 1], tz[zb - 1]);
@@ -489,7 +506,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         int k = y / n.CellY, to = math.min(end, (k + 1) * n.CellY);
                         float c000 = n.Corner(kx, k, kz), c100 = n.Corner(kx + 1, k, kz), c010 = n.Corner(kx, k + 1, kz), c110 = n.Corner(kx + 1, k + 1, kz);
                         float c001 = n.Corner(kx, k, kz + 1), c101 = n.Corner(kx + 1, k, kz + 1), c011 = n.Corner(kx, k + 1, kz + 1), c111 = n.Corner(kx + 1, k + 1, kz + 1);
-                        for (int l = y; l < to; l++) ty[l - y] = Lattice.Smooth(l - k * n.CellY, n.CellY);
+                        for (int l = y; l < to; l++) ty[l - y] = n.Up(l - k * n.CellY);
                         float4 low = math.lerp(c000 + px * (c100 - c000), c001 + px * (c101 - c001), pz), high = math.lerp(c010 + px * (c110 - c010), c011 + px * (c111 - c011), pz);
                         float4 bottom = math.lerp(low, high, ty[0]), over = math.lerp(low, high, ty[to - y - 1]);
                         if (math.cmax(math.max(bottom, over)) + Rounding <= threshold){
