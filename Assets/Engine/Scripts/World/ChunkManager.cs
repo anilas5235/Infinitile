@@ -47,6 +47,7 @@ namespace Engine.Scripts.World{
         internal Action OnLightInvalidated;
 
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
+        private int _version; // grows with every write to any chunk (ChunkViewLinks)
 
         /// <summary>
         ///     Creates a new manager with capacities from <paramref name="settings" />.
@@ -164,6 +165,7 @@ namespace Engine.Scripts.World{
             else chunk = new Chunk(position);
 
             chunk.VoxelData = data;
+            chunk.ViewLinks.Load(++_version, data.Links.IsCreated, data.OccupiedPartitions);
             _chunks.Add(position, chunk);
             _unloadingQueue.Enqueue(position);
             return true;
@@ -195,11 +197,16 @@ namespace Engine.Scripts.World{
                 _reMeshPartitions.Remove(partitionPos);
             }
 
-            // A lit neighbour's light may hold edits of this chunk that a reload regenerates away.
+            // A lit neighbour's light may hold edits of this chunk that a reload regenerates away, and so may its faces.
+            _version++;
             for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
-                if (x != 0 || z != 0)
-                    InvalidateLight(position + new int2(x, z));
+            for (int z = -1; z <= 1; z++){
+                if (x == 0 && z == 0) continue;
+                int2 neighbour = position + new int2(x, z);
+                InvalidateLight(neighbour);
+                if ((x == 0 || z == 0) && _chunks.TryGetValue(neighbour, out Chunk next))
+                    for (int y = 0; y < PartitionsPerChunk; y++) next.ViewLinks.WriteNextTo(y, _version);
+            }
 
             OnChunkUnloaded?.Invoke(position);
             return true;
@@ -313,6 +320,8 @@ namespace Engine.Scripts.World{
         private void ReMeshPartitions(int3 blockPosition){
             int3 pCoords = GetPartitionCoords(blockPosition);
             _reMeshPartitions.Add(pCoords);
+            _version++;
+            if (_chunks.TryGetValue(pCoords.xz, out Chunk chunk)) chunk.ViewLinks.Write(pCoords.y, _version);
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
@@ -349,7 +358,58 @@ namespace Engine.Scripts.World{
         ///     none of its faces, because it has none.
         /// </summary>
         private void ReMeshNeighbour(int3 partition){
-            if (PartitionHasVoxels(partition)) _reMeshPartitions.Add(partition);
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
+            _reMeshPartitions.Add(partition);
+            chunk.ViewLinks.WriteNextTo(partition.y, _version);
+        }
+
+        /// <summary>The renderer has the chunk's voxels as they are now.</summary>
+        internal void VoxelsUploaded(int2 chunkPos){
+            if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) chunk.ViewLinks.Upload();
+        }
+
+        /// <summary>
+        ///     The version a build of a partition of the chunk sees that starts now: every write so far, or −1 while a write to
+        ///     the chunk or its neighbours has not reached the renderer (a big fill uploads at its end).
+        /// </summary>
+        internal int BuildVersion(int2 chunkPos){
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                if (!_chunks.TryGetValue(chunkPos + new int2(x, z), out Chunk chunk) || chunk.ViewLinks.Uploaded < chunk.ViewLinks.Written)
+                    return -1;
+            return _version;
+        }
+
+        /// <summary>
+        ///     The mesh of a partition was replaced by one from <see cref="BuildVersion" /> <paramref name="version" />. After
+        ///     an edit this is the moment its new links may count, so they are made here, from the same voxels.
+        /// </summary>
+        internal void PartitionDrawn(int3 partition, int version, in VoxelViewTable table){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Draw(partition.y, version)) return;
+            uint stale = chunk.ViewLinks.Stale();
+            UnsafeList<ulong> links = chunk.VoxelData.Links; // the same memory
+            PartitionLinks.OfPartitions(chunk.VoxelData.Data, table, stale, ref links);
+            for (; stale != 0; stale &= stale - 1) chunk.ViewLinks.Link(math.tzcnt(stale));
+        }
+
+        /// <summary>The mesh of a partition was released.</summary>
+        internal void PartitionReleased(int3 partition){
+            if (_chunks.TryGetValue(partition.xz, out Chunk chunk)) chunk.ViewLinks.Release(partition.y);
+        }
+
+        /// <summary>
+        ///     The joined sides of a partition as a view may use them now (<see cref="PartitionLinks" />); everything is open
+        ///     where they are not known, or where the drawn mesh of the partition or of one beside it is older.
+        /// </summary>
+        internal ulong ViewLinksOf(int3 partition){
+            int y = partition.y;
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.ViewLinks.Count(y)) return PartitionLinks.Unknown;
+            int changed = chunk.ViewLinks.Changed(y);
+            bool settled = (y == 0 || chunk.ViewLinks.Settled(y - 1, changed)) && (y == PartitionsPerChunk - 1 || chunk.ViewLinks.Settled(y + 1, changed)) &&
+                           SettledAt(new int2(1, 0)) && SettledAt(new int2(-1, 0)) && SettledAt(new int2(0, 1)) && SettledAt(new int2(0, -1));
+            return settled ? chunk.VoxelData.Links[y] : PartitionLinks.Unknown;
+
+            bool SettledAt(int2 side) => _chunks.TryGetValue(partition.xz + side, out Chunk next) && next.ViewLinks.Settled(y, changed);
         }
 
         #region API
@@ -393,6 +453,7 @@ namespace Engine.Scripts.World{
                 ReMeshPartitions(position);
                 OnChunkChange?.Invoke(chunk);
             }
+            else if (result) OpenLinks(chunk, blockPos, 1);
 
             return result;
         }
@@ -512,10 +573,34 @@ namespace Engine.Scripts.World{
                     done += run;
                 }
 
-                if (any) chunk.VoxelData.SetColumn(local, height, id);
+                if (!any) continue;
+                chunk.VoxelData.SetColumn(local, height, id);
+                OpenLinks(chunk, local, height);
             }
 
             return set;
+        }
+
+        /// <summary>
+        ///     A column run of the chunk was written: its partitions and the ones it touches are open for the view until
+        ///     they are drawn again (<see cref="ChunkViewLinks" />).
+        /// </summary>
+        private void OpenLinks(Chunk chunk, int3 local, int height){
+            _version++;
+            int low = local.y / PartitionHeight, high = (local.y + height - 1) / PartitionHeight;
+            for (int y = low; y <= high; y++) chunk.ViewLinks.Write(y, _version);
+            if (low > 0 && local.y % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(low - 1, _version);
+            if (high < PartitionsPerChunk - 1 && (local.y + height) % PartitionHeight == 0) chunk.ViewLinks.WriteNextTo(high + 1, _version);
+            if (local.x == 0) OpenBeside(new int2(-1, 0));
+            if (local.x == ChunkWidth - 1) OpenBeside(new int2(1, 0));
+            if (local.z == 0) OpenBeside(new int2(0, -1));
+            if (local.z == ChunkDepth - 1) OpenBeside(new int2(0, 1));
+            return;
+
+            void OpenBeside(int2 side){
+                if (!_chunks.TryGetValue(chunk.Position + side, out Chunk next)) return;
+                for (int y = low; y <= high; y++) next.ViewLinks.WriteNextTo(y, _version);
+            }
         }
 
         /// <summary>
@@ -527,6 +612,7 @@ namespace Engine.Scripts.World{
             int3 low = GetPartitionCoords(min - 1), high = GetPartitionCoords(max + 1);
             low.y = math.max(low.y, 0);
             high.y = math.min(high.y, PartitionsPerChunk - 1);
+            _version++;
             for (int x = low.x; x <= high.x; x++)
             for (int z = low.z; z <= high.z; z++)
             for (int y = low.y; y <= high.y; y++)

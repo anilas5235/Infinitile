@@ -54,6 +54,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 data.SetCaveBiomes(biomes.GetSubArray(2 * DensityLayout.Columns, CaveBiomes.Cells));
             }
 
+            data.CreateLinks(Config.View);
             Results.TryAdd(position, data);
             voxels.Dispose();
             biomes.Dispose();
