@@ -243,7 +243,7 @@ class PerfReport(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pr.main(["collect", write_run(os.path.join(self.tmp.name, "a")), "--out", runs]), 0)
             self.assertEqual(pr.main(["collect", os.path.join(self.tmp.name, "a"), "--out", runs]), 0, "the same passes again")
-            path = out.getvalue().strip()
+            path = out.getvalue().splitlines()[0]
             older = pr.read(path)
             older["date"], older["commit"] = "2026-12-28T01:00:00", "b" * 40
             with open(os.path.join(runs, "2026-12-28-bbbbbbbb.json"), "w", encoding="utf-8") as f:
