@@ -11,6 +11,7 @@ namespace Engine.Tests.EditMode{
     ///     ending the walk at the terrain change a picture. Renders the shipped pass with a magenta quad in the
     ///     transparent queue straight ahead and reads the middle pixel.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class CloudDepthTests{
         private const int Size = 32;
 

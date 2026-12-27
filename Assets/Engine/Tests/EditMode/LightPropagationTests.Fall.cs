@@ -51,8 +51,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Random edits in a lake under trees with fall rates on equal a full recomputation.</summary>
-        [Category(TestTiers.Slow)]
-        [Explicit(TestTiers.SlowReason)]
+        [SlowTest]
         [Test]
         public void FallRateEdits_Incremental_EqualsFullRecompute(){
             using LightTestWorld world = new(2, p => {

@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     The performance suite covers the shipped world. New content (a biome, a feature row, a template set, a cave kind)
     ///     has to be named in <see cref="PerfSamples" />, and what is named there has to exist, in the names and in the chunks.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class PerfSamplesTests{
         private PerfWorld _world;
 
@@ -27,9 +28,12 @@ namespace Engine.Tests.EditMode{
             _world?.Dispose();
         }
 
-        /// <summary>Fails when the world got content the suite does not know: give it a row, let a row carry it, or leave it out with a reason.</summary>
+        /// <summary>
+        ///     Fails when the world got a place, a template set or a cave counter the suite does not know: give it a row, let a row
+        ///     carry it, or leave it out with a reason. Other new content is not seen (<see cref="PerfSamples.Required" />).
+        /// </summary>
         [Test]
-        public void EveryContentOfTheWorld_HasAnEntry(){
+        public void EveryPlaceTemplateSetAndCaveCounter_HasAnEntry(){
             HashSet<string> covered = PerfSamples.Covered();
             string[] missing = PerfSamples.Required(_world).Where(n => !covered.Contains(n)).ToArray();
             Assert.IsEmpty(missing, $"without an entry in PerfSamples: {string.Join(", ", missing)}");
@@ -135,7 +139,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Every row finds its chunks and its carried content, without a timing; prints what they hold.</summary>
-        [Test, Explicit(TestTiers.SlowReason), Category(TestTiers.Slow)]
+        [Test, SlowTest]
         [Timeout(600000)]
         public void EveryRow_FindsItsContent(){
             PerfSampler sampler = new(_world);

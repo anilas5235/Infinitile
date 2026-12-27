@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     Every node of the noise graph against a scalar reference written from its definition, and the lane simplex
     ///     against the scalar simplex bit for bit.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseGraphNodeTests{
         private static readonly double[] SplineLinearLocations ={ -2, 0, 2 };
 

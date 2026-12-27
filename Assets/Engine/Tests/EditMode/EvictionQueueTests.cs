@@ -11,6 +11,7 @@ namespace Engine.Tests.EditMode{
     ///     <see cref="EvictionQueue" /> (DEC-236) must dequeue in exactly the order of the stable generic heap it
     ///     replaced: eviction priority around the focus, ties by insertion order.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class EvictionQueueTests{
         private unsafe delegate void ReprioritiseFn(EvictionQueue.Entry* heap, int* heapIndexOfSlot, int count,
             ref PriorityUtil.Focus focus, int planar);

@@ -10,6 +10,7 @@ namespace Engine.Tests.EditMode{
     ///     as corner <c>id % 4</c> of point <c>id / 4</c>. A wrong index draws wrong triangles or reads past a page,
     ///     so the buffer's size and its first and last quad are pinned here.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class QuadIndicesTests{
         private const string PageCullingPath = "Assets/Engine/Shaders/Urp/ComputeShaders/PageCulling.compute";
 

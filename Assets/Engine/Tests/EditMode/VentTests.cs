@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     The vent fields of the deep sea (§10.18) on the shipped settings and the five report seeds: where they lie, that
     ///     every chunk lists the same ones, and what their swell, crack, magma and chimneys look like in voxels.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class VentTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -435,6 +436,7 @@ namespace Engine.Tests.EditMode{
         ///     rise, though without the vent row some grow on the same columns.
         /// </summary>
         [Test]
+        [SlowTest]
         [Timeout(600000)]
         public void Fields_KeepPlantsOff_AndChangeNothingOutside(){
             int outside = 0, bare = 0, grown = 0;
@@ -449,9 +451,10 @@ namespace Engine.Tests.EditMode{
                 none.Features.Types = rows;
                 ushort[] own ={ cfg.WaterVoxel, cfg.VentDress.Rock, cfg.VentDress.Chimney, cfg.VentDress.Worms };
                 bool first = outside == 0;
-                foreach (int2 origin in Chunks(f.Centre, f.Radius + (first ? N : 0))){
-                    using DensityProbeResult on = DensityProbe.RunFlora(_graph, cfg, origin), free = DensityProbe.RunFlora(_graph, none, origin);
-                    using DensityProbeResult without = first ? DensityProbe.RunFlora(_graph, off, origin) : null;
+                WorldGenConfig[] configs = first ? new[]{ cfg, none, off } : new[]{ cfg, none };
+                foreach (DensityProbeResult[] built in Probes.Rows(_graph, configs, Chunks(f.Centre, f.Radius + (first ? N : 0)), DensityChunk.PassFill, true)){
+                    DensityProbeResult on = built[0], free = built[1], without = first ? built[2] : null;
+                    int2 origin = on.Origin;
                     for (int c = 0; c < N * N; c++){
                         float2 d = origin + new int2(c / N, c % N) - f.Centre;
                         if (first && math.length(d) >= f.ShapeRadius){
@@ -466,7 +469,7 @@ namespace Engine.Tests.EditMode{
                         bare++;
                         if (free.Heightmap[c] < Sea - 1 && free.Voxels[c * H + free.Heightmap[c] + 1] != cfg.WaterVoxel) grown++;
                         for (int y = on.Heightmap[c] + 1; y < Sea; y++)
-                            if (!own.Contains(on.Voxels[c * H + y]))
+                            if (System.Array.IndexOf(own, on.Voxels[c * H + y]) < 0)
                                 Assert.Fail($"{At(seed, f)}: {_ids.VoxelOf(on.Voxels[c * H + y])} grows on the rise at {d} ({VentShapes.Locate(f, d.x, d.y, out _, out _):0.00} of its extent), y {y}, ground {on.Heightmap[c]}");
                     }
                 }

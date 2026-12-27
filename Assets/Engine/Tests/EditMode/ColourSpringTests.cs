@@ -24,6 +24,7 @@ namespace Engine.Tests.EditMode{
     ///     listing the same parts, the pass writing exactly its targets with the water held, the plain open and free of snow,
     ///     and its dead fringe.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class ColourSpringTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -434,12 +435,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Probes of a set of chunks of one seed, looked up by world column.</summary>
         private sealed class Block : IDisposable{
-            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+            private readonly ProbeMap _chunks;
 
             public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
-                foreach (int2 o in origins)
-                    if (!_chunks.ContainsKey(o))
-                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
+                _chunks = Probes.Map(graph, cfg, origins);
             }
 
             public IEnumerable<KeyValuePair<int2, DensityProbeResult>> Chunks => _chunks;
@@ -452,7 +451,7 @@ namespace Engine.Tests.EditMode{
             }
 
             public void Dispose(){
-                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+                _chunks.Dispose();
             }
         }
 

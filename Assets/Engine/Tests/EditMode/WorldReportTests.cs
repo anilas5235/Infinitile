@@ -26,6 +26,7 @@ namespace Engine.Tests.EditMode{
     ///     pass or fail, the owner picks on the sweep). Also the check that the report's column sampler gives the
     ///     chunk's biome, wet flag and top voxel on lattice columns.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class WorldReportTests{
         private static string Dir{
             get{

@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     interpolation of the full lattice (§5.4), the top slide, chunk borders, the heightmap, a voxel hash
     ///     over the benchmark fixture's chunks (§15) and the work counters per chunk class (§2.4).
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class DensityTerrainTests{
         private const int Height = DensityLayout.Height;
         private const int Size = DensityLayout.ChunkSize;

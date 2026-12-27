@@ -135,7 +135,7 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
 - **Review:** n rounds with the reviewer sub-session (offline / in game), GREEN at round n; replaced on the way: … .
 - **Tests:** new guards …; changed constants (and why).
 
-## Tests (PR tier, Burst on, one Editor)
+## Tests (what `select_tests.py` picked, Burst on)
 - EditMode at <sha>: total / passed / failed / skipped, duration.
 - PlayMode at <sha>: … .
 - Flora report: hash before → after, counts per biome (notes path).

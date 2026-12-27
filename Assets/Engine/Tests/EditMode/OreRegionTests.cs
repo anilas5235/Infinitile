@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     of the rules naming it between 1 − Strength and 1 + Strength, world mean 1), the rows of the shipped settings
     ///     (the region groups, the gem homes) and the rarity ladder of the shipped amounts.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class OreRegionTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Size = DensityLayout.ChunkSize;
