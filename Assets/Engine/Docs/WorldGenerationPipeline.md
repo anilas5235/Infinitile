@@ -187,7 +187,8 @@ no separate river pass; `RiverReport` and `RiverTests` check them.
 it) and `FloraCarve` (whether a neighbour chunk's caves carve a voxel). Every column of the chunk and of the ring
 (16 around it) rolls its biome's flora rules; a multi-block plant rooted in the ring is placed only where its owner
 chunk would place it, so plants cross chunk borders without seams ([§11.2](../../../Docs/WorldGenV2/flora-tools.html#s11-2)). Plants are placed last, on the final
-ground. The rules come from the biome assets (`FloraRule`, `FloraConfigBuilder`); a rule with a `TemplateSet`
+ground. The ponds are cut after the ground the plants are decided on, so a multi-block plant whose ground the chunk's own pond or salt pan took is
+left out, as long as it lies wholly inside the chunk ([§11.4](../../../Docs/WorldGenV2/flora-tools.html#s11-4)). The rules come from the biome assets (`FloraRule`, `FloraConfigBuilder`); a rule with a `TemplateSet`
 places JSON template plants (`PlantTemplate`, `PlantTemplateLibrary`, Burst form `TemplateShape`): at most
 17 × 17 columns (8 from the anchor) and 40 high, 8 orientations, palette swaps per rule ([§11.5](../../../Docs/WorldGenV2/flora-tools.html#s11-5)). The recipe for
 new templates is the project skill `new-template`. The v1 parametric trees (`TreeShape`, species) are not used by

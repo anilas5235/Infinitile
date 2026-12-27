@@ -3,6 +3,7 @@ using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
 
@@ -50,6 +51,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int Shore = 2;
 
         public static void Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b){
+            b.AnyPond = 0;
             PondDef p = cfg.Strata.Ponds;
             NativeArray<ushort> floors = cfg.Strata.PondFloors;
             if (!p.Any || !floors.IsCreated) return;
@@ -87,6 +89,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (h < 3 || hMax - h > MaxStep) continue;
                 bool deep = !dry && math.min(a, r2) >= DeepFrom;
                 ushort fill = dry ? (ushort)0 : cfg.WaterVoxel;
+                UnsafeUtility.MemClear(b.PondDepth, N * N);
+                b.AnyPond = 1;
                 for (int x = cx - reach; x <= cx + reach; x++)
                 for (int z = cz - reach; z <= cz + reach; z++){
                     float d = Inside(x - cx, z - cz, a, r2, sin, cos, phase);
@@ -117,6 +121,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     }
 
                     voxels[column + h - depth] = floor;
+                    b.PondDepth[c] = (byte)depth;
                 }
 
                 return;
