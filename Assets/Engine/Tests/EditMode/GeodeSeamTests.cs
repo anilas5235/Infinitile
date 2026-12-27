@@ -251,39 +251,38 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig cfg = _config;
             cfg.Caves.RiverChance = 0f;
             int2 first = At(place) - 2;
-            DensityProbeResult[] all = new DensityProbeResult[side * side];
-            Dictionary<string, int> kinds = new();
+            // By what the probe says and by what is there.
+            string[] said ={ "rock", "open", "fluid" }, there ={ "lava", "water", "rock", "air" };
+            int[] kinds = new int[said.Length * there.Length];
             List<string> wrong = new();
-            int lava = 0, seaCave = 0, seaFloor = 0;
-            try{
-                for (int i = 0; i < all.Length; i++) all[i] = DensityProbe.RunFlora(_graph, cfg, (first + new int2(i / side, i % side)) * N);
-                for (int i = 0; i < all.Length; i++)
+            int lava = 0, seaCave = 0, seaFloor = 0, borders = 0;
+            using (ProbeMap chunks = Probes.Map(_graph, cfg, Enumerable.Range(0, side * side).Select(i => (first + new int2(i / side, i % side)) * N), flora: true))
+                foreach (DensityProbeResult own in chunks.Values)
                 for (int s = 0; s < 4; s++){
-                    int2 at = new int2(i / side, i % side) + s switch{ 0 => new int2(0, -1), 1 => new int2(-1, 0), 2 => new int2(0, 1), _ => new int2(1, 0) };
-                    if (math.any(at < 0) || math.any(at >= side)) continue;
-                    DensityProbeResult owner = all[at.x * side + at.y];
+                    int2 step = s switch{ 0 => new int2(0, -1), 1 => new int2(-1, 0), 2 => new int2(0, 1), _ => new int2(1, 0) };
+                    if (!chunks.TryGetValue(own.Origin + step * N, out DensityProbeResult owner)) continue;
+                    borders++;
                     for (int along = 0; along < N; along++)
                     for (int y = 1; y < SeamProbe.ProbeHeight; y++){
                         int j = s switch{ 0 => Index(along, y, N - 1), 1 => Index(N - 1, y, along), 2 => Index(along, y, 0), _ => Index(0, y, along) };
-                        byte state = all[i].Seam[(s * N + along) * SeamProbe.ProbeHeight + y], solid = owner.Solid[j];
-                        ushort v = owner.Voxels[j];
+                        byte state = own.Seam[(s * N + along) * SeamProbe.ProbeHeight + y], solid = owner.Solid[j];
                         bool hot = solid == 3, wet = solid == CavePass.Flooded || solid == 0 && y < _config.WaterLevel;
                         if (hot && y > _config.Caves.LavaLevel) lava++;
                         if (wet && solid != 0) seaCave++;
                         if (wet && solid == 0) seaFloor++;
-                        string kind = $"{(state == SeamProbe.Rock ? "rock" : state == SeamProbe.Open ? "open" : "fluid")} for {(hot ? "lava" : wet ? "water" : solid == 1 ? "rock" : "air")}";
-                        kinds[kind] = kinds.TryGetValue(kind, out int n) ? n + 1 : 1;
+                        int kind = (state == SeamProbe.Rock ? 0 : state == SeamProbe.Open ? 1 : 2) * there.Length + (hot ? 0 : wet ? 1 : solid == 1 ? 2 : 3);
+                        kinds[kind]++;
                         if ((hot || wet) && state != SeamProbe.Fluid || solid != 1 && state == SeamProbe.Rock)
-                            wrong.Add($"{kind} ({Name(v)}, flag {solid}) at {new int3((first.x + at.x) * N + j / H / N, y, (first.y + at.y) * N + j / H % N)}");
+                            wrong.Add($"{Kind(kind)} ({Name(owner.Voxels[j])}, flag {solid}) at {new int3(owner.Origin.x + j / H / N, y, owner.Origin.y + j / H % N)}");
                     }
                 }
-            }
-            finally{
-                foreach (DensityProbeResult r in all) r?.Dispose();
-            }
+
+            string Kind(int k) => $"{said[k / there.Length]} for {there[k % there.Length]}";
 
             TestContext.WriteLine($"{lava} lava over the floor, {seaCave} water in caves, {seaFloor} on the sea floor; {wrong.Count} wrong: " +
-                                  string.Join(", ", kinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}")) + "\n" + string.Join("\n", wrong.Take(8)));
+                                  string.Join(", ", Enumerable.Range(0, kinds.Length).Where(k => kinds[k] > 0).OrderByDescending(k => kinds[k]).Select(k => $"{Kind(k)} {kinds[k]}")) + "\n" +
+                                  string.Join("\n", wrong.Take(8)));
+            Assert.AreEqual(4 * side * (side - 1), borders);
             if (place == Place.Chamber) Assert.Greater(lava, 0, "a border cuts the chamber");
             if (place is Place.BlueHole or Place.Grotto) Assert.Greater(seaCave, 0, "a border cuts the cave");
             if (place == Place.OpenSea) Assert.Greater(seaFloor, 0, "borders lie in the sea");
@@ -305,21 +304,17 @@ namespace Engine.Tests.EditMode{
             ushort water = _config.WaterVoxel, lava = _config.Caves.LavaVoxel;
             int2 first = At(place) - (deep ? 0 : 2);
             const int side = 6;
-            DensityProbeResult[] on = new DensityProbeResult[side * side], off = new DensityProbeResult[side * side];
+            int2[] origins = Enumerable.Range(0, side * side).Select(i => (first + new int2(i / side, i % side)) * N).ToArray();
             int opened = 0, border = 0, closed = 0, clusters = 0, unlined = 0;
             Dictionary<string, int> stands = new();
             List<string> leaks = new(), floating = new();
-            try{
-                for (int i = 0; i < side * side; i++){
-                    int2 origin = (first + new int2(i / side, i % side)) * N;
-                    on[i] = DensityProbe.Run(_graph, with, origin);
-                    off[i] = DensityProbe.Run(_graph, without, origin);
-                }
-
+            using (ProbeMap made = Probes.Map(_graph, with, origins), bare = Probes.Map(_graph, without, origins)){
+                DensityProbeResult[] on = origins.Select(o => made[o]).ToArray(), off = origins.Select(o => bare[o]).ToArray();
                 for (int x = 0; x < side * N; x++)
                 for (int z = 0; z < side * N; z++)
                 for (int y = 1; y < 96; y++){
                     int at = x / N * side + z / N, i = Index(x % N, y, z % N);
+                    if (y == 1 && Probes.SameVoxels(on[at], i / H, off[at], i / H, 96)) break;
                     ushort v = on[at].Voxels[i];
                     bool crystal = _crystals.Contains(v), cluster = _clusters.Contains(v);
                     if (v != 0 && !crystal && !cluster || v == off[at].Voxels[i]) continue;
@@ -353,9 +348,6 @@ namespace Engine.Tests.EditMode{
                     if (beside == null) floating.Add($"{Name(v)} at {new int3(first.x * N + x, y, first.y * N + z)}");
                     else stands[beside] = stands.TryGetValue(beside, out int n) ? n + 1 : 1;
                 }
-            }
-            finally{
-                foreach (DensityProbeResult r in on.Concat(off)) r?.Dispose();
             }
 
             TestContext.WriteLine($"{opened} voxels opened, {border} faces over a border, {closed} faces of crystal with a fluid over the border, {leaks.Count} leaks; " +
