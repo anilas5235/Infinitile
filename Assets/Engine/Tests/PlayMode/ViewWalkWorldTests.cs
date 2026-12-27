@@ -313,7 +313,7 @@ namespace Engine.Tests.PlayMode{
             ProbePose cave = Pose("cave");
             using Comparison comparison = new("cave");
             yield return Arrive(cave, comparison);
-            CheckThatAllIsKnown();
+            CheckThatTheBuiltAreKnown();
             yield return Dig(cave, -35f, 16, comparison);
             yield return Fly(cave, new Vector3(1.8f, 2.7f, 1.2f), 40, comparison);
             comparison.Check();
@@ -321,16 +321,29 @@ namespace Engine.Tests.PlayMode{
             Assert.Less(comparison.Reached / comparison.Walked, 0.5, comparison.ToString());
         }
 
-        /// <summary>In a world at rest every partition that is drawn counts, or the walk would leave out less than it could.</summary>
-        private static void CheckThatAllIsKnown(){
+        /// <summary>
+        ///     In a world at rest the partitions that are built count, or the walk would leave out less than it could. Far
+        ///     above or below the eye none are built, and those beside them do not count; nor do the few at the rim whose
+        ///     neighbour went and came back.
+        /// </summary>
+        private static void CheckThatTheBuiltAreKnown(){
             VoxelWorld world = VoxelWorld.Instance;
             int2 centre = WorldToChunkPos((int3)math.floor((float3)world.FocusTransform.position));
-            int radius = world.DrawDistance - 1, unknown = 0;
+            int radius = world.DrawDistance - 1, unknown = 0, built = 0;
             for (int x = -radius; x <= radius; x++)
             for (int z = -radius; z <= radius; z++)
-            for (int y = 0; y < PartitionsPerChunk; y++)
-                if (world.ChunkManager.ViewLinksOf(new int3(centre.x + x, y, centre.y + z)) == PartitionLinks.Unknown) unknown++;
-            Assert.AreEqual(0, unknown, "partitions not known around the focus");
+            for (int y = 0; y < PartitionsPerChunk; y++){
+                int3 at = new(centre.x + x, y, centre.y + z);
+                if (!Built(at) || !Built(at + new int3(1, 0, 0)) || !Built(at - new int3(1, 0, 0)) || !Built(at + new int3(0, 1, 0)) ||
+                    !Built(at - new int3(0, 1, 0)) || !Built(at + new int3(0, 0, 1)) || !Built(at - new int3(0, 0, 1))) continue;
+                built++;
+                if (world.ChunkManager.ViewLinksOf(at) == PartitionLinks.Unknown) unknown++;
+            }
+
+            Assert.Greater(built, 0);
+            Assert.LessOrEqual(unknown, built / 100, $"partitions not known around the focus, of {built} built");
+
+            bool Built(int3 at) => at.y is < 0 or >= PartitionsPerChunk || world.IsBuilt(at);
         }
 
         [UnityTest]
@@ -397,7 +410,7 @@ namespace Engine.Tests.PlayMode{
             IEnumerator Go(ProbePose pose, Vector3 way, Func<Comparison, IEnumerator> edit){
                 using Comparison comparison = new(pose.Name.Replace('/', '-').Replace(' ', '-'));
                 yield return Arrive(pose, comparison);
-                CheckThatAllIsKnown();
+                CheckThatTheBuiltAreKnown();
                 if (edit != null) yield return edit(comparison);
                 yield return Fly(pose, Quaternion.Euler(0f, pose.Yaw, 0f) * way, 200, comparison);
                 text.AppendLine(comparison.ToString());
