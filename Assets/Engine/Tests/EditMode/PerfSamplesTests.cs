@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Editor.Performance;
 using Engine.Editor.WorldGen;
+using Engine.Scripts.Diagnostics;
 using Engine.Scripts.WorldGen.Geology;
 using NUnit.Framework;
 using Unity.Mathematics;
@@ -80,7 +83,7 @@ namespace Engine.Tests.EditMode{
             PerfSampleFile file = new();
             PerfSample sample = new(){
                 row = "Cave.geode", chunks = new[]{ new PerfChunk{ x = -3, z = 12 }, new PerfChunk{ x = 4, z = 0 } }, content = new[]{ new PerfCount{ name = "Amethyst", count = 1234 } },
-                lost = new[]{ "x" }, place = new Vector3Int(-90, 41, 400), underground = true, visible = false
+                lost = new[]{ "x" }, place = new Vector3Int(-90, 41, 400), eye = new Vector3(-89.5f, 42.6f, 400.5f), flight = new PerfTourFlight{ x = 1f, y = 245f, z = 2f, yaw = 45f, share = .5f }, underground = true, visible = false
             };
             file.Set(sample);
             PerfSampleFile read = PerfSampleFile.Parse(file.ToJson());
@@ -93,10 +96,37 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(sample.place, back.place);
             Assert.IsTrue(back.underground);
             Assert.IsFalse(back.visible);
+            Assert.AreEqual(sample.eye, back.eye);
+            Assert.AreEqual(sample.flight, back.flight);
             read.Set(new PerfSample{ row = "Cave.geode", chunks = new PerfChunk[1] });
             Assert.AreEqual(1, read.samples.Length, "a row is in the list once");
             Assert.Throws<FormatException>(() => PerfSampleFile.Parse("{\"seed\":1337,\"samples\":[{\"row\":\"a\",\"chunks\":[]}]}"));
             Assert.Throws<FormatException>(() => PerfSampleFile.Parse("{\"seed\":1,\"samples\":[]}"));
+        }
+
+        /// <summary>The player reads its tour from the same file: the places it can see, with an eye and a biome's flight.</summary>
+        [Test]
+        public void Tour_ReadsTheSampleFile(){
+            PerfSampleFile file = new();
+            PerfTourFlight flight = new(){ x = -300f, y = 260f, z = 16f, yaw = 90f, share = .75f };
+            file.Set(new PerfSample{ row = "Biome.Taiga", chunks = new PerfChunk[1], eye = new Vector3(1.5f, 140.6f, 2.5f), flight = flight, visible = true });
+            file.Set(new PerfSample{ row = "Cave.geode", chunks = new PerfChunk[1] });
+            PerfTourList list = PerfTourList.Parse(file.ToJson());
+            Assert.AreEqual(1337, list.seed);
+            Assert.AreEqual(1, list.samples.Length, "a row nobody can see is no stop");
+            Assert.AreEqual("Biome.Taiga", list.samples[0].row);
+            Assert.AreEqual(new Vector3(1.5f, 140.6f, 2.5f), list.samples[0].eye);
+            Assert.AreEqual(flight, list.samples[0].flight);
+            file.Set(new PerfSample{ row = "Land.river", chunks = new PerfChunk[1], visible = true });
+            Assert.Throws<FormatException>(() => PerfTourList.Parse(file.ToJson()), "a list without eyes");
+        }
+
+        /// <summary>The report script is tested with the example file, so its names have to be the ones the player writes.</summary>
+        [Test]
+        public void TourResult_HasTheNamesTheReportReads(){
+            PerfTourResult result = new(){ stops = new[]{ new PerfTourStop{ parts = new[]{ new PerfTourPart() } } } };
+            string[] Names(string json) => Regex.Matches(json, "\"(\\w+)\":").Select(m => m.Groups[1].Value).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            CollectionAssert.AreEqual(Names(File.ReadAllText("Docs/Tools/perf_suite/tour-example.json")), Names(JsonUtility.ToJson(result)));
         }
 
         /// <summary>
@@ -151,7 +181,7 @@ namespace Engine.Tests.EditMode{
                     PerfSample sample = sampler.Sample(row);
                     file.Set(sample);
                     if (sample.lost.Length > 0) failed.Add($"{row.Name}: lost {string.Join(", ", sample.lost)}");
-                    TestContext.WriteLine($"{row.Name} {EditorApplication.timeSinceStartup - start:F1} s: {string.Join(" ", sample.chunks.Select(c => $"({c.x} {c.z})"))}");
+                    TestContext.WriteLine($"{row.Name} {EditorApplication.timeSinceStartup - start:F1} s: {string.Join(" ", sample.chunks.Select(c => $"({c.x} {c.z})"))}; eye {sample.eye}{(sample.flight.share > 0f ? $", flight {sample.flight.yaw}° at y {sample.flight.y} over {sample.flight.share:P0}" : "")}");
                 }
                 catch (InvalidOperationException e){
                     failed.Add(e.Message);

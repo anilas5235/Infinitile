@@ -2,13 +2,15 @@
 
     python Docs/Tools/perf_report.py collect <run folder> [--out Docs/Performance/runs]
     python Docs/Tools/perf_report.py check <TestResults.xml>
+    python Docs/Tools/perf_report.py check-player <pass folder> [--only] [--dry]
     python Docs/Tools/perf_report.py report <result.json> [--against <result.json> | --alone] [--html <file>]
 
 A run folder is what Docs/Tools/perf_suite/run.sh leaves: run.json and one folder pass1, pass2 … per Editor start,
 each with suite.json (the Performance Testing results of FullPerfSuite), suite.xml (which tests ran and passed),
-samples.json (the chunks and what they hold), and everyday.json and everyday.xml (the plain benchmarks). collect
-refuses a run with a failed test, a missing row, too few rounds or other chunks in its second pass, because a report on
-it would be wrong without a word. check does the first of these for one file.
+samples.json (the chunks and what they hold), everyday.json and everyday.xml (the plain benchmarks), and from the
+player goal.txt (its goal run) and tour/tour.json (the frame times at every place). collect refuses a run with a failed
+test, a missing row or place, too few rounds or other chunks in its second pass, because a report on it would be wrong
+without a word. check does the first of these for one file, check-player looks at the player's half of one pass.
 
 report compares with the last accepted run: results reach origin/master only with the owner's yes, so it is the newest
 older one that lies there, in the folder of this result. A pinned run is compared with the newest one that timed the same
@@ -16,13 +18,15 @@ chunks, and is never the last accepted run itself. A row with other chunks than 
 against it: its change may come from the place. A change smaller than the spread between the passes is no change.
 
 Red: a limit is broken. Yellow: a chunk over 12 ms, a stage more than 10 % slower than in the last run on the same
-chunks, or passes so far apart that such a change could hide between them. The same goes for the everyday benchmarks.
+chunks, passes so far apart that such a change could hide between them, a place where the player stutters in every pass,
+or no frame times at all. The 10 % and the passes far apart also go for the everyday benchmarks.
 Yellow, and first on the page: another computer, Unity, seed or number of worker threads than in the last run, no row to
 compare, or other programs that computed meanwhile. A yellow row wants a sentence of explanation: write it into the result
 file under "explained", with the name the page shows ("Biome.Jungle/light"), and make the page again. Exit code of
 report: 0 green or explained, 10 not, 2 refused.
 """
 import argparse
+import csv
 import datetime
 import html
 import json
@@ -47,6 +51,11 @@ MEAN_GENERATION_MS = 10.0  # DEC-235, on the mean of the six classes
 MEAN_LIGHT_MS = 3.0  # DEC-805, on the same mean
 WARN_GENERATION_MS = 12.0  # DEC-1142
 WARN_SLOWER = 0.10  # DEC-1142
+GOAL_FRAME_MS = 1000 / 120  # DEC-104, on the p95
+LEAST_FRAME_CHANGE_MS = 0.5  # a tenth of a short frame is too little to feel or to explain
+NEAR_CHUNKS = 4  # GoalRunRig.NearRadius
+LEAST_BUILT = 0.99  # of the world near the player on a flight; the game keeps up with a flight twice as fast
+PARTS = {"turn": "Full turn", "above": "From above", "flight": "Flight"}
 BUSY_CORES = 0.5  # other programs that keep more than this busy are in the numbers; a resting computer stays under 0.3
 WIDE = 0.10  # passes further apart than this can hide a change that wants an explanation
 LEAST_CHANGE = 0.01  # below this a change is noise, however close the passes lie
@@ -158,7 +167,93 @@ def collect(folder):
     return {"format": FORMAT, "date": run["date"], "commit": run["commit"], "branch": run.get("branch", ""), "unity": unity, "seed": samples[0]["seed"],
             "pinned": bool(run.get("pinned")), "workers": run.get("workers"), "passes": len(passes), "machine": machine,
             "try": bool(run.get("only") or run.get("dry") or not everyday or len(passes) < 2),
-            "checks": run.get("checks", []), "others": run.get("others", []), "explained": {}, "rows": rows, "everyday": everyday}
+            "checks": run.get("checks", []), "others": run.get("others", []), "explained": {}, "rows": rows, "everyday": everyday,
+            **(player_of(folder, passes, samples[0], with_goal=not run.get("only"), dry=run.get("dry", False)) if run.get("player") else {})}
+
+
+def goal_of(path, dry=False):
+    """The judged phases of a goal run's report: name -> numbers, from the table it ends with."""
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    head = text.find("\nlabel,draw,phase,")
+    if head < 0 or "stopped after the timeout" in text:
+        raise Refused(f"{path}: the goal run did not finish")
+    errors = re.search(r"errors logged during the run (\d+)", text)
+    if not errors or int(errors[1]):
+        raise Refused(f"{path}: the game logged {errors[1] if errors else 'an unknown number of'} errors")
+    phases = {}
+    for row in csv.DictReader(text[head + 1:].strip().splitlines()):
+        if (row["built_or_settled_s"] or "0").startswith("-"):
+            raise Refused(f"{path}: {row['phase']}: the world was never built")
+        if row["judged"] != "1" or row["phase"].startswith("stop"):  # over in a frame when the world kept up
+            continue
+        if int(row["unfocused"]) and not dry:
+            raise Refused(f"{path}: {row['phase']} has frames without the focus")
+        phases[row["phase"]] = {"p95": float(row["p95_ms"]), "p99": float(row["p99_ms"]), "max": float(row["max_ms"]), "over_stutter": int(row["over_16_67"]),
+                                **({"near_low": float(row["near4_low"]), "window_avg": float(row["window_avg"])} if row["phase"].startswith("flight") else {})}
+    if not any(p.startswith("flight") for p in phases):
+        raise Refused(f"{path}: the goal run has no flight")
+    return phases
+
+
+def tour_of(path, visible, dry):
+    """The stops of a tour: row -> stop. Every place the player can see has to be there, measured with the focus."""
+    tour = read(path)
+    if not tour["finished"]:
+        raise Refused(f"{path}: the tour did not finish: {tour['problem']}")
+    if tour["errors"]:
+        raise Refused(f"{path}: the game logged {tour['errors']} errors, the first: {tour['first_error'].splitlines()[0][:200] if tour['first_error'] else '?'}")
+    if tour["shortened"] and not dry:
+        raise Refused(f"{path}: the tour was cut short to try it, its numbers do not count")
+    if not dry and (not tour["window"].startswith("1920 x 1080,") or "Windowed" in tour["window"]):
+        raise Refused(f"{path}: the window was {tour['window']}, not 1920 x 1080 on the whole screen")
+    stops = {s["row"]: s for s in tour["stops"]}
+    if set(stops) != set(visible):
+        raise Refused(f"{path}: no stop, or an unknown one: {', '.join(sorted(set(stops) ^ set(visible)))}")
+    for row, stop in stops.items():
+        if stop["problem"]:
+            raise Refused(f"{path}: {row}: {stop['problem']}")
+        for part in stop["parts"]:
+            if part["unfocused"] and not dry:
+                raise Refused(f"{path}: {row}/{part['kind']} has {part['unfocused']} frames without the focus")
+    return tour, stops
+
+
+def check_player(folder, only, dry):
+    """What run.sh asks after the player's half of a pass: whether it counts, before the next pass takes its time."""
+    samples = read(os.path.join(folder, "samples.json"))
+    if not only:
+        goal_of(os.path.join(folder, "goal.txt"), dry)
+    tour_of(os.path.join(folder, "tour", "tour.json"), {s["row"] for s in samples["samples"] if s["visible"]}, dry)
+
+
+def player_of(folder, passes, samples, with_goal, dry):
+    """The player's half: the goal run and, per row, the frame times of its place; every number once per pass."""
+    for name in passes:
+        if not os.path.exists(os.path.join(folder, name, "player-done")):
+            raise Refused(f"{name} has no finished player's half")
+    goals = [goal_of(os.path.join(folder, name, "goal.txt"), dry) for name in passes] if with_goal else [{}]
+    visible = {s["row"]: s for s in samples["samples"] if s["visible"]}
+    tours = [tour_of(os.path.join(folder, name, "tour", "tour.json"), visible, dry) for name in passes]
+    if len({t["build"] for t, _ in tours}) > 1 or len({t["window"] for t, _ in tours}) > 1:
+        raise Refused("the passes toured with other builds or window sizes")
+    if any(set(g) != set(goals[0]) for g in goals):
+        raise Refused("the goal runs have other phases")
+    places = {}
+    for row, sample in visible.items():
+        stops = [s[row] for _, s in tours]
+        kinds = [p["kind"] for p in stops[0]["parts"]]
+        expected = ["turn"] + (["above", "flight"] if sample["flight"]["share"] > 0 else [])
+        for name, stop in zip(passes, stops):
+            if [p["kind"] for p in stop["parts"]] != expected:
+                raise Refused(f"{name}: {row} was not toured whole")
+        parts = {kind: {key: [round(s["parts"][i][key], 3) for s in stops] for key in ("p95", "p99", "max", "over_goal", "over_stutter", "cut") + (("near_low", "window_avg") if kind == "flight" else ())} for i, kind in enumerate(kinds)}
+        eye, flight = sample["eye"], sample["flight"]
+        places[row] = {"at": [eye["x"], eye["y"], eye["z"], flight["x"], flight["y"], flight["z"], flight["yaw"]], "flight_share": round(flight["share"], 2), "parts": parts,
+                       "worst_yaw": [s["parts"][0]["worst_yaw"] for s in stops], "load_seconds": [round(s["load_seconds"], 2) for s in stops],
+                       "store_pages": [s["store_pages"] for s in stops], "points": [s["points"] for s in stops], "buffers": [s["buffers"] for s in stops]}
+    return {"window": tours[0][0]["window"], "draw": tours[0][0]["draw"], "player_workers": tours[0][0]["workers"],
+            "goal": {phase: {key: [g[phase][key] for g in goals] for key in goals[0][phase]} for phase in goals[0]}, "places": places}
 
 
 def dump(value, indent=0, flat_below=2):
@@ -214,6 +309,23 @@ def wide(new, old):
     return None
 
 
+def frame_finding(key, part, old, explained):
+    """Red over the goal; yellow when much slower than last time, or when every pass has a frame the player sees."""
+    value, why = Value(part["p95"]), []
+    if value.ms > GOAL_FRAME_MS:
+        return Finding("red", key, f"p95 {value.ms:.2f} ms, the goal is {GOAL_FRAME_MS:.2f} ms")
+    by = change(value, Value(old["p95"])) if old else None
+    if by is not None and by > WARN_SLOWER and value.ms - Value(old["p95"]).ms > LEAST_FRAME_CHANGE_MS:
+        why.append(f"p95 {value.ms:.2f} ms, {by:+.0%} against the last run")
+    if value.spread > max(WIDE * value.ms, LEAST_FRAME_CHANGE_MS):
+        why.append(f"p95 {value.ms:.2f} ms, but the passes differ by {value.spread:.2f} ms")
+    if "near_low" in part and min(part["near_low"]) < LEAST_BUILT:
+        why.append(f"only {min(part['near_low']):.0%} of the world near the player was built at times, so its frames were too cheap")
+    if min(part["over_stutter"]) > 0:
+        why.append(f"a stutter in every pass: up to {max(part['max']):.0f} ms")
+    return Finding("yellow", key, " and ".join(why), explained.get(key)) if why else None
+
+
 class Judged:
     """A run beside an earlier one: the changes, what broke a limit and what wants an explanation."""
 
@@ -256,6 +368,20 @@ class Judged:
             if why:
                 self.findings.append(Finding("yellow", name, " and ".join(why), explained.get(name)))
 
+        self.toured = {}  # row -> its place in the last run, when that is the same one
+        for name, place in run.get("places", {}).items():
+            before = old.get("places", {}).get(name) if old else None
+            self.toured[name] = before if before and before["at"] == place["at"] else None
+            for kind, part in place["parts"].items():
+                same = self.toured[name] if part and self.toured[name] and kind in self.toured[name]["parts"] else None
+                self.findings.append(frame_finding(f"{name}/{kind}", part, same and same["parts"][kind], explained))
+        for phase, part in run.get("goal", {}).items():
+            before = old.get("goal", {}).get(phase) if old else None
+            self.findings.append(frame_finding(f"Goal run/{phase}", part, before, explained))
+        if "places" not in run:
+            self.findings.append(Finding("yellow", "Game/frame times", "not measured: whether the game reaches 120 fps is open", explained.get("Game/frame times")))
+        self.findings = [f for f in self.findings if f]
+
         # What puts the whole comparison in doubt stands first.
         doubts = [(f"Run/{what}", text) for what, text in (comparable(run, old) if old else [])]
         if old and not self.compared:
@@ -281,6 +407,7 @@ class Judged:
 def comparable(run, old):
     """What is not the same in two runs, so that their difference is not the code's alone: (what, then and now)."""
     pairs = [(what, old.get(key), run.get(key)) for key, what in (("unity", "Unity"), ("seed", "seed"), ("workers", "worker threads"))]
+    pairs += [(f"{what} of the game", old[key], run[key]) for key, what in (("window", "window"), ("draw", "draw distance"), ("player_workers", "worker threads")) if key in run and key in old]
     pairs += [(what, old["machine"].get(key), run["machine"].get(key)) for key, what in (("cpu", "processor"), ("gpu", "graphics card"), ("graphics_api", "graphics API"))]
     return [(what, f"{then} in the last run, {now} in this one") for what, then, now in pairs if then != now]
 
@@ -322,7 +449,7 @@ main{max-width:1180px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;lin
 p{margin:0 0 10px;max-width:75ch}.soft{color:var(--soft)}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
 .verdict{display:flex;gap:12px;align-items:flex-start;margin:20px 0}.mark{flex:none;width:14px;height:14px;border-radius:50%;margin-top:5px}
 .green .mark,.mark.green{background:var(--good-mark)}.yellow .mark,.mark.yellow{background:var(--warn-mark)}.red .mark,.mark.red{background:var(--bad-mark)}
-.verdict strong{font-size:17px}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.wide{grid-template-columns:repeat(auto-fit,minmax(440px,1fr))}
+.verdict strong{font-size:17px}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}.wide{grid-template-columns:repeat(auto-fit,minmax(440px,1fr))}
 .tile b{display:block;font-size:26px;font-weight:600;line-height:1.3}.bars{display:grid;grid-template-columns:minmax(120px,auto) 1fr auto;gap:6px 10px;align-items:center;font-size:13px}
 .track{height:10px;background:var(--track);border-radius:0 4px 4px 0;position:relative}.fill{height:100%;background:var(--bar);border-radius:0 4px 4px 0}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -333,8 +460,8 @@ ul{margin:0;padding-left:20px}
 """
 
 SCRIPT = """
-const table=document.querySelector('#rows'),body=table.tBodies[0],all=[...body.rows];
-const find=document.querySelector('#find'),heads=[...table.tHead.rows[0].cells];
+document.querySelectorAll('table.rows').forEach(table=>{const body=table.tBodies[0],all=[...body.rows];
+const find=document.querySelector('#'+table.dataset.find),heads=[...table.tHead.rows[0].cells];
 let last=-1,down=true;
 const show=()=>{const t=find.value.toLowerCase();all.forEach(r=>r.hidden=r.classList.contains('group')?!!t||last>=0:!r.cells[0].textContent.toLowerCase().includes(t))};
 find.addEventListener('input',show);
@@ -342,7 +469,7 @@ table.tHead.querySelectorAll('button').forEach((b,i)=>b.addEventListener('click'
   heads.forEach(h=>h.removeAttribute('aria-sort'));
   if(i===0){all.forEach(r=>body.append(r));last=-1;show();return}
   down=last===i?!down:true;last=i;heads[i].setAttribute('aria-sort',down?'descending':'ascending');show();const v=r=>parseFloat(r.cells[i].dataset.v);
-  all.filter(r=>!r.classList.contains('group')).sort((a,b)=>down?v(b)-v(a):v(a)-v(b)).forEach(r=>body.append(r))}));
+  all.filter(r=>!r.classList.contains('group')).sort((a,b)=>down?v(b)-v(a):v(a)-v(b)).forEach(r=>body.append(r))}))});
 """
 
 GROUPS = [("Class.", "The six classes"), ("Typical", "A typical chunk"), ("Biome.", "Biomes"), ("Volcanic.", "Volcanoes, islands, springs"), ("Cave.", "Caves"), ("Land.", "Rivers, coasts, rock")]
@@ -396,6 +523,12 @@ def tiles(judged):
             out.append((f"{STAGE_NAMES[stage]}, mean of the six classes", f"{mean.ms:.2f} ms", f"limit {limit:g} ms · {percent(change(mean, old)) if old else 'nothing to compare with'}"))
     if "Typical" in run["rows"]:
         out.append(("A typical chunk, all three stages", f"{sum(judged.values['Typical', s].ms for s in STAGES):.2f} ms", "one thread, for information"))
+    if run.get("goal"):  # not in a try of a single row
+        phase, part = max(run["goal"].items(), key=lambda g: Value(g[1]["p95"]).ms)
+        out.append(("Goal run, slowest phase, p95", f"{Value(part['p95']).ms:.2f} ms", f"{esc(phase)} · goal {GOAL_FRAME_MS:.2f} ms"))
+    if run.get("places"):
+        name, kind, part = max(((n, k, p) for n, place in run["places"].items() for k, p in place["parts"].items()), key=lambda x: Value(x[2]["p95"]).ms)
+        out.append(("Slowest place, p95", f"{Value(part['p95']).ms:.2f} ms", f"{esc(short(name))}, {PARTS[kind].lower()} · goal {GOAL_FRAME_MS:.2f} ms"))
     apart = [v.spread / v.ms for v in judged.values.values() if v.ms > 0]
     if run["passes"] > 1:
         out.append((f"Spread between the {run['passes']} passes", f"{statistics.median(apart):.1%}", f"in the middle; at most {max(apart):.1%}"))
@@ -410,11 +543,63 @@ def most_expensive(judged):
     return '<h2>The five most expensive places per stage</h2><div class="grid wide">' + "".join(cards) + "</div>"
 
 
+def slowest_places(judged):
+    places = judged.run.get("places")
+    if not places:
+        return ""
+    cards = []
+    for kind, title in PARTS.items():
+        rows = sorted(((short(n), Value(p["parts"][kind]["p95"]).ms) for n, p in places.items() if kind in p["parts"]), key=lambda x: -x[1])[:5]
+        cards.append(f'<div class="card"><h3>{title}, frame time p95</h3>{bars(rows)}</div>')
+    rows = sorted(((short(n), statistics.fmean(p["load_seconds"])) for n, p in places.items()), key=lambda x: -x[1])[:5]
+    cards.append(f'<div class="card"><h3>Until the world is built after a jump</h3>{bars(rows, "s")}</div>')
+    return ('<h2>The slowest places in the game</h2><p class="soft">The finished game at draw distance '
+            f'{judged.run["draw"]}, {esc(judged.run["window"])}. The goal is {GOAL_FRAME_MS:.2f} ms.</p><div class="grid wide">' + "".join(cards) + "</div>")
+
+
+def built_cells(flight):
+    """How much of the world was built on a flight: near the player at the worst moment, and in the whole view on average."""
+    if not flight:
+        return ['<td data-v="-1"></td>'] * 2
+    near, view = min(flight["near_low"]), statistics.fmean(flight["window_avg"])
+    return [f'<td data-v="{near}">{near:.0%}</td>', f'<td data-v="{view}" class="soft">{view:.1%}</td>']
+
+
+def place_table(judged):
+    places = judged.run.get("places")
+    if not places:
+        return ""
+    heads = ["Place"] + [h for t in PARTS.values() for h in (f"{t}<br>p95 ms", "p99<br>ms", "longest<br>ms", "change")] + ["built<br>near it", "in the<br>view", "over the<br>biome", "Built<br>after s", "Store<br>pages"]
+    out = ['<h2>Every place in the game</h2><p class="soft">Frame times at eye height in one full turn; at a biome also from 40 blocks up and on a flight. The longest frame is that of the worse pass. Built: how much of the world stood on the flight, at its worst within '
+           f'{NEAR_CHUNKS} chunks of the player and on average in the whole view; where it falls behind, the frames look better than they are.</p>'
+           '<p><input id="findplace" type="search" placeholder="Find a place" aria-label="Find a place"></p><div class="card scroll"><table class="rows" data-find="findplace"><thead><tr>'
+           + "".join(f"<th><button>{h}</button></th>" for h in heads) + "</tr></thead><tbody>"]
+    for n, place in places.items():
+        cells, before = [f'<td data-v="0">{esc(short(n))}</td>'], judged.toured[n]
+        for kind in PARTS:
+            part = place["parts"].get(kind)
+            if not part:
+                cells += ['<td data-v="-1"></td>'] * 3 + ['<td data-v="-9"></td>']
+                continue
+            value = Value(part["p95"])
+            by = change(value, Value(before["parts"][kind]["p95"])) if before and kind in before["parts"] else None
+            p99, top = statistics.fmean(part["p99"]), max(part["max"])
+            cells += [f'<td data-v="{value.ms}" title="spread {value.spread:.2f} ms">{value.ms:.2f}</td>', f'<td data-v="{p99}" class="soft">{p99:.2f}</td>',
+                      f'<td data-v="{top}" class="soft" title="{sum(part["over_stutter"])} frames over 16.67 ms">{top:.1f}</td>', f'<td data-v="{by or 0}">{percent(by)}</td>']
+        load, pages, share = statistics.fmean(place["load_seconds"]), statistics.fmean(place["store_pages"]), place["flight_share"]
+        cells += built_cells(place["parts"].get("flight"))
+        cells += [f'<td data-v="{share}">{f"{share:.0%}" if share > 0 else ""}</td>', f'<td data-v="{load}">{load:.1f}</td>', f'<td data-v="{pages}">{pages:,.0f}</td>']
+        out.append("<tr>" + "".join(cells) + "</tr>")
+    goal = "".join(f'<tr><td>{esc(phase)}</td><td>{Value(p["p95"]).ms:.2f}</td><td>{statistics.fmean(p["p99"]):.2f}</td><td>{max(p["max"]):.1f}</td><td>{sum(p["over_stutter"])}</td>{"".join(built_cells(p if "near_low" in p else None))}</tr>' for phase, p in judged.run["goal"].items())
+    return ("".join(out) + "</tbody></table></div><details><summary>The goal run</summary><div class=\"scroll\"><table><thead><tr><th>Phase</th><th>p95 ms</th><th>p99 ms</th><th>longest ms</th>"
+            f"<th>frames over 16.67 ms</th><th>built near the player</th><th>in the view</th></tr></thead><tbody>{goal}</tbody></table></div></details>")
+
+
 def row_table(judged):
     heads = ["Row"] + [h for s in STAGES for h in (f"{STAGE_NAMES[s]}<br>ms", "p95<br>ms", "change")] + ["Points", "Pages", "Runs per<br>column"]
-    out = ['<h2>Every row</h2><p class="soft">Milliseconds per chunk on one thread: the median of the rounds, averaged over the passes. '
+    out = ['<h2>Every row in the Editor</h2><p class="soft">Milliseconds per chunk on one thread: the median of the rounds, averaged over the passes. '
            "Click a head to sort, the first one for the first order.</p><p><input id=\"find\" type=\"search\" placeholder=\"Find a row\" aria-label=\"Find a row\"></p>"
-           '<div class="card scroll"><table id="rows"><thead><tr>' + "".join(f"<th><button>{h}</button></th>" for h in heads) + "</tr></thead><tbody>"]
+           '<div class="card scroll"><table class="rows" data-find="find"><thead><tr>' + "".join(f"<th><button>{h}</button></th>" for h in heads) + "</tr></thead><tbody>"]
     left = list(judged.run["rows"])
     for prefix, title in GROUPS + [("", "Others")]:
         names = [n for n in left if n.startswith(prefix)]
@@ -455,6 +640,14 @@ def notes(judged, against):
             lines.append(f"Rows that are gone: {', '.join(gone)}.")
     else:
         lines.append("There is no earlier run to compare with: this one is the first reference.")
+    if "places" not in run:
+        lines.append("The finished game was not measured in this run: no frame times.")
+    elif judged.old and "places" not in judged.old:
+        lines.append("The last run did not measure the finished game, so there is nothing to compare the frame times with.")
+    elif judged.old:
+        other = [n for n, before in judged.toured.items() if before is None and n in judged.old["places"]]
+        if other:
+            lines.append(f"The player stood or flew elsewhere than last time, so the frame times are not compared: {', '.join(other)}.")
     if not run.get("everyday"):
         lines.append("The everyday benchmarks did not run.")
     if run["pinned"]:
@@ -464,7 +657,6 @@ def notes(judged, against):
         lines.append("Only one pass: the spread is unknown, so small changes may be chance.")
     lines += run.get("checks", [])
     lines += [f"{o['where']}: other programs used {o['used']} s of processor time in {o['seconds']} s, most of it {o['most']}." for o in run.get("others", [])]
-    lines.append("The frame times of the finished game (at most 8.33 ms at p95) are not part of this run.")
     lines.append("What a volcanic feature costs its own chunks (at most 1 ms, DEC-541) is not a row here: DensityChunkBenchmark times it with and without the features, on request.")
     m = run["machine"]
     where = f"{m['cpu']} ({m['threads']} threads), {m['gpu']}, {m['memory_mb'] / 1024:.0f} GB, {m['os']}, Unity {run['unity']}, {m['graphics_api']}, seed {run['seed']}, {run['passes']} passes"
@@ -478,7 +670,7 @@ def notes(judged, against):
 def verdict(judged):
     red = sum(f.level == "red" for f in judged.findings)
     open_, told = sum(f.level == "yellow" and not f.explained for f in judged.findings), sum(bool(f.explained) for f in judged.findings)
-    text = f"{len(judged.run['rows'])} rows timed. " + (f"{red} red, {open_} yellow without an explanation, {told} explained." if judged.findings else "Nothing red, nothing yellow.")
+    text = f"{len(judged.run['rows'])} rows timed" + (f", {len(judged.run['places'])} places visited in the game. " if "places" in judged.run else ". ") + (f"{red} red, {open_} yellow without an explanation, {told} explained." if judged.findings else "Nothing red, nothing yellow.")
     if judged.old:
         gone = len(set(judged.old["rows"]) - set(judged.run["rows"]))
         text += f" {judged.compared} rows compared with the last run, {len(judged.moved)} moved" + (f", {gone} gone." if gone else ".")
@@ -495,7 +687,7 @@ def page(judged, against=""):
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<title>Performance suite {day}</title><style>{STYLE}</style></head><body><main>"
             f'<h1>Performance suite</h1><p class="soft">{day.day} {day:%B %Y}, commit {esc(run["commit"][:8])}</p>'
-            + verdict(judged) + tiles(judged) + findings_html(judged) + most_expensive(judged) + row_table(judged) + notes(judged, against)
+            + verdict(judged) + tiles(judged) + findings_html(judged) + slowest_places(judged) + most_expensive(judged) + place_table(judged) + row_table(judged) + notes(judged, against)
             + f"</main><script>{SCRIPT}</script></body></html>\n")
 
 
@@ -505,6 +697,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check").add_argument("xml")
+    p = commands.add_parser("check-player")
+    p.add_argument("folder", help="the folder of one pass")
+    p.add_argument("--only", action="store_true", help="a run of one row: without the goal run")
+    p.add_argument("--dry", action="store_true")
     c = commands.add_parser("collect")
     c.add_argument("folder")
     c.add_argument("--out", help=f"instead of {RUNS}")
@@ -518,6 +714,10 @@ def main(argv=None):
         if args.command == "check":
             print(f"{len(cases_of(args.xml))} tests passed")
             return 0
+        if args.command == "check-player":
+            check_player(args.folder, args.only, args.dry)
+            print("the player's half counts")
+            return 0
         if args.command == "collect":
             result = collect(args.folder)
             if result["try"] and not args.out:
@@ -525,8 +725,11 @@ def main(argv=None):
             folder = args.out or RUNS
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, f"{result['date'][:10]}-{result['commit'][:8]}{'-pinned' if result['pinned'] else ''}.json")
-            if os.path.exists(path):
-                raise Refused(f"{path} exists already; move it away first")
+            if os.path.exists(path):  # the same passes again, or now with the player's half: the explanations stay
+                there = read_result(path)
+                if there["rows"] != result["rows"] or "places" in there and there["places"] != result.get("places"):
+                    raise Refused(f"{path} holds another run; move it away first")
+                result["explained"] = there["explained"]
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(dump(result) + "\n")
             print(path)
