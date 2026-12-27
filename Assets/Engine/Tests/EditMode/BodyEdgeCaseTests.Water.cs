@@ -114,7 +114,7 @@ namespace Engine.Tests.EditMode{
 
             // A passage from the pool into the rock, 6 long
             Lane Passage(string name, float seconds, Func<Lane, string> end, bool up = false){
-                return Pool(name, 3, new float3(-2.5f, -2.5f, 0.5f), _ => Dive(90f, 20f, up), seconds, end)
+                return Pool(name, 3, new float3(-2.5f, -2.5f, 0.5f), t => Dive(90f, 20f, up && t > 1f), seconds, end)
                     .Fill(new int3(4, 0, -3), new int3(9, 3, 3), Stone).Fill(new int3(4, 0, 0), new int3(9, 0, 0), Air);
             }
 
