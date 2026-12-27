@@ -124,7 +124,7 @@ namespace Engine.Tests.PlayMode{
             Press(PlayerButtonTestState.Sprint);
             Press(PlayerButtonTestState.Jump);
             Press(PlayerButtonTestState.Crouch);
-            Assert.IsTrue(Flag(_walking, "_sprintInput") && Flag(_walking, "_jumpInput"), "walking: sprint and jump held");
+            Assert.IsTrue(Flag(_walking, "_sprintInput") && Flag(_walking, "_jumpInput") && Flag(_walking, "_sneakInput"), "walking: sprint, jump and sneak held");
             Assert.IsTrue(Flag(_flying, "_sprintInput") && Flag(_flying, "_jumpInput") && Flag(_flying, "_crouchInput"),
                 "flying: sprint, ascend and descend held");
             Assert.IsTrue(Flag(_modes, "_crouchPressed"), "crouch held");
@@ -132,6 +132,7 @@ namespace Engine.Tests.PlayMode{
             ResetDevice();
             Assert.IsFalse(Flag(_walking, "_sprintInput"), "walking keeps sprinting");
             Assert.IsFalse(Flag(_walking, "_jumpInput"), "walking keeps jumping");
+            Assert.IsFalse(Flag(_walking, "_sneakInput"), "walking keeps sneaking");
             Assert.IsFalse(Flag(_flying, "_sprintInput"), "flying keeps sprinting");
             Assert.IsFalse(Flag(_flying, "_jumpInput"), "flying keeps ascending");
             Assert.IsFalse(Flag(_flying, "_crouchInput"), "flying keeps descending");
@@ -144,6 +145,10 @@ namespace Engine.Tests.PlayMode{
             Assert.IsTrue(Flag(_walking, "_sprintInput"), "a held sprint key");
             Release(PlayerButtonTestState.Sprint);
             Assert.IsFalse(Flag(_walking, "_sprintInput") || Flag(_flying, "_sprintInput"), "a released sprint key");
+            Press(PlayerButtonTestState.Crouch);
+            Assert.IsTrue(Flag(_walking, "_sneakInput"), "a held sneak key");
+            Release(PlayerButtonTestState.Crouch);
+            Assert.IsFalse(Flag(_walking, "_sneakInput"), "a released sneak key");
         }
     }
 }

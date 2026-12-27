@@ -26,6 +26,10 @@ namespace Player{
         [Tooltip("The highest edge the box walks up without a jump, in blocks")]
         [Range(0f, 1f)] public float stepHeight = 0.55f;
 
+        /// <summary>Height of the box while it sneaks; the eye sinks by the difference.</summary>
+        [Tooltip("Height of the box in blocks while the player sneaks; the eye sinks by the difference")]
+        [Range(0.5f, 3f)] public float sneakHeight = 1.5f;
+
         /// <summary>How far the player's position lies above the feet of the box; the eye keeps its height with it.</summary>
         [Tooltip("How far the player's position lies above the feet of the box")]
         public float feetToPosition = 1f;
@@ -43,7 +47,12 @@ namespace Player{
         private float _lag; // height the eye still has to catch up
 
         /// <summary>The size of the box.</summary>
-        public BodyBox Box => new(halfWidth, height, stepHeight);
+        public BodyBox Box => BoxOf(Sneaking);
+
+        /// <summary>The body is as low as for sneaking: it was asked to, or there is no room above it to stand up.</summary>
+        public bool Sneaking{ get; private set; }
+
+        private BodyBox BoxOf(bool sneaking) => new(halfWidth, sneaking ? sneakHeight : height, stepHeight);
 
         private static CollisionShapes Shapes => DataImporter.Instance.VoxelRegistry.CollisionShapes;
 
@@ -71,12 +80,42 @@ namespace Player{
             }
         }
 
+        /// <summary>
+        ///     Makes the body low for sneaking, or lets it stand up again, which waits until there is room above it. The eye
+        ///     follows in about a tenth of a second.
+        /// </summary>
+        /// <returns><see cref="Sneaking" /></returns>
+        internal bool Sneak(bool sneak){
+            if (sneak == Sneaking) return Sneaking;
+            if (!sneak && VoxelWorld.Instance){
+                WorldVoxelSource world = new(VoxelWorld.Instance);
+                if (!VoxelBoxMover.IsFree(ref world, Shapes, Feet, BoxOf(false))) return true;
+            }
+
+            SetSneaking(sneak);
+            return sneak;
+        }
+
+        /// <summary>Stands up whatever is above, for a spectator, who has no body.</summary>
+        internal void StandUp(){
+            if (Sneaking) SetSneaking(false);
+        }
+
+        private void SetSneaking(bool sneaking){
+            float before = EyeDrop;
+            Sneaking = sneaking;
+            _lag = math.clamp(_lag + EyeDrop - before, -MaxLag, MaxLag);
+        }
+
+        private float EyeDrop => Sneaking ? height - sneakHeight : 0f;
+
         /// <summary>Walks for a frame: sideways at <paramref name="speed" /> (x, z), with gravity and jumps.</summary>
-        internal void Walk(Vector2 speed, bool jump, float jumpHeight, float gravity, float time){
+        /// <param name="holdEdges">On the ground it does not go over an edge.</param>
+        internal void Walk(Vector2 speed, bool jump, float jumpHeight, float gravity, float time, bool holdEdges = false){
             if (!VoxelWorld.Instance) return;
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
-            Take(_walk.Walk(ref world, shapes, Feet, speed, jump, jumpHeight, gravity, time, Box));
+            Take(_walk.Walk(ref world, shapes, Feet, speed, jump, jumpHeight, gravity, time, Box, holdEdges));
         }
 
         /// <summary>Moves by <paramref name="way" /> as far as the blocks allow, without gravity.</summary>
@@ -165,7 +204,7 @@ namespace Player{
             Transform eye = _camera.transform;
             if (!eye.IsChildOf(transform)) return; // a measuring flight takes the camera away
             Vector3 local = eye.localPosition;
-            eye.localPosition = new Vector3(local.x, _cameraRest + _lag, local.z);
+            eye.localPosition = new Vector3(local.x, _cameraRest - EyeDrop + _lag, local.z);
         }
     }
 }
