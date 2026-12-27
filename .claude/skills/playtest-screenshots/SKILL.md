@@ -83,7 +83,7 @@ git checkout -- ProjectSettings/                        # Play mode rewrites som
   at the shot's time, hides the HUD, and at the end puts mode, clock, HUD and view back. It works with the Editor
   out of focus. `ShotRunner.Status` says what it is doing; `ShotRunner.Stop()` (or `shots stop`) ends a run with a
   manifest of what was taken.
-- **Ready** means the world has taken the new focus, all four stages (data, light, mesh, collider) sleep and no
+- **Ready** means the world has taken the new focus, all three stages (data, light, mesh) sleep and no
   partition waits for the renderer, for 10 frames and 0.3 s (`VoxelWorld.PipelineIdle`, DEC-898). A spot that is
   not ready after 90 s is shot anyway and marked `timedOut` in the manifest and red on the sheet: retake it, never
   hand it on unmarked.
@@ -157,9 +157,8 @@ timeout 60 unity cmd capture game_view --source camera --width 1920 --height 108
   teleport. A mode switched to while held waits in `m.RequestedMode` and applies on release, and a spectator is
   released at its pose (no move to the spawn ground, no set-down). Before that fix (2026-12-19) a switch during the
   hold was overwritten by Walking and the player fell out of the air.
-- **Spectator** flies through blocks and has no CharacterController that snaps back. Teleporting a *walking*
-  player makes the body snap back or fall through colliders that are not built yet, and logs "Move called on
-  inactive controller".
+- **Spectator** flies through blocks. A *walking* player that is teleported is held until the voxel data under it is
+  loaded.
 - **Daylight:** `time 12.5` and `time freeze` in the console, or `DayNightCycle.Speed = 0`, `TimeOfDay = 12.5`. For
   a lighting-neutral look the V6a tours disabled `DayNightCycle` and called
   `Engine.Scripts.Render.VoxelLightingGlobals.Set(1f, UnityEngine.Color.white, 0.75f)`. Liquid fog comes from

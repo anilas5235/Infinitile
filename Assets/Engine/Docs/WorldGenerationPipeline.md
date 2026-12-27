@@ -215,7 +215,7 @@ the density generator.
 - **Rows:** `Tests/Performance/DensityChunkBenchmark.cs`. The row for a change to the game's job is
   `DensityChunkJob_Run_Game_MsPerChunk` with `None` (no caves), `WithoutOres` and `All`; the `*_Shipped_*` rows time
   single passes on the shipped graph. Also `BiomePassBenchmark`, `NoiseGraphBenchmark`, `LightJobBenchmark`,
-  `ColliderMeshBenchmark`, and the `P6ProfileReport`.
+  and the `P6ProfileReport`.
 - **Procedure:** ask the owner first (the Editor must be focused), one Editor, ABBA order against master, report
   p50 and p95 per class (project skill `editor-queue-timing`). Each phase's measured rows and the running budget are
   in spec [§2.4](../../../Docs/WorldGenV2/design.html#s2-4) and the phase rows of [§16](../../../Docs/WorldGenV2/plan.html#s16); every accepted cost increase is its own DEC.

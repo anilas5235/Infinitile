@@ -156,7 +156,6 @@ if it does not.
 |---|---|---|
 | `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
 | Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
-| `Move called on inactive controller` | A teleport or capture script disabled the CharacterController | Ignore it in captures. A test that logs it fails |
 | `PipelineThroughputTests` frame count over its limit (887 > 860, 889 > 860) or flight mesh share under 0.5 (0.42) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |

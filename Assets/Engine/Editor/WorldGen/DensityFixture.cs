@@ -133,7 +133,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly int2[] CloudForest ={ new int2(27, -14), new int2(35, -23), new int2(94, 115) };
 
         /// <summary>
-        ///     The surface hints' chunks (§10.19) on the shipped world with Seed, eight each (the light and collider rows time no
+        ///     The surface hints' chunks (§10.19) on the shipped world with Seed, eight each (the light rows time no
         ///     more): the shafts of the dolines nearest the origin, and chunks with rooted trees over a mossy cave. Fixed, so a
         ///     world without the hints times the same chunks. Outside the six-class mean.
         /// </summary>

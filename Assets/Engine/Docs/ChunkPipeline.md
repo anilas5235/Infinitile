@@ -10,9 +10,7 @@ flowchart LR
     3 x 3 data ready]
     L --> E[Mesh Queue
     3 x 3 light ready]
-    E --> M[Collider Mesh Job]
     E --> G[Renderer GPU Build]
-    M --> K[Collider Bake]
 
     X[SetVoxel Edit] --> Z[Incremental Light Update]
     X --> Y[Remesh Requested]
@@ -20,21 +18,21 @@ flowchart LR
     Y --> E
 ```
 
-One dispatch of the mesh stage starts both the collider mesh job and the renderer's GPU builds of the same
-partitions; they run side by side (`MeshAndRenderPipeline.md`). An edit flags its partitions for remeshing directly,
+The mesh stage builds nothing on the CPU: a dispatch claims partitions in the pool and asks the renderer for their
+GPU builds (`MeshAndRenderPipeline.md`). No GameObject, collider or physics belongs to a chunk; the player collides with
+the voxel data (`PlayerMovement.md`). An edit flags its partitions for remeshing directly,
 and the light edit flags the partitions whose light it changed.
 
 ## Rings around the focus
 
-`VoxelEngineScheduler` runs the stages round robin: data, light, mesh, collider bake. Each stage needs the one
+`VoxelEngineScheduler` runs the stages round robin: data, light, mesh. Each stage needs the one
 before it in the 3 x 3 neighbourhood of a chunk, so each stage reaches one ring less than the one before:
 
 | Stage | Needs | Reaches (Chebyshev chunk distance) |
 | --- | --- | --- |
 | Data (`ChunkScheduler`) | nothing | `LoadDistance` = `DrawDistance + 3` |
 | Light (`LightScheduler`) | 3 x 3 voxel data | `LoadDistance - 1` |
-| Mesh (`CMeshBuildScheduler` + GPU build) | 3 x 3 lit chunks | `DrawDistance` |
-| Collider bake (`ColliderBakeScheduler`) | a meshed partition | `UpdateDistance` = max(`DrawDistance` - 2, 2) |
+| Mesh (`PartitionBuilder` + GPU build) | 3 x 3 lit chunks | `DrawDistance` |
 
 Strictly, `DrawDistance + 2` would be enough (light up to `DrawDistance + 1`, mesh up to `DrawDistance`); the extra
 ring is slack, so lit neighbours are usually ready by the time a chunk enters the draw distance.
@@ -50,7 +48,7 @@ destroyed.
   goal run set `AutomatedRun.Active`, and the world then ignores the request.
 - **While the world runs:** `VoxelWorld.ChangeDrawDistance(n)` (1 to 32) builds the world again in the running
   scene. It completes the running batches, evicts every chunk through the normal events, makes the chunk store,
-  the chunk and partition pool (with its game objects) and the schedulers anew, raises `DrawDistanceRebuilding`
+  the chunk and partition pool and the schedulers anew, raises `DrawDistanceRebuilding`
   (the renderer makes its draw-distance-sized buffers anew, `MeshAndRenderPipeline.md`, version 1.10) and starts
   loading around the focus again; then `DrawDistanceChanged`. Edits to the world are lost, and the ground under
   the player is missing until the first chunks are built: the game holds the player meanwhile
@@ -58,8 +56,8 @@ destroyed.
 
 ## Scheduling
 
-Each stage has a `JobStateHandler` with a priority queue (nearest to the focus first) and one batch of jobs in
-flight. The scheduler gives one stage per frame a turn on the main thread, so a frame never pays for two stages:
+Each stage has a `JobStateHandler` with a priority queue (nearest to the focus first) and one batch in
+flight (the mesh stage starts no job, so none of its batches is ever in flight). The scheduler gives one stage per frame a turn on the main thread, so a frame never pays for two stages:
 
 - **A turn does everything the stage can do now** (`IPipelineStage.Update`): it collects the finished batch,
   refills the queue when it runs low (a scan of the stage's window, at the latest every fourth turn), and
@@ -67,28 +65,27 @@ flight. The scheduler gives one stage per frame a turn on the main thread, so a 
   the frame's budget ran out inside it, and `StageTurn.None` when the stage sleeps, its batch still runs or it may
   not dispatch. A stage with `None` costs no frame.
 - **Work-conserving round robin** (`StageRing`). The scheduler starts with the stage after the one that worked
-  last and takes the first stage that has work. With every stage busy each gets every fourth frame; a stage that
+  last and takes the first stage that has work. With every stage busy each gets every third frame; a stage that
   is alone gets every frame.
 - **Queues stay inside their windows.** The focus update removes the queued entries that left the stage's window
   before it re-sorts the rest, so no queue holds more than its window (mesh: the draw window, 25 × 25 chunks of 16
   partitions = 10 000 partitions at draw distance 12). A check every 0.5 s requests it when it finds the focus in
-  another partition or facing another direction (the forward vector quantised to 45°). The update is seven items of the frame's budget (Engine
-  spec §16.16, DEC-116): prune and re-sort the data, light, mesh and collider queues, the chunk store's eviction queue,
+  another partition or facing another direction (the forward vector quantised to 45°). The update is six items of the frame's budget (Engine
+  spec §16.16, DEC-116): prune and re-sort the data, light and mesh queues, the chunk store's eviction queue,
   the pool's chunk queue and its partition queue. The largest part of a sprint flight at draw 12 took 1.0–1.9 ms.
   The parts run at the start of the scheduler's frame, before any stage turn; while parts are left,
   no stage works, so no stage dispatches from a queue that still has the old order. A new request starts the
   parts again with the new focus. When the world starts or is regenerated the update runs at once in one piece
   (`VoxelEngineScheduler.FocusUpdate`); `FocusInOneItem` makes every request do so, for measurements only.
-- **The mesh stage waits for the renderer.** Every meshed partition also needs a GPU build. While more than twice
-  the GPU build slots wait in the renderer (`CMeshBuildScheduler.RendererBehind`), the mesh stage neither scans nor
-  dispatches: it still collects a finished batch and otherwise passes the frame to the next stage. The partitions
+- **The mesh stage waits for the renderer.** Every partition with voxels needs a GPU build. While more than twice
+  the GPU build slots wait in the renderer (`PartitionBuilder.RendererBehind`), the mesh stage neither scans nor
+  dispatches and passes the frame to the next stage. The partitions
   stay in the priority queue, which follows the focus, instead of piling up in the renderer's first-in-first-out
   list.
 - **The mesh batch and the GPU build slots follow the draw distance.** `SchedulerSettings.MeshBatchSizeAt` and
   `BuildSlotsAt` scale the two asset values with the side of the draw window, up to 32 and 16; they are read once,
-  when the world is built or its draw distance changes (`MeshAndRenderPipeline.md`, version 1.9). The data, light and collider batch sizes are
-  read once as well, with at least 1. `colliderBatchSize` is 8 in the class and in the shipped
-  `VoxelEngineSettings.asset` (Engine spec §16.19, DEC-117).
+  when the world is built or its draw distance changes (`MeshAndRenderPipeline.md`, version 1.9). The data and light batch sizes are
+  read once as well, with at least 1.
 - **Jobs leave two processor threads free** (DEC-1131, AD-388). Unity has one worker per logical processor beside the
   main thread. A data and a light batch of 8 together kept all 15 workers of a 16-thread processor busy, and the main
   thread, the render thread and the graphics driver waited for a processor. `VoxelWorld` therefore lowers
@@ -100,8 +97,8 @@ flight. The scheduler gives one stage per frame a turn on the main thread, so a 
   29 % of the steps took over 1 ms instead of 10 to 18 % (all other steps: about 0.2 ms).
 - **A partition without a voxel is not meshed.** `ChunkVoxelData.OccupiedPartitions` has one bit per partition of
   the chunk, set when generation or `SetVoxel` puts a voxel that is not air into it, and never cleared. The mesh
-  stage takes a partition whose bit is clear from the queue and makes it active at once, with an empty mesh
-  (`CMeshBuildScheduler.ApplyEmpty`): no mesh job, no GPU build, no collider bake. A dispatch makes at most four
+  stage takes a partition whose bit is clear from the queue and makes it active at once, without geometry
+  (`PartitionBuilder.ApplyEmpty`): no GPU build. A dispatch makes at most four
   times the mesh batch size of such partitions active. `SetVoxel` sets the bit and flags the partition, so the first block placed
   in it meshes it like any other. Light changes and edits next to it do not flag it, because it has no face
   (`MeshAndRenderPipeline.md`, version 1.9).
@@ -113,18 +110,14 @@ once when the world is built), plus the spare time of a slow capped frame (`Sche
 and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShare`, see below).
 
 - **A turn is made of items of work.** An item is: per chunk of a data batch, the wait for the jobs that read
-  the chunk the full store evicts next (collider mesh job, light job with its apply), that eviction, and adding
-  the chunk with its upload to the renderer; the pool claim of one meshed partition, handing the meshes of a
-  batch to Unity, one partition without a voxel, one row of a queue scan, 32 entries the mesh dispatch takes from
-  its queue (`MeshJobStateHandler.DefaultDequeueSlice`), the light of one chunk of a light batch, the apply of a
-  bake batch, the start of a batch.
+  the chunk the full store evicts next (light job with its apply), that eviction, and adding
+  the chunk with its upload to the renderer; the pool claim of one partition with voxels, the build request of a
+  batch to the renderer, one partition without a voxel, one row of a queue scan, 32 entries the mesh dispatch takes from
+  its queue (`MeshJobStateHandler.DefaultDequeueSlice`), the light of one chunk of a light batch, the start of a
+  batch.
 - **Under a budget a turn does not wait for a running job.** Before the data collect evicts a chunk that a
-  running job still reads (the collider mesh job, the light job, or the collider bake while the pool renders the
-  chunk: the eviction reclaims it and clears its collider meshes), before the mesh collect writes collider
-  meshes while a bake still runs, and before the mesh dispatch claims a pool partition for a partition without a
-  voxel while a bake runs (a claim clears a pooled partition and can reclaim a chunk), the turn ends without an
-  item and the stage looks again in the next frame (`ChunkScheduler.EvictionReadersRunning`,
-  `CMeshBuildScheduler.BakeRunning`, `CMeshBuildScheduler.EmptyClaimWaitsForBake`). The stage keeps its place, so no
+  running job still reads (the light job), the turn ends without an
+  item and the stage looks again in the next frame (`ChunkScheduler.EvictionReadersRunning`). The stage keeps its place, so no
   other stage starts a job in between; the job finishes on the worker threads. Without a limit
   (`VoxelEngineScheduler.CompleteRunning`, tests) the collects wait as before.
 - **`FrameBudget` is asked before every item.** The scheduler starts it once per frame. The first item of a
@@ -133,18 +126,16 @@ and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShar
 - **A cut turn keeps its place.** The stage whose turn ran out of time is first in line in the next frame and
   continues where it stopped; the other stages wait until that turn is finished (`StageRing`). So a batch is
   applied completely and in order, and no stage sees a batch another stage has applied in part.
-- **A started item is finished.** A frame can exceed the budget by one item. The largest items are handing a
-  mesh batch to Unity and the wait for the readers of a data eviction (its wait for the light job applies the rest
-  of that job's batch). Until 2026-11-18 adding a whole data batch with its evictions was one item of 6 to 9 ms,
-  the mesh collect waited for a running bake inside its first item and a light batch was applied in one item
-  (Engine spec §16.15). `ChunkScheduler.BatchAddInOneItem`, `CMeshBuildScheduler.WaitForBake` and
+- **A started item is finished.** A frame can exceed the budget by one item. The largest item is
+  the wait for the readers of a data eviction (its wait for the light job applies the rest
+  of that job's batch). Until 2026-11-18 adding a whole data batch with its evictions was one item of 6 to 9 ms
+  and a light batch was applied in one item (Engine spec §16.15). `ChunkScheduler.BatchAddInOneItem` and
   `LightScheduler.ApplyInOneItem` still switch those collects on, for measurements only.
 - **The world can change between the frames of a cut turn** (focus update, an edit, an unload). A cut mesh
   dispatch checks the draw window again for its partitions without a voxel and drops the partitions that lost a
   chunk of their neighbourhood; a cut data collect checks again whether the store is
   still full before it evicts (an unload in between makes room, so it evicts nothing), and an edit reaches the
-  chunks it already added while the chunks it did not add refuse it like any chunk that is not loaded; a cut mesh collect
-  claims no partition whose chunk is gone. A mesh dispatch cut while it takes its partitions from the queue goes
+  chunks it already added while the chunks it did not add refuse it like any chunk that is not loaded. A mesh dispatch cut while it takes its partitions from the queue goes
   on filling the same batch in the next frame, with that frame's focus. A partition without a voxel that a cut
   mesh dispatch still holds and that got a block in the meantime is not made active empty: it is left to the next
   scan and meshed like any other flagged partition. A wake-up or a queue prune that arrives while a scan is cut
@@ -181,15 +172,14 @@ prune during a cut scan leads to another scan, the cap's period and the budget a
 fast-cap ceiling and the shipped shares at the menu's frame rates. `DrawDistanceChangeTests` (PlayMode) holds that
 `ChangeDrawDistance` builds the world again at the new size (load distance, interval store, build slots), keeps
 the settings asset, rebuilds nothing for the same distance and gives the original sizes back.
-`SchedulerBatchSizeTests` holds that a batch size of 0 in the settings does not stall the data, light or bake
-stage.
+`SchedulerBatchSizeTests` holds that a batch size of 0 in the settings does not stall the data or the light stage.
 
 `PipelineThroughputTests` (PlayMode, capped at 60) holds:
 
 - that the mesh batch and the build slots follow the draw distance (8 and 4 at draw distance 6, 16 and 8 at 12);
 - the limit on the number of frames a fresh world may take, and that the columns near the focus are meshed
   before the rest of the window;
-- that no partition without a voxel gets a mesh job;
+- that no partition without a voxel gets a GPU build;
 - the queue limits in a flight and the meshed share of the draw window in a capped flight;
 - the scheduler's share of a frame, twice: in an uncapped sprint flight p95 at most twice the budget (4 ms),
   which fails when the budget is lost; in the capped flight p95 at most the budget after the frame cap plus the
@@ -197,22 +187,23 @@ stage.
 - that a world built under a tight budget is the same world.
 
 `EmptyPartitionTests` covers a cut mesh dispatch, including a block placed in a partition it still holds, and a
-cut dequeue loop: it loses no partition, meshes none twice and takes an entry in every frame.
+cut dequeue loop: it loses no partition, builds none twice and takes an entry in every frame. It also holds that every
+partition gets its build exactly once whatever the budget, with an edit between the claim and the request, and when
+claims evict chunks of their own batch or beside it. `PartitionBuilderTests` holds the steps for one partition.
 `DataCollectCutTests` cuts a data collect after every item: one chunk added per item while the store has room,
 one eviction per chunk and no second one after a cut between eviction and add while it is full, no eviction
 after an unload between two calls, an edit in an added chunk kept and one in a pending chunk refused, a cut
 collect finished without a limit or disposed (the store and the scheduler release each chunk once), no item and
 no eviction while a reader of the next eviction runs, and a light collect cut after every chunk (an edit in a
-chunk the batch read applies the rest first). `ColliderMeshRaceTests` holds that the mesh collect under a budget
-claims nothing while a bake runs and when the dispatch stops before the claim of a partition without a voxel.
+chunk the batch read applies the rest first).
 
 ### Measuring
 
-- **Profiler markers** (`VoxelProfilerMarkers`, all named `Voxel.…`): `Voxel.Scheduler.{Data,Light,Mesh,Collider}`
+- **Profiler markers** (`VoxelProfilerMarkers`, all named `Voxel.…`): `Voxel.Scheduler.{Data,Light,Mesh}`
   for the turn of each stage and `Voxel.Scheduler.{Collect,Scan,Dispatch}` for its three steps;
-  `Voxel.Focus.Update` for the focus update and `Voxel.Focus.{Data,Light,Mesh,Collider,ChunkStore,Pool}` for its
-  parts (in the attribution under the scheduler row "scheduler: stages + focus update (sum)"); `Voxel.MeshBuild.{WaitBake,Claim,Apply,Dequeue}` for the parts of the
-  mesh stage (`WaitBake` also covers completing the mesh job); `Voxel.DataGen.{EvictWait,Evict,Add}` for the
+  `Voxel.Focus.Update` for the focus update and `Voxel.Focus.{Data,Light,Mesh,ChunkStore,Pool}` for its
+  parts (in the attribution under the scheduler row "scheduler: stages + focus update (sum)"); `Voxel.MeshBuild.{Dequeue,Claim,Request}` for the parts of the
+  mesh stage; `Voxel.DataGen.{EvictWait,Evict,Add}` for the
   items of the data collect; `Voxel.Wait.*` where the main thread waits for a
   job whose data is about to change.
 - **The rig** (PlayMode test helpers): `PipelineProbe` samples per frame the queues, the stages' job states, the
@@ -225,7 +216,7 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   y 245 with a pitch of 20° (`GoalRunRig.FlightHeight`, `FlightPitch`; y 200 until the v2 terrain, whose
   density ranges reach y 216 on the path, WorldGen v2 spec [§2.4](../../../Docs/WorldGenV2/design.html#s2-4)).
 - **`PipelineMeasurementTests`** (PlayMode, explicit) prints the timings. It switches the game view's Gizmos off
-  for the run (the pool's `SetActive` calls make the Editor rebuild the gizmo list) and needs a focused Editor;
+  for the run and needs a focused Editor;
   an unfocused Editor reads slow.
 - **The goal run in a player build** (`GoalRunner`, in `Scripts/Diagnostics`) runs the rig of the frame-time
   goal in a release player, outside the Editor. It starts only with the command-line flag `-goalrun`; without it
@@ -311,13 +302,12 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
 - **Unloading raises the eviction event.** `ChunkManager.UnloadChunk` raises `OnChunkUnloaded`, which
   `VoxelWorld` forwards as `ChunkEvicted`, so the renderer releases the chunk's GPU buffer and render pages.
 - **Chunk data is not written while a job reads it.** Before `SetVoxel` or `UnloadChunk` changes or disposes
-  a chunk, `ChunkManager.AccessorChunkWriting` makes the collider mesh scheduler complete its running job. Only the
-  job is completed there; the results are applied later by `CMeshBuildScheduler.Complete`, because applying them
-  can claim partitions, evict chunks and re-enter the unload.
-- **A collider bake only marks its own mesh version collidable.** Partition objects are pooled per chunk, so
-  each `ChunkPartition` carries a `MeshVersion` that changes on every clear or rewrite of its collider mesh.
-  `ColliderBakeScheduler` completes a running bake before any collider mesh is cleared or rewritten
-  (`ChunkPool.PartitionMeshWriting`) and skips results whose partition was reclaimed or re-meshed meanwhile.
+  a chunk, `ChunkManager` makes the light scheduler complete the job that reads it.
+- **Active means the geometry was requested.** `ChunkPool` holds one bit per partition and nothing else. A claimed
+  partition keeps its remesh flag until its build is requested (`PartitionBuilder.Claim`, `Request`): a claim in a full
+  pool can evict a chunk of the same batch or beside it, and a partition that then cannot be built stays active without
+  geometry. The flag lets the next scan find it. The check and the request are in the same frame, so no eviction comes
+  between them. The request consumes the flag, so an edit after it is built once more and one before it is in the build.
 - **No `Allocator.Domain` memory inside a job.** Chunk voxel and light lists are created by the generation and
   light jobs on worker threads, so they use `ChunkLists.Allocator` (`Allocator.Persistent`). Domain memory
   allocated, grown or freed on a worker thread crashes the Editor at the next domain reload; the remaining
