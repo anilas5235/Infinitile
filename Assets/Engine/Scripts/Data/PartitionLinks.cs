@@ -160,7 +160,8 @@ namespace Engine.Scripts.Data{
             }
 
             for (int p = 0; p < count; p++)
-                if ((wanted >> (first + p) & 1) != 0) links[first + p] = reach[p] | Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
+                if ((wanted >> (first + p) & 1) != 0)
+                    links[first + p] = reach[p] | Join(open + p * Columns, (uint*)pending.GetUnsafePtr(), (ushort*)stack.GetUnsafePtr());
             words.Dispose();
             pending.Dispose();
             stack.Dispose();
@@ -280,6 +281,7 @@ namespace Engine.Scripts.Data{
 
         /// <summary>The cells of a column joined with <paramref name="cells" /> along it, within <paramref name="open" />.</summary>
         private static uint Spread(uint cells, uint open){
+            if ((open & (open + (open & (~open + 1)))) == 0) return open; // one run, as most columns have
             uint up = cells, down = cells, passUp = open, passDown = open;
             for (int step = 1; step < 32; step <<= 1){
                 up |= passUp & (up << step);
