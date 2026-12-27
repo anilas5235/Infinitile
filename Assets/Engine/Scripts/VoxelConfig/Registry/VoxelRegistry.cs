@@ -574,6 +574,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>The pick shapes of every voxel id, for <see cref="VoxelRaycast" /> and the selection outline.</summary>
         public VoxelTargetShapes TargetShapes => _targetShapes;
 
+        private VoxelViewTable _viewTable;
+
+        /// <summary>
+        ///     Which voxels block the view and which reach out of their cell. A liquid does neither, it stays inside its cell.
+        /// </summary>
+        internal VoxelViewTable ViewTable => _viewTable;
+
         /// <summary>
         ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
         ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant gets the dry
@@ -587,6 +594,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             int count = _voxelRenderDefRegistry.Count;
             VoxelTarget[] targets = new VoxelTarget[count];
             List<float3> boxes = new();
+            _viewTable.Dispose();
+            _viewTable = new VoxelViewTable(count, Allocator.Persistent);
             for (int i = 0; i < count; i++){
                 if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
                     continue;
@@ -604,6 +613,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     max = new float3(1f);
                 }
 
+                _viewTable.Set((ushort)i, def, min, max);
                 if (_pickInBlock.Contains((ushort)i)) max.y = math.min(max.y, 1f);
                 if (_elementBoxes.TryGetValue((ushort)i, out List<(float3 min, float3 max)> parts) &&
                     VoxelTargetShapes.KeepsElementBoxes(parts, def.RandomRotation)){
@@ -962,6 +972,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 _voxelEngineRenderGenData.VoxelRenderDefs.Dispose();
             _lightTable.Dispose();
             _variantTable.Dispose();
+            _viewTable.Dispose();
             VoxelRenderDefBuffer?.Dispose();
             QuadBuffer?.Dispose();
             QuadTexPairBuffer?.Dispose();

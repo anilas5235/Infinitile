@@ -385,18 +385,21 @@ namespace Engine.Scripts.Diagnostics{
         private void AppendReach(ReachCount.Result count){
             _text.AppendLine();
             _text.AppendLine(string.Format(Inv, "Reach count: {0:N0} partitions, {1:N0} in the frustum; the plain walk reaches " +
-                                                "{2:N0}, the straight walk {3:N0}{4}", count.Partitions, count.InView,
-                count.PlainReached, count.StraightReached, count.NoView ? "; the eye is in rock or below the world, all count as reached" : ""));
+                                                "{2:N0}, the straight walk {3:N0}, in a wider frustum {4:N0}, in all " +
+                                                "directions {5:N0}{6}", count.Partitions, count.InView,
+                count.PlainReached, count.StraightReached, count.WideReached, count.PartitionReached, count.NoView ? "; the eye is in rock or below the world, all count as reached" : ""));
             _text.AppendLine("| layer | pages | page fill | points | drawn today: points (pages) | of these the plain walk " +
-                             "leaves out | the straight walk leaves out |");
-            _text.AppendLine("|---|---|---|---|---|---|---|");
+                             "leaves out | the straight walk leaves out | in a wider frustum | in all directions |");
+            _text.AppendLine("|---|---|---|---|---|---|---|---|---|");
             string[] names ={ "solid", "transparent", "foliage", "cut-out" };
             for (int l = 0; l < count.Layers.Length; l++){
                 ReachCount.Layer c = count.Layers[l];
                 _text.AppendLine(string.Format(Inv, "| {0} | {1:N0} | {2:0.0} % | {3:N0} | {4:N0} ({5:N0}) | {6:N0} ({7:0.0} %) | " +
-                                                    "{8:N0} ({9:0.0} %) |", names[l], c.Pages, 100f * c.Fill, c.Points,
+                                                    "{8:N0} ({9:0.0} %) | {10:N0} ({11:0.0} %) | {12:N0} ({13:0.0} %) |", names[l], c.Pages, 100f * c.Fill, c.Points,
                     c.ViewPoints, c.ViewPages, c.ViewPoints - c.PlainPoints, Share(c.ViewPoints - c.PlainPoints, c.ViewPoints),
-                    c.ViewPoints - c.StraightPoints, Share(c.ViewPoints - c.StraightPoints, c.ViewPoints)));
+                    c.ViewPoints - c.StraightPoints, Share(c.ViewPoints - c.StraightPoints, c.ViewPoints),
+                    c.ViewPoints - c.WidePoints, Share(c.ViewPoints - c.WidePoints, c.ViewPoints),
+                    c.ViewPoints - c.PartitionPoints, Share(c.ViewPoints - c.PartitionPoints, c.ViewPoints)));
             }
         }
 
