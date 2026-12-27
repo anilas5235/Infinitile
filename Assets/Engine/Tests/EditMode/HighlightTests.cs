@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     the same ones, and what their finished voxels hold: air, water and lava that touch no other cave, closed under the
     ///     ground and joined to the caves round them.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class HighlightTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 
@@ -663,7 +664,7 @@ namespace Engine.Tests.EditMode{
 
                             HighlightPass.Queries(chunk, (int3*)queries.GetUnsafePtr(), (short*)tops.GetUnsafePtr(), (byte*)carved.GetUnsafePtr(), depths, ref b);
                             for (int k = 0; k < depths; k++){
-                                Assert.AreEqual(b.Solid[(x * N + z) * H + queries[k].y] == 1 ? 0 : 1, carved[k], $"{At(seed, f)}: {queries[k]} {top - queries[k].y} under its ground");
+                                if (carved[k] != (b.Solid[(x * N + z) * H + queries[k].y] == 1 ? 0 : 1)) Assert.Fail($"{At(seed, f)}: {queries[k]} {top - queries[k].y} under its ground: carved {carved[k]}");
                                 if (carved[k] != 0) open++;
                                 if (k == 0 && space.At(at.x + x, at.y + z, out HighlightShapes.Column column) && space.Takes(column, queries[k].y)) cut++;
                             }

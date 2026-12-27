@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     lookups round-trip, variants copy their base's values, and the turned shapes and textures are correct.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class VoxelVariantTests{
         private const string ModelPath = "VoxelDataPackages/Standard/Models/";
         private RegistryTestFixtures _fixtures;

@@ -31,6 +31,7 @@ namespace Engine.Tests.EditMode{
     ///     decompressed the whole chunks.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class PointBuildTests{
         /// <summary>Base voxels (air included) of the package when the values below were recorded.</summary>
         private const int RecordedBaseCount = 63;

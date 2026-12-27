@@ -14,6 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     where, fill / replace / clone / undo, locate with a count, regen and draw, time, mode, speed and give, on
     ///     fake worlds, players and services.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class ConsoleMoreCommandsTests{
         private static readonly (ushort, string)[] Voxels = {
             (0, "std:air"), (1, "std:Stone"), (2, "std:Sand"), (3, "std:Grass"), (4, "mod:Stone")

@@ -21,6 +21,7 @@ namespace Engine.Tests.EditMode{
     ///     old bands end at the cut under the young cover; the near-fault feature condition and the quartz vein's fault
     ///     preference follow the chunk's fault distance.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class FaultTests{
         private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height, Offset = DensityLayout.ChunkLatticeOffset;
 
@@ -147,17 +148,15 @@ namespace Engine.Tests.EditMode{
                 for (int p = 0; p < points.Length; p++){
                     int k = p * Outputs.Length;
                     float scarp = v[k + OScarp], faultThrow = v[k + OThrow], region = v[k + ORegion], field = v[k + OField];
-                    string at = $"seed {seed} at {points[p]}";
-                    Assert.That(scarp, Is.InRange(0f, 10f + 1e-3f), at + " scarp");
-                    Assert.That(faultThrow, Is.InRange(0f, 24f + 1e-3f), at + " throw");
-                    Assert.LessOrEqual(scarp, faultThrow + 1e-4f, at + " scarp ≤ throw");
-                    if (!GeologyLayer.InFaultRegion(region)){
-                        Assert.AreEqual(0f, scarp, at + " scarp outside the region");
-                        Assert.AreEqual(0f, faultThrow, at + " throw outside the region");
-                    }
-
-                    if (field <= -ScarpHalfWidth) Assert.AreEqual(0f, scarp, at + " scarp on the down side");
-                    if (v[k + OC] <= .03f) Assert.AreEqual(0f, scarp, at + " scarp on the coast or ocean");
+                    // Over all points one text each would take longer than the sampling. The negated tests also catch a NaN.
+                    string wrong = !(scarp >= 0f && scarp <= 10f + 1e-3f) ? "a scarp outside 0…10"
+                        : !(faultThrow >= 0f && faultThrow <= 24f + 1e-3f) ? "a throw outside 0…24"
+                        : !(scarp <= faultThrow + 1e-4f) ? "a scarp over the throw"
+                        : !GeologyLayer.InFaultRegion(region) && (scarp != 0f || faultThrow != 0f) ? "a scarp or throw outside the region"
+                        : field <= -ScarpHalfWidth && scarp != 0f ? "a scarp on the down side"
+                        : v[k + OC] <= .03f && scarp != 0f ? "a scarp on the coast or ocean"
+                        : null;
+                    if (wrong != null) Assert.Fail($"seed {seed} at {points[p]}: {wrong} (scarp {scarp:R}, throw {faultThrow:R}, region {region:R}, field {field:R})");
                     if (scarp > 0f) withScarp++;
                     if (scarp >= 3f) full++;
                 }

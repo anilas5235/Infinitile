@@ -24,6 +24,7 @@ namespace Engine.Tests.EditMode{
     ///     (DEC-545), the locate range (DEC-315), the rate (DEC-735), the cone's cap and crater, the crater and lava
     ///     lakes held exactly by their rim (AD-136), no ponds or petrified logs on it, and the chunk borders.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class VolcanoTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -187,12 +188,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Probes of a set of chunks of one seed, looked up by world column.</summary>
         private sealed class Block : IDisposable{
-            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+            private readonly ProbeMap _chunks;
 
             public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
-                foreach (int2 o in origins)
-                    if (!_chunks.ContainsKey(o))
-                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
+                _chunks = Probes.Map(graph, cfg, origins);
             }
 
             public IEnumerable<KeyValuePair<int2, DensityProbeResult>> Chunks => _chunks;
@@ -205,7 +204,7 @@ namespace Engine.Tests.EditMode{
             }
 
             public void Dispose(){
-                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+                _chunks.Dispose();
             }
         }
 
@@ -924,6 +923,7 @@ namespace Engine.Tests.EditMode{
                 int spurMost = 0;
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
                     DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
+                    ReadOnlySpan<ushort> now = p.Voxels.AsSpan(), was = q.Voxels.AsSpan();
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++){
                         int2 column = chunk.Key + new int2(x, z);
@@ -938,15 +938,15 @@ namespace Engine.Tests.EditMode{
                         for (int y = 0; y < H; y++){
                             int i = c * H + y;
                             if (inside && y <= ceiling){
-                                if (p.Voxels[i] != q.Voxels[i]) changed++;
+                                if (now[i] != was[i]) changed++;
                                 continue;
                             }
 
                             if (inside) above++;
                             else outside++;
-                            if (inside && q.Solid[i] != 0 && Foreign(cfg, q.Voxels[i])) spur++;
-                            if (p.Voxels[i] != q.Voxels[i])
-                                Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) {_ids.Name(q.Voxels[i])} became {_ids.Name(p.Voxels[i])}, " +
+                            if (inside && was[i] != 0 && q.Solid[i] != 0 && Foreign(cfg, was[i])) spur++;
+                            if (now[i] != was[i])
+                                Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) {_ids.Name(was[i])} became {_ids.Name(now[i])}, " +
                                             $"{(inside ? $"above the ceiling {ceiling}" : "outside the outline")}");
                         }
                     }

@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     position, so on massif chunks the decisions a chunk computes for its ring equal the owning chunk's, and the rules
     ///     do place plants there.
     /// </summary>
+    [Category(TestAreas.Flora)]
     public class DensityPositionFloraTests{
         private const int Size = DensityLayout.ChunkSize;
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";

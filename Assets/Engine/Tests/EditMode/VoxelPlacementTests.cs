@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     the ties between components.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class VoxelPlacementTests{
         private static readonly float3 PosX = new(1, 0, 0), NegX = new(-1, 0, 0);
         private static readonly float3 PosY = new(0, 1, 0), NegY = new(0, -1, 0);

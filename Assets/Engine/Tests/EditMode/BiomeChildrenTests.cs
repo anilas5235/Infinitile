@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     parent's implausible pairs, and it keeps the parent's ground blocks. A missed name would leave a child without
     ///     its parent's ground (a bank lip, rock on steep ground, a stratum, a pond floor).
     /// </summary>
+    [Category(TestAreas.Biomes)]
     public class BiomeChildrenTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 

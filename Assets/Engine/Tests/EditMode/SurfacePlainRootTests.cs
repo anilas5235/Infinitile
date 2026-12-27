@@ -22,6 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     lacks the tests its run already answers. They must give the action of the full graph, whatever the other tests
     ///     say, and the same voxels in the shipped world.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class SurfacePlainRootTests{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _game;
@@ -343,10 +344,10 @@ namespace Engine.Tests.EditMode{
             full.SurfaceRules.FullEvaluation = true;
             long rooms = 0, floors = 0;
             int plain = 0, caves = 0;
-            foreach (int2 chunk in DensityFixture.SeaCaves.SelectMany(c => Enumerable.Range(0, 9).Select(i => c + new int2(i / 3 - 1, i % 3 - 1))).Distinct()){
-                using DensityProbeResult built = DensityProbe.RunFlora(_graph, _game, chunk * DensityLayout.ChunkSize);
-                using DensityProbeResult was = DensityProbe.RunFlora(_graph, unfolded, chunk * DensityLayout.ChunkSize);
-                using DensityProbeResult every = DensityProbe.RunFlora(_graph, full, chunk * DensityLayout.ChunkSize);
+            IEnumerable<int2> chunks = DensityFixture.SeaCaves.SelectMany(c => Enumerable.Range(0, 9).Select(i => c + new int2(i / 3 - 1, i % 3 - 1))).Distinct();
+            foreach (DensityProbeResult[] row in Probes.Rows(_graph, new[]{ _game, unfolded, full }, chunks.Select(c => c * DensityLayout.ChunkSize), DensityChunk.PassFill, true)){
+                DensityProbeResult built = row[0], was = row[1], every = row[2];
+                int2 chunk = built.Origin / DensityLayout.ChunkSize;
                 Assert.IsTrue(built.Voxels.AsSpan().SequenceEqual(was.Voxels.AsSpan()), $"chunk {chunk}: other voxels than without the plain roots");
                 Assert.IsTrue(built.Voxels.AsSpan().SequenceEqual(every.Voxels.AsSpan()), $"chunk {chunk}: other voxels than the full evaluation");
                 rooms += built.Counters.Caves.SeaRoomVoxels;

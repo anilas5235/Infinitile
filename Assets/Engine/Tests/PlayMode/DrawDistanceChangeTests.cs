@@ -96,6 +96,8 @@ namespace Engine.Tests.PlayMode{
         ///     gravity, no physics move) while the world is rebuilt, released once the ground has its collider, and
         ///     then standing on the ground where it was, not sinking or falling through.
         /// </summary>
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         [Timeout(300000)]
         public IEnumerator ChangeDrawDistance_FreezesThePlayer_UntilTheGroundHasItsCollider(){

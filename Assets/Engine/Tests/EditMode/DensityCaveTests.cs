@@ -21,6 +21,7 @@ namespace Engine.Tests.EditMode{
     ///     (§10.1, §9.1), bedrock (§10.7), ores and rock deposits on their host only
     ///     (§10.6), passable tunnels (§10.3) and the cave cells (§10.2).
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class DensityCaveTests{
         private const int Height = DensityLayout.Height;
         private const int Size = DensityLayout.ChunkSize;
@@ -145,7 +146,7 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(top, carved.Heightmap[x * Size + z], "the heightmap is taken before the carve");
                 for (int y = 0; y < Height; y++){
                     byte before = plain.Solid[Index(x, y, z)];
-                    Assert.LessOrEqual(before, 1, "without caves nothing is carved");
+                    if (before > 1) Assert.Fail($"voxel ({origin.x + x}, {y}, {origin.y + z}) is class {before}: without caves nothing is carved");
                     float d = full.Voxel(output, x, y, z);
                     bool carve = before == 1 && y > CavePass.FloorY && d <= 0f;
                     byte expected = carve ? (byte)(y <= lavaLevel ? 3 : 2) : before;
@@ -326,46 +327,44 @@ namespace Engine.Tests.EditMode{
             int lavaLevel = _worldGen.Caves.LavaLevel;
             Assert.AreEqual(10, lavaLevel, "carved voxels at y ≤ 10 are lava");
             long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0, sideWalls = 0, flooded = 0;
-            foreach (int2 origin in AllChunks()){
-                using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin);
-                using DensityProbeResult carved = DensityProbe.Run(_graph, _worldGen, origin);
+            foreach ((DensityProbeResult plain, DensityProbeResult carved) in Probes.Pairs(_graph, WithoutCaves(), _worldGen, AllChunks())){
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int c = x * Size + z, top = plain.Heightmap[c];
-                    string where = $"chunk {origin} column ({x}, {z})";
+                    string where = $"chunk {plain.Origin} column ({x}, {z})";
                     Assert.AreEqual(bedrock, carved.Voxels[c * Height], where + ": y 0 is bedrock");
                     for (int y = 0; y < Height; y++){
                         int i = Index(x, y, z);
                         ushort before = plain.Voxels[i], after = carved.Voxels[i];
                         byte cls = carved.Solid[i];
-                        if (before == water || (ice != 0 && before == ice && FrozenWater(plain, x, y, z, water, ice)))
-                            Assert.AreEqual(before, after, $"{where} y {y}: water is never carved, not {_ids.Name(after)}");
+                        if (before != after && (before == water || (ice != 0 && before == ice && FrozenWater(plain, x, y, z, water, ice))))
+                            Assert.Fail($"{where} y {y}: water is never carved, not {_ids.Name(after)}");
                         if (after == lava){
                             lavaVoxels++;
-                            if (y > lavaLevel) Assert.AreEqual(3, cls, $"{where}: lava at y {y} outside an aquifer");
+                            if (y > lavaLevel && cls != 3) Assert.Fail($"{where}: lava at y {y} outside an aquifer (class {cls})");
                         }
 
                         if (cls < 2) continue;
                         carvedVoxels++;
-                        Assert.Greater(y, CavePass.FloorY, $"{where}: carved at y {y}");
+                        if (y <= CavePass.FloorY) Assert.Fail($"{where}: carved at y {y}");
                         if (cls == CavePass.Flooded){
                             // The aquifer (§10.8): flooded voxels are water above the lava; water next to lava is obsidian (section 10.4).
                             flooded++;
-                            if (after != _worldGen.Caves.ObsidianVoxel)
-                                Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
-                            Assert.Greater(y, lavaLevel, $"{where}: flooded at y {y}");
+                            if (after != _worldGen.Caves.ObsidianVoxel && after != water)
+                                Assert.Fail($"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
+                            if (y <= lavaLevel) Assert.Fail($"{where}: flooded at y {y}");
                             continue;
                         }
 
                         if (cls == 3 && y > lavaLevel){
-                            Assert.AreEqual(lava, after, $"{where} y {y}: an aquifer lava voxel is lava, not {_ids.Name(after)}");
+                            if (after != lava) Assert.Fail($"{where} y {y}: an aquifer lava voxel is lava, not {_ids.Name(after)}");
                             continue;
                         }
 
                         // Above the lava a carved voxel is air, or the layer a surface rule lays on the cave floor below it (snow, litter).
                         bool floorLayer = y > lavaLevel && after != 0 && carved.Solid[i - 1] == 1;
-                        if (!floorLayer)
-                            Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
+                        if (!floorLayer && after != (y <= lavaLevel ? lava : (ushort)0))
+                            Assert.Fail($"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
                         if (y == top) openings++;
                         if (after != 0) continue;
                         if (y + 1 < Height && carved.Voxels[i + 1] == water) waterWalls++;
@@ -419,17 +418,15 @@ namespace Engine.Tests.EditMode{
             withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             Dictionary<ushort, long> placed = new();
             try{
-                foreach (int2 origin in AllChunks().Where((_, k) => k % 3 == 0)){
-                    using DensityProbeResult plain = DensityProbe.Run(_graph, withoutOres, origin);
-                    using DensityProbeResult ores = DensityProbe.Run(_graph, _worldGen, origin);
+                HashSet<(ushort, ushort, int)> made = new();
+                foreach ((DensityProbeResult plain, DensityProbeResult ores) in Probes.Pairs(_graph, withoutOres, _worldGen, AllChunks().Where((_, k) => k % 3 == 0))){
                     for (int i = 0; i < plain.Voxels.Length; i++){
                         ushort before = plain.Voxels[i], after = ores.Voxels[i];
                         if (before == after) continue;
                         int y = i % Height;
-                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
-                        Assert.AreNotEqual(0, before, where + " (an ore in air)");
-                        Assert.AreNotEqual(_worldGen.WaterVoxel, before, where + " (an ore in water)");
-                        Assert.IsTrue(Made(before, after, y), where);
+                        // Each change only once per height: millions of voxels change, in few ways.
+                        if (made.Add((before, after, y)) && (before == 0 || before == _worldGen.WaterVoxel || !Made(before, after, y)))
+                            Assert.Fail($"chunk {plain.Origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}");
                         placed.TryGetValue(after, out long n);
                         placed[after] = n + 1;
                     }
@@ -678,9 +675,8 @@ namespace Engine.Tests.EditMode{
             int3[] back ={ new(0, 0, -1), new(-1, 0, 0), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0), new(0, 1, 0) };
             int clusters = 0, free = 0, atEdge = 0;
             int[] kinds = new int[ClusterForms.Gypsum];
-            foreach (int2 origin in AllChunks()){
-                using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
-                using DensityProbeResult dressed = DensityProbe.Run(_graph, with, origin);
+            foreach ((DensityProbeResult plain, DensityProbeResult dressed) in Probes.Pairs(_graph, without, with, AllChunks())){
+                int2 origin = plain.Origin;
                 for (int i = 0; i < dressed.Voxels.Length; i++){
                     ushort before = plain.Voxels[i], after = dressed.Voxels[i];
                     if (forms.ContainsKey(before)) Assert.Fail("a cluster with chance 0");

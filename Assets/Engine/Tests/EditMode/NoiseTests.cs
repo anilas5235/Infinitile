@@ -10,6 +10,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>NoiseProfile and WarpedNoiseLayer: seeding, salts, redistribution and warp channels.</summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseTests{
         private readonly List<NoiseProfile> _profiles = new();
         private readonly List<WarpedNoiseLayer> _layers = new();

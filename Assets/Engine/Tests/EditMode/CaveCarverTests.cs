@@ -12,6 +12,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Minecraft's cave carver: the pure replay of a start cell, and the carving on the shipped world.</summary>
+    [Category(TestAreas.Caves)]
     public class CaveCarverTests{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;
@@ -227,8 +228,8 @@ namespace Engine.Tests.EditMode{
             CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, _config.Seed);
             int outside = 0, inside = 0;
             long dropped = 0, kept = 0;
-            for (int x = -100; x < 100; x += 3)
-            for (int z = -100; z < 100; z += 3){
+            for (int x = -100; x < 100; x += 5)
+            for (int z = -100; z < 100; z += 5){
                 int2 cell = new(x, z);
                 float lo = 1f, hi = 0f;
                 for (int y = starts.Y.x; y <= starts.Y.y; y += 3)

@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     element rotation turns and rescales, the per-quad flags encode, and random rotation adds the turned sets.
     /// </summary>
     [Category(TestTiers.Smoke)]
+    [Category(TestAreas.Engine)]
     public class VoxelModelTests{
         private const string ModelPath = "VoxelDataPackages/Standard/Models/";
         private const float Tolerance = 1e-4f;

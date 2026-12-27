@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     reads the water from the chunk and its eight neighbour chunks' own terrain, so the ring outside the chunk is
     ///     exact on every seam.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class DensityWaterSkinTests{
         private const int Height = DensityLayout.Height;
         private const int Size = DensityLayout.ChunkSize;
@@ -80,34 +81,42 @@ namespace Engine.Tests.EditMode{
             float2 skin = on.Caves.WaterSkin;
             int reach = (int)math.ceil(skin.y), water = math.clamp(on.WaterLevel, 0, Height), lavaLevel = on.Caves.LavaLevel;
             int side = Size + 2 * reach;
-            // Offsets within the reach, nearest first, so the search stops at the first water voxel.
-            List<int3> offsets = new();
+            // The columns within the reach, nearest first, so the search stops where a column alone is farther than the best water.
+            List<int2> beside = new();
             for (int dx = -reach; dx <= reach; dx++)
-            for (int dy = -reach; dy <= reach; dy++)
             for (int dz = -reach; dz <= reach; dz++)
-                if (dx * dx + dy * dy + dz * dz < reach * reach)
-                    offsets.Add(new int3(dx, dy, dz));
-            offsets.Sort((a, b) => math.lengthsq(a).CompareTo(math.lengthsq(b)));
+                if (dx * dx + dz * dz < reach * reach)
+                    beside.Add(new int2(dx, dz));
+            beside.Sort((a, b) => math.lengthsq(a).CompareTo(math.lengthsq(b)));
 
             List<string> failures = new();
             long carvedNearWater = 0, reverted = 0, fromRing = 0, counted = 0;
             foreach (int2 origin in TestChunks()){
-                using DensityProbeResult before = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
+                using ProbeMap around = Probes.Map(_graph, off, Enumerable.Range(0, 9).Select(k => origin + new int2(k / 3 - 1, k % 3 - 1) * Size), DensityChunk.PassTerrain);
                 using DensityProbeResult after = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                DensityProbeResult before = around[origin];
                 counted += after.Counters.Caves.SkinVoxels;
-                // Terrain water over the chunk and the reach around it, from each owner's own terrain class.
-                bool[] wet = new bool[side * side * water];
+                // Over the chunk and the reach around it, from each owner's own terrain class: how far over or under a voxel the nearest terrain water of its column is.
+                int rows = water + reach;
+                int[] toWet = new int[side * side * rows];
                 for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++){
-                    int2 at = origin + new int2(dx, dz) * Size;
-                    using DensityProbeResult owner = dx == 0 && dz == 0 ? null : DensityProbe.Run(_graph, off, at, DensityChunk.PassTerrain);
-                    DensityProbeResult src = owner ?? before;
+                    DensityProbeResult src = around[origin + new int2(dx, dz) * Size];
                     for (int x = 0; x < Size; x++)
                     for (int z = 0; z < Size; z++){
                         int gx = dx * Size + x + reach, gz = dz * Size + z + reach;
                         if (gx < 0 || gx >= side || gz < 0 || gz >= side) continue;
-                        for (int y = 0; y < water; y++)
-                            wet[(gx * side + gz) * water + y] = src.Solid[Index(x, y, z)] == 0;
+                        int column = (gx * side + gz) * rows, last = -2 * Height;
+                        for (int y = 0; y < rows; y++){
+                            if (y < water && src.Solid[Index(x, y, z)] == 0) last = y;
+                            toWet[column + y] = y - last;
+                        }
+
+                        last = 3 * Height;
+                        for (int y = rows - 1; y >= 0; y--){
+                            if (toWet[column + y] == 0) last = y;
+                            toWet[column + y] = math.min(toWet[column + y], last - y);
+                        }
                     }
                 }
 
@@ -118,13 +127,14 @@ namespace Engine.Tests.EditMode{
                     byte expected = before.Solid[i];
                     if (expected == 2 && y > lavaLevel && y < water + reach){
                         int best = int.MaxValue;
-                        int3 nearest = default;
-                        foreach (int3 o in offsets){
-                            int3 q = new int3(x, y, z) + o;
-                            if (q.y < 0 || q.y >= water || !wet[((q.x + reach) * side + q.z + reach) * water + q.y]) continue;
-                            best = (int)math.lengthsq(o);
-                            nearest = q;
-                            break;
+                        int2 nearest = default;
+                        foreach (int2 o in beside){
+                            int across = o.x * o.x + o.y * o.y;
+                            if (across >= best) break;
+                            int up = toWet[((x + o.x + reach) * side + z + o.y + reach) * rows + y], distance = across + up * up;
+                            if (distance >= best || distance >= reach * reach) continue;
+                            best = distance;
+                            nearest = new int2(x, z) + o;
                         }
 
                         if (best != int.MaxValue){
@@ -133,7 +143,7 @@ namespace Engine.Tests.EditMode{
                             if (best < w * w){
                                 expected = 1;
                                 reverted++;
-                                if (nearest.x < 0 || nearest.x >= Size || nearest.z < 0 || nearest.z >= Size) fromRing++;
+                                if (nearest.x < 0 || nearest.x >= Size || nearest.y < 0 || nearest.y >= Size) fromRing++;
                             }
                         }
                     }

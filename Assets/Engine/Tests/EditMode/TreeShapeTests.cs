@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     Parametric trees: shapes per crown shape and branch style over 200 seeds, every shipped variant, the
     ///     and the variant pick.
     /// </summary>
+    [Category(TestAreas.Flora)]
     public class TreeShapeTests{
         private const int Seeds = 200;
         private static readonly int3 Up = new(0, 1, 0);
@@ -84,8 +85,7 @@ namespace Engine.Tests.EditMode{
             return seen.Count == set.Count;
         }
 
-        [Category(TestTiers.Slow)]
-        [Explicit(TestTiers.SlowReason)]
+        [SlowTest]
         [Test]
         public void Shapes_TrunkReachesCrown_BranchesStartOnTrunk_WithinReach_CountsInBounds(
             [Values(CrownShape.Round, CrownShape.Ellipsoid, CrownShape.Cone, CrownShape.Tiered, CrownShape.None)]

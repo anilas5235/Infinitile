@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     Greedy collider mesher (CMeshBuildJob) on hand-built chunks. The scheduler race tests live in the
     ///     PlayMode assembly because the chunk prefab needs a live Awake.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class ColliderMesherTests{
         private NativeParallelHashMap<int2, ChunkVoxelData> _chunks;
         private NativeArray<VertexAttributeDescriptor> _vertexParams;

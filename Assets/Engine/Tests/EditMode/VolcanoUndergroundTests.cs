@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     to the lava lake, the plug and the dykes as cone rock, the lava tubes passable under the surface with their mouths
     ///     and skylights and away from water, their node surface, and the work counters.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class VolcanoUndergroundTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -86,12 +87,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Probes of a set of chunks of one seed, looked up by world column.</summary>
         private sealed class Block : IDisposable{
-            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+            private readonly ProbeMap _chunks;
 
             public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
-                foreach (int2 o in origins)
-                    if (!_chunks.ContainsKey(o))
-                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
+                _chunks = Probes.Map(graph, cfg, origins);
             }
 
             public IEnumerable<KeyValuePair<int2, DensityProbeResult>> Chunks => _chunks;
@@ -114,7 +113,7 @@ namespace Engine.Tests.EditMode{
             }
 
             public void Dispose(){
-                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+                _chunks.Dispose();
             }
         }
 
@@ -558,8 +557,9 @@ namespace Engine.Tests.EditMode{
                     for (int x = from.x; x < to.x; x++)
                     for (int z = from.y; z < to.y; z++){
                         int ca = x * N + z, cb = (x - shift.x) * N + z - shift.y;
-                        for (int y = 1; y < a.Heightmap[ca]; y++){
-                            if (!tubes.Any(s => s.Contains(at.x + x, y, at.y + z, a.Heightmap[ca], 1f))) continue;
+                        LavaTubes.Segment[] here = tubes.Where(s => Over(s, at + new int2(x, z))).ToArray();
+                        for (int y = 1; here.Length > 0 && y < a.Heightmap[ca]; y++){
+                            if (!here.Any(s => s.Contains(at.x + x, y, at.y + z, a.Heightmap[ca], 1f))) continue;
                             ushort va = a.Voxels[ca * H + y], vb = b.Voxels[cb * H + y];
                             checkedBlocks++;
                             if (dress.Contains(va)) dressed++;
@@ -572,6 +572,13 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{checkedBlocks} blocks compared, {dressed} of the dress");
             Assert.Greater(dressed, 200, "the dress is in the compared blocks");
+            return;
+
+            // Whether the column may hold blocks of the segment, or one beside it.
+            static bool Over(LavaTubes.Segment s, int2 column){
+                s.Bounds(H, out int3 lo, out int3 hi);
+                return math.all(column >= lo.xz - 2) && math.all(column <= hi.xz + 2);
+            }
         }
 
         /// <summary>What lies on and round the air of a volcano's tubes: blocks by name, and the places of what must not be there.</summary>

@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     The chunk store evicts by plain distance. A chunk behind the player but inside the load
     ///     distance must survive a chunk in front of the player that is further away.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class EvictionOrderTests{
         private VoxelEngineSettings _settings;
         private ChunkManager _manager;

@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
+    [Category(TestAreas.Flora)]
     public class DensityFloraReportTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const int Size = DensityLayout.ChunkSize;

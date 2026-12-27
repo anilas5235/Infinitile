@@ -23,6 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     The shaped sea caves (§10.19) before they are carved, on the shipped world and the five report seeds: how often they
     ///     come, that every chunk works out the same voxels, and what their shapes keep to.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class SeaCaveSiteTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 
@@ -422,9 +423,9 @@ namespace Engine.Tests.EditMode{
                     link[i] = any && s.TakesLink(c, y, H);
                     if (!room[i] && !link[i]) continue;
                     count++;
-                    Assert.IsTrue(x >= 3 && z >= 3 && x < size.x - 3 && z < size.y - 3, $"{at}: a voxel outside the box");
-                    Assert.IsTrue(y >= s.Lowest && y <= s.Highest && y >= c.Low && y <= c.High, $"{at}: height {y} outside {c.Low} … {c.High} ({s.Lowest} … {s.Highest})");
-                    if (site.Kind != SeaCaveKind.Surf) Assert.Less(y, s.Sea, $"{at}: air over the sea in a hole");
+                    if (x < 3 || z < 3 || x >= size.x - 3 || z >= size.y - 3) Assert.Fail($"{at}: a voxel outside the box");
+                    if (y < s.Lowest || y > s.Highest || y < c.Low || y > c.High) Assert.Fail($"{at}: height {y} outside {c.Low} … {c.High} ({s.Lowest} … {s.Highest})");
+                    if (site.Kind != SeaCaveKind.Surf && y >= s.Sea) Assert.Fail($"{at}: air over the sea in a hole");
                 }
             }
 

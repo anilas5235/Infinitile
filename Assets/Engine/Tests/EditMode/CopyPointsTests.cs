@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     rest of the buffer stays untouched. Here the solid points keep their build order (no face counts); the
     ///     grouping by face direction is checked on built points in <c>PointBuildTests</c>.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class CopyPointsTests{
         private const int TargetPages = 16;
         private const uint Untouched = 0xFFFFFFFFu;
