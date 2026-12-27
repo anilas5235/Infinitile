@@ -151,13 +151,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">39 items: 38 later, 1 done (GAME-37 sky)</span>
+  <span class="chip">39 items: 37 later, 2 done (GAME-37 sky, GAME-42 Controls page)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.8</b> · 2026-12-27 · PR (Controls page) — GAME-42 is built (DEC-1175…DEC-1179).</li>
   <li><b>v1.7</b> · 2026-12-25 · PR #248 — GAME-39 placing and breaking several blocks at once.</li>
   <li><b>v1.6</b> · 2026-12-25 · PR #245 — GAME-07: the support rule is built, the dropped item is left (DEC-1076…DEC-1085).</li>
   <li><b>v1.5</b> · 2026-12-22 · PR (V6v S6) — GAME-38 particle effects, first the smoke of the deep-sea vents (DEC-955).</li>
@@ -234,7 +235,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-39">GAME-39</a></td><td>Placing and breaking several blocks at once</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-40">GAME-40</a></td><td>UI dark/light mode</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
-<tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td><span class="nw">GAME-60</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-43">GAME-43</a></td><td>Obsolete <code>MeshWriteData.uvRegion</code> (CS0618)</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-50">GAME-50</a></td><td>Audio system and sound effects</td><td>Audio</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-51">GAME-51</a></td><td>Main menu music</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-12</span>, <span class="nw">GAME-50</span></td><td>later</td></tr>
@@ -262,7 +263,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td>Biomes</td><td><code>Biome</code> (ScriptableObject: heights, top block, flora rules). <code>BiomeSet</code> picks the active biomes, at most 16 (<code>BiomeSet.MaxBiomes</code>), and lists implausible pairs.</td><td>A mod biome needs a slot in the set. 16 is a hard cap today.</td></tr>
 <tr><td>World generation settings</td><td>The <code>WorldGenSettings</code> asset owns the climate, the height splines and the BiomeSet. <code>WorldGenSettingsJson.Serialize</code> writes JSON (write only). <code>JsonReader.Parse</code> is a public JSON parser.</td><td>A parser exists. A reader from JSON into settings and biomes is new work.</td></tr>
 <tr><td>Trees and flora</td><td><code>TreeSpecies</code> (ScriptableObject) with variants (parametric trees); structures in packages; <code>FloraConfigBuilder</code> turns flora rules into native config for the jobs.</td><td>Parameters are data. The tree shape code and the placement run in Burst jobs.</td></tr>
-<tr><td>Input</td><td><code>InputSystem_Actions.inputactions</code>, maps Player (13 actions), Hud (19) and UI (10).</td><td>A mod could bring its own action map. Key clashes need a rule; rebinding comes with GAME-42.</td></tr>
+<tr><td>Input</td><td><code>InputSystem_Actions.inputactions</code>, maps Player (10 actions), Hud (20) and UI (10).</td><td>A mod could bring its own action map. A key belongs to one action (DEC-1176); a mod's keys would have to join <code>KeyBindings</code>.</td></tr>
 <tr><td>Scripting backend</td><td><code>ReleaseBuild.cs</code> builds the players with Mono (Windows x64, Linux x64).</td><td>Mono can load a C# assembly at run time; IL2CPP cannot. C# mods would tie the game to Mono.</td></tr>
 <tr><td>Data folder</td><td><code>%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\</code> (Linux: <code>~/.config/unity3d/anilas5235/Infinitile/</code>); saves go to <code>saves/</code> (§3.4).</td><td>A <code>Mods/</code> folder fits beside <code>saves/</code>.</td></tr>
 </table>
@@ -538,7 +539,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Inventory + hotbar</td><td>Yes, per world</td><td><code>player.json</code></td><td>By block <strong>name</strong> (+ orientation); count field reserved for survival</td></tr>
 <tr><td>Time of day</td><td>Yes</td><td><code>world.json</code></td><td><code>DayNightCycle.TimeOfDay</code></td></tr>
 <tr><td>World meta</td><td>Yes</td><td><code>world.json</code></td><td>Name, id, created, last played, play time, game mode (creative)</td></tr>
-<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, later key bindings and volumes</td></tr>
+<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, keys, look and hold or toggle, later volumes</td></tr>
 </table>
 <h4>Kept chunks</h4>
 <ul class="tight">
@@ -983,12 +984,11 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-42">
-<h3><span class="id">GAME-42</span>Controls page in settings <span class="st">LATER</span></h3>
+<h3><span class="id">GAME-42</span>Controls page in settings <span class="st">DONE</span></h3>
 <dl class="f">
-<dt>What</dt><dd>A Controls page in the settings menu: the key and button overview, maybe rebinding. F3 stays fixed (owner). The bindings come from <code>InputSystem_Actions.inputactions</code>; the Input System has interactive rebinding, and the overrides would be kept as JSON in <code>PlayerPrefs</code> (game settings stay global, §3.3).</dd>
+<dt>What</dt><dd>The settings have two pages, Graphics and Controls (DEC-1175). Controls lists every action of the maps Player and Hud with its two keys and its gamepad button; a click on a key waits for the new one, Esc cancels. A key that is in use swaps, and each action and the whole page can be reset (DEC-1176). Also there: the sensitivity and the inverted vertical look (DEC-1177), and hold or toggle for sprinting and sneaking (DEC-1178). The button Overview shows the keys on a drawn keyboard and mouse. The list comes from <code>InputSystem_Actions.inputactions</code>, so a new action is on it by itself (AD-409); all is kept in <code>PlayerPrefs</code> (§3.3).</dd>
 <dt>Origin</dt><dd><q>add to TODO list: in-game controls page in settings + controller support for the howl game</q> — owner, 2026-11-17 (first part; the second is GAME-60).</dd>
-<dt>Depends on</dt><dd>GAME-60 (the page shows gamepad bindings too).</dd>
-<dt>Open picks</dt><dd>Rebinding yes or no; mouse sensitivity and invert-Y on this page.</dd>
+<dt>Depends on</dt><dd>— (gamepad buttons are only shown; changing them would come with GAME-60).</dd>
 <dt>Cost</dt><dd>None per frame.</dd>
 </dl>
 </div>

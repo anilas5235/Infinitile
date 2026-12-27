@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using Engine.Scripts.Controls;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Player{
@@ -69,9 +70,11 @@ namespace Player{
             _sprintAction = ButtonCancel.Hook(this, "Player/Sprint", OnSprintCanceled);
             _jumpAction = ButtonCancel.Hook(this, "Player/Jump", OnJumpCanceled);
             _crouchAction = ButtonCancel.Hook(this, "Player/Crouch", OnCrouchCanceled);
+            ControlSettings.SwitchesChanged += ReleaseSwitches;
         }
 
         private void OnDestroy(){
+            ControlSettings.SwitchesChanged -= ReleaseSwitches;
             ButtonCancel.Unhook(_sprintAction, OnSprintCanceled);
             ButtonCancel.Unhook(_jumpAction, OnJumpCanceled);
             ButtonCancel.Unhook(_crouchAction, OnCrouchCanceled);
@@ -81,8 +84,17 @@ namespace Player{
             _body = GetComponent<PlayerBody>();
         }
 
+        // Someone who takes off sneaking does not land sneaking
+        private void OnDisable(){
+            if (ControlSettings.SwitchSneak) _sneakInput = false;
+        }
+
+        private void ReleaseSwitches(){
+            _sprintInput = _sneakInput = false;
+        }
+
         private void OnSprintCanceled(InputAction.CallbackContext context){
-            _sprintInput = false;
+            _sprintInput = HoldOrSwitch.After(_sprintInput, false, ControlSettings.SwitchSprint);
         }
 
         private void OnJumpCanceled(InputAction.CallbackContext context){
@@ -90,7 +102,7 @@ namespace Player{
         }
 
         private void OnCrouchCanceled(InputAction.CallbackContext context){
-            _sneakInput = false;
+            _sneakInput = HoldOrSwitch.After(_sneakInput, false, ControlSettings.SwitchSneak);
         }
 
         /// <summary>
@@ -102,11 +114,11 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Input System callback for sprint toggle.
+        ///     Input System callback for sprint, held or switched (<see cref="ControlSettings.SwitchSprint" />).
         /// </summary>
         /// <param name="value">Button state indicating whether sprint is active.</param>
         public void OnSprint(InputValue value){
-            _sprintInput = value.isPressed;
+            _sprintInput = HoldOrSwitch.After(_sprintInput, value.isPressed, ControlSettings.SwitchSprint);
         }
 
         /// <summary>
@@ -118,11 +130,13 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Input System callback for crouch: the player sneaks while it is held. In flight the same button goes down.
+        ///     Input System callback for crouch: the player sneaks while it is held, or it switches sneaking
+        ///     (<see cref="ControlSettings.SwitchSneak" />). In flight the same button goes down and switches nothing.
         /// </summary>
         /// <param name="value">Button state indicating whether sneak is active.</param>
         public void OnCrouch(InputValue value){
-            _sneakInput = value.isPressed;
+            if (ControlSettings.SwitchSneak && !isActiveAndEnabled) return;
+            _sneakInput = HoldOrSwitch.After(_sneakInput, value.isPressed, ControlSettings.SwitchSneak);
         }
     }
 }

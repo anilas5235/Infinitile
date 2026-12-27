@@ -144,8 +144,16 @@ namespace UI{
             return action != null && action.WasPressedThisFrame();
         }
 
+        private int _closedFrame = -1;
+
         private void HandleInput(){
-            if (Pressed(_togglePanels)) SetDebugPanels(!showDebugPanels);
+            if (UpdatePicking()){
+                _slashTyped = false;
+                return;
+            }
+
+            HudInput.Typing = _consoleOpen || _invOpen;
+            if (HudInput.PressedOutsideText(_togglePanels)) SetDebugPanels(!showDebugPanels);
             if (_consoleOpen){
                 // every other key types into the line
                 if (Pressed(_menuAction)) SetConsole(false);
@@ -159,10 +167,13 @@ namespace UI{
             else if (Pressed(_menuAction)){
                 MenuBack();
             }
-            else if (!_menuOpen && Pressed(_inventory)){
+            else if (_menuOpen || _closedFrame == Time.frameCount){
+                // the key that closed the menu or the console (Enter) opens nothing, whatever the player put on it
+            }
+            else if (Pressed(_inventory)){
                 SetInventory(true);
             }
-            else if (!_menuOpen && ConsoleOpenPressed(out string consoleText)){
+            else if (ConsoleOpenPressed(out string consoleText)){
                 ShowConsole(true, consoleText);
             }
 

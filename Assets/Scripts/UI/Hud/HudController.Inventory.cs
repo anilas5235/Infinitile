@@ -320,14 +320,16 @@ namespace UI{
         }
 
         /// <summary>
-        ///     While a block is hovered and the search is empty, 1–9 put it on the hotbar (HandleInventoryInput) instead of
-        ///     typing; once the search holds text, digits type (a search by id).
+        ///     While a block is hovered and the search is empty, the keys of the hotbar slots (1–9) put it on the hotbar
+        ///     (HandleInventoryInput) instead of typing; once the search holds text, they type (a search by id).
         /// </summary>
         private void OnSearchKeyDown(KeyDownEvent evt){
             if (_hovered == null || IdAt(_hovered) == 0 || DigitsSearch()) return;
-            bool digit = evt.keyCode is >= KeyCode.Alpha1 and <= KeyCode.Alpha9 || evt.character is >= '1' and <= '9';
-            if (!digit) return;
-            evt.StopImmediatePropagation();
+            foreach (string key in KeyBindings.SlotKeys()){
+                if (evt.character == '\0' || KeyNames.Character(key) != char.ToUpperInvariant(evt.character)) continue;
+                evt.StopImmediatePropagation();
+                return;
+            }
         }
 
         /// <summary>Shows the blocks whose full name contains the query or whose id starts with it, in the chosen category.</summary>

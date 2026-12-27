@@ -34,10 +34,18 @@ namespace UI{
                 _slots.Add(slot);
             }
 
+            RefreshSlotKeys();
             _blocks = new BlockInventory();
             _blocks.Changed += OnBlocksChanged;
             _blocksLoaded = false;
             LoadBlocks();
+        }
+
+        /// <summary>The player's keys in the corners of the slots.</summary>
+        private void RefreshSlotKeys(){
+            int slot = 0;
+            foreach (string key in KeyBindings.SlotKeys())
+                if (slot < _slots.Count) _slots[slot++].Q<Label>(className: "hs__num").text = KeyNames.Of(key);
         }
 
         /// <summary>A block slot of the hotbar: the voxel's cube icon with its key in the corner.</summary>

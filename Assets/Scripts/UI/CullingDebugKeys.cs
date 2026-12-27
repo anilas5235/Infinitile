@@ -23,8 +23,8 @@ namespace UI{
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             if (renderer == null) return;
 
-            if (_toggle != null && _toggle.WasPressedThisFrame()) renderer.GpuCulling = !renderer.GpuCulling;
-            if (_freeze != null && _freeze.WasPressedThisFrame()) renderer.FreezeCulling = !renderer.FreezeCulling;
+            if (HudInput.PressedOutsideText(_toggle)) renderer.GpuCulling = !renderer.GpuCulling;
+            if (HudInput.PressedOutsideText(_freeze)) renderer.FreezeCulling = !renderer.FreezeCulling;
         }
     }
 }
