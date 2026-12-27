@@ -1,0 +1,37 @@
+# The full performance suite: runs and results
+
+The suite times every biome and every feature of the shipped world, chunk by chunk, and compares them with the last run.
+It is a rare, long run, not a test of every day. What it times and how it finds its chunks is in the
+[System overview](../../Assets/Engine/Docs/SystemOverview.md), "The full performance suite".
+
+## Start a run
+
+Before it starts:
+
+- the owner has given the go for this run, and nobody uses the computer until it ends;
+- no Unity Editor is open, the Unity Hub runs, and no other program computes (no build, no second session);
+- the checkout is the commit to be measured, without changes in `Assets` or `Packages`.
+
+```bash
+bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
+```
+
+It opens the Editor twice, brings it to the front, times, closes it, and writes the result file into [runs](runs) and the
+page `report.html` into the run folder. It stops at the first problem and says why; the same command goes on with the
+passes that are missing. A try without numbers that count: `--dry --only Biome.Jungle`.
+
+## Read the page
+
+- **Red**: a limit is broken. Generation at most 10 ms and light at most 3 ms on the mean of the six classes.
+- **Yellow**: a chunk takes more than 12 ms to generate, or a stage is more than 10 % slower than in the last run. A
+  yellow row wants an explanation. Write one sentence into the result file under `explained`, with the name the page shows
+  (`"Biome.Jungle/light": "…"`), and make the page again:
+  `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner decides.
+- **No change**: the difference is not larger than what the two passes of one run differ by.
+- **Moved**: the world changed at this place, so the suite took other chunks, and the row is not compared. To compare all
+  the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`.
+
+## Keep a result
+
+The result file goes to master in a pull request of its own or with the change it measures. The newest one there is the
+last accepted run, and the next run is compared with it. The raw files stay in the run folder.

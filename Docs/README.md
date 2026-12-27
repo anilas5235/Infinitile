@@ -20,6 +20,7 @@ live in `Assets/Engine/Docs/`.
 | How the engine works today: layers, chunk pipeline, mesh and render, world generation pipeline | [Assets/Engine/Docs](../Assets/Engine/Docs) | `SystemOverview.md` first |
 | How work is organised: roles, sub sessions, briefs, Editor slots, owner sign-off | [CoordinatorWorkflow.md](CoordinatorWorkflow.md) | |
 | How a release is made, and the releases so far | [Releases.md](Releases.md) | |
+| The results of the full performance suite, one file per run, and how to start a run | [Performance/README.md](Performance/README.md) | |
 | The art and review-sheet scripts | [Tools/README.md](Tools/README.md) | |
 | Step-by-step recipes for agents | the skills in [.claude/skills](../.claude/skills) | see below |
 

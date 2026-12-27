@@ -1,6 +1,6 @@
 # Docs/Tools
 
-Python scripts that draw the game's art and the review sheets for the owner, plus the docs split script. They run
+Python scripts that draw the game's art and the review sheets for the owner, plus the scripts of the performance runs and the docs split script. They run
 outside Unity (no Editor needed) with Python 3 and Pillow; some also need numpy or scipy. Run them from the project root, write to a scratch
 folder, and copy only the picked files into `Assets/`. Each script's docstring has the details.
 
@@ -20,6 +20,9 @@ runs it with `Docs/Tools` on `sys.path`, so the shape modules import from here.
 | `shot_sheet.py` | contact sheets of an in-game shot run (DEC-897…899): one labelled sheet per spot and an overview, from the run folder's `manifest.json`; prints wait and render times per spot | `python Docs/Tools/shot_sheet.py <run folder> [--out <dir>] [--cols 4] [--thumb 480]` | Pillow | `playtest-screenshots`, `new-voxel`, `new-template` |
 | `goal_trace.py` | reads the per-frame CSV of a goal run with `-goalrun-trace` (AD-385): frame times per phase, what the slow frames have more than the normal ones, where they lie after a focus check, the slowest one by one | `python Docs/Tools/goal_trace.py <run>-trace-draw12.csv [more.csv …] [--phase flight] [--slow 8.33] [--list 25]` | – | `Assets/Engine/Docs/ChunkPipeline.md` |
 | `test_goal_trace.py` | checks `goal_trace.py` with made-up frames whose slow ones, causes and focus beat are known; run it after a change to the script or to the CSV's columns | `python Docs/Tools/test_goal_trace.py` | – | – |
+| `perf_suite/run.sh` | the full performance suite from the opening of the Editor to the report: two passes, each in a fresh Editor, with a check for Burst, focus and failed tests (DEC-1141); `focus.ps1` beside it brings a window to the front and watches it. A timing run: only with the owner's go | `bash Docs/Tools/perf_suite/run.sh <run folder> [--only <row>] [--pinned <samples.json>] [--dry]` | Git Bash, the Unity CLI | `Docs/Performance/README.md`, `editor-queue-timing` |
+| `perf_report.py` | the result file of a suite run (`collect`) and the owner's page from it (`report`): limits, changes since the last run, the most expensive places, every row (DEC-1142) | `python Docs/Tools/perf_report.py report <result.json> [--html <file>]` | – | `perf_suite/run.sh` |
+| `test_perf_report.py` | checks `perf_report.py` with made-up runs whose changes and faults are known; run it after a change to the script; a path as argument writes a sample page | `python Docs/Tools/test_perf_report.py [<page.html>]` | – | – |
 | `make_slot_shadow.py` | the inner-shadow 9-slice textures of the HUD's block slots and scrollbar track (DEC-113) | `python Docs/Tools/make_slot_shadow.py <out png> [slot\|track]` | Pillow, numpy | `Assets/Scripts/UI/Hud/Hud.uss` cites it |
 | `make_water_pattern.py` | `water_ripples.png`, the tileable liquid pattern of Water (DEC-119) | `python Docs/Tools/make_water_pattern.py <out png>` | Pillow, numpy | `Assets/Engine/Docs/MeshAndRenderPipeline.md` |
 | `shots/*.json` | reusable shot lists for the game's shot runner (`shots <name>` in the console, `ShotRunner.Run` from a shell); `ShotListTests` reads every one | in game, not with Python | – | `playtest-screenshots`, `new-voxel` |
