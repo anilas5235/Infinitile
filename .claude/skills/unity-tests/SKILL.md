@@ -1,72 +1,150 @@
 ---
 name: unity-tests
-description: Load before you run, wait for or judge Unity tests in this project. That covers EditMode and PlayMode runs through `unity cmd test run`, picking the right test tier for a PR, reading TestResults.xml and Editor.log, known noise such as "Found N leak(s)" and Burst-off failures, and coverage runs in batch mode. Also load it when a test run hangs the pipeline, reports 0 tests or reports the previous run.
+description: Load before you run, wait for or judge Unity tests in this project, and before you decide which tests a pull request owes. That covers Docs/Tools/select_tests.py (picks the tests from the changed files, runs them without a window, says what to repeat after a merge from master), the daily run of everything, areas and [SlowTest] for new tests, EditMode and PlayMode runs through `unity cmd test run`, reading TestResults.xml and Editor.log, known noise such as "Found N leak(s)" and Burst-off failures, and coverage runs in batch mode. Also load it when a test run hangs the pipeline, reports 0 tests or reports the previous run.
 ---
 
 # Running the tests
 
-You need an open Editor on your worktree and an Editor slot (`editor-queue-timing`). Read `unity-cli` first for
-the forbidden commands and the restart recipe. Timing runs (benchmarks, the `Performance` assembly, frame-time
-recordings) are not tests in this sense: they follow `editor-queue-timing` and need the owner's go every time.
-
-## Order of work
-
-edit → recompile → plain EditMode → PlayMode → the full tier's Slow and Gate runs → play-test and screenshots.
-
-Hangs and crashes then hit as late as possible. Run PlayMode tests in an Editor that has not just held a manual
-Play session. A Play-mode capture session right before a PlayMode test run was the crash trigger on 2026-11-14,
-before the `Allocator.Persistent` fix.
+Tests run **in a Unity without a window**: it takes up to 3.3 GB of memory and never the focus, so several may run at once.
+Open a window only for what needs one: window tests, pictures, timing, a look for the owner. Every run needs an Editor slot
+(`editor-queue-timing`), with or without a window. Read `unity-cli` first for the
+forbidden commands and the restart recipe. Timing runs (benchmarks, frame-time recordings) are not tests in this sense:
+they follow `editor-queue-timing` and need the owner's go every time.
 
 ## Which tests for which PR
 
-| The PR changes | Run before "ready for owner review" |
+A script picks them from the changed files. Do not pick by hand:
+
+```bash
+python Docs/Tools/select_tests.py          # what this branch needs, why, and the commands
+# the same, and runs it (Editor closed); takes the lock line you were given and frees it at the end
+python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR2 --name <session>
+```
+
+Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. Before every start it reads
+queue.md, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
+or less than 6 GB are free. Between its runs it waits up to 10 min for a place.
+`--line` takes only a line that is FREE and not kept for another session (`NEXT: …`), or already yours, and reads it back, because two sessions
+can write at the same moment. Without `--line` you write the line yourself. If you stop the script, free the line and
+tell the session that waits; also check that its Unity is gone (`Get-Process Unity`).
+
+| The PR changes | What the script picks | About, with the Editor start |
+|---|---|---|
+| only documents, skills, review tools | nothing, and no Editor slot | – |
+| only voxels, models, tiles, the tile tools | the `Smoke` fixtures and the shipped chunk hashes | 1 min |
+| rendering, UI, player, commands, tools | every plain test of the engine, the light and the player, the chunk hashes, PlayMode without a window; a world area too when one of its tests uses the changed type | 5 min |
+| world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
+| something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
+
+Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
+rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.
+
+The times are from 2026-12-27; the longer ones are with three other Unitys running, which costs about 3 min of a whole set. A first compile adds about a minute.
+
+- **What a green PR has not proven:** the script prints a line "Left to the daily run". Put it into the PR.
+- **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
+- **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
+- **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches what they
+  check: the UI, the player, the inventory, picking and placing, chunk objects and colliders. They open a window: ask the coordinator, then
+  `--run --window`. If there is no moment for it, leave them to the daily run and write that into the PR.
+
+### When a result stays valid
+
+After a merge from master, or a fix after the run, ask the script with the commit the tests ran on:
+
+```bash
+python Docs/Tools/select_tests.py --tested <commit>
+```
+
+- **Nothing to repeat** when only documents or code of another area came in. The old result counts; name both commits.
+- **Repeat your parts** when master brought a change in an area of yours, or a shared file. If yours is the shared file,
+  only the area that came in.
+- **Your own later changes** always run their own tests again, uncommitted ones too; a changed document does not.
+- Another world area came in beside your world change: only the chunk hashes, because two placements can meet.
+- A look the owner accepted is not repeated for any of this, unless the change is visible.
+
+### The daily run
+
+Once a day, while the owner is away, one session runs everything on master: plain and slow EditMode tests, PlayMode, the
+benchmarks as a plain check, then the window and gate tests. It covers every PR merged since the last green run.
+
+```bash
+git fetch && git switch --detach origin/master      # in a clean worktree of its own, Editor closed
+python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
+```
+
+- Run it in the background. It takes one slot and about 36 min (16 for the tests, 20 for the benchmarks) plus the window part.
+  `--window` opens an Editor window for that last part and takes the focus, so use it only when nobody sits at the PC;
+  without it the log line says PARTIAL.
+- **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
+  green run, failures.
+- It also fails when a slow test that exists is not among those that ran.
+- **RED:** the line names the failed tests and the PRs that can have done it. Run one failed test again alone first (known
+  noise is below), then tell the coordinator the test, the message and the PRs. The next PR waits for the fix only when it
+  touches the same area.
+- Before a release, the last line must be GREEN for the release commit.
+
+## How the selection stays right
+
+- **Every EditMode fixture has one area:** `[Category(TestAreas.Caves)]` and so on (`TestAreas.cs`). A world fixture gets
+  the area whose code it checks. `TestAreasTests` fails when a new one has none.
+- **Every file has a rule** in `Docs/Tools/test_areas.json`, the first that matches. `TestAreasTests` fails for a new
+  folder without a rule and for a rule whose files are gone; `select_tests.py --check` says the same without Unity.
+- On top, the script looks which world tests name a changed type, so a rule that is too narrow still brings them.
+- **A test may take 5 s.** `select_tests.py --results <xml>` lists plain tests that have grown over it (`--run` prints it
+  too; on a busy PC take a second run before you believe it). Make the test faster first: `Probes` makes many chunks at
+  once, and most samples can shrink. If it needs the time, put `[SlowTest]` on it and keep one quick test of the same
+  feature.
+
+### A new area
+
+For a new part of the game (items, mobs, far terrain, save games) or a part that outgrows `Engine`:
+
+1. **One entry:** a constant in `TestAreas.cs`, like `public const string Items = Prefix + "Items";`. The script and the
+   guard read the areas from there.
+2. **The fixtures:** `[Category(TestAreas.Items)]` on each. Exactly one area per fixture.
+3. **The files:** a line in `Docs/Tools/test_areas.json` above the general one of the same folder, the own area first:
+   `{"path": "Assets/Engine/Scripts/Items/**", "run": ["Items", "Engine", "PlayMode"], "why": "items"}`.
+   Without it the general line counts, and the area's slow tests wait for the daily run.
+4. **Quick and long:** the plain tests of the area run in every code PR, so keep them at a few seconds altogether. The big
+   version (a random walk of 100,000 steps, a whole world) gets `[SlowTest]`: it runs for changes to the area and once a day.
+
+Only an area whose plain tests take minutes belongs into `"world"` at the top of the map: then only changes to the world
+run it. Check with `python Docs/Tools/select_tests.py --check` and `python Docs/Tools/test_select_tests.py`.
+
+| Category | Meaning |
 |---|---|
-| Only the spec, docs or skills (`Docs/GameSpec.html`, other `Docs/` files, `.claude/skills/`) | **no Unity run** and no Editor slot. Owner rule, 2026-11-29 |
-| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **Smoke tier** (`[Category("Smoke")]`, 10 voxel fixtures, 139 tests, about 20 s). Owner rule, 2026-11-29 |
-| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the **PR tier** (plain EditMode + PlayMode); the **Full tier** before a release, overnight or a big merge, or when the owner asks |
-| Generation or meshing cost | the normal tiers, plus a timing run after the owner's go (`editor-queue-timing`) |
+| `Area…` | the fixture's area, plain |
+| `Smoke` | the voxel and asset fixtures, plain |
+| `Slow`, `Slow<Area>` | from `[SlowTest]`, explicit: daily run, and PRs in that area |
+| `Window` | PlayMode, explicit: needs a visible window |
+| `Gate` | PlayMode timing gates, explicit: daily run |
+| `Report` | prints values for tuning, explicit: on request |
 
-When in doubt, run the normal tiers, and say in the PR which set you ran.
+## The commands behind it
 
-## Tiers
+`--run` starts `Unity.exe -batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and stops
+a run that stands still. **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
+Unity then skips every one of them without a word, and the run is green. Its results are in `Logs/select_tests/`. This is the quickest way: no window, no pipeline, no polling.
+Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Editor open on it.
 
-`unity cmd …` and `unity command …` are the same: `cmd` is the CLI's alias (`unity --help` lists
-`command|cmd`). The tiers since the test-tiers PR (2026-11-29) are in `Assets/Engine/Tests/EditMode/TestTiers.cs`
-and `Assets/Engine/Tests/PlayMode/PlayModeTestTiers.cs`; the commands are also in
-`Assets/Engine/Docs/SystemOverview.md` ("Test tiers").
+**In an Editor that is already open**, use the second list the script prints. Rules for `unity cmd test run`:
 
-| Tier | When | Command(s) (run from your worktree) | Size, time |
-|---|---|---|---|
-| No run | spec, docs or skills only | – | – |
-| Smoke | assets only (voxels, tiles, textures, `make_tiles.py`) | `unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600` | 139 tests, 20 s |
-| PR | every code or shader PR | 1. `unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800`, poll<br>2. `unity cmd test run --mode playmode --async-tests true --timeout 3000`, poll | 794 + 70 tests, 3.5 + 1.5 min; about 9 min with the Editor start (3 min) |
-| Full | before a release, overnight, a big merge, or on the owner's ask | the PR tier, then<br>3. `unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800`, poll<br>4. `unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000`, poll<br>5. Performance smoke: `unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800`, poll (timing numbers only in a timing window) | PR tier + 27 Slow (1.5 min) + 10 Gate (5 min) + 143 Performance (4 min); about 19 min with the Editor start |
-| Report | on request | `… --filter-type category --filter Report --include-explicit true` (EditMode and PlayMode both have the category), or a fixture name | – |
+- `--filter` takes one name or one category (`--filter-type category`, exact), never `a|b`: run several commands.
+- The name filter `Engine.Tests.EditMode` leaves out the benchmarks. Do not combine it with `--include-explicit true`: that
+  runs the reports as well.
+- Explicit categories (`Slow…`, `Window`, `Gate`, `Report`) need `--include-explicit true`.
 
-Sizes and times measured on 2026-11-29 with a second Editor running; one Editor alone is a bit faster.
+DEC-72 ("flora tests without caves") was made for the old generator's flora tests; only `FloraFixture` still switches the
+caves off. Ask the coordinator before a new flora test relies on that. `V1BurstEntryPointTests` goes with the old
+generator's code: until then a Burst error in one of its entry points turns Burst off for every job.
 
-Without `--filter Engine.Tests.EditMode`, an editor run also runs the Performance benchmarks, which takes longer
-and gives no usable timing. Do not use `--include-explicit true` with the assembly name filter: it re-runs every
-plain test along with the explicit ones (881 s on 2026-11-29); run the Slow category instead.
+Order of work: edit → recompile → EditMode → PlayMode → slow tests → play-test and screenshots, so hangs and crashes hit
+as late as possible. Run PlayMode tests in an Editor that has not just held a manual Play session.
 
-Categories: `Smoke` (voxel and asset fixtures, plain, so they also run in the PR tier), `Slow` (EditMode, 5 s or
-more per method, explicit), `Gate` (PlayMode timing gates: PipelineThroughput, SchedulerBatchSize, GpuCulling
-on/off, the shipped-draw-distance flight; explicit) and `Report` (prints values for tuning, explicit, on request).
-The Editor's runner cannot exclude a category, so the slower tiers are both `[Explicit]` and categorised. The v1
-generator's tests were deleted with the test-tiers PR, except `V1BurstEntryPointTests` (a Burst error in a v1
-entry point turns Burst off for every job); delete it with the v1 code at V7.
+## Running and waiting in an open Editor
 
-Filter rules: `--filter` is a case-insensitive partial match on the test name. It does not take `a|b`, so run two
-commands. The name filter `Engine.Tests.EditMode` leaves out the benchmarks. The assembly filter type has looked
-ignored.
-
-DEC-72 ("flora tests without caves") is not a rule for v2 tests. It was made for the v1 flora tests, most of which
-were deleted with the test-tiers PR; only the v1 helper `FloraFixture` (used by `TreeShapeTests` and
-`TreeGalleryTests`) still switches the caves off. The decision register lists DEC-72 as "Kept: whether the flora
-fixture still turns the caves off is decided in V6b", so it is an open question: ask the coordinator before a v2
-flora test relies on caves being off.
-
-## Running and waiting
+`select_tests.py --run` watches its Unity itself. The rest of this section is for `unity cmd test run`.
 
 - **Start the watchdog with every run** (`unity-cli`, "Fail fast"): `watch-editor.ps1` in the background and
   hidden (Bash tool, `-WindowStyle Hidden`, never a window of its own), so a

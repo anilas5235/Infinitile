@@ -27,6 +27,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
+    [Category(TestAreas.Caves)]
     public class CaveBiomeReportTests{
         private const int H = DensityLayout.Height;
         private const int N = DensityLayout.ChunkSize;

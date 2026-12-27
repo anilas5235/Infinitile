@@ -17,6 +17,7 @@ using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Settings asset, canonical JSON, Burst mirror and biome set.</summary>
+    [Category(TestAreas.Terrain)]
     public class WorldGenSettingsTests{
         private readonly List<Object> _created = new();
 

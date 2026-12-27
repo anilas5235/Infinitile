@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     The clock behind the per-frame trace (AD-385): it counts nothing while it is off, and the trace leaves the
     ///     player loop as it found it.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class FrameTraceTests{
         [TearDown]
         public void TearDown(){

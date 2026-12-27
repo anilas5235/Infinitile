@@ -29,6 +29,7 @@ namespace Engine.Tests.EditMode{
     ///     breaks off, what may be placed where, across partition and chunk borders and in water. The ground is stone up to
     ///     y 31, so a column on it starts right at a partition border.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class PlantEditTests : PlantEditFixture{
         private static readonly string[] Standing = { "Kelp", "PointedDripstone", "PointedBasalt", "Icicle" };
         private static readonly string[] Hanging = { "HangingMoss", "HangingRoots", "PointedDripstone", "PointedBasalt", "Icicle" };

@@ -29,7 +29,7 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
 
 ## Which Editor you talk to
 
-- Every worktree runs its own Editor, and up to two can be open. `unity cmd` finds the Editor from the current
+- Every worktree runs its own Editor, and several can be open. `unity cmd` finds the Editor from the current
   folder's project. Run from your worktree (`cd` into it in the same Bash call), or pass `--project-path <worktree>`
   or `--pid <pid>`.
 - `unity status` lists every Editor (port, project, version, PID). **Do not call it while a PlayMode run is
@@ -51,8 +51,8 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
    reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
    `Get-Process "Unity Hub"`. Start it plainly, minimized:
-   `Start-Process "C:\Program Files\Unity Hub\Unity Hub.exe" -WindowStyle Minimized`, then check `Get-Process`
-   again. Do not pass `--headless`: since 2026-12-05 the Hub reads it as a CLI call and exits at once ("'true' is
+   `Start-Process "shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub" -WindowStyle Minimized`, then check
+   `Get-Process` again. The Hub is an app package: there is no `Unity Hub.exe` under `C:\Program Files` any more. Do not pass `--headless`: since 2026-12-05 the Hub reads it as a CLI call and exits at once ("'true' is
    not a Hub command" in `%APPDATA%\UnityHub\logs\info-log.json`).
 2. Open (PowerShell, Windows path):
    `unity open "N:\…\<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile N:\…\<worktree>\Logs\editor.log"`.
@@ -145,7 +145,7 @@ waits on a dead Editor. `unity cmd` also takes its own `--timeout <s>`. Numbers 
 | `unity close` | 60 s, then kill the PID (step 4 above) |
 | `unity open --until-ready` | `--timeout 300`, then the ready loop of step 3 (5 min at most) |
 | a recompile wait (`recompile_status` loop) | 5 min in total |
-| a synchronous EditMode `test run` | its tier's `--timeout`, only for runs under about 5 min. Run longer ones async (`unity-tests`) |
+| a synchronous EditMode `test run` | its own `--timeout`, only for runs under about 5 min. Run longer ones async (`unity-tests`) |
 
 **2. Every long run starts the watchdog at once.** Long means tests, imports, recompile waits, Play-mode shot
 loops, eval loops: anything you would wait on for more than a minute. Start it in the background in the same

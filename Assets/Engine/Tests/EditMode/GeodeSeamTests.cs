@@ -17,6 +17,7 @@ namespace Engine.Tests.EditMode{
     ///     chunk computes a voxel, so no wall stands where a border cuts a geode, no fluid over the border touches a hollow, and no cluster floats.
     ///     Seed 1337, shipped settings.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class GeodeSeamTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 

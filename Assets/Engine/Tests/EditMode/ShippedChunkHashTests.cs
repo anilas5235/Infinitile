@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     rows' features with their centre in a 16 × 16 km square (the chunks' own lists are mostly empty). A
     ///     change that must not touch the shipped world keeps both hashes; one that does re-records them on purpose.
     /// </summary>
+    [Category(TestAreas.ChunkHash)]
     public class ShippedChunkHashTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 

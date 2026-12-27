@@ -18,6 +18,7 @@ namespace Engine.Tests.EditMode{
     ///     province, its weights and the fault facts from the bilinear lattice values, each province covers about a
     ///     quarter of the world (AD-81) and the fault region 8…12 % of the land (DEC-318).
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class GeologyLayerTests{
         private const int Size = DensityLayout.ChunkSize, Lattice = DensityLayout.LatticeSize, Offset = DensityLayout.ChunkLatticeOffset;
 

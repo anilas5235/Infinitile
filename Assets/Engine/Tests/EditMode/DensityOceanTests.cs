@@ -19,6 +19,7 @@ namespace Engine.Tests.EditMode{
     ///     floor disks are round and found by the 3 × 3 cell search, and the water plants of the generated sea stand on
     ///     the floor inside the water, kelp ending at least one water voxel below the surface.
     /// </summary>
+    [Category(TestAreas.Water)]
     public class DensityOceanTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;
@@ -303,36 +304,39 @@ namespace Engine.Tests.EditMode{
                 int lowest = waterLevel - 1 - MaxReefDepth - 1 - 1;
                 int blocks = 0, plants = 0, pickles = 0, freeTops = 0;
                 List<string> failures = new();
+                string[] names = Enumerable.Range(0, ids.Count).Select(id => ids.Name((ushort)id) ?? "").ToArray();
+                bool[] pickle = Of("std:SeaPickle"), block = Of("std:CoralBlock"), wallFan = Of("std:CoralWallFan");
+                bool[] coral = names.Select(n => n.StartsWith("std:Coral", System.StringComparison.Ordinal) && !n.Contains("Dead")).ToArray();
+                bool[] Of(string prefix) => names.Select(n => n.StartsWith(prefix, System.StringComparison.Ordinal)).ToArray();
                 IEnumerable<int2> chunks = DensityFixture.Chunks(DensityChunkClass.Ocean).Concat(DensityFixture.Chunks(DensityChunkClass.Coast));
-                foreach (int2 chunk in chunks){
-                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
+                foreach (DensityProbeResult p in Probes.Each(graph, cfg, chunks.Select(c => c * Size))){
+                    int2 chunk = p.Origin / Size;
                     for (int c = 0; c < Size * Size; c++){
                         int highest = -1;
                         for (int y = 1; y < Height - 1; y++){
                             ushort id = p.Voxels[c * Height + y];
-                            string name = ids.Name(id);
-                            if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")){
+                            if (pickle[id] && block[p.Voxels[c * Height + y - 1]]){
                                 pickles++;
-                                if (y >= waterLevel) failures.Add($"chunk {chunk}, column {c}, y {y}: {name} on a reef above the water level {waterLevel}");
+                                if (y >= waterLevel) failures.Add($"chunk {chunk}, column {c}, y {y}: {names[id]} on a reef above the water level {waterLevel}");
                             }
 
                             ushort over = p.Voxels[c * Height + y + 1];
-                            if (name.StartsWith("std:CoralBlock") && (over == water || ids.Name(over).StartsWith("std:SeaPickle"))) freeTops++;
-                            if (!name.StartsWith("std:Coral") || name.Contains("Dead")) continue;
+                            if (block[id] && (over == water || pickle[over])) freeTops++;
+                            if (!coral[id]) continue;
                             highest = y;
-                            string where = $"chunk {chunk}, column {c}, y {y}: {name}";
+                            string where = $"chunk {chunk}, column {c}, y {y}: {names[id]}";
                             if (y < lowest) failures.Add($"{where} below y {lowest}");
-                            if (!name.StartsWith("std:CoralBlock")){
+                            if (!block[id]){
                                 plants++;
                                 ushort under = p.Voxels[c * Height + y - 1];
-                                if (!name.StartsWith("std:CoralWallFan") && !IsSolid(under, ids)) failures.Add($"{where} stands on {ids.Name(under)}");
-                                if (name.StartsWith("std:CoralWallFan") && !BesideSolid(p.Voxels, c, y, ids)) failures.Add($"{where} hangs on nothing");
+                                if (!wallFan[id] && !IsSolid(under, ids)) failures.Add($"{where} stands on {ids.Name(under)}");
+                                if (wallFan[id] && !BesideSolid(p.Voxels, c, y, ids)) failures.Add($"{where} hangs on nothing");
                             }
                             else blocks++;
                         }
 
                         // A sea pickle may stand on the highest block; it stays in the water.
-                        bool pickleOnTop = highest >= 0 && ids.Name(p.Voxels[c * Height + highest + 1]).StartsWith("std:SeaPickle") && highest + 1 < waterLevel;
+                        bool pickleOnTop = highest >= 0 && pickle[p.Voxels[c * Height + highest + 1]] && highest + 1 < waterLevel;
                         if (highest >= 0 && !pickleOnTop && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
                             failures.Add($"chunk {chunk}, column {c}: the highest coral at y {highest} has {ids.Name(p.Voxels[c * Height + highest + 1])} above");
                     }
