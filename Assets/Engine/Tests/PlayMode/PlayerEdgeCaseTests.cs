@@ -439,7 +439,6 @@ namespace Engine.Tests.PlayMode{
             Teleport(new float3(-3000.5f, 260f, 1200.5f));
             yield return Case("start", Idle());
             Random random = new(3);
-            string memory = Memory();
             for (int leg = 0; leg < 60; leg++){
                 Look(leg * 6f + random.NextFloat(-20f, 20f));
                 for (int i = 0; i < 600; i++){
@@ -447,11 +446,8 @@ namespace Engine.Tests.PlayMode{
                     Steer(0f, 1f, height < 230f, true, height > 290f);
                     yield return Next();
                 }
-
-                if (leg % 10 == 9) memory += " / " + Memory();
             }
 
-            TestContext.WriteLine($"managed + engine memory in MB, at the start and every 100 s: {memory}");
             Steer(0f, 0f);
             yield return Next();
             yield return Case("after the flight", Idle());
@@ -469,8 +465,42 @@ namespace Engine.Tests.PlayMode{
             AllRight();
         }
 
-        private static string Memory(){
-            return FormattableString.Invariant($"{GC.GetTotalMemory(true) / 1048576.0:0} + {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0:0}");
+        /// <summary>The managed and the engine's memory in MB.</summary>
+        private static float2 Memory(){
+            return new float2(GC.GetTotalMemory(true) / 1048576f, UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576f);
+        }
+
+        /// <summary>
+        ///     Eight times to a new place and back: the memory at the same place does not grow. The log is off meanwhile, because
+        ///     the Editor keeps every line of it.
+        /// </summary>
+        [UnityTest, Timeout(600000)]
+        [Category(PlayModeTestTiers.Slow), Explicit(PlayModeTestTiers.SlowReason)]
+        public IEnumerator ManyTeleports_KeepNoMemory(){
+            LogType before = Debug.unityLogger.filterLogType;
+            Debug.unityLogger.filterLogType = LogType.Error;
+            try{
+                Submit("mode fly");
+                float3 home = new(-3000.5f, 260f, 1200.5f);
+                float2 first = default;
+                for (int round = 0; round < 8; round++){
+                    Teleport(home + new float3(3000f * (round + 1), 0f, 0f));
+                    yield return Case("away", Idle());
+                    Teleport(home);
+                    yield return Case("back", Idle());
+                    float2 now = Memory();
+                    if (round == 0) first = now;
+                    TestContext.WriteLine($"round {round}: managed {now.x:0} MB, engine {now.y:0} MB");
+                    if (round < 7) continue;
+                    if (now.x > first.x + 5f) Fault("memory", $"managed from {first.x:0} to {now.x:0} MB");
+                    if (now.y > first.y + 40f) Fault("memory", $"engine from {first.y:0} to {now.y:0} MB");
+                }
+            }
+            finally{
+                Debug.unityLogger.filterLogType = before;
+            }
+
+            AllRight();
         }
 
         /// <summary>The points of every partition in the draw distance, by layer.</summary>

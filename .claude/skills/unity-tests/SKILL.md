@@ -36,7 +36,7 @@ tell the session that waits; also check that its Unity is gone (`Get-Process Uni
 | world generation, biome, tree and template assets | all plain EditMode tests, the slow tests of the changed area (of every world area for the generator's core, graph and settings), PlayMode without a window | 13 to 17 min |
 | something shared (jobs, settings, voxel data, packages, assembly definitions), or a file no rule names | all plain EditMode tests with the chunk hashes, PlayMode without a window; no slow tests | 12 to 16 min |
 
-The edge cases of the player's body (area `Body`, about 1 min more) run only when a rule names them: for the mover, the
+The edge cases of the player's body (area `Body`, about half a minute more) run only when a rule names them: for the mover, the
 collision shapes, the voxel queries and edits, and the player's own scripts. Nothing else picks them, not even `All`.
 
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as

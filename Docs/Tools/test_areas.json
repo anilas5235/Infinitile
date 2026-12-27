@@ -4,7 +4,7 @@
   "only_named": ["Body"],
   "seconds": {
     "about": "measured on 2026-12-27 on a calm PC, for the estimate the script prints: [plain tests, slow tests] of an area",
-    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "Body": [5, 0], "BodyPlayMode": [60, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
+    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
     "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 19]
   },
   "rules": [
