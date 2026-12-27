@@ -129,6 +129,15 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void TimingsOneRowLate_AreSeen(){
+            float[] ms ={ 2f, 5f, 3f, 9f, 2.5f, 4f, 7f, 2f };
+            Assert.IsFalse(FrameTrace.SitOneRowLate(ms, new[]{ 2.01f, 5.01f, 3.01f, 0f, 2.51f, 4.01f, 7.01f, 0f }));
+            Assert.IsTrue(FrameTrace.SitOneRowLate(ms, new[]{ 0f, 2.01f, 5.01f, 3.01f, 0f, 2.51f, 4.01f, 7.01f }));
+            Assert.IsFalse(FrameTrace.SitOneRowLate(ms, new float[8]), "no timings");
+            Assert.IsFalse(FrameTrace.SitOneRowLate(new[]{ 2f, 2f, 2f }, new[]{ 2f, 2f, 2f }), "every frame alike");
+        }
+
+        [Test]
         public void TooFewTimings_AreComplainedAbout(){
             Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 0, 0).bad);
             Assert.IsTrue(FrameTrace.DescribeTimings(true, 1000, 990, 10).bad);

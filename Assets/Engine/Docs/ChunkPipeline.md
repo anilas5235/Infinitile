@@ -241,7 +241,8 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   time and its work stand in the same row. GPU and render thread times need a build with `-goalrunFrameTiming`; Unity
   hands them out some frames late, and they are matched to their row by their start. Unity stamps the start with the
   system's clock, while Mono's `Stopwatch` starts at 0 with the program, so the difference of the two clocks is measured and
-  added (`SystemClockAhead`). The result says how many rows have a CPU and a GPU time and warns below half.
+  added (`SystemClockAhead`). A player with a window stamps a moment after the row's start and the Editor a moment before it;
+  the CPU time, which follows the row's own time, tells which (`SitOneRowLate`). The result says how many rows have a CPU and a GPU time and warns below half.
   `python Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
   missing or fit a row up to eight away better.
 

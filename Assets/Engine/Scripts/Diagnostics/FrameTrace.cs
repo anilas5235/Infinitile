@@ -278,7 +278,7 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>
         ///     Writes the rows as CSV; empty cells are 0. The counters that only grow (cut frames, collections, store
         ///     grows) are written as the row's own share. A frame of the frame timing stats goes to the row that starts
-        ///     next after it, because Unity stamps a frame before the loop's first phase.
+        ///     where Unity stamped it.
         /// </summary>
         internal void Write(string path){
             int[] timingOf = MatchTimings();
@@ -357,7 +357,37 @@ namespace Engine.Scripts.Diagnostics{
             long ahead = SystemClockAhead();
             for (int r = 0; r < rows.Length; r++) rows[r] = _rows[r].Start + ahead;
             for (int t = 0; t < timings.Length; t++) timings[t] = (long)(_timings[t].Start * toTicks);
-            return MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+            int[] match = MatchTimings(rows, timings, 2 * Stopwatch.Frequency);
+            float[] ms = new float[rows.Length], cpu = new float[rows.Length];
+            for (int r = 0; r < rows.Length; r++){
+                ms[r] = _rows[r].Ms;
+                cpu[r] = match[r] >= 0 ? _timings[match[r]].Cpu : 0f;
+            }
+
+            if (!SitOneRowLate(ms, cpu)) return match;
+            for (int r = 0; r < match.Length; r++) match[r] = r + 1 < match.Length ? match[r + 1] : -1;
+            return match;
+        }
+
+        /// <summary>
+        ///     True when the timings' CPU times follow the row before theirs better than their own. Unity stamps a frame
+        ///     right at the start of its row, in the Editor a moment before it and in a player with a window a moment after
+        ///     it, so by the stamp alone a player's timings all come one row late.
+        /// </summary>
+        /// <param name="ms">Per row its time.</param>
+        /// <param name="cpu">Per row the CPU time of its timing, 0 without one.</param>
+        internal static bool SitOneRowLate(float[] ms, float[] cpu){
+            List<float> own = new(ms.Length), before = new(ms.Length);
+            for (int r = 1; r < ms.Length; r++){
+                if (cpu[r] <= 0f) continue;
+                own.Add(Mathf.Abs(cpu[r] - ms[r]));
+                before.Add(Mathf.Abs(cpu[r] - ms[r - 1]));
+            }
+
+            if (own.Count == 0) return false;
+            own.Sort();
+            before.Sort();
+            return before[before.Count / 2] < own[own.Count / 2];
         }
 
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
