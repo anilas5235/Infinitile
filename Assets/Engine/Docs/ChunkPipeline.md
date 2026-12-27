@@ -269,7 +269,8 @@ chunk the batch read applies the rest first).
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
    window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
    than the spawn's (a landmark in view; compare such a run only with one of the same place),
-   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers), `-goalrun-trace` for a
+   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers),
+   `-goalrun-cull-unreachable on|off` to leave out or draw what no view can come to (AD-402), whatever the settings say, `-goalrun-trace` for a
    row per frame (above).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).

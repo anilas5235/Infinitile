@@ -33,8 +33,9 @@ namespace Engine.Scripts.Diagnostics{
     ///         With <c>-renderprobe-at x,y,z,yaw,pitch</c> (several poses separated by semicolons) or
     ///         <c>-renderprobe-list &lt;file&gt;</c> (a shot list, <see cref="Shots.ShotList" />) it measures at those
     ///         poses instead (AD-386): one world, the player in spectator mode with the HUD hidden and the clock
-    ///         standing, so liquids and fog look as in the game, and a shorter list of variants. A pose waits until the
-    ///         world around it is built. <c>-renderprobe-reach</c> adds the count of <see cref="ReachCount" /> per pose,
+    ///         standing, so liquids and fog look as in the game, and a shorter list of variants, some of them while the
+    ///         view turns once round. A pose waits until the world around it is built. <c>-renderprobe-only &lt;text&gt;</c>
+    ///         measures only the variants with that text in their name. <c>-renderprobe-reach</c> adds the count of <see cref="ReachCount" /> per pose,
     ///         and <c>-renderprobe-reach-only</c> counts without measuring.
     ///     </para>
     /// </summary>
@@ -48,6 +49,7 @@ namespace Engine.Scripts.Diagnostics{
         private const string ListFlag = "-renderprobe-list";
         private const string ReachFlag = "-renderprobe-reach";
         private const string ReachOnlyFlag = "-renderprobe-reach-only";
+        private const string OnlyFlag = "-renderprobe-only";
         private const string ResultFolder = "GoalRunResults";
         private const float WarmSeconds = 1.5f;
         private const float SettleSeconds = 5f;
@@ -66,6 +68,7 @@ namespace Engine.Scripts.Diagnostics{
         private string _label = "";
         private float _measureSeconds = 4f;
         private bool _reach, _measure = true;
+        private string _only; // null: every variant
         private readonly List<ProbePose> _poses = new();
         private int? _poseSeed;
         private string _argumentProblem;
@@ -83,6 +86,7 @@ namespace Engine.Scripts.Diagnostics{
             internal bool? CullUnreachable; // null: as shipped
             internal float RenderScale = 1f;
             internal bool Shot;
+            internal bool Turning; // the view turns once round while it is measured
         }
 
         private sealed class Samples{
@@ -112,12 +116,15 @@ namespace Engine.Scripts.Diagnostics{
                 probe._measureSeconds = seconds;
             probe._measure = IndexOf(args, ReachOnlyFlag) < 0;
             probe._reach = !probe._measure || IndexOf(args, ReachFlag) >= 0;
+            probe._only = Value(args, OnlyFlag);
             string at = Value(args, AtFlag), list = Value(args, ListFlag);
             if (at != null) ProbePose.TryParse(at, probe._poses, out probe._argumentProblem);
             if (list != null && probe._argumentProblem == null)
                 ProbePose.TryReadList(list, probe._poses, out probe._poseSeed, out probe._argumentProblem);
             if (probe._argumentProblem == null && probe._reach && probe._poses.Count == 0)
                 probe._argumentProblem = $"{ReachFlag} needs poses ({AtFlag} or {ListFlag})";
+            if (probe._argumentProblem == null && IndexOf(args, OnlyFlag) >= 0 && (probe._poses.Count == 0 || probe.PoseVariants().Count == 0))
+                probe._argumentProblem = $"{OnlyFlag} needs poses and a text that is in the name of a variant";
         }
 
         private static int IndexOf(string[] args, string flag){
@@ -275,8 +282,8 @@ namespace Engine.Scripts.Diagnostics{
             };
         }
 
-        private static List<Variant> PoseVariants(){
-            return new List<Variant>{
+        private List<Variant> PoseVariants(){
+            List<Variant> variants = new(){
                 V("base", shot: true),
                 V("solid off", v => v.Skip[Solid] = 1),
                 V("leaves off (cut-out layer)", v => v.Skip[Cutout] = 1),
@@ -292,8 +299,19 @@ namespace Engine.Scripts.Diagnostics{
                 V("partitions out of reach left out", v => v.CullUnreachable = true, true),
                 V("partitions out of reach left out, again", v => v.CullUnreachable = true),
                 V("partitions out of reach drawn, again", v => v.CullUnreachable = false),
+                V("turning, partitions out of reach drawn", v => Turn(v, false)),
+                V("turning, partitions out of reach left out", v => Turn(v, true)),
+                V("turning, partitions out of reach left out, again", v => Turn(v, true)),
+                V("turning, partitions out of reach drawn, again", v => Turn(v, false)),
                 V("base (drift check)")
             };
+            if (_only != null) variants.RemoveAll(v => !v.Name.Contains(_only, StringComparison.OrdinalIgnoreCase));
+            return variants;
+
+            static void Turn(Variant v, bool cull){
+                v.Turning = true;
+                v.CullUnreachable = cull;
+            }
         }
 
         private static List<Variant> HiddenPairVariants(){
@@ -359,7 +377,7 @@ namespace Engine.Scripts.Diagnostics{
                     renderer.AllocatedPoints(Foliage), renderer.AllocatedPoints(Cutout)));
                 if (_measure){
                     AppendTableHead();
-                    yield return Run(PoseVariants(), pose.Name + " ", () => Aim(view, pose));
+                    yield return Run(PoseVariants(), pose.Name + " ", yaw => Aim(view, pose, yaw));
                 }
 
                 Aim(view, pose);
@@ -369,10 +387,11 @@ namespace Engine.Scripts.Diagnostics{
         }
 
         /// <summary>Puts the view back to the pose where something moved it; otherwise it only looks.</summary>
-        private static void Aim(ICommandView view, ProbePose pose){
-            if ((view.Eye - pose.Eye).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(view.Yaw, pose.Yaw)) > 0.01f ||
+        private static void Aim(ICommandView view, ProbePose pose, float turned = 0f){
+            float yaw = pose.Yaw + turned;
+            if ((view.Eye - pose.Eye).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(view.Yaw, yaw)) > 0.01f ||
                 Mathf.Abs(view.Pitch - pose.Pitch) > 0.01f)
-                view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
+                view.SetView(pose.Eye, yaw, pose.Pitch);
         }
 
         /// <summary>Until the pose's chunk is loaded and no stage and no build has had work for 20 frames.</summary>
@@ -489,7 +508,7 @@ namespace Engine.Scripts.Diagnostics{
         ///     Puts the camera back in every frame, after the player's input and before the frame is drawn, so the mouse
         ///     cannot turn the view; null where nothing moves it.
         /// </param>
-        private IEnumerator Run(List<Variant> variants, string shotPrefix = "", Action aim = null){
+        private IEnumerator Run(List<Variant> variants, string shotPrefix = "", Action<float> aim = null){
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             float shippedScale = urp ? urp.renderScale : 1f;
@@ -511,16 +530,16 @@ namespace Engine.Scripts.Diagnostics{
 
                 float warm = Time.realtimeSinceStartup + WarmSeconds;
                 while (Time.realtimeSinceStartup < warm){
-                    aim?.Invoke();
+                    aim?.Invoke(0f);
                     FrameTimingManager.CaptureFrameTimings();
                     yield return null;
                 }
 
                 Samples s = new();
-                float end = Time.realtimeSinceStartup + _measureSeconds;
+                float begin = Time.realtimeSinceStartup, end = begin + _measureSeconds;
                 while (Time.realtimeSinceStartup < end){
                     yield return null;
-                    aim?.Invoke();
+                    aim?.Invoke(variant.Turning ? 360f * (Time.realtimeSinceStartup - begin) / _measureSeconds : 0f);
                     s.Frame.Add(Time.unscaledDeltaTime * 1000f);
                     if (!Application.isFocused) s.Unfocused++;
                     FrameTimingManager.CaptureFrameTimings();

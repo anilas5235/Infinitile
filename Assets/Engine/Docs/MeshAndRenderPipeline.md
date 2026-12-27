@@ -2170,9 +2170,11 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   semicolons) or `-renderprobe-list <file>` (a shot list, as the shot runner takes; `Docs/Tools/shots/render-poses.json`
   holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
   the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
-  place waits until the world round it is built. Nine variants (four more since 1.35): each layer off, the clouds off, everything of the
-  voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
-  it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
+  place waits until the world round it is built. The variants: each layer off, the clouds off, everything of the
+  voxels off, half render scale, the base twice, and what no view can come to drawn, left out, left out and drawn (AD-402), once with a
+  still view and once while the view turns round once in the measured time. A still view does not walk again, so only the turning rows hold the
+  walk's cost; their mean frame time is the measured seconds by the frames. `-renderprobe-only <text>` measures only the variants with that
+  text in their name. The view is set again in every frame, so the mouse cannot turn it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
   throws or when the run takes longer than all its waits together.
 - **Reach count** (`ReachCount`, `-renderprobe-reach`, or `-renderprobe-reach-only` to count without measuring). How full
   the pages are per layer, and how many of the points that the culling lets through lie in partitions no view from the
