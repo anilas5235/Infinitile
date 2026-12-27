@@ -164,7 +164,8 @@ namespace Engine.Editor.Performance{
             Carry("rimstone terraces", "Cave.cave_karst", "Caves.RimVoxels", 1), Carry("ground and ice of the pools", "Cave.cave_ice", "Caves.PoolDressVoxels", 1), Carry("other rock in the cave walls", "Cave.cave_karst", "Caves.SwapVoxels", 1),
             Carry("glow-worms", "Cave.cave_mossy", "GlowWormThreads", 1, "Caves.GlowThreads"), Carry("snow drifts", "Cave.cave_ice", "Caves.SnowDrifts", 1),
             Carry("ice cave pools", "Cave.cave_ice", "Caves.PoolsIce", 1), Carry("basalt column fields", "Cave.cave_volcanic", "Caves.FieldColumns", 1), Carry("ash", "Cave.cave_volcanic", "Caves.AshVoxels", 1),
-            Carry("hot sinter pools", "Cave.cave_volcanic", "Caves.SinterTerraces", 1), Carry("magma chambers", "Volcanic.volcano_pipe", "Caves.ChamberVoxels", 1),
+            Carry("hot sinter pools", "Cave.cave_volcanic", "Caves.SinterTerraces", 1), Carry("magma chambers", "Volcanic.volcano_pipe", "Caves.ChamberVoxels", 1), Carry("volcano pipes", "Volcanic.volcano_pipe", "Caves.PipeVoxels", 1),
+            Carry("gypsum blocks", "Cave.crystal_cave", "Caves.CrystalVoxels", 1), Carry("gypsum clusters", "Cave.crystal_cave", "Caves.CrystalClusters", 1),
             Carry("columns of the domes", "Cave.dripstone_dome", "Caves.HighlightColumns", 1), Carry("ways inland from surf caves", "Cave.surf_cave", "Caves.SeaLinkVoxels", 1),
             Carry("rivers of the galleries", "Cave.cave_river", "Caves.RiverVoxels", 1), Carry("black sand", "Volcanic.shield_island", "BlackSand", 1),
             Carry("column headlands", "Volcanic.forested_island", "BasaltColumnar", 50), Carry("geysers", "Volcanic.geothermal", "spring:geyser", 1), Carry("halls with a lake of lava", "Cave.giant_hall", "highlight:lava", 1),
@@ -205,7 +206,8 @@ namespace Engine.Editor.Performance{
 
         /// <summary>
         ///     What the shipped settings place, by name: the locate targets (<c>target:</c>), the template sets (<c>set:</c>) and the
-        ///     counters of the cave passes but for <see cref="WorkCounters" />. Each needs an entry.
+        ///     counters of the cave passes but for <see cref="WorkCounters" />. Each needs an entry. It does not see a plant without a
+        ///     template set, nor a new counter of the springs, the surface or the flora: those have to be entered by hand.
         /// </summary>
         public static IEnumerable<string> Required(PerfWorld world){
             foreach (string target in WorldLocator.Targets(world.Graph, world.Config.WorldGen, world.BiomeNames)) yield return "target:" + target;
@@ -213,16 +215,19 @@ namespace Engine.Editor.Performance{
             foreach (string counter in PerfFacts.CaveCounters.Except(WorkCounters)) yield return counter;
         }
 
-        /// <summary>The names of <see cref="Required" /> that have an entry.</summary>
+        /// <summary>
+        ///     The names of <see cref="Required" /> that have an entry. A need for one of several names ("A|B") is no entry for any
+        ///     of them: the chunks may hold the other one alone.
+        /// </summary>
         public static HashSet<string> Covered(){
             HashSet<string> names = new(LeftOut.Select(l => l.Name));
             foreach (PerfRow row in Rows){
                 if (row.Target != null) names.Add("target:" + row.Target);
-                names.UnionWith(row.Needs.SelectMany(n => n.Facts));
+                names.UnionWith(row.Needs.Where(n => n.Facts.Length == 1).SelectMany(n => n.Facts));
             }
 
             foreach (PerfCarried carried in Carried){
-                names.UnionWith(carried.Need.Facts);
+                if (carried.Need.Facts.Length == 1) names.UnionWith(carried.Need.Facts);
                 names.UnionWith(carried.Covers);
             }
 

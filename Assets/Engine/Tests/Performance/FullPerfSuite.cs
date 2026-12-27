@@ -41,7 +41,6 @@ namespace Engine.Tests.Performance{
     internal class FullPerfSuite{
         private const int WarmupCount = 3, MeasurementCount = 20;
 
-        private bool _burstSynchronous;
         private PerfWorld _world;
         private PerfSampler _sampler;
         private PerfSampleFile _pinned, _written;
@@ -52,9 +51,7 @@ namespace Engine.Tests.Performance{
 
         [OneTimeSetUp]
         public void SetUp(){
-            // Light and colliders are compiled in the background otherwise: the first row would time managed code.
-            _burstSynchronous = BurstCompiler.Options.EnableBurstCompileSynchronously;
-            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            Assert.IsTrue(BurstCompiler.Options.EnableBurstCompileSynchronously, "BurstSetup did not run");
             Assert.IsTrue(BurstCompiler.IsEnabled && BurstRuns(), "Burst is off: the numbers would be worthless");
             _world = PerfWorld.Load();
             Assert.IsTrue(GraphEvaluator.HasGeneratedCode(_world.Graph), "the generated graph code is out of date");
@@ -70,7 +67,6 @@ namespace Engine.Tests.Performance{
 
         [OneTimeTearDown]
         public void TearDown(){
-            BurstCompiler.Options.EnableBurstCompileSynchronously = _burstSynchronous;
             _handler?.Dispose();
             _store?.Dispose();
             _world?.Dispose();

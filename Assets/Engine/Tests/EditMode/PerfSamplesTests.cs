@@ -27,9 +27,12 @@ namespace Engine.Tests.EditMode{
             _world?.Dispose();
         }
 
-        /// <summary>Fails when the world got content the suite does not know: give it a row, let a row carry it, or leave it out with a reason.</summary>
+        /// <summary>
+        ///     Fails when the world got a place, a template set or a cave counter the suite does not know: give it a row, let a row
+        ///     carry it, or leave it out with a reason. Other new content is not seen (<see cref="PerfSamples.Required" />).
+        /// </summary>
         [Test]
-        public void EveryContentOfTheWorld_HasAnEntry(){
+        public void EveryPlaceTemplateSetAndCaveCounter_HasAnEntry(){
             HashSet<string> covered = PerfSamples.Covered();
             string[] missing = PerfSamples.Required(_world).Where(n => !covered.Contains(n)).ToArray();
             Assert.IsEmpty(missing, $"without an entry in PerfSamples: {string.Join(", ", missing)}");
