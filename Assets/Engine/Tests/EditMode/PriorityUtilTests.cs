@@ -6,6 +6,7 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Priority ordering, Focus, vertical view directions and the scheduler's AvgTime window.</summary>
+    [Category(TestAreas.Engine)]
     public class PriorityUtilTests{
         private static PriorityUtil.Focus LookingForward(){
             return new PriorityUtil.Focus(int3.zero, new float3(0, 0, 1));

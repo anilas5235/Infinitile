@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     <c>locate cave</c> and the seabed search on the shipped world, seed 1337 (§13.6). The rock skin keeps carved air
     ///     away from the sea (§10.17), so the only carved tops on the seabed are the sea caves' entrances.
     /// </summary>
+    [Category(TestAreas.Caves)]
     public class CaveLocatorTests{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;

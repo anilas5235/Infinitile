@@ -12,6 +12,7 @@ namespace Engine.Tests.EditMode{
     ///     The caustics on faces under water (<see cref="VoxelCaustics" />): the pattern tile, its shader constants
     ///     and the switch. Which points carry the caustics flag is in <see cref="PointBuildTests" />.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class CausticsTests{
         private const string ShaderCommonPath = "Assets/Engine/Shaders/Urp/Shaders/VoxelShaderCommon.hlsl";
 

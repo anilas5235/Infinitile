@@ -9,6 +9,7 @@ namespace Engine.Tests.EditMode{
     ///     Randomised model test, every Set branch and the structural invariants of
     ///     <see cref="UnsafeIntervalList{T}" />.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class UnsafeIntervalListTests{
         private const int ListLength = 32 * 256 * 32;
         private const int RandomOps = 20000;

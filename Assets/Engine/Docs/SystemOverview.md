@@ -224,32 +224,11 @@ Copies built point data into the target render buffers and prepares page metadat
   `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
-- Test tiers (2026-11-29): methods of 5 s or more carry `[Category("Slow")]` (EditMode, `TestTiers`), the PlayMode
-  timing gates `[Category("Gate")]` (`PlayModeTestTiers`), the print-only tuning reports `[Category("Report")]`, and
-  all three are `[Explicit]`, because the Editor's runner cannot leave out a category.
-  - No Unity run: a pull request that changes only spec or docs files.
-  - Smoke tier (`[Category("Smoke")]`, not explicit, under 1 min): the voxel and asset fixtures (DataImporter,
-    Registry, TextureFilter, VoxelVariant, VoxelPlacement, VoxelModel, BlockInventory, BiomeTint, BottomLayer,
-    PointBuild), and the check that the shipped quads stay inside the page bounds (FaceDirection).
-    Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
-    code or shader change takes the PR tier.
-  - PR tier, before every pull request that changes code or shaders (about 9 min with the Editor start): the plain EditMode and PlayMode runs.
-  - Full tier, before a release, overnight or before a big merge (about 19 min): the PR tier, then the Slow, Gate
-    and Performance runs. Each run takes under 5 min; long runs go async.
-  - Reports run on request, by category or by name.
-
-  The commands, in tier order (`TestTiers.cs` points here). The project skill `unity-tests` is the full recipe
-  (Editor slot, watchdog, polling, known noise) and wins if the two differ:
-
-  ```
-  unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600
-  unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800
-  unity cmd test run --mode playmode --async-tests true --timeout 3000
-  unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800
-  unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000
-  unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800
-  unity cmd test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
-  ```
+- Which tests run when: every EditMode fixture names its area (`TestAreas`), tests of 5 s or more carry `[SlowTest]`, and
+  PlayMode tests that need a window or measure time are in `Window` and `Gate` (`PlayModeTestTiers`); the last two and the
+  slow ones are explicit. `Docs/Tools/select_tests.py` picks a pull request's tests from its changed files with the map
+  `Docs/Tools/test_areas.json`, and runs everything once a day. `TestAreasTests` keeps areas and map complete. The rules and
+  the commands are in the project skill `unity-tests`.
 
   Async runs report through `unity cmd test status`. Every run's
   results are in the project's own `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has

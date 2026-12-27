@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     mud in a narrow strip in Jungle and Swamp. Reeds stand on bank columns or in water at most one deep, lily pads
     ///     float on water one to three deep, and the bank trees a chunk decides for its ring equal the owning chunk's.
     /// </summary>
+    [Category(TestAreas.Water)]
     public class DensityBankTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;
@@ -440,8 +441,8 @@ namespace Engine.Tests.EditMode{
             List<int2> chunks = near.OrderBy(q => q.x).ThenBy(q => q.y).Take(400).ToList(), groups = new(), trunks = new();
             List<string> failures = new();
             int wet = _ids.InLiquidOf((ushort)_ids.ByName("std:ReedsTall")), singles = 0, inWater = 0;
-            foreach (int2 chunk in chunks){
-                using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+            foreach (DensityProbeResult p in Probes.Each(_graph, _worldGen, chunks.Select(c => c * Size), flora: true)){
+                int2 chunk = p.Origin / Size;
                 failures.AddRange(HalfReeds(p, chunk, out _));
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
@@ -481,10 +482,11 @@ namespace Engine.Tests.EditMode{
             int tall = _ids.ByName("std:ReedsTall"), top = _ids.ByName("std:ReedsTallTop"), wet = _ids.InLiquidOf((ushort)tall), water = _ids.ByName("std:Water");
             List<string> halves = new();
             whole = 0;
+            ushort[] voxels = p.Voxels.ToArray();
             for (int i = 1; i < DensityLayout.Voxels - 1; i++){
-                int id = p.Voxels[i];
+                int id = voxels[i];
                 if (id != tall && id != top && id != wet) continue;
-                int above = p.Voxels[i + 1], below = p.Voxels[i - 1];
+                int above = voxels[i + 1], below = voxels[i - 1];
                 bool lowerBelow = below == tall || below == wet;
                 if (id == top && lowerBelow) whole++;
                 if (id == top ? lowerBelow : (above == tall || above == wet || above == top) && below != 0 && below != water && below != top) continue;
@@ -515,10 +517,7 @@ namespace Engine.Tests.EditMode{
 
             cfg.FloraRules = refused;
             HashSet<(int2, int)> alone = new();
-            foreach (int2 chunk in chunks){
-                using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, chunk * Size);
-                alone.UnionWith(TallColumns(p).Select(c => (chunk, c)));
-            }
+            foreach (DensityProbeResult p in Probes.Each(_graph, cfg, chunks.Select(c => c * Size), flora: true)) alone.UnionWith(TallColumns(p).Select(c => (p.Origin / Size, c)));
 
             cfg.FloraRules = dense;
             List<string> halves = new();
@@ -533,8 +532,8 @@ namespace Engine.Tests.EditMode{
                     rules[i] = d;
                 }
 
-                foreach (int2 chunk in chunks){
-                    using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, chunk * Size);
+                foreach (DensityProbeResult p in Probes.Each(_graph, cfg, chunks.Select(c => c * Size), flora: true)){
+                    int2 chunk = p.Origin / Size;
                     halves.AddRange(HalfReeds(p, chunk, out _).Select(h => $"set {s}, {h}"));
                     HashSet<int> left = TallColumns(p).ToHashSet();
                     displaced += alone.Count(a => a.Item1.Equals(chunk) && !left.Contains(a.Item2));
@@ -551,8 +550,9 @@ namespace Engine.Tests.EditMode{
         private IEnumerable<int> TallColumns(DensityProbeResult p){
             int top = _ids.ByName("std:ReedsTallTop");
             List<int> columns = new();
+            ushort[] voxels = p.Voxels.ToArray();
             for (int i = 0; i < DensityLayout.Voxels; i++)
-                if (p.Voxels[i] == top) columns.Add(i / Height);
+                if (voxels[i] == top) columns.Add(i / Height);
             return columns;
         }
 
@@ -572,8 +572,8 @@ namespace Engine.Tests.EditMode{
                 for (int k = 0; k < 32; k++) chunks.Add(swamp + new int2(k % 8 - 4, k / 8 - 2));
             List<string> halves = new();
             int reeds = 0, inWater = 0, onRock = 0, wet = _ids.InLiquidOf((ushort)_ids.ByName("std:ReedsTall")), swampBiome = _layout.IdOf("Swamp");
-            foreach (int2 chunk in chunks.Distinct()){
-                using DensityProbeResult p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+            foreach (DensityProbeResult p in Probes.Each(_graph, _worldGen, chunks.Distinct().Select(c => c * Size), flora: true)){
+                int2 chunk = p.Origin / Size;
                 halves.AddRange(HalfReeds(p, chunk, out int whole));
                 reeds += whole;
                 for (int col = 0; col < Size * Size; col++){

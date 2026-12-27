@@ -9,6 +9,7 @@ using static Engine.Tests.EditMode.LightTestWorld;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Light propagation: sky light, emitters, attenuation and the chunk margin.</summary>
+    [Category(TestAreas.Light)]
     public partial class LightPropagationTests{
         private static readonly int2 Origin = int2.zero;
 

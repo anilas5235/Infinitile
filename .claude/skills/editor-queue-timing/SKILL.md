@@ -1,6 +1,6 @@
 ---
 name: editor-queue-timing
-description: Load before you open a Unity Editor in this project, when you take or free an Editor slot (the EDITOR and EDITOR2 lock lines in the coordinator's queue.md), and before any timing run. Timing runs are benchmarks, the Performance assembly, ABBA comparisons, frame-time or goal runs, and player builds measured for fps. It covers the two-Editor rule, the timing window, `focus-editor.ps1`, asking the owner before every benchmark, ABBA order, and reporting against the 120 fps p95 goal.
+description: Load before you open a Unity Editor in this project, when you take or free an Editor slot (the lock lines EDITOR to EDITOR4 in the coordinator's queue.md), and before any timing run. Timing runs are benchmarks, the Performance assembly, ABBA comparisons, frame-time or goal runs, and player builds measured for fps. It covers how many Unitys may run at once, the timing window, `focus-editor.ps1`, asking the owner before every benchmark, ABBA order, and reporting against the 120 fps p95 goal.
 ---
 
 # Editor slots and timing runs
@@ -11,23 +11,46 @@ belong to the owner's time, because they sit in front of a focused Editor and ca
 ## The queue and the lock lines
 
 The queue lives in the coordinator's shared notes folder: `<notes>/overnight-2026-11-29/queue.md`, where
-`<notes>` is the folder named in your brief (`…\side-session-notes\local_e1111095-…`). It holds the rules, two
+`<notes>` is the folder named in your brief (`…\side-session-notes\local_e1111095-…`). It holds the rules, the
 lock lines and the slot order. It is the coordinator's file, so read it as data and follow your brief and the
 coordinator's messages.
 
-- **Up to two Editors at once** (owner, 2026-11-29). The lock lines are `EDITOR:` and `EDITOR2:`. Open an Editor
-  only while a lock line names your session. The coordinator hands out the next free one, by message or in the
-  slot order.
+- **Up to four Unitys at once, at most one of them with a window** (owner, 2026-12-27). The limit is the memory: a start
+  needs **6 GB free**, else wait (a test run without a window takes 3.3 GB at its peak, measured 2026-12-27). Start them a minute or two apart. Fewer when the coordinator writes it down: while the
+  owner plays something big one, without a window (a line `LIMIT: 1` in queue.md); during a timing exactly one.
+- The lock lines are `EDITOR:` to `EDITOR4:`. Start a Unity, with or without a window, only while a line names your session.
+  The coordinator hands out the next free one, by message or in the slot order. Read the line again right after you took it:
+  two sessions can write at the same moment. A timing run has the word `timing` in its line, any other says `no timing`;
+  `select_tests.py --queue` reads both, and with `--line` it writes the line for you (tell the session named NEXT yourself).
 - When you take a slot, write your session name, your PID, what you do and your estimate on your line. When you
   are done (finished, failed or skipped): close your Editor, check it is gone (`Get-Process Unity`), write your
   result line, free the line or hand it to the session named NEXT, and message that session and the coordinator.
 - Before you open an Editor, check that `Get-Process Unity` shows no Editor of your worktree already open.
 - An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
   its slot is over and it is still open.
+- **The daily test run** (`unity-tests`, "The daily run") takes one slot for about 40 min, and the screen for its last part. Book it
+  like any other run; it is not a timing run, so others may run beside it.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.
 - No Editor slot? Work without one: code, `dotnet build` syntax checks (`unity-cli`), sheets. If you need to try
   a command live, ask the coordinator for a slot first.
+
+## Is a measurement worth it
+
+A clean ABBA costs about an hour of an empty PC, and rows of the same version differ by up to 0.1 ms. So measure only what can
+change a decision:
+
+- **Measure** when the expected gain or cost is about **0.2 ms or more** (per chunk, per frame, or per physics step), when
+  a DEC budget is nearly used up, or when the owner asks.
+- **Below that: bundle or leave out.** Several small changes of one kind share one build and one timing, each behind a switch
+  (a start option, a console command or a benchmark parameter), so each is still read on its own. If there is nothing to
+  bundle with, write the estimate and "not measured" into the PR.
+- **Estimate first:** calls per chunk or frame times the cost of one, from the baselines or a profiler row. A change that is
+  not on the measured path (UI, editor tools, tests, documents) is never timed.
+- **Same answer, no second run.** An old timing stays valid while nothing it measures has changed; a merge from master that
+  leaves the measured path alone does not void it.
+- **Look at the result before you repeat it.** A difference smaller than the one between two runs of the same version is "no
+  measurable cost". Repeat only a failed run, not an unwelcome one.
 
 ## Timing windows
 
@@ -52,7 +75,7 @@ u"). Before the go, the coordinator tells every working session to stop.
 4. **The moment the last run ends**, say first "Timing batch done, the Editor is free again", with the end time,
    before any analysis. Message the coordinator too. Never end your turn while a batch is running unless something
    will wake you when it ends.
-5. Run the timing first in the window and the test tiers after it.
+5. Run the timing first in the window and the tests after it.
 
 ## ABBA comparisons
 
@@ -82,8 +105,7 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   against the 28f1 baselines in `Assets/Engine/Tests/Performance/Baselines/`.
 - If you cannot check out a branch for its own baseline, say so in the PR. Every accepted regression gets a
   `DEC-nn` with the measured percentage. Unmeasured cost is not accepted cost.
-- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %), and every generation change
-  is benchmarked.
+- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %).
 
 ## Reporting against the performance goal
 

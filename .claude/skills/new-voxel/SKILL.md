@@ -16,9 +16,9 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - `new-voxel-model`: the shape of a voxel that is a small solid body (stone, mushroom, crystal, column) instead of a full
   block or a cross: JSON box models, UV layout, texture bleeding. Ask first whether the voxel should be one.
 - `unity-cli`: Editor commands and eval.
-- `unity-tests`: test runs and tiers.
+- `unity-tests`: which tests, and running them.
 - `playtest-screenshots`: Play mode, the camera and captures.
-- `editor-queue-timing`: Editor slots and lock lines, one or two Editors.
+- `editor-queue-timing`: Editor slots and lock lines, how many Unitys may run at once.
 - `pr-workflow`: commits, files never to commit, updating and reporting a PR.
 
 ## 0. Process rules (read first)
@@ -194,18 +194,15 @@ Run them with the `unity-tests` skill. Before "ready for owner review", merge or
 then run on the merged head. If another open PR touches make_tiles.py or tiles, run after it lands, or you run
 twice (#102 waited for #103).
 
-**Which set (owner rule, 2026-11-29):** "if a PR only add more voxels and textures or simular- simple 'smoke test'
-will be enough".
-- **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): run the
-  **Smoke tier**, about 20 s of EditMode: `unity cmd test run --mode editor --filter Smoke --filter-type category`.
-  It holds the fixtures marked `[Category("Smoke")]`: `DataImporterTests`, `RegistryTests`, `TextureFilterTests`,
-  `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`, `BottomLayerTests`,
-  `VoxelModelTests` and `PointBuildTests`. A new fixture that guards voxels gets the category too (`TestTiers.Smoke`).
-- **Spec-only changes need no Unity tests** (owner, 2026-11-29). If a review round only touches the spec (a DEC
-  fix, wording), don't re-run anything.
-- **Any shader, C# or generator change in the same PR** means the normal PR tiers again: plain EditMode + PlayMode
-  (`unity-tests`). The full tier only if the owner asks; PR #103's shader fix ran without it on the owner's pick.
-- Either way, run the whole set; don't pick single tests out of it.
+**Which set:** `python Docs/Tools/select_tests.py` picks it (`unity-tests`, "Which tests for which PR").
+- **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): the fixtures marked
+  `[Category("Smoke")]` and the shipped chunk hashes, about 1 min of tests. Smoke covers the registry and ids, categories,
+  textures, variants, placement, models, point build, tints, plants that hold and break, held buttons, and that the shipped
+  quads stay inside the page bounds. `grep -l TestTiers.Smoke Assets/Engine/Tests/EditMode/*.cs` lists the fixtures. A new
+  fixture that guards voxels gets the category too.
+- **Any shader, C# or generator change in the same PR** brings that area's tests; the script adds them. Re-recorded pins in
+  `PointBuildTests`, `VoxelVariantTests` and `ShippedChunkHashTests` do not.
+- Run the whole set; don't pick single tests out of it.
 
 | Test | Breaks when | Fix |
 |---|---|---|
@@ -261,7 +258,7 @@ needed. If it fails, find which of these you did, then re-record.
    changes on your branch. Leave out churn (`.mat`, ProjectSettings, `Temp/`, screenshots); `pr-workflow` has
    the full list.
 2. Open the PR (template in [reference.md](reference.md)): a table of voxels with the owner's pick codes, rejected
-   options, ΔE look-alike pairs, the tools, and checks (test wall, hash, voxel smoke set or full tiers).
+   options, ΔE look-alike pairs, the tools, and checks (test wall, hash, the chosen tests).
 3. Message the coordinator "ready for owner review" with the PR number, the head sha, and what the owner should look at.
 4. Save the batch's picks and taste notes as a memory (`<batch>-voxels-<date>.md`) and link it to
    `feedback-kenney-tile-style`.

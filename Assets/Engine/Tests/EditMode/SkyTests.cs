@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The sky's key blend (SkyPalette), its shader switches and the cloud map (VoxelClouds).</summary>
+    [Category(TestAreas.Engine)]
     public class SkyTests{
         private static readonly Color Day = Color.white, Dusk = Color.red, Night = Color.blue;
 

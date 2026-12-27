@@ -36,11 +36,13 @@ The box is 0.6 wide and 1.8 high, the eye 1.7 over the feet (DEC-1151).
    out in the first room above that is high enough.
 3. Each part goes along x and z (the longer one first), then along y, and stops at the first box on its way.
 4. When a wall stops it and the body is on the ground, it tries again half a block (0.55) higher and comes down on the step
-   (DEC-1153). In a jump there is no step up. The way over the edge is at least 0.02 long, or a step would not hold
+   (DEC-1153); where something hangs too low for that, only as high as what is in the way. In a jump there is no step up. The way over the edge is at least 0.02 long, or a step would not hold
    the body at frame rates where a single way is shorter than that.
 5. A body on the ground follows the ground down by as much, so stairs down are walked, not fallen.
 
-A box closer than 0.01 does not count as met, more far from the centre of the world, where a float is coarser.
+A box closer than 0.01 does not count as met. From 131,072 blocks out a float's step is larger than that, and the
+tolerance is that step, up to 0.12. From about a million blocks on the player only gets forward in jerks, because the
+position is a float, but the ground holds.
 
 `BodyWalk` splits a frame into parts of at most 0.02 s and uses the exact parabola, so a jump is 1.25 high at every frame
 rate. A jump starts only on the ground, and a ceiling ends it.
