@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     graphs, sound bounds on every sampled value, the marker interpolation against a trilinear reference and
     ///     equal values on the shared lattice and corners of neighbouring chunks.
     /// </summary>
+    [Category(TestAreas.Terrain)]
     public class NoiseGraphEquivalenceTests{
         /// <summary>A small terrain-and-caves graph: 2D climate and surface, a terrain marker (8) and two cave markers (4).</summary>
         internal static GraphBuilder TerrainCaves(){

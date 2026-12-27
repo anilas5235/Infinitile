@@ -6,7 +6,7 @@ description: "Recipe for giving a voxel a real 3D form in Infinitile: a JSON box
 # New voxel model
 
 How to give a voxel a real shape. This skill covers only what a **shape** adds. The process (own session and PR, the
-owner picks every look), tile style, asset wiring, GUIDs, review sheets, the test wall and the Smoke tier are in
+owner picks every look), tile style, asset wiring, GUIDs, review sheets, the test wall and the Smoke set are in
 `new-voxel`: load it too, and follow its section 0 first.
 
 Next to this file:
@@ -275,14 +275,14 @@ the GPU time rose from 4.0 to 5.3 ms. Flying was not measured.
    from above; every facing; at a joint; on land and under water if it lives there. For water use
    `VoxelRegistry.InLiquidOf(id)`, the dry voxel leaves air holes. Move the camera slowly once: flicker does not show
    on stills.
-5. **Agent look, then the owner's look**, before the test tiers. The set for the owner holds a close shot from about 2 blocks,
+5. **Agent look, then the owner's look**, before the tests. The set for the owner holds a close shot from about 2 blocks,
    with the edges and joints enlarged (nearest neighbour, × 2.5). Send the pictures as files.
 
 ## 10. Tests
 
-`new-voxel` section 4 has the table and the Smoke tier. Run Smoke after the **first** wired voxel, not after the last:
+`new-voxel` section 4 has the table and the Smoke set. Run Smoke after the **first** wired voxel, not after the last:
 `dotnet build` and the tools' own checks do not see everything the registry rejects. Smoke holds the shape
-fixtures named here, but not `ShippedChunkHashTests` and no PlayMode test (`HudTests` covers the inventory). On top of it:
+fixtures named here; `select_tests.py` adds `ShippedChunkHashTests`. On top of it:
 
 | Case | Run or extend |
 |---|---|
@@ -293,11 +293,10 @@ fixtures named here, but not `ShippedChunkHashTests` and no PlayMode test (`HudT
 | models out of a wall, leaning or turned | `FaceDirectionTests` (its check of the shipped quads is in Smoke). It checks only faces that still lie in an axis plane, against the page bounds; leaning ones need your own case |
 | one voxel becomes several pieces that the world places | the proof that nothing else moved: read all pieces as the old voxel, take the new ids out, and every pin of `ShippedChunkHashTests` must give its old value; then re-record. It does not prove which piece stands where: test the order too [one: hanging roots] |
 | only the look changes | `ShippedChunkHashTests` must **not** move: ids and placement are the same |
-| `VoxelModel.cs`, a shader or the registry changes | the PR tier, and a proof that every other model bakes the same quads bit for bit |
+| `VoxelModel.cs`, a shader or the registry changes | what the script picks, and a proof that every other model bakes the same quads bit for bit |
 
-A new test case is C# code, and `new-voxel` asks for the PR tier on any C# change. If test code is all the C# you touched, ask the
-coordinator whether Smoke plus the fixtures above is enough. The PR tier's EditMode part takes about 18 minutes beside a
-second Editor, and PlayMode needs an Editor with a window: without one, five tests fail (HUD layout, spawn and landing).
+A new test case is C# code, so the script then picks every engine test as well; only the re-recorded pins in `PointBuildTests`,
+`VoxelVariantTests` and `ShippedChunkHashTests` stay with Smoke (`unity-tests`).
 
 No test has caught a wrong look so far. All real defects were found by eye on close pictures.
 

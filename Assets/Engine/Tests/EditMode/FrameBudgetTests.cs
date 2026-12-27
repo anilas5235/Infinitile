@@ -10,6 +10,7 @@ namespace Engine.Tests.EditMode{
     ///     next frame where it stopped, before any other stage (<see cref="StageRing" />). Time is a fake clock
     ///     that only the items of work advance, so every test is deterministic.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class FrameBudgetTests{
         private const double TicksPerMillisecond = 1000d;
 

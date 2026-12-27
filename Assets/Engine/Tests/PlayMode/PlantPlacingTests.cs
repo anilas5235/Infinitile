@@ -79,6 +79,8 @@ namespace Engine.Tests.PlayMode{
             return (on & VoxelHolder.Soil) != 0 ? "Dirt" : (on & VoxelHolder.Sand) != 0 ? "Sand" : (on & VoxelHolder.Rock) != 0 ? "Stone" : "LogOak";
         }
 
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         public IEnumerator EveryPlant_IsPlacedPickedAndBrokenByHand(){
             foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))

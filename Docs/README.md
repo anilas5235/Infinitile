@@ -60,7 +60,7 @@ New text never goes into the archive or a stub.
 |---|---|
 | `pr-workflow` | committing, pushing, opening or updating a PR |
 | `unity-cli` | driving an Editor from the shell: open, close, recompile, eval, Burst checks, `dotnet build` syntax check |
-| `unity-tests` | running or judging Unity tests; which test tier a PR needs |
+| `unity-tests` | running or judging Unity tests; which tests a PR needs, the daily run |
 | `editor-queue-timing` | opening an Editor (slots in `queue.md`) and any timing run |
 | `playtest-screenshots` | Play mode from the shell, shots, world tours, moving the camera |
 | `new-voxel` | making, redrawing or reviewing a voxel and its tiles |

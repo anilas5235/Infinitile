@@ -18,6 +18,7 @@ using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -698,6 +699,7 @@ namespace Engine.Tests.Performance{
 
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){
+            Assert.IsTrue(BurstCompiler.Options.EnableBurstCompileSynchronously, "BurstSetup did not run");
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, gameConfig);
             NativeList<int2> jobs = new(centers.Count, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkLightData> results = new(centers.Count, Allocator.Persistent);
@@ -809,6 +811,27 @@ namespace Engine.Tests.Performance{
             CountChunks(c.ToString(), DensityFixture.Chunks(c));
         }
 
+        /// <summary>
+        ///     Every voxel of a chunk by its position. Checked against the list itself: a chunk filled only in part would
+        ///     still make points and pass for a cheap one.
+        /// </summary>
+        private static ushort[] Voxels(ChunkVoxelData chunk){
+            var list = chunk.GetData();
+            ushort[] values = new ushort[list.Length];
+            for (int i = 0; i < values.Length;){
+                int end = list.RunEnd(i, out ushort value);
+                while (i < end) values[i++] = value;
+            }
+
+            int runs = 1;
+            for (int i = 1; i < values.Length; i++)
+                if (values[i] != values[i - 1])
+                    runs++;
+            Assert.AreEqual(VoxelsPerChunk, values.Length, "voxels in the chunk's list");
+            Assert.AreEqual(list.CompressedLength, runs, "runs in the expanded chunk and in its list");
+            return values;
+        }
+
         private void CountChunks(string c, IReadOnlyList<int2> centers){
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers);
             try{
@@ -816,15 +839,7 @@ namespace Engine.Tests.Performance{
                 Dictionary<int2, ushort[]> expanded = new();
 
                 ushort[] Expand(int2 key){
-                    if (expanded.TryGetValue(key, out ushort[] v)) return v;
-                    var list = chunks[key].GetData();
-                    v = new ushort[list.Length];
-                    for (int run = 0, i = 0; run < list.CompressedLength; run++){
-                        int end = list.RunEnd(run, out ushort value);
-                        while (i < end) v[i++] = value;
-                    }
-
-                    return expanded[key] = v;
+                    return expanded.TryGetValue(key, out ushort[] v) ? v : expanded[key] = Voxels(chunks[key]);
                 }
 
                 ushort water = _game.WorldGen.WaterVoxel;
@@ -1013,12 +1028,7 @@ namespace Engine.Tests.Performance{
                 foreach (KeyValue<int2, ChunkVoxelData> kv in chunks){
                     var list = kv.Value.GetData();
                     if (centers.Contains(kv.Key)) runs += list.CompressedLength;
-                    ushort[] values = new ushort[VoxelsPerChunk];
-                    for (int run = 0, i = 0; run < list.CompressedLength; run++){
-                        int end = list.RunEnd(run, out ushort value);
-                        while (i < end) values[i++] = value;
-                    }
-
+                    ushort[] values = Voxels(kv.Value);
                     ushort[] mapped = new ushort[values.Length];
                     for (int i = 0; i < values.Length; i++){
                         ushort id = values[i];

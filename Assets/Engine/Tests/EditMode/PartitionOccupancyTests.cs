@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     (<see cref="ChunkVoxelData.OccupiedPartitions" />). The mesh stage builds nothing for the others, so a bit
     ///     must never be missing; and the remesh flags of an edit or a light change skip them.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class PartitionOccupancyTests{
         private const uint AllPartitions = (1u << PartitionsPerChunk) - 1;
 

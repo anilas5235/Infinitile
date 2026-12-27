@@ -24,6 +24,7 @@ namespace Engine.Tests.EditMode{
     ///     The deep slate, the large veins and the ore rules (§10.6) against a plain version of each: one roll, one noise point and one
     ///     sphere at a time, every rule, cell and voxel asked. Both run in one compiled job, whose sine is not the managed one's.
     /// </summary>
+    [Category(TestAreas.Geology)]
     public class OreReferenceTests{
         private const int N = DensityLayout.ChunkSize, Height = DensityLayout.Height, Voxels = N * N * Height;
         private const int DeepSlate = 0, Veins = 1, Ores = 2;

@@ -12,6 +12,7 @@ namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The biome layout of the shipped settings: both blend stages are on, and only the cold biomes take snow and ice.
     /// </summary>
+    [Category(TestAreas.Biomes)]
     public class ShippedBiomeLayoutTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 

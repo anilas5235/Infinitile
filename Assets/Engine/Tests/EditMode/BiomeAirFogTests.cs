@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     The biomes' own air fog (AD-186): averaged over the square around the camera like the underwater fog colour,
     ///     settling over a moment, veiling the sky as it grows, none in caves, and only the cloud forest has one (DEC-726).
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class BiomeAirFogTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 

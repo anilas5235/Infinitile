@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     y 200: inside the disc every terrain-air voxel below the level holds the fluid (water, or lava that never
     ///     freezes), in every chunk the disc crosses; outside it the water is the sea's, as without the row.
     /// </summary>
+    [Category(TestAreas.Water)]
     public class LocalFluidTests{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
@@ -86,12 +87,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Probes of a set of chunks, looked up by world position.</summary>
         private sealed class Block : IDisposable{
-            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+            private readonly ProbeMap _chunks;
 
             public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
-                foreach (int2 o in origins)
-                    if (!_chunks.ContainsKey(o))
-                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
+                _chunks = Probes.Map(graph, cfg, origins);
             }
 
             public DensityProbeResult this[int2 origin] => _chunks[origin];
@@ -105,7 +104,7 @@ namespace Engine.Tests.EditMode{
             }
 
             public void Dispose(){
-                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+                _chunks.Dispose();
             }
         }
 

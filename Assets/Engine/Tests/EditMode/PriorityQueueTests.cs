@@ -7,6 +7,7 @@ namespace Engine.Tests.EditMode{
     ///     <c>RemoveAll</c> of the scheduler queues: the focus update uses it to drop the entries that left a stage's
     ///     window, so a queue never holds more than the window it was reserved for.
     /// </summary>
+    [Category(TestAreas.Engine)]
     public class PriorityQueueTests{
         private static SimpleFastPriorityQueue<int2, float> QueueOfColumns(int count){
             SimpleFastPriorityQueue<int2, float> queue = new();

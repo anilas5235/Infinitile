@@ -4,6 +4,7 @@ using Unity.Jobs.LowLevel.Unsafe;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The number of worker threads a world leaves for the rendering (DEC-1131).</summary>
+    [Category(TestAreas.Engine)]
     public class JobWorkersTests{
         private int _count;
 
