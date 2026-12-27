@@ -3,70 +3,95 @@
 #
 #   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--pinned <samples.json>] [--no-everyday] [--dry]
 #
-#   <run folder>   outside the repo; a stopped run goes on where it stopped when it is given the same folder again
+#   <run folder>   outside the repo; a stopped run goes on where it stopped when it is given the same folder and options again
 #   --only         one row by its name (Biome.Jungle), to try the scripts
 #   --pinned       time the chunks of an earlier run (its pass1/samples.json) instead of searching them
-#   --dry          take no focus and make no result: the numbers are thrown away
+#   --dry          take no focus and make no result: the numbers are thrown away. Another Editor may be open
 #
 # Every pass is a fresh Editor: its start alone moves the numbers by a few percent, so one start says nothing about a
 # small change. The computer has to be left alone meanwhile: the Editor needs the focus, and anything else that computes
-# is in the numbers. It stops at the first problem and counts nothing of that pass. Exit codes: 1 wrong call, 2 the
-# checkout is not clean, 3 an Editor is open or the Hub is not, 4 the Editor did not start, 5 focus lost, 6 Burst is
-# off, 7 a test failed or is missing, 8 the results cannot be read.
+# is in the numbers. It stops at the first problem, closes what it opened and counts nothing of that pass. Exit codes:
+# 1 wrong call, 2 the checkout is not clean or changed meanwhile, 3 an Editor is open or the Hub is not, 4 the Editor did
+# not start or close, 5 focus lost, 6 Burst is off, 7 a test failed or is missing, 8 the results cannot be read.
 set -u
 PASSES=2 ONLY="" PINNED="" EVERYDAY=yes DRY=no OUT=""
 while [ $# -gt 0 ]; do case "$1" in
   --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --dry) DRY=yes; shift;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
-[ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,18p' "$0"; exit 1; }
+[ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
-ROOT=$(pwd -W) ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)"
+ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite
+LISTS=Logs/perf-suite EDITOR="" WATCH=""
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
 hidden(){ powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass "$@"; }
-focus(){ [ $DRY = yes ] || hidden -File "$TOOLS/focus.ps1" -Id "$1" "${@:2}"; }
 cmd(){ timeout "$1" unity cmd "${@:2}" 2>&1; }
 eval_(){ cmd 25 eval -- "$1" | grep -viE 'token|bearer|authorization' | grep -v '^$' | tail -1 | tr -d '\r'; }
 cpu(){ hidden -Command "Get-Process | Where-Object CPU | ForEach-Object { '{0};{1};{2}' -f \$_.Id,\$_.ProcessName,[int]\$_.CPU }" | tr -d '\r' > "$1"; }
-editors(){ hidden -Command "@(Get-Process Unity -ErrorAction SilentlyContinue).Count" | tr -d '\r'; }
-close_editor(){ timeout 60 unity close "$ROOTW" --discard > /dev/null 2>&1; for _ in $(seq 60); do [ -e Temp/UnityLockfile ] && rm -f Temp/UnityLockfile 2>/dev/null; [ -e Temp/UnityLockfile ] || return 0; sleep 2; done; return 1; }
+# An Editor starts further Unity.exe for its imports: those are not Editors.
+editors(){ hidden -Command "@(Get-CimInstance Win32_Process -Filter \"Name='Unity.exe'\" | Where-Object { \$_.CommandLine -notmatch 'AssetImportWorker' }).Count" | tr -d '\r'; }
+alone(){ [ $DRY = yes ] || [ "$(editors)" = "$1" ]; }
+runs(){ hidden -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } exit 1"; }
+changes(){ git status --porcelain -- Assets Packages ProjectSettings; }
+# Only what this run's Editor wrote: the checkout was clean when it began.
 churn(){ git checkout -q -- ProjectSettings/ Assets/Engine/Shaders/Urp/Mats/ Assets/Settings/ 2>/dev/null; }
-fail(){ local code=$1; shift; [ -n "${WATCH:-}" ] && touch "$WATCH.stop"; say "STOP: $*"; exit "$code"; }
+same(){ churn; [ "$(git rev-parse HEAD)" = "$COMMIT" ] && [ -z "$(changes)" ] || fail 2 "the checkout changed during the run, pass $n does not count"; }
+close_editor(){
+  [ -n "$EDITOR" ] || return 0
+  timeout 60 unity close "$ROOTW" --discard > /dev/null 2>&1
+  for _ in $(seq 20); do runs "$EDITOR" || { EDITOR=""; return 0; }; sleep 3; done
+  hidden -Command "Stop-Process -Id $EDITOR -Force"; sleep 5 # the one this script opened, and it hangs
+  runs "$EDITOR" && return 1; EDITOR=""
+}
+fail(){ local code=$1; shift; say "STOP: $*"; [ -n "$WATCH" ] && touch "$WATCH.stop"; close_editor; exit "$code"; }
 
-# Runs tests and waits by the status file, so nothing is asked of the Editor while it times. <name> <seconds> <filter…>
-tests(){
-  local name=$1 cap=$2 from; shift 2
-  rm -f Temp/pipeline_test_status.json Temp/TestResults.xml Temp/PerformanceTestResults.json
-  from=$(( $(wc -c < Logs/editor.log) + 1 ))
-  focus "$EDITOR" > /dev/null || fail 5 "$name: the Editor does not get the focus"
-  WATCH="$PASS/$name.focus"; rm -f "$WATCH" "$WATCH.stop"
-  [ $DRY = yes ] || focus "$EDITOR" -Watch "$WATCH" &
-  cmd 60 test run --mode editor "$@" --async-tests true --timeout "$cap" > "$PASS/$name.start.log" || fail 7 "$name did not start, see $PASS/$name.start.log"
-  local until=$(( $(date +%s) + cap ))
-  until grep -qE '"(status|state)" *: *"(completed|error|cancelled)"' Temp/pipeline_test_status.json 2>/dev/null; do
-    [ "$(date +%s)" -lt $until ] || fail 7 "$name took longer than $cap s"
-    [ -e Temp/UnityLockfile ] || fail 7 "$name: the Editor is gone"
-    sleep 5
-  done
-  sleep 3; touch "$WATCH.stop"
-  tail -c +$from Logs/editor.log | grep -viE 'token|bearer|authorization' > "$PASS/$name.log"
-  cp Temp/TestResults.xml "$PASS/$name.xml" && cp Temp/PerformanceTestResults.json "$PASS/$name.json" || fail 7 "$name left no results"
-  [ -s "$WATCH" ] && fail 5 "$name: another window was in front $(wc -l < "$WATCH") times, first $(head -1 "$WATCH" | tr -d '\r')"
-  local bad; bad=$(grep -E 'HashMap is full|Burst error|error CS[0-9]|Crash!!!' "$PASS/$name.log" | sort -u | head -3)
-  [ -z "$bad" ] || fail 7 "$name: $bad"
+# The watcher looks every 5 s: at the focus, and whether the process still runs. <name> <process id> <seconds it has run>
+watch(){ WATCH="$PASS/$1.focus"; rm -f "$WATCH"*; hidden -File "$TOOLS/focus.ps1" -Id "$2" -Watch "$WATCH" & }
+watched(){
+  touch "$WATCH.stop"
+  local looks; looks=$(tr -dc 0-9 < "$WATCH.looks" 2>/dev/null)
+  if [ $DRY = no ]; then
+    [ $(( ${looks:-0} * 6 + 20 )) -ge "$2" ] || fail 5 "$1: the focus was looked at only ${looks:-0} times in $2 s"
+    [ -s "$WATCH" ] && fail 5 "$1: another window was in front $(wc -l < "$WATCH") times, first $(head -1 "$WATCH" | tr -d '\r')"
+    echo "$1 $looks" >> "$PASS/focused"
+  fi
   WATCH=""
 }
 
-[ -z "$(git status --porcelain -- Assets Packages | grep -vE '\.mat$|Assets/Settings/')" ] || { git status --short -- Assets Packages; fail 2 "the checkout has changes: the result must belong to a commit"; }
-[ "$(editors)" = 0 ] || fail 3 "an Editor is open"
+# Runs tests and waits by the status file, so nothing is asked of the Editor while it times. <name> <seconds> <filter…>
+tests(){
+  local name=$1 cap=$2 from began status=""; shift 2
+  rm -f Temp/pipeline_test_status.json Temp/TestResults.xml Temp/PerformanceTestResults.json
+  from=$(( $(wc -c < Logs/editor.log) + 1 ))
+  [ $DRY = yes ] || hidden -File "$TOOLS/focus.ps1" -Id "$EDITOR" > /dev/null || fail 5 "$name: the Editor does not get the focus"
+  began=$(date +%s); watch "$name" "$EDITOR"
+  cmd 60 test run --mode editor "$@" --async-tests true --timeout "$cap" > "$PASS/$name.start.log" || fail 7 "$name did not start, see $PASS/$name.start.log"
+  until [ -n "$status" ]; do
+    sleep 5
+    status=$(grep -oE '"(status|state)" *: *"(completed|error|cancelled)"' Temp/pipeline_test_status.json 2>/dev/null | head -1 | grep -oE 'completed|error|cancelled')
+    [ -e "$WATCH.gone" ] && fail 7 "$name: the Editor is gone, see Logs/editor.log"
+    [ $(( $(date +%s) - began )) -lt "$cap" ] || fail 7 "$name took longer than $cap s"
+  done
+  watched "$name" $(( $(date +%s) - began )); sleep 3
+  tail -c +$from Logs/editor.log | grep -viE 'token|bearer|authorization' > "$PASS/$name.log"
+  [ "$status" = completed ] || fail 7 "$name ended with $status"
+  cp Temp/TestResults.xml "$PASS/$name.xml" && cp Temp/PerformanceTestResults.json "$PASS/$name.json" || fail 7 "$name left no results"
+  python "$REPORT" check "$PASS/$name.xml" || fail 7 "$name has a failed test"
+  local bad; bad=$(grep -E 'HashMap is full|Burst error|error CS[0-9]|Crash!!!' "$PASS/$name.log" | sort -u | head -3)
+  [ -z "$bad" ] || fail 7 "$name: $bad"
+}
+
+[ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
+alone 0 || fail 3 "an Editor is open"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
 COMMIT=$(git rev-parse HEAD)
-[ ! -f "$OUT/commit" ] || [ "$(cat "$OUT/commit")" = "$COMMIT" ] || fail 1 "$OUT holds passes of another commit"
-echo "$COMMIT" > "$OUT/commit"; [ -f "$OUT/date" ] || date +%Y-%m-%dT%H:%M:%S > "$OUT/date"
-mkdir -p $LISTS; rm -f $LISTS/pinned.json; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "no list at $PINNED"
-trap 'rm -f '"$LISTS"'/pinned.json; [ -n "${WATCH:-}" ] && touch "$WATCH.stop"; churn' EXIT
+[ -z "$PINNED" ] || [ -f "$PINNED" ] || fail 1 "no list at $PINNED"
+CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)"
+[ ! -f "$OUT/call" ] || [ "$(cat "$OUT/call")" = "$CALL" ] || fail 1 "$OUT holds passes of another commit or other options; take a new folder"
+echo "$CALL" > "$OUT/call"; echo "$COMMIT" > "$OUT/commit"
+mkdir -p $LISTS; rm -f $LISTS/pinned.json; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
+trap 'rm -f '"$LISTS"'/pinned.json; [ -n "$WATCH" ] && touch "$WATCH.stop"; churn' EXIT
 
 for n in $(seq "$PASSES"); do
   PASS="$OUT/pass$n"
@@ -74,42 +99,50 @@ for n in $(seq "$PASSES"); do
   rm -rf "$PASS"; mkdir -p "$PASS" Logs; START=$(date +%s)
   say "pass $n of $PASSES: opening the Editor"
   sleep 20 # what the last Editor left running ends first
+  alone 0 || fail 3 "an Editor is open"
+  same
   MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\Logs\\editor.log" > "$PASS/open.log" 2>&1
+  EDITOR=$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')
+  [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR=""; fail 4 "the Editor does not answer; close it by hand"; }
   ready=no; for _ in $(seq 30); do [ "$(eval_ 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";')" = idle ] && { ready=yes; break; }; sleep 10; done
   [ $ready = yes ] || fail 4 "the Editor is not ready, see Logs/editor.log"
-  EDITOR=$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')
   WORKERS=$(eval_ 'return Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount.ToString();')
-  [[ $EDITOR =~ ^[0-9]+$ && $WORKERS =~ ^[0-9]+$ ]] || fail 4 "the Editor does not answer"
+  [[ $WORKERS =~ ^[0-9]+$ ]] || fail 4 "the Editor does not answer"
   echo "$WORKERS" > "$OUT/workers"
   # Burst can stay off after a start without a word, and code it has not compiled yet runs managed: the second run of a
   # test that makes chunks takes about a second with Burst and half a minute without.
   burst=99; for _ in 1 2 3; do burst=$(cmd 200 test run --mode editor --filter ShippedVolcanoChunks --timeout 180 | grep -oE 'Passed +[0-9]+' | grep -oE '[0-9]+$' | head -1); [ "${burst:-99}" -le 5 ] && break; done
   [ "${burst:-99}" -le 5 ] || fail 6 "Burst is off (${burst:-no} s for the test that makes chunks)"
+  alone 1 || fail 3 "another Editor is open"
   cpu "$PASS/cpu-before"; T=$(date +%s)
   say "pass $n: the suite"
   if [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
   cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
   if [ $EVERYDAY = yes ]; then say "pass $n: the everyday benchmarks"; tests everyday 1800 --filter Engine.Tests.Performance; fi
   cpu "$PASS/cpu-after"
-  awk -F';' -v me="$EDITOR" -v s=$(( $(date +%s) - T )) 'NR==FNR{a[$1]=$3;next} $1!=me{d=$3-a[$1]; if(d>top){top=d;name=$2} all+=d} END{printf "Other programs used %d s of processor time in %d s, most of it %s (%d s).\n",all,s,name,top}' "$PASS/cpu-before" "$PASS/cpu-after" > "$PASS/others"
+  awk -F';' -v s=$(( $(date +%s) - T )) -v top="$PASS/top" 'NR==FNR{a[$1]=$3;next} $2!~/^Unity/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/cpu-before" "$PASS/cpu-after" > "$PASS/others"
+  alone 1 || fail 3 "another Editor was opened meanwhile"
   close_editor || fail 4 "the Editor does not close"
-  churn; touch "$PASS/done"; say "pass $n done in $(( ($(date +%s) - START) / 60 )) min. $(cat "$PASS/others")"
+  same; date +%Y-%m-%dT%H:%M:%S > "$OUT/date"; touch "$PASS/done"
+  say "pass $n done in $(( ($(date +%s) - START) / 60 )) min. Other programs used $(cat "$PASS/others"), most of it $(cat "$PASS/top")"
 done
 
-python - "$OUT" "$DRY" "$PINNED" "$(git branch --show-current)" <<'P' || exit 8
-import glob, json, os, sys
-out, dry, pinned, branch = sys.argv[1:]
+python - "$OUT" "$DRY" "$PINNED" "$ONLY" "$PASSES" "$(git branch --show-current)" <<'P' || exit 8
+import json, os, sys
+out, dry, pinned, only, passes, branch = sys.argv[1:]
 text = lambda name: open(os.path.join(out, name), encoding="utf-8", errors="replace").read().strip()
-checks = [f"Pass {i}: {text(os.path.relpath(p, out))}" for i, p in enumerate(sorted(glob.glob(out + "/pass*/others")), 1)]
-if dry != "yes":
-    checks.insert(0, "The Editor had the focus at every look, every 5 s.")
-json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "pinned": bool(pinned), "checks": checks},
-          open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
+checks = [f"Pass {n}: other programs used {text(f'pass{n}/others')}." for n in range(1, int(passes) + 1)]
+if dry == "no":
+    looks = sum(int(line.split()[1]) for n in range(1, int(passes) + 1) for line in text(f"pass{n}/focused").splitlines())
+    checks.insert(0, f"The measured window had the focus at every one of {looks} looks, one every 5 s.")
+json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "passes": int(passes), "only": only,
+           "pinned": bool(pinned), "checks": checks}, open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
 P
 if [ $DRY = yes ] || [ -n "$ONLY" ]; then
-  python "$TOOLS/../perf_report.py" collect "$OUT" --out "$OUT/try" || exit 8
-  python "$TOOLS/../perf_report.py" report "$OUT"/try/*.json --alone; say "a try: no result in the repo"; exit 0
+  rm -rf "$OUT/try"; python "$REPORT" collect "$OUT" --out "$OUT/try" || exit 8
+  python "$REPORT" report "$OUT"/try/*.json --alone; [ $? -le 1 ] || exit 8
+  say "a try: no result in the repo"; exit 0
 fi
-RESULT=$(python "$TOOLS/../perf_report.py" collect "$OUT") || exit 8
-python "$TOOLS/../perf_report.py" report "$RESULT" --html "$OUT/report.html"
+RESULT=$(python "$REPORT" collect "$OUT" | tr -d '\r'); [ -f "$RESULT" ] || exit 8
+python "$REPORT" report "$RESULT" --html "$OUT/report.html"; [ $? -le 1 ] || exit 8
 say "result: $RESULT, page: $OUT/report.html"

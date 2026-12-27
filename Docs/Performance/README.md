@@ -10,7 +10,8 @@ Before it starts:
 
 - the owner has given the go for this run, and nobody uses the computer until it ends;
 - no Unity Editor is open, the Unity Hub runs, and no other program computes (no build, no second session);
-- the checkout is the commit to be measured, without changes in `Assets` or `Packages`.
+- the checkout is the commit to be measured, without changes in `Assets`, `Packages` or `ProjectSettings`, and nobody
+  works in it meanwhile.
 
 ```bash
 bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
@@ -27,11 +28,13 @@ passes that are missing. A try without numbers that count: `--dry --only Biome.J
   yellow row wants an explanation. Write one sentence into the result file under `explained`, with the name the page shows
   (`"Biome.Jungle/light": "…"`), and make the page again:
   `python Docs/Tools/perf_report.py report <result.json> --html <page.html>`. Without an explanation the owner decides.
-- **No change**: the difference is not larger than what the two passes of one run differ by.
+- **No change**: the difference is under 1 %, or not larger than what the two passes of one run differ by. When the passes
+  differ by more than 10 %, the row is yellow: a change could hide between them.
 - **Moved**: the world changed at this place, so the suite took other chunks, and the row is not compared. To compare all
-  the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`.
+  the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`. That run is
+  compared with the one that timed these chunks, and never becomes the last accepted run.
 
 ## Keep a result
 
-The result file goes to master in a pull request of its own or with the change it measures. The newest one there is the
+The result file goes to master in a pull request of its own or with the change it measures. The newest one on master is the
 last accepted run, and the next run is compared with it. The raw files stay in the run folder.

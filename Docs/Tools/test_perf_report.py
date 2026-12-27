@@ -19,11 +19,11 @@ ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert
 MS = {"generation": 7.0, "light": 2.5, "colliders": 4.0, "points": 2.0}
 
 
-def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
+def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False):
     """A run folder as run.sh leaves it. scale: row/stage -> factor; shift: rows whose chunks lie elsewhere."""
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "run.json"), "w", encoding="utf-8") as f:
-        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "checks": ["Focus held."]}, f)
+        json.dump({"date": "2026-12-30T01:00:00", "commit": "a" * 40, "workers": 13, "passes": passes, "only": "", "pinned": pinned, "checks": ["Focus held."]}, f)
     for p in range(1, passes + 1):
         os.makedirs(os.path.join(folder, f"pass{p}"))
         tests, samples = [], []
@@ -35,7 +35,7 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
             groups += [{"Name": f"{row}/{c}", "Samples": [100.0 + i]} for c in pr.COUNTS + ["chunks", "lost"]]
             tests.append({"Name": row, "SampleGroups": groups})
             at = 1000 if row in (shift or []) else 0
-            samples.append({"row": row, "chunks": [{"x": at + i, "z": k} for k in range(8)], "lost": []})
+            samples.append({"row": row, "chunks": [{"x": at + i, "z": k} for k in range(8)], "lost": [], "pinned": pinned})
         head = {"Hardware": {"ProcessorType": "A CPU ", "ProcessorCount": 16, "GraphicsDeviceName": "A GPU", "SystemMemorySizeMB": 32768, "OperatingSystem": "An  OS", "DeviceName": "somebody"},
                 "Player": {"GraphicsApi": "Direct3D11"}, "Editor": {"Version": "6000.3.28f1"}}
         for name, results in (("suite", tests), ("everyday", [{"Name": "x", "SampleGroups": [{"Name": "Intervals", "Samples": [1.0 + 0.001 * p] * 20}]}])):
@@ -44,7 +44,9 @@ def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01):
             with open(os.path.join(folder, f"pass{p}", name + ".xml"), "w", encoding="utf-8") as f:
                 f.write("<r>" + "".join(f'<test-case name="Row(&quot;{row}&quot;)" result="Passed"/>' for row in rows) + "</r>")
         with open(os.path.join(folder, f"pass{p}", "samples.json"), "w", encoding="utf-8") as f:
-            json.dump({"seed": 1337, "samples": samples}, f)
+            json.dump({"seed": 1337, "all": rows, "samples": samples}, f)
+        with open(os.path.join(folder, f"pass{p}", "done"), "w", encoding="utf-8"):
+            pass
     return folder
 
 
@@ -87,10 +89,16 @@ class PerfReport(unittest.TestCase):
         xml = os.path.join(folder, "pass2", "suite.xml")
         with open(xml, encoding="utf-8") as f:
             text = f.read()
-        for result, words in (("Passed", "rows without a result: Biome.New"), ("Failed", 'Row("Biome.New") is Failed')):
+        for result, words in (("Passed", "or unknown ones: Biome.New"), ("Failed", 'Row("Biome.New") is Failed')):
             with open(xml, "w", encoding="utf-8") as f:
                 f.write(text.replace("</r>", f'<test-case name="Row(&quot;Biome.New&quot;)" result="{result}"/></r>'))
             self.refused(folder, words)
+        folder = write_run(os.path.join(self.tmp.name, "all"))
+        self.edit(folder, "pass1/samples.json", lambda d: d["all"].append("Class.Slope"))
+        self.refused(folder, "pass1: rows without a passed test, or unknown ones: Class.Slope")
+        folder = write_run(os.path.join(self.tmp.name, "done"))
+        os.remove(os.path.join(folder, "pass2", "done"))
+        self.refused(folder, "pass2 is not finished")
         folder = write_run(os.path.join(self.tmp.name, "chunks"))
         self.edit(folder, "pass2/samples.json", lambda d: d["samples"][2]["chunks"][0].update(x=99))
         self.refused(folder, "other chunks for Typical")
@@ -110,13 +118,34 @@ class PerfReport(unittest.TestCase):
         self.assertEqual(pr.Judged(new, old).level, "green")
 
     def test_a_change_within_the_spread_is_none(self):
-        old, new = self.run_of("a", noise=0.15), self.run_of("b", noise=0.15, scale={"Biome.Jungle/light": 1.12})
-        self.assertEqual(pr.Judged(new, old).changes["Biome.Jungle", "light"], 0.0)
+        old, new = self.run_of("a", noise=0.04), self.run_of("b", noise=0.04, scale={"Biome.Jungle/light": 1.03})
+        judged = pr.Judged(new, old)
+        self.assertEqual(judged.changes["Biome.Jungle", "light"], 0.0)
+        self.assertEqual(judged.findings, [])
+
+    def test_passes_far_apart_hide_nothing(self):
+        judged = pr.Judged(self.run_of("a", noise=0.3))
+        self.assertEqual(len(judged.findings), len(ROWS) * len(MS))
+        self.assertIn("the passes differ by 26%", judged.findings[0].text)
+        old, new = self.run_of("b", noise=0.3), self.run_of("c", scale={"Biome.Jungle/light": 1.4})
+        self.assertEqual([(f.name, f.text) for f in pr.Judged(new, old).findings], [("Biome.Jungle/light", "+22% against the last run, but its passes differ by 26%")])
+
+    def test_a_pinned_run_stands_beside_the_run_of_its_chunks(self):
+        runs = os.path.join(self.tmp.name, "runs")
+        os.makedirs(runs)
+        for name, date, how in (("old", "2026-12-01", {}), ("moved", "2026-12-20", {"shift": ROWS}), ("pinned", "2026-12-21", {"pinned": True}), ("next", "2026-12-22", {"shift": ROWS})):
+            run = self.run_of(name, **how)
+            run["date"] = date
+            with open(os.path.join(runs, name + ".json"), "w", encoding="utf-8") as f:
+                f.write(pr.dump(run))
+        for name, expected in (("pinned", "old.json"), ("next", "moved.json"), ("moved", "old.json")):
+            self.assertEqual(os.path.basename(pr.last_accepted(os.path.join(runs, name + ".json"))), expected, name)
 
     def test_moved_rows_are_not_judged_against_the_last_run(self):
         old, new = self.run_of("a"), self.run_of("b", scale={"Biome.Jungle/light": 1.5}, shift=["Biome.Jungle"])
         judged = pr.Judged(new, old)
         self.assertEqual(judged.moved, ["Biome.Jungle"])
+        self.assertIn(f"{len(ROWS) - 1} rows compared with the last run, 1 moved", pr.page(judged))
         self.assertEqual(judged.findings, [])
 
     def test_limits(self):

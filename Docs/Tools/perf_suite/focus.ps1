@@ -1,8 +1,9 @@
 # Brings a window to the front and checks that it is there; only a focused Editor or player gives true times.
 #   focus.ps1 -Id <process id>                       bring it to the front (exit 0 = it is there)
 #   focus.ps1 -Id <process id> -CheckOnly            only look
-#   focus.ps1 -Id <process id> -Watch <file>         look every 5 s until <file>.stop exists or the process ends, write one
-#                                                    line per look that found another window in front, and keep the screen on
+#   focus.ps1 -Id <process id> -Watch <file>         look every 5 s until <file>.stop exists, write one line per look that
+#                                                    found another window in front, and keep the screen on. <file>.looks
+#                                                    counts the looks, <file>.gone says that the process ended
 param([Parameter(Mandatory=$true)][int]$Id, [switch]$CheckOnly, [string]$Watch)
 
 Add-Type @'
@@ -27,8 +28,11 @@ function Get-FrontName { return (Get-Process -Id (Get-FrontId) -ErrorAction Sile
 if ($Watch) {
   [void][PerfFocus]::SetThreadExecutionState([uint32]"0x80000003")   # screen and system stay on while this runs
   New-Item -ItemType File -Force $Watch | Out-Null
-  while (-not (Test-Path "$Watch.stop") -and (Get-Process -Id $Id -ErrorAction SilentlyContinue)) {
+  $looks = 0
+  while (-not (Test-Path "$Watch.stop")) {
+    if (-not (Get-Process -Id $Id -ErrorAction SilentlyContinue)) { New-Item -ItemType File -Force "$Watch.gone" | Out-Null; break }
     if ((Get-FrontId) -ne $Id) { Add-Content -Encoding ascii $Watch ("{0:HH:mm:ss} {1}" -f (Get-Date), (Get-FrontName)) }
+    $looks++; Set-Content -Encoding ascii "$Watch.looks" $looks
     Start-Sleep -Seconds 5
   }
   exit 0
