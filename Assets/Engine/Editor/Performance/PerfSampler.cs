@@ -19,8 +19,11 @@ namespace Engine.Editor.Performance{
 
         private const float PatchReach = 512f;
 
-        /// <summary>Places a row looks at, and how far from the origin the search for them starts.</summary>
-        private const int MaxPlaces = 24, StartHalf = 12000;
+        /// <summary>
+        ///     Points from which a row's places are searched. The first ones lie within <see cref="NearHalf" /> blocks of the origin,
+        ///     where the player starts; a place rarer than that is looked for as far as <see cref="FarHalf" />.
+        /// </summary>
+        private const int MaxPlaces = 48, NearPlaces = 24, NearHalf = 12000, FarHalf = 48000;
 
         /// <summary>Chunks generated at once, at most per row for its own content, and at most for the content it carries.</summary>
         private const int Batch = 32, MaxProbes = 4096, MaxCarriedProbes = 3072;
@@ -73,7 +76,7 @@ namespace Engine.Editor.Performance{
                 Fill(row, chosen, batch, Shares.Length - 1, false);
             }
 
-            if (chosen.Count < math.min(row.Chunks, 4)) throw new InvalidOperationException($"{row.Name}: only {chosen.Count} chunks hold {string.Join(", ", row.Needs)} after {probes} looked at.");
+            if (chosen.Count < row.Chunks) throw new InvalidOperationException($"{row.Name}: only {chosen.Count} of {row.Chunks} chunks hold {string.Join(", ", row.Needs)} after {probes} looked at.");
             AddCarried(row, chosen, seen, later, stream);
             return Make(row, chosen);
         }
@@ -209,7 +212,8 @@ namespace Engine.Editor.Performance{
             string error = null;
             for (int i = 0; i < MaxPlaces; i++){
                 uint x = Order(row.Name, new int2(i, 1)), z = Order(row.Name, new int2(i, 2));
-                Vector3 from = new((int)(x % (2 * StartHalf)) - StartHalf, 0f, (int)(z % (2 * StartHalf)) - StartHalf);
+                int half = i < NearPlaces ? NearHalf : FarHalf;
+                Vector3 from = new((int)(x % (uint)(2 * half)) - half, 0f, (int)(z % (uint)(2 * half)) - half);
                 next.Clear();
                 if (!WorldLocator.TryLocate(_world.Graph, _world.Config.WorldGen, _world.BiomeNames, row.Target, from, 1, next, out string why)){
                     error = why;

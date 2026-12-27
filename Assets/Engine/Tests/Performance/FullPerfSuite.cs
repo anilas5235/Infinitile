@@ -57,7 +57,7 @@ namespace Engine.Tests.Performance{
             _pinned = PerfSampleFile.Read(PerfSampleFile.PinnedPath);
             _written = new PerfSampleFile();
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(PointBuildBenchmark.ShaderPath);
-            _store = new ChunkIntervalStore(1024, 512, shader);
+            _store = new ChunkIntervalStore(16384, 1024, shader); // room for the largest row: growing copies the pages
             _handler = new PointBuilderHandler(shader, _world.Registry.VoxelRenderDefBuffer, _world.Registry.QuadTexPairBuffer, _world.Registry.QuadBuffer);
             TestContext.WriteLine(_pinned == null ? "chunks: sampled" : $"chunks: pinned by {PerfSampleFile.PinnedPath}");
         }

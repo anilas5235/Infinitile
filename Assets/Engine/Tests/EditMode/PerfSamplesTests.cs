@@ -135,7 +135,6 @@ namespace Engine.Tests.EditMode{
                     PerfSample sample = sampler.Sample(row);
                     file.Set(sample);
                     if (sample.lost.Length > 0) failed.Add($"{row.Name}: lost {string.Join(", ", sample.lost)}");
-                    if (sample.chunks.Length < row.Chunks) TestContext.WriteLine($"{row.Name}: only {sample.chunks.Length} of {row.Chunks} chunks");
                     TestContext.WriteLine($"{row.Name} {EditorApplication.timeSinceStartup - start:F1} s: {string.Join(" ", sample.chunks.Select(c => $"({c.x} {c.z})"))}");
                 }
                 catch (InvalidOperationException e){

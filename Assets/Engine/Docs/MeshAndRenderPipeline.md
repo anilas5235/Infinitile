@@ -2181,7 +2181,7 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   walk takes every way, the straight one never turns back along an axis and stays in the frustum. Only a solid full cube
   blocks. A partition behind an open side counts even when its own border is rock, for its faces show there. A camera in
   rock or below the world reaches everything. The tips of plants that reach into the partition above are not looked at. The count stops the main thread for a moment, so it says nothing about time.
-- **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387). The other point build rows wait for a
+- **One build's GPU time** (`PointBuild_Game_GpuAlone_MsPerBuild`, AD-387, category `PerfDetail`). The other point build rows wait for a
   read-back per build, which hides the GPU's share. This one repeats the dispatches of one build
   (`PointBuilderHandler.RepeatBuild`) and takes the difference of a long and a short series: lowland, high massif and
   coral reef chunks, builds with and without a point apart. It is an upper bound. A second row holds the time the CPU

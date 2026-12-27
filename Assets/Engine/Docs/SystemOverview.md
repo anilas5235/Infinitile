@@ -230,7 +230,7 @@ Copies built point data into the target render buffers and prepares page metadat
 - `Engine.Runtime` (`Assets/Engine/Engine.Runtime.asmdef`) — all runtime engine code under `Assets/Engine/Scripts`.
 - `Engine.Editor` (`Assets/Engine/Editor/Engine.Editor.asmdef`) — editor tooling: custom inspectors
   (`VoxelConfig/`, `World/`), the world generation preview, reports and the noise graph code generator
-  (`WorldGen/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
+  (`WorldGen/`), the chunks of the performance suite (`Performance/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
   `GoalRunPlayerBuild` for the goal run). All editor code lives in this folder; there are no `Editor` folders under
   `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
@@ -248,6 +248,10 @@ Copies built point data into the target render buffers and prepares page metadat
   - Full tier, before a release, overnight or before a big merge (about 19 min): the PR tier, then the Slow, Gate
     and Performance runs. Each run takes under 5 min; long runs go async.
   - Reports run on request, by category or by name.
+  - The Performance assembly has three parts (DEC-1140, `PerfTiers`). A plain run times the everyday rows: the six
+    chunk classes in every stage, the shipped point build and the micro benchmarks. `PerfDetail` holds the rows with a part
+    switched off, single passes and single places; it runs on request, usually one test by name. `PerfFull` is the full
+    suite, described below.
 
   The commands, in tier order (`TestTiers.cs` points here). The project skill `unity-tests` is the full recipe
   (Editor slot, watchdog, polling, known noise) and wins if the two differ:
@@ -260,6 +264,8 @@ Copies built point data into the target render buffers and prepares page metadat
   unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000
   unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800
   unity cmd test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
+  unity cmd test run --mode editor --filter <name of a PerfDetail row> --include-explicit true --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter PerfFull --filter-type category --include-explicit true --async-tests true --timeout 3600
   ```
 
   Async runs report through `unity cmd test status`. Every run's
@@ -268,6 +274,21 @@ Copies built point data into the target render buffers and prepares page metadat
   starts. The performance package also writes a copy to
   `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`, but every worktree shares that folder, so
   with two Editors running tests the last run to finish wins there; read the `Temp` copy.
+
+## The full performance suite
+
+`FullPerfSuite` times every biome and every feature of the shipped world, one test per place: chunk job, light, colliders and
+point build, each on one thread, and the points, pages and voxel runs the chunks make. Timings follow the project skill
+`editor-queue-timing`: they need the owner's go and a focused Editor.
+
+- **The rows** are in `PerfSamples` (`Editor/Performance/`). Every kind of content the shipped settings place is there
+  as a row, as content that another row's chunks hold (`Carried`), or in `LeftOut` with a reason. `PerfSamplesTests` fails
+  when a biome, a locate target, a template set or a cave counter has no entry. New content therefore needs one line there.
+- **The chunks** are found by `PerfSampler`, always the same ones for the same generator, each checked for the row's
+  content (`PerfFacts`): voxel names, plant templates, feature rows and the generator's work counters. A row whose content
+  cannot be found fails. The Slow test `EveryRow_FindsItsContent` checks all rows without a timing.
+- **The chunk list** of a run is `Logs/perf-suite/samples.json`. A run that finds a list at `Logs/perf-suite/pinned.json` times
+  those chunks instead, so two versions are compared on the same places; it warns when they lost a row's content.
 
 ## Important runtime entry points
 

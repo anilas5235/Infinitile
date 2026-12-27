@@ -43,7 +43,10 @@ namespace Engine.Editor.Performance{
     [Serializable]
     public sealed class PerfSampleFile{
         /// <summary>The list every run writes, and the list a run takes its chunks from when it is there.</summary>
-        public const string WrittenPath = "Temp/perf-samples.json", PinnedPath = "Temp/perf-samples-pinned.json";
+        public const string WrittenPath = Folder + "samples.json", PinnedPath = Folder + "pinned.json";
+
+        /// <summary>Not in Temp: Unity empties that when it starts and when it closes.</summary>
+        private const string Folder = "Logs/perf-suite/";
 
         public uint seed = PerfWorld.Seed;
         public PerfSample[] samples = Array.Empty<PerfSample>();
@@ -66,6 +69,10 @@ namespace Engine.Editor.Performance{
         public static PerfSampleFile Read(string path) => File.Exists(path) ? Parse(File.ReadAllText(path)) : null;
 
         public string ToJson() => JsonUtility.ToJson(this, true);
-        public void Write(string path) => File.WriteAllText(path, ToJson());
+
+        public void Write(string path){
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, ToJson());
+        }
     }
 }

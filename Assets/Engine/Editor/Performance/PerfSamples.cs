@@ -110,7 +110,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "volcano_pipe", 2, true, "active_volcano", false, ("Caves.PipeVoxels|Caves.ChamberVoxels", 200));
             yield return Place("Volcanic", "lava_tube", 14, true, "active_volcano", true, ("Caves.TubeVoxels", 200));
             yield return new PerfRow{ Name = "Volcanic.lava_channel", Area = PerfArea.Lava, Target = "active_volcano", Needs = Needs(("lava.open", 10)) };
-            yield return new PerfRow{ Name = "Volcanic.island_lava_flow", Area = PerfArea.Lava, Target = "shield_island", Needs = Needs(("lava.open", 10)) };
+            yield return new PerfRow{ Name = "Volcanic.island_lava_flow", Chunks = 5, Area = PerfArea.Lava, Target = "shield_island", Needs = Needs(("lava.open", 10)) };
             yield return Place("Volcanic", "cinder_cone", 2, false, ("ScoriaDark", 100));
             yield return Place("Volcanic", "plug", 2, false, ("BasaltColumnar", 100));
             yield return Place("Volcanic", "maar", 4, false, ("feature:maar", 1));
@@ -159,7 +159,7 @@ namespace Engine.Editor.Performance{
             Carry("province shield", "Typical", "province:shield", 1, "target:shield"), Carry("province old sea", "Typical", "province:old_sea", 1, "target:old_sea"),
             Carry("province folded", "Typical", "province:folded", 1, "target:folded"), Carry("province volcanic", "Typical", "province:volcanic", 1, "target:volcanic"),
             Carry("cave tunnels", "Typical", "Caves.CarvedVoxels", 1), Carry("carver caves", "Typical", "Caves.CarverVoxels", 1), Carry("deep carver caves", "Typical", "Caves.DeepCarverVoxels", 1),
-            Carry("flooded caves", "Typical", "Caves.FloodedVoxels", 1), Carry("lava in aquifers", "Typical", "Caves.AquiferLavaVoxels", 1), Carry("lava at the bottom", "Typical", "Caves.LavaVoxels", 1),
+            Carry("lava in aquifers", "Typical", "Caves.AquiferLavaVoxels", 1), Carry("lava at the bottom", "Typical", "Caves.LavaVoxels", 1),
             Carry("floor pools", "Typical", "Caves.PoolVoxels", 1), Carry("rock near lava", "Typical", "Caves.DressNearLava", 1), Carry("coal and iron ore", "Typical", "StoneCoalOre|StoneIronBrownOre|DeepSlateCoalOre|DeepSlateIronOre", 20),
             Carry("rimstone terraces", "Cave.cave_karst", "Caves.RimVoxels", 1), Carry("ground and ice of the pools", "Cave.cave_ice", "Caves.PoolDressVoxels", 1), Carry("other rock in the cave walls", "Cave.cave_karst", "Caves.SwapVoxels", 1),
             Carry("glow-worms", "Cave.cave_mossy", "GlowWormThreads", 1), Carry("snow drifts", "Cave.cave_ice", "Caves.SnowDrifts", 1),
@@ -176,6 +176,7 @@ namespace Engine.Editor.Performance{
             ("target:hotspot", "timed by its ages: shield island, forested island and guyot"),
             ("target:highlight", "timed by its kinds"),
             ("set:Erratic", "about one boulder in 40 chunks, built like SeaBoulder"),
+            ("Caves.FloodedVoxels", "the generator has this counter but never counts; the pools and rivers of the caves have their own"),
             ("ponds and dry pans", "at most one small pond in 40 chunks"),
             ("large ore veins", "2 % of a vein is raw ore, the rest is rock; a vein is one test per voxel in every chunk"),
             ("fossils and bog oak", "single voxels of the ore pass, which every chunk runs")
