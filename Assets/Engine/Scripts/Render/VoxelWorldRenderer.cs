@@ -263,6 +263,9 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetDefaults(); // lit without a DayNightCycle, which overrides these per frame
             if (_settings.Renderer.skyMaterial) RenderSettings.skybox = _settings.Renderer.skyMaterial;
             UpdateSkyGlobals();
+            // once: a change of the draw distance creates the resources again and leaves the switches as they are
+            GpuCulling = _settings.Renderer.gpuCulling;
+            CullUnreachable = _settings.Renderer.cullUnreachable;
             CreateResources();
         }
 
@@ -308,8 +311,6 @@ namespace Engine.Scripts.Render{
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
 
             _culler = new GpuCuller(rSettings.pageCulling);
-            GpuCulling = rSettings.gpuCulling;
-            CullUnreachable = rSettings.cullUnreachable;
 
             VoxelRegistry voxelRegistry = DataImporter.Instance.VoxelRegistry;
             _pointBuilderHandlers = new PointBuilderHandler[_maxInFlight];

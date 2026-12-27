@@ -2273,15 +2273,19 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **The culling.** The result is one `uint` per chunk column, a bit per partition (`_ReachedPartitions`); `CullPages` finds
   the partition from the middle of the page's box. Pages outside the square are drawn.
 - **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
-  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`.
-- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
+  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`. A switch
+  set at run time stays when the draw distance changes.
+- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, straight views through
+  random rock cell by cell (every partition one passes must be drawn), the kept links against links read anew while
   chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
   walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
-  `AtManyPlaces_ThePictureIsTheSame_Report` (explicit, on request) does so at draw distance 12 at the six places, on a dive
+  `AtManyPlaces_ThePictureIsTheSame` (slow, about 6 min, in the daily run) does so at draw distance 12 at the six places, on a dive
   through the surface of the sea, and at the top and the bottom of the world with blocks built and dug there.
 - **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
   where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
   order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
   each way and lets a pixel pass when any of them agree, and at most eight others per frame.
+- **Water and glass.** Liquids write their depth, so the distances see a hole in the water; the big test checks that at the dive.
+  Glass writes none, only the colours see it.
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.

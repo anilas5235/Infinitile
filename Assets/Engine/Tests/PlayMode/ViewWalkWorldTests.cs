@@ -30,6 +30,7 @@ namespace Engine.Tests.PlayMode{
     /// </summary>
     public class ViewWalkWorldTests{
         private const int PictureWidth = 640, PictureHeight = 360;
+        private const int TransparentLayer = 1; // of the renderer's layers: glass and liquids
 
         /// <summary>
         ///     Draws the frame without the walk and with it. The distances must be equal in every pixel. Where two faces at the same
@@ -72,7 +73,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             /// <summary>How far away the frame is at each pixel, in blocks. The pages' order does not change it.</summary>
-            private float[] Distances(Camera camera, bool walk){
+            internal float[] Distances(Camera camera, bool walk){
                 VoxelWorldRenderer.Instance.CullUnreachable = walk;
                 RenderTexture active = RenderTexture.active;
                 float[] distances;
@@ -240,6 +241,25 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(20, quiet, $"{pose.Name} is built");
         }
 
+        /// <summary>
+        ///     The distances see the water: without it the sea is as far away as its floor. So a hole in it is found by them, not
+        ///     only by the colours. The glass passes write no depth; only the colours see them.
+        /// </summary>
+        private static void CheckThatTheDistancesSeeWater(Comparison comparison){
+            int[] skip = VoxelWorldRenderer.Instance.DiagnosticSkipMaterials;
+            float[] with = comparison.Distances(_view.Camera, false), without;
+            skip[TransparentLayer] = 1;
+            try{
+                without = comparison.Distances(_view.Camera, false);
+            }
+            finally{
+                skip[TransparentLayer] = 0;
+            }
+
+            int nearer = with.Where((d, i) => d < without[i] - 0.01f).Count();
+            Assert.Greater(nearer, with.Length / 10, "pixels whose distance is the water's");
+        }
+
         /// <summary>Looks round from the pose, then flies through rock and air and turns on the way.</summary>
         private static IEnumerator Fly(ProbePose pose, Vector3 way, int frames, Comparison comparison){
             for (int i = 0; i < 24; i++){
@@ -395,10 +415,10 @@ namespace Engine.Tests.PlayMode{
         ///     Writes Logs/world-report/view-walk.txt.
         /// </summary>
         [UnityTest]
-        [Explicit(PlayModeTestTiers.ReportReason)]
-        [Category(PlayModeTestTiers.Report)]
+        [Explicit(PlayModeTestTiers.SlowReason)]
+        [Category(PlayModeTestTiers.Slow)]
         [Timeout(3600000)]
-        public IEnumerator AtManyPlaces_ThePictureIsTheSame_Report(){
+        public IEnumerator AtManyPlaces_ThePictureIsTheSame(){
             yield return PlayModeFixtures.LoadGameScene(180f, 12);
             yield return Spectate();
             List<ProbePose> poses = new();
@@ -418,6 +438,11 @@ namespace Engine.Tests.PlayMode{
                 restless = math.max(restless, comparison.MostRestless);
             }
 
+            static IEnumerator SeesWater(Comparison comparison){
+                CheckThatTheDistancesSeeWater(comparison);
+                yield break;
+            }
+
             foreach (ProbePose pose in poses){
                 bool cave = pose.Name.Contains("cave");
                 yield return Go(pose, cave ? new Vector3(0.3f, 0.5f, 1.2f) : new Vector3(0.3f, 0.02f, 1.6f), cave ? c => Dig(pose, -35f, 80, c) : null);
@@ -425,7 +450,7 @@ namespace Engine.Tests.PlayMode{
 
             ProbePose reef = Pose("reef"), caveAgain = Pose("cave"), sky = Pose("sky");
             ProbePose dive = new("dive", reef.Eye + new Vector3(0f, 6f, 0f), reef.Yaw, 30f);
-            yield return Go(dive, new Vector3(0.1f, -0.1f, 0.4f), null);
+            yield return Go(dive, new Vector3(0.1f, -0.1f, 0.4f), SeesWater);
             ProbePose top = new("top", new Vector3(sky.Eye.x, ChunkHeight - 6.5f, sky.Eye.z), sky.Yaw, 10f);
             yield return Go(top, new Vector3(0.2f, 0.08f, 0.6f), c => Build(top, 12, c));
             ProbePose bottom = new("bottom", new Vector3(caveAgain.Eye.x, 3.5f, caveAgain.Eye.z), caveAgain.Yaw, 0f);
