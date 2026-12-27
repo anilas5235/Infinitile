@@ -42,8 +42,11 @@ namespace Engine.Editor.Performance{
     /// </summary>
     [Serializable]
     public sealed class PerfSampleFile{
-        /// <summary>The list every run writes, and the list a run takes its chunks from when it is there.</summary>
+        /// <summary>The list a timing run writes, with its rows only, and the list it takes its chunks from when it is there.</summary>
         public const string WrittenPath = Folder + "samples.json", PinnedPath = Folder + "pinned.json";
+
+        /// <summary>The list of the test that finds every row's chunks without timing them.</summary>
+        public const string FoundPath = Folder + "found.json";
 
         /// <summary>Not in Temp: Unity empties that when it starts and when it closes.</summary>
         private const string Folder = "Logs/perf-suite/";

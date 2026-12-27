@@ -109,7 +109,7 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void VoxelRegistry_LoadShipped_Ms(){
-            SampleGroup group = new("VoxelRegistry load ms", SampleUnit.Millisecond);
+            SampleGroup group = new("VoxelRegistry load with plants ms", SampleUnit.Millisecond);
             for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                 Stopwatch watch = Stopwatch.StartNew();
                 VoxelRegistry registry = LoadShipped();

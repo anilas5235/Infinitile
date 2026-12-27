@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Engine.Editor.Performance;
 using Engine.Scripts.Data;
@@ -56,6 +57,7 @@ namespace Engine.Tests.Performance{
             _sampler = new PerfSampler(_world);
             _pinned = PerfSampleFile.Read(PerfSampleFile.PinnedPath);
             _written = new PerfSampleFile();
+            File.Delete(PerfSampleFile.WrittenPath); // an older run's rows are not this one's
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(PointBuildBenchmark.ShaderPath);
             _store = new ChunkIntervalStore(16384, 1024, shader); // room for the largest row: growing copies the pages
             _handler = new PointBuilderHandler(shader, _world.Registry.VoxelRenderDefBuffer, _world.Registry.QuadTexPairBuffer, _world.Registry.QuadBuffer);
@@ -72,7 +74,9 @@ namespace Engine.Tests.Performance{
         [Test, Performance]
         public void Row([ValueSource(nameof(RowNames))] string name){
             PerfRow row = PerfSamples.Rows.First(r => r.Name == name);
-            PerfSample sample = _pinned == null ? _sampler.Sample(row) : _sampler.Pinned(row, _pinned.Of(name) ?? throw new InvalidOperationException($"the pinned list has no row {name}"));
+            PerfSample pin = _pinned?.Of(name);
+            if (_pinned != null && pin == null) Debug.LogWarning($"{name}: not in the pinned list, its chunks are searched");
+            PerfSample sample = pin == null ? _sampler.Sample(row) : _sampler.Pinned(row, pin);
             _written.Set(sample);
             _written.Write(PerfSampleFile.WrittenPath);
             // On a pinned list the content may have gone: the numbers still compare the same chunks, but the row's name is no longer true.

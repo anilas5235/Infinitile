@@ -48,7 +48,8 @@ namespace Engine.Editor.Performance{
         /// <summary>The sample of <paramref name="row" />; throws when the world has too few chunks with its content.</summary>
         public PerfSample Sample(PerfRow row){
             if (row.Area == PerfArea.Fixed) return Make(row, row.Fixed.Select(c => new Candidate{ Chunk = c }).ToList());
-            using IEnumerator<Candidate> stream = Candidates(row).GetEnumerator();
+            HashSet<int2> met = new(); // the squares round two places can overlap
+            using IEnumerator<Candidate> stream = Candidates(row).Where(c => met.Add(c.Chunk)).GetEnumerator();
             List<Candidate> chosen = new(), later = new(), seen = new();
             bool patches = row.Needs.Length > 0 || row.Area is PerfArea.Biome or PerfArea.BiomeWater;
             int probes = 0;
@@ -100,9 +101,11 @@ namespace Engine.Editor.Performance{
                 while (Lacks(missing)){
                     Candidate found = seen.Skip(looked).FirstOrDefault(c => Holds(row, c, Shares.Length - 1) && missing.Need.In(_facts[c.Chunk]) > 0 && !chosen.Any(o => o.Chunk.Equals(c.Chunk)));
                     if (found != null){
-                        // The last chunk no other carried content depends on makes room.
-                        int drop = chosen.FindLastIndex(o => carried.All(c => c == missing || Lacks(c) || Total(c.Need) - c.Need.In(_facts[o.Chunk]) >= c.Need.Least) && missing.Need.In(_facts[o.Chunk]) == 0);
-                        if (drop >= 0) chosen.RemoveAt(drop);
+                        // The last chunk that has less of it and that no other carried content depends on makes room.
+                        long gain = missing.Need.In(_facts[found.Chunk]);
+                        int drop = chosen.FindLastIndex(o => missing.Need.In(_facts[o.Chunk]) < gain && carried.All(c => c == missing || Lacks(c) || Total(c.Need) - c.Need.In(_facts[o.Chunk]) + c.Need.In(_facts[found.Chunk]) >= c.Need.Least));
+                        if (drop < 0) throw new InvalidOperationException($"{row.Name}: no chunk can make room for {missing.Name}: give the row more chunks, or another row the content.");
+                        chosen.RemoveAt(drop);
                         chosen.Add(found);
                         continue;
                     }
@@ -176,7 +179,17 @@ namespace Engine.Editor.Performance{
         private static uint Order(string row, int2 chunk){
             uint h = 2166136261;
             foreach (char c in row) h = (h ^ c) * 16777619;
-            return math.hash(new int3(chunk, (int)h));
+            return Mix(Mix(Mix(h) ^ (uint)chunk.x) ^ (uint)chunk.y);
+        }
+
+        /// <summary>
+        ///     Every bit of the input moves every bit of the result (the last step of MurmurHash3). <c>math.hash</c> of two numbers
+        ///     only adds multiples of them, so points a step apart come out a step apart.
+        /// </summary>
+        private static uint Mix(uint h){
+            h = (h ^ (h >> 16)) * 0x85ebca6bu;
+            h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+            return h ^ (h >> 16);
         }
 
         private IEnumerable<Candidate> Candidates(PerfRow row){

@@ -38,7 +38,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>Fails when an entry names content the world no longer has.</summary>
         [Test]
         public void EveryEntry_NamesSomethingThatExists(){
-            HashSet<string> required = new(PerfSamples.Required(_world)), voxels = new(_world.VoxelNames);
+            HashSet<string> required = new(PerfSamples.Required(_world).Concat(PerfFacts.KindNames)), voxels = new(_world.VoxelNames);
             string[] own ={ "lava.open", "coral.high", "river.points", "river.frozen", "fault.columns" };
             bool Known(string fact){
                 if (own.Contains(fact) || PerfFacts.IsCounter(fact) || voxels.Contains(fact)) return true;
@@ -58,6 +58,7 @@ namespace Engine.Tests.EditMode{
                 .Concat(PerfSamples.LeftOut.Select(l => l.Name).Where(n => n.Contains(':')));
             string[] unknown = facts.Distinct().Where(f => !Known(f)).ToArray();
             Assert.IsEmpty(unknown, $"not in the shipped world: {string.Join(", ", unknown)}");
+            Assert.IsEmpty(PerfSamples.WorkCounters.Except(PerfFacts.CaveCounters), "work counters that are gone");
         }
 
         [Test]
@@ -113,13 +114,24 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(a.content, pinned.content);
         }
 
+        /// <summary>The places a row is searched from lie anywhere, not along a line; and no chunk is in a row twice.</summary>
+        [Test]
+        public void Sampler_FavoursNoDirection(){
+            PerfSample typical = new PerfSampler(_world).Sample(PerfSamples.Rows.First(r => r.Name == "Typical"));
+            CollectionAssert.AllItemsAreUnique(typical.chunks);
+            int[] steps = typical.chunks.SelectMany((a, i) => typical.chunks.Take(i).Select(b => new int2(a.x - b.x, a.z - b.z))).GroupBy(d => math.abs(d.x) * 4096 + d.y * (d.x < 0 ? -1 : 1)).Select(g => g.Count()).ToArray();
+            Assert.LessOrEqual(steps.Max(), 2, "many chunks lie the same step apart");
+            foreach (int sign in new[]{ -1, 1 })
+                Assert.Greater(typical.chunks.Select(c => c.x + sign * c.z).Distinct().Count(), 20, "the chunks lie on diagonals");
+        }
+
         /// <summary>A pinned list whose chunks no longer hold the row's content says so.</summary>
         [Test]
         public void Pinned_NamesTheLostContent(){
             PerfRow row = PerfSamples.Rows.First(r => r.Name == "Volcanic.active_volcano");
             int2 sea = DensityFixture.Chunks(DensityChunkClass.Ocean)[0];
             PerfSample pinned = new PerfSampler(_world).Pinned(row, new PerfSample{ row = row.Name, chunks = new[]{ new PerfChunk{ x = sea.x, z = sea.y } } });
-            CollectionAssert.Contains(pinned.lost, "feature:volcano ≥ 1");
+            CollectionAssert.Contains(pinned.lost, "volcano:active_volcano ≥ 1");
         }
 
         /// <summary>Every row finds its chunks and its carried content, without a timing; prints what they hold.</summary>
@@ -142,7 +154,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            file.Write(PerfSampleFile.WrittenPath);
+            file.Write(PerfSampleFile.FoundPath);
             Assert.IsEmpty(failed, string.Join("\n", failed));
         }
     }

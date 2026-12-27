@@ -104,9 +104,9 @@ namespace Engine.Editor.Performance{
                      })
                 yield return new PerfRow{ Name = "Biome." + biome, Area = PerfArea.Biome, Target = biome };
 
-            yield return Place("Volcanic", "extinct_volcano", 8, false, ("feature:volcano", 1));
-            yield return Place("Volcanic", "dormant_volcano", 8, false, ("feature:volcano", 1));
-            yield return Place("Volcanic", "active_volcano", 8, false, ("feature:volcano", 1));
+            yield return Place("Volcanic", "extinct_volcano", 8, false, ("volcano:extinct_volcano", 1));
+            yield return Place("Volcanic", "dormant_volcano", 8, false, ("volcano:dormant_volcano", 1));
+            yield return Place("Volcanic", "active_volcano", 8, false, ("volcano:active_volcano", 1));
             yield return Place("Volcanic", "volcano_pipe", 2, true, "active_volcano", false, ("Caves.PipeVoxels|Caves.ChamberVoxels", 200));
             yield return Place("Volcanic", "lava_tube", 14, true, "active_volcano", true, ("Caves.TubeVoxels", 200));
             yield return new PerfRow{ Name = "Volcanic.lava_channel", Area = PerfArea.Lava, Target = "active_volcano", Needs = Needs(("lava.open", 10)) };
@@ -116,9 +116,9 @@ namespace Engine.Editor.Performance{
             yield return Place("Volcanic", "maar", 4, false, ("feature:maar", 1));
             yield return Place("Volcanic", "geothermal", 2, false, ("Springs.Parts", 1), ("SpringFloor|SpringFloorSlab|MatYellow|MatOrange|Sinter|Travertine", 20));
             yield return Place("Volcanic", "cone_terraces", 14, false, "dormant_volcano", true, ("TravertineSlab|SpringFloorSlab", 10));
-            yield return Place("Volcanic", "shield_island", 8, false, ("feature:hotspot", 1));
-            yield return Place("Volcanic", "forested_island", 8, false, ("feature:hotspot", 1));
-            yield return Place("Volcanic", "guyot", 6, false, ("feature:hotspot", 1));
+            yield return Place("Volcanic", "shield_island", 8, false, ("island:shield_island", 1));
+            yield return Place("Volcanic", "forested_island", 8, false, ("island:forested_island", 1));
+            yield return Place("Volcanic", "guyot", 6, false, ("island:guyot", 1));
             yield return Place("Volcanic", "vent", 3, false, ("Sulfide|TubeWorm", 1));
 
             yield return Place("Cave", "cave", 1, true, ("Caves.CarvedVoxels", 500));
@@ -126,7 +126,7 @@ namespace Engine.Editor.Performance{
             yield return Place("Cave", "cave_karst", 3, true, ("Dripstone|Flowstone|PointedDripstone|PointedDripstoneBase|PointedDripstoneFrustum|PointedDripstoneTip", 50));
             yield return Place("Cave", "cave_ice", 3, true, ("Icicle|IcicleBase|IcicleFrustum|IcicleTip", 5));
             yield return Place("Cave", "cave_volcanic", 3, true, ("PointedBasalt|PointedBasaltBase|PointedBasaltFrustum|PointedBasaltTip|Caves.FieldColumns|Caves.AshVoxels", 5));
-            foreach (string kind in new[]{ "giant_hall", "dripstone_dome", "cave_lake", "ravine" }) yield return Place("Cave", kind, 3, true, ("Caves.HighlightVoxels", 500));
+            foreach (string kind in new[]{ "giant_hall", "dripstone_dome", "cave_lake", "ravine" }) yield return Place("Cave", kind, 3, true, ("Caves.HighlightVoxels", 500), ("highlight:" + kind, 1));
             yield return Place("Cave", "crystal_cave", 3, true, ("Caves.CrystalVoxels|Caves.CrystalClusters", 20));
             yield return Place("Cave", "cave_river", 4, true, ("Caves.RiverColumns", 50));
             yield return new PerfRow{
@@ -162,11 +162,17 @@ namespace Engine.Editor.Performance{
             Carry("lava in aquifers", "Typical", "Caves.AquiferLavaVoxels", 1), Carry("lava at the bottom", "Typical", "Caves.LavaVoxels", 1),
             Carry("floor pools", "Typical", "Caves.PoolVoxels", 1), Carry("rock near lava", "Typical", "Caves.DressNearLava", 1), Carry("coal and iron ore", "Typical", "StoneCoalOre|StoneIronBrownOre|DeepSlateCoalOre|DeepSlateIronOre", 20),
             Carry("rimstone terraces", "Cave.cave_karst", "Caves.RimVoxels", 1), Carry("ground and ice of the pools", "Cave.cave_ice", "Caves.PoolDressVoxels", 1), Carry("other rock in the cave walls", "Cave.cave_karst", "Caves.SwapVoxels", 1),
-            Carry("glow-worms", "Cave.cave_mossy", "GlowWormThreads", 1), Carry("snow drifts", "Cave.cave_ice", "Caves.SnowDrifts", 1),
+            Carry("glow-worms", "Cave.cave_mossy", "GlowWormThreads", 1, "Caves.GlowThreads"), Carry("snow drifts", "Cave.cave_ice", "Caves.SnowDrifts", 1),
             Carry("ice cave pools", "Cave.cave_ice", "Caves.PoolsIce", 1), Carry("basalt column fields", "Cave.cave_volcanic", "Caves.FieldColumns", 1), Carry("ash", "Cave.cave_volcanic", "Caves.AshVoxels", 1),
             Carry("hot sinter pools", "Cave.cave_volcanic", "Caves.SinterTerraces", 1), Carry("magma chambers", "Volcanic.volcano_pipe", "Caves.ChamberVoxels", 1),
             Carry("columns of the domes", "Cave.dripstone_dome", "Caves.HighlightColumns", 1), Carry("ways inland from surf caves", "Cave.surf_cave", "Caves.SeaLinkVoxels", 1),
-            Carry("rivers of the galleries", "Cave.cave_river", "Caves.RiverVoxels", 1), Carry("black sand", "Volcanic.shield_island", "BlackSand", 1)
+            Carry("rivers of the galleries", "Cave.cave_river", "Caves.RiverVoxels", 1), Carry("black sand", "Volcanic.shield_island", "BlackSand", 1),
+            Carry("column headlands", "Volcanic.forested_island", "BasaltColumnar", 50), Carry("geysers", "Volcanic.geothermal", "spring:geyser", 1), Carry("halls with a lake of lava", "Cave.giant_hall", "highlight:lava", 1),
+            Carry("large floor pools", "Typical", "Caves.LargePools", 1), Carry("pools of the stone caves", "Typical", "Caves.PoolsStone", 1), Carry("pools of the mossy caves", "Cave.cave_mossy", "Caves.PoolsMossy", 1),
+            Carry("pools of the karst caves", "Cave.cave_karst", "Caves.PoolsKarst", 1), Carry("pools of the volcanic caves", "Cave.cave_volcanic", "Caves.PoolsVolcanic", 1),
+            Carry("water of the rimstone terraces", "Cave.cave_karst", "Caves.TerraceWater", 1, "Caves.Terraces"), Carry("ores in limestone", "Cave.cave_karst", "Caves.DressLimeOres", 1),
+            Carry("dripstone columns", "Cave.cave_karst", "Caves.SpeleoColumns", 1), Carry("dripstone pairs", "Cave.cave_karst", "Caves.SpeleoPairs", 1), Carry("dripstone clusters", "Cave.cave_karst", "Caves.SpeleoClusters", 1),
+            Carry("cave plants", "Cave.cave_mossy", "Caves.CavePlants", 1), Carry("ground of the sea caves", "Cave.sea_cave", "Caves.SeaCaveGround", 1), Carry("plants of the sea caves", "Cave.sea_cave", "Caves.SeaCavePlants", 1)
         };
 
         /// <summary>Content the suite does not time, with the reason.</summary>
@@ -177,24 +183,34 @@ namespace Engine.Editor.Performance{
             ("target:highlight", "timed by its kinds"),
             ("set:Erratic", "about one boulder in 40 chunks, built like SeaBoulder"),
             ("Caves.FloodedVoxels", "the generator has this counter but never counts; the pools and rivers of the caves have their own"),
+            ("dykes", "plain basalt in the rock of a volcano, no more than one test per voxel there"),
+            ("skylights of the lava tubes", "a hole of a few columns in the roof, cut by the pass the row lava_tube times"),
+            ("strata", "rules every column runs; the biomes and the four provinces hold their rocks"),
             ("ponds and dry pans", "at most one small pond in 40 chunks"),
             ("large ore veins", "2 % of a vein is raw ore, the rest is rock; a vein is one test per voxel in every chunk"),
             ("fossils and bog oak", "single voxels of the ore pass, which every chunk runs")
         };
 
-        /// <summary>Counters of voxels a pass only turns into rock or air to protect something: no content of their own.</summary>
-        private static readonly string[] SideEffects ={ "Seal", "Skin", "Barrier", "Dried", "Dam" };
+        /// <summary>
+        ///     Counters of the cave passes that show no content of their own: work done, tries, wholes whose parts are counted too, and
+        ///     voxels turned into rock or air to protect something. Every other one needs an entry.
+        /// </summary>
+        public static readonly string[] WorkCounters = new[]{
+            "Blocks", "BlocksAfterBounds", "BlocksEvaluated", "Corners", "TerrainCorners", "AquiferBlocks", "AquiferMaskBlocks", "AquiferUniformBlocks", "AquiferVoxelBlocks", "HaloBlocks", "HaloCorners",
+            "AquiferQuietBlocks", "BarrierVoxels", "DriedVoxels", "LavaSealedVoxels", "SealedVoxels", "CanyonStarts", "CarverCaves", "DeepCarverCaves", "CanyonWaterTests", "CanyonShortened", "CanyonDropped",
+            "CanyonProbes", "SkinChunks", "SkinCorners", "SkinVoxels", "SeaCaveCandidates", "SeaCaves", "SeaRooms", "SeaCaveSealVoxels", "SeaCaveOverflow", "PoolCandidates", "Pools", "VolcanoTubes", "TubePoints",
+            "TubeSegments", "TubeOverflow", "VolcanoDeep", "VolcanoSealVoxels", "HighlightSealVoxels", "RiverChunks", "RiverSealVoxels", "RiverDamVoxels", "RiverHighlightColumns", "SeamQueries", "BiomePatches",
+            "BiomeCells", "RimstoneCandidates", "TerraceBasins", "DressCandidates", "DressFloor", "DressCeiling", "DressWall", "SpeleoPieces", "DecorCandidates"
+        }.Select(n => "Caves." + n).ToArray();
 
         /// <summary>
         ///     What the shipped settings place, by name: the locate targets (<c>target:</c>), the template sets (<c>set:</c>) and the
-        ///     voxel counters of the cave passes. Each needs an entry.
+        ///     counters of the cave passes but for <see cref="WorkCounters" />. Each needs an entry.
         /// </summary>
         public static IEnumerable<string> Required(PerfWorld world){
             foreach (string target in WorldLocator.Targets(world.Graph, world.Config.WorldGen, world.BiomeNames)) yield return "target:" + target;
             foreach (string set in PerfWorld.ShippedSets(world.Settings)) yield return "set:" + set;
-            foreach (string counter in PerfFacts.CaveCounters)
-                if (counter.EndsWith("Voxels", StringComparison.Ordinal) && !SideEffects.Any(counter.Contains))
-                    yield return counter;
+            foreach (string counter in PerfFacts.CaveCounters.Except(WorkCounters)) yield return counter;
         }
 
         /// <summary>The names of <see cref="Required" /> that have an entry.</summary>

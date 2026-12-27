@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
@@ -21,7 +22,8 @@ namespace Engine.Editor.Performance{
     ///         <item><c>Caves.TubeVoxels</c>, <c>Springs.Parts</c>, <c>Flora.RootedTrunks</c>, <c>Surface.IceVoxels</c>: the generator's own work counters</item>
     ///         <item><c>set:Oak</c>: plants of a template set whose trunk stands in the chunk</item>
     ///         <item><c>biome:Taiga</c>, <c>province:shield</c>: columns</item>
-    ///         <item><c>feature:volcano</c>: features of a row whose shape reaches the chunk</item>
+    ///         <item><c>feature:volcano</c>: features of a row whose shape reaches the chunk; <c>volcano:active_volcano</c>, <c>volcano:cone</c>, <c>island:guyot</c>,
+    ///         <c>highlight:ravine</c>, <c>highlight:lava</c>, <c>spring:geyser</c>: the same by their kind</item>
     ///         <item><c>lava.open</c>: columns whose ground is lava; <c>coral.high</c>: living corals near the surface; <c>river.points</c>: lattice points in a river;
     ///         <c>river.frozen</c>: columns of frozen river; <c>fault.columns</c>: columns beside a fault with a step</item>
     ///     </list>
@@ -132,10 +134,36 @@ namespace Engine.Editor.Performance{
             for (int i = 0; i < p.FeatureCount; i++){
                 Feature f = p.Features[i];
                 float reach = f.ShapeRadius > 0 ? f.ShapeRadius : f.Radius;
-                if (math.distance(f.Centre, math.clamp(f.Centre, lo, lo + size)) <= reach) facts.Add("feature:" + world.Config.WorldGen.Features.Types[f.Type].Name, 1);
+                if (math.distance(f.Centre, math.clamp(f.Centre, lo, lo + size)) > reach) continue;
+                FeatureTypeDef type = world.Config.WorldGen.Features.Types[f.Type];
+                facts.Add("feature:" + type.Name, 1);
+                foreach (string kind in Kinds((FeatureShape)type.Shape, f)) facts.Add(kind, 1);
             }
 
             return facts;
+        }
+
+        /// <summary>The names <see cref="Kinds" /> gives.</summary>
+        public static IEnumerable<string> KindNames => WorldLocator.VolcanoActivityTargets.Append("cone").Select(n => "volcano:" + n).Concat(WorldLocator.IslandAgeTargets.Select(n => "island:" + n))
+            .Concat(HighlightShapes.Names.Append("lava").Select(n => "highlight:" + n)).Append("spring:geyser");
+
+        /// <summary>What a feature is within its row: the age of an island, the activity of a volcano.</summary>
+        private static IEnumerable<string> Kinds(FeatureShape shape, Feature f){
+            switch (shape){
+                case FeatureShape.Volcano:
+                    yield return "volcano:" + (f.IsMember ? "cone" : WorldLocator.VolcanoActivityTargets[f.Activity]);
+                    break;
+                case FeatureShape.Hotspot:
+                    yield return "island:" + WorldLocator.IslandAgeTargets[f.Variant];
+                    break;
+                case FeatureShape.Highlight:
+                    yield return "highlight:" + HighlightShapes.Names[f.Variant];
+                    if (f.Fluid == (byte)LocalFluidKind.Lava) yield return "highlight:lava";
+                    break;
+                case FeatureShape.Geothermal when ColourSprings.IsPart(f) && f.Variant == ColourSprings.PartGeyser:
+                    yield return "spring:geyser";
+                    break;
+            }
         }
 
         /// <summary>The voxel ids of a chunk and its column facts, counted in one pass.</summary>
