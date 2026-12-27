@@ -246,6 +246,68 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(Eye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "with the eye at its place");
         }
 
+        /// <summary>
+        ///     The player with its keys in the shipped water: up to the surface, down lying along the view, past kelp, and out
+        ///     onto a bank. The eye goes on without a jump when the body lies down and gets up.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Swimming_RisesDivesAndClimbsOut(){
+            const float surface = 2.9f;
+            for (int y = 0; y < 3; y++) Fill(y, "Water");
+            for (int x = -Half; x <= Half; x++)
+            for (int y = 0; y < 3; y++)
+                Set(x, y, Half, "Stone");
+            _world.SetVoxel(DataImporter.Instance.VoxelRegistry.InLiquidOf(Id("Kelp")), new Vector3Int(_middle.x, _middle.y, _middle.z));
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            FieldInfo up = _walking.GetType().GetField("_jumpInput", fields), sprint = _walking.GetType().GetField("_sprintInput", fields), move = _walking.GetType().GetField("_moveInput", fields);
+
+            // Lets frames pass until something holds; the eye may move no faster than the body can
+            IEnumerator Until(System.Func<bool> done, float seconds, string what){
+                float end = Time.time + seconds, eye = _camera.transform.position.y;
+                while (!done()){
+                    Assert.Less(Time.time, end, $"{what}; feet at {Feet}");
+                    yield return null;
+                    float now = _camera.transform.position.y;
+                    Assert.Less(Mathf.Abs(now - eye), 10f * Time.deltaTime + 0.15f, "the eye jumps");
+                    eye = now;
+                }
+            }
+
+            try{
+                Submit("look 0 45"); // to +z, down
+                Teleport(new float3(0.5f, 0f, 0.5f));
+                yield return Released();
+                yield return Until(() => _body.Swims, 1f, "it swims, in the kelp too");
+                up!.SetValue(_walking, true);
+                yield return Until(() => math.abs(Feet.y - (surface - 1.4f)) < 0.02f, 3f, "it rises to the surface");
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual(surface - 1.4f, Feet.y, 0.03f, "and stays there");
+                Assert.Greater(_camera.transform.position.y - _middle.y, surface + 0.2f, "with the eye above it");
+
+                up.SetValue(_walking, false);
+                yield return Until(() => _camera.transform.position.y - _middle.y < surface - 0.1f, 3f, "without a key it sinks");
+                Teleport(new float3(0.5f, 0f, -2.5f));
+                yield return Released();
+                sprint!.SetValue(_walking, true);
+                move!.SetValue(_walking, new Vector2(0f, 1f));
+                yield return Until(() => _body.Lies, 1f, "it lies down to sprint under water");
+                yield return new WaitForSeconds(0.3f);
+                Assert.IsTrue(_body.Lies);
+                sprint.SetValue(_walking, false);
+                yield return Until(() => !_body.Lies, 1f, "it gets up without the key");
+
+                up.SetValue(_walking, true);
+                yield return Until(() => _body.Grounded && Feet.y > 2.99f, 5f, "it climbs out");
+                Assert.AreEqual(3f, Feet.y, 2e-3f, "onto the bank");
+                Assert.IsFalse(_body.Swims || _body.Sneaking);
+            }
+            finally{
+                up!.SetValue(_walking, false);
+                sprint!.SetValue(_walking, false);
+                move!.SetValue(_walking, Vector2.zero);
+            }
+        }
+
         [UnityTest]
         public IEnumerator Teleport_EndsInFreeRoom(){
             // A block in a corner of the platform's middle: the middle of the box is beside it, its edge in it

@@ -40,7 +40,8 @@ namespace Player{
             Vector3 start = new(column.x + 0.5f, _body.Feet.y, column.z + 0.5f);
             if (!TryStand(start, out Vector3 ground)) return;
             if (!Spectating){
-                _body.MoveFeetTo(ground);
+                // Over water it starts at the surface, not on the ground of the sea
+                _body.MoveFeetTo(_body.AtSurface(ground));
                 // From high up the ground was not going to be built; from here it is
                 if (!TryStand(ground, out _)) return;
             }

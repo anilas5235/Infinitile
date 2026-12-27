@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
 using Engine.Scripts.World.Collision;
@@ -7,12 +8,13 @@ using UnityEngine;
 
 namespace Player{
     /// <summary>
-    ///     The player's body: a box moved on the voxel data (<see cref="VoxelBoxMover" />). It knows where its feet are and
-    ///     whether it stands on something, and makes the moves the walk and the fly controller ask for.
+    ///     The player's body: a box moved on the voxel data (<see cref="VoxelBoxMover" />). It knows where its feet are,
+    ///     whether it stands on something and whether it swims, and makes the moves the walk and the fly controller ask for.
     /// </summary>
     public class PlayerBody : MonoBehaviour{
-        // The picture catches up with a step in about a tenth of a second, and lags no further than one step
-        private const float EaseTime = 0.04f, MaxLag = 0.6f;
+        // The picture catches up with a step in about a tenth of a second. It lags no further than one step, and after
+        // lying down or getting up no further than between the two heights of the eye
+        private const float EaseTime = 0.04f, MaxLag = 0.6f, MaxStanceLag = 1.3f;
 
         /// <summary>Half the width of the box in blocks.</summary>
         [Tooltip("Half the width of the box in blocks")]
@@ -29,6 +31,14 @@ namespace Player{
         /// <summary>Height of the box while it sneaks; the eye sinks by the difference.</summary>
         [Tooltip("Height of the box in blocks while the player sneaks; the eye sinks by the difference")]
         [Range(0.5f, 3f)] public float sneakHeight = 1.5f;
+
+        /// <summary>Height of the box while it lies: swimming under water, and crawling.</summary>
+        [Tooltip("Height of the box in blocks while the player swims lying down or crawls")]
+        [Range(0.3f, 0.95f)] public float lyingHeight = 0.6f;
+
+        /// <summary>Height of the eye above the feet while the box lies.</summary>
+        [Tooltip("Height of the eye above the feet while the player swims lying down or crawls")]
+        [Range(0.1f, 0.9f)] public float lyingEye = 0.4f;
 
         /// <summary>How far the player's position lies above the feet of the box; the eye keeps its height with it.</summary>
         [Tooltip("How far the player's position lies above the feet of the box")]
@@ -47,12 +57,18 @@ namespace Player{
         private float _lag; // height the eye still has to catch up
 
         /// <summary>The size of the box.</summary>
-        public BodyBox Box => BoxOf(Sneaking);
+        public BodyBox Box => Sizes.Of(Stance);
 
-        /// <summary>The body is as low as for sneaking: it was asked to, or there is no room above it to stand up.</summary>
-        public bool Sneaking{ get; private set; }
+        /// <summary>How the body holds itself: as it was asked to, or lower where there is no room.</summary>
+        public BodyStance Stance{ get; private set; }
 
-        private BodyBox BoxOf(bool sneaking) => new(halfWidth, sneaking ? sneakHeight : height, stepHeight);
+        /// <summary>The body is as low as for sneaking, or lower.</summary>
+        public bool Sneaking => Stance != BodyStance.Standing;
+
+        /// <summary>The body was deep enough in a liquid to swim in its last move.</summary>
+        public bool Swims => _walk.Swims;
+
+        private BodySizes Sizes => new(){ HalfWidth = halfWidth, StepHeight = stepHeight, Standing = height, Sneaking = sneakHeight, Lying = lyingHeight };
 
         private static CollisionShapes Shapes => DataImporter.Instance.VoxelRegistry.CollisionShapes;
 
@@ -86,36 +102,72 @@ namespace Player{
         /// </summary>
         /// <returns><see cref="Sneaking" /></returns>
         internal bool Sneak(bool sneak){
-            if (sneak == Sneaking) return Sneaking;
-            if (!sneak && VoxelWorld.Instance){
-                WorldVoxelSource world = new(VoxelWorld.Instance);
-                if (!VoxelBoxMover.IsFree(ref world, Shapes, Feet, BoxOf(false))) return true;
-            }
+            Change(sneak ? BodyStance.Sneaking : BodyStance.Standing);
+            return Sneaking;
+        }
 
-            SetSneaking(sneak);
-            return sneak;
+        /// <summary>
+        ///     Takes the stance for what the player asks for (<see cref="BodySizes.Wanted" />), as far as there is room. The
+        ///     eye follows in about a tenth of a second; lying down in water leaves it nearly where it is.
+        /// </summary>
+        /// <param name="ahead">Sprints forward: under water it lies down for it.</param>
+        internal BodyStance Hold(bool sneak, bool ahead){
+            Change(BodySizes.Wanted(_walk, Stance, sneak, ahead, EyeOver(Stance)));
+            return Stance;
         }
 
         /// <summary>Stands up whatever is above, for a spectator, who has no body.</summary>
         internal void StandUp(){
-            if (Sneaking) SetSneaking(false);
+            if (Sneaking) SetStance(BodyStance.Standing, 0f);
         }
 
-        private void SetSneaking(bool sneaking){
-            float before = EyeDrop;
-            Sneaking = sneaking;
-            _lag = math.clamp(_lag + EyeDrop - before, -MaxLag, MaxLag);
+        private void Change(BodyStance wanted){
+            if (wanted == Stance) return;
+            if (!VoxelWorld.Instance){
+                SetStance(wanted, 0f);
+                return;
+            }
+
+            WorldVoxelSource world = new(VoxelWorld.Instance);
+            float3 before = Feet, feet = before;
+            BodyStance stance = Sizes.Change(ref world, Shapes, ref feet, Stance, wanted);
+            if (stance == Stance) return;
+            if (math.any(feet != before)) SetFeet(feet);
+            SetStance(stance, feet.y - before.y);
         }
 
-        private float EyeDrop => Sneaking ? height - sneakHeight : 0f;
+        // The eye goes on from where it was, though the feet were raised
+        private void SetStance(BodyStance stance, float raised){
+            float before = EyeOver(Stance);
+            Stance = stance;
+            _lag = math.clamp(_lag + before - EyeOver(stance) - raised, -MaxStanceLag, MaxStanceLag);
+            ApplyLag();
+        }
+
+        // Height of the eye over the feet; the camera's place in the scene is the one of a standing player
+        private float EyeOver(BodyStance stance){
+            FindCamera();
+            float standing = feetToPosition + _cameraRest;
+            return stance switch{
+                BodyStance.Standing => standing,
+                BodyStance.Sneaking => standing - (height - sneakHeight),
+                _ => lyingEye
+            };
+        }
 
         /// <summary>Walks for a frame: sideways at <paramref name="speed" /> (x, z), with gravity and jumps.</summary>
         /// <param name="holdEdges">On the ground it does not go over an edge.</param>
         internal void Walk(Vector2 speed, bool jump, float jumpHeight, float gravity, float time, bool holdEdges = false){
+            WalkOrSwim(speed, jump, jumpHeight, gravity, time, holdEdges, default);
+        }
+
+        /// <summary>Walks for a frame, and swims where it is in a liquid (<see cref="BodyWalk" />).</summary>
+        /// <param name="swim">What it does in a liquid.</param>
+        internal void WalkOrSwim(Vector2 speed, bool jump, float jumpHeight, float gravity, float time, bool holdEdges, in BodySwim swim){
             if (!VoxelWorld.Instance) return;
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
-            Take(_walk.Walk(ref world, shapes, Feet, speed, jump, jumpHeight, gravity, time, Box, holdEdges));
+            Take(_walk.Walk(ref world, shapes, Feet, speed, jump, jumpHeight, gravity, time, Box, holdEdges, swim));
         }
 
         /// <summary>Moves by <paramref name="way" /> as far as the blocks allow, without gravity.</summary>
@@ -124,15 +176,15 @@ namespace Player{
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
             BodyMoveResult move = VoxelBoxMover.Move(ref world, shapes, Feet, way, Box, _walk.Grounded, false);
-            _walk.Grounded = move.Grounded;
-            _walk.VerticalSpeed = 0f;
+            _walk = new BodyWalk{ Grounded = move.Grounded };
             Take(move);
         }
 
         private void Take(in BodyMoveResult move){
             if (move.Waiting) return;
             SetFeet(move.Feet);
-            _lag = math.clamp(_lag - move.Stepped, -MaxLag, MaxLag);
+            float most = math.max(MaxLag, math.abs(_lag));
+            _lag = math.clamp(_lag - move.Stepped, -most, most);
         }
 
         private void SetFeet(float3 feet){
@@ -173,6 +225,19 @@ namespace Player{
             return found;
         }
 
+        /// <summary>
+        ///     The place at the surface of the liquid above <paramref name="ground" />, where the body swims at rest; the
+        ///     ground itself where there is too little liquid or no room up there.
+        /// </summary>
+        public Vector3 AtSurface(Vector3 ground){
+            WorldVoxelSource world = new(VoxelWorld.Instance);
+            BodyLiquid liquid = VoxelBoxMover.LiquidAt(ref world, Shapes, ground, Box.Height, VoxelConstants.ChunkHeight);
+            float rise = liquid.Surface - BodyWalk.RestDepth(Box);
+            if (liquid.Depth < BodyWalk.SwimDepth(Box) || rise <= 0f || !math.isfinite(rise)) return ground;
+            Vector3 surface = ground + Vector3.up * rise;
+            return VoxelBoxMover.IsFree(ref world, Shapes, surface, Box) ? surface : ground;
+        }
+
         /// <summary>Whether the voxels may be placed without ending up in the box; always for a player without a body.</summary>
         public bool AllowsPlacing(IReadOnlyList<(int3 position, ushort id)> writes){
             if (!_solid) return true;
@@ -194,17 +259,20 @@ namespace Player{
             ApplyLag();
         }
 
-        private void ApplyLag(){
-            if (!_camera){
-                _camera = GetComponentInChildren<Camera>(true);
-                if (!_camera) return;
-                _cameraRest = _camera.transform.localPosition.y;
-            }
+        private bool FindCamera(){
+            if (_camera) return true;
+            _camera = GetComponentInChildren<Camera>(true);
+            if (!_camera) return false;
+            _cameraRest = _camera.transform.localPosition.y;
+            return true;
+        }
 
+        private void ApplyLag(){
+            if (!FindCamera()) return;
             Transform eye = _camera.transform;
             if (!eye.IsChildOf(transform)) return; // a measuring flight takes the camera away
             Vector3 local = eye.localPosition;
-            eye.localPosition = new Vector3(local.x, _cameraRest - EyeDrop + _lag, local.z);
+            eye.localPosition = new Vector3(local.x, EyeOver(Stance) - feetToPosition + _lag, local.z);
         }
     }
 }

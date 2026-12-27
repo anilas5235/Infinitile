@@ -22,6 +22,8 @@ namespace Engine.Tests.PlayMode{
 
         public bool Grounded => (bool)Get("Grounded");
         public bool Sneaking => (bool)Get("Sneaking");
+        public bool Swims => (bool)Get("Swims");
+        public bool Lies => Get("Stance").ToString() == "Lying";
         public Vector3 Feet => (Vector3)Get("Feet");
 
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
