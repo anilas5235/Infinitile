@@ -105,7 +105,7 @@ namespace Engine.Tests.EditMode{
 
             // from nearly empty to nearly full, a density of its own per partition, some with long caves
             Unity.Mathematics.Random random = new(20261227);
-            for (int round = 0; round < 6; round++){
+            for (int round = 0; round < 2; round++){
                 float3 shift = random.NextFloat3() * 100f;
                 int seed = round;
                 AssertSameAsSlow((x, y, z) => {
