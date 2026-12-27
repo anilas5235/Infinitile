@@ -104,6 +104,20 @@ namespace Engine.Scripts.Commands{
         }
     }
 
+    /// <summary>body [box|capsule]: shows or switches how the player moves through blocks.</summary>
+    public sealed class BodyCommand : ConsoleCommand{
+        public BodyCommand() : base("body", "Shows or switches the player's body: box (voxel data) or capsule (Unity physics).", null,
+            new ChoiceParameter("body", c => c?.Get<ICommandBody>()?.Bodies, true)){ }
+
+        public override CommandResult Execute(CommandContext context, CommandArguments arguments){
+            ICommandBody player = context.Get<ICommandBody>();
+            if (player == null) return CommandResult.Fail("There is no player to move.");
+            if (!arguments.Has(0)) return CommandResult.Ok($"Body {player.Body}.");
+            string body = arguments.Get<string>(0);
+            return player.TrySetBody(body) ? CommandResult.Ok($"Body {player.Body}.") : CommandResult.Fail($"Could not switch to {body}.");
+        }
+    }
+
     /// <summary>speed [blocks per second]: sets the fly and the spectator speed; alone, back to the start speeds.</summary>
     public sealed class SpeedCommand : ConsoleCommand{
         public const float Max = 500f;

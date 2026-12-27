@@ -3,9 +3,10 @@ using UnityEngine.InputSystem;
 
 namespace Player{
     /// <summary>
-    ///     Character controller that handles grounded walking, sprinting and jumping
-    ///     using the Unity CharacterController component.
+    ///     Character controller that handles grounded walking, sprinting and jumping with the player's
+    ///     <see cref="PlayerBody" />.
     /// </summary>
+    [RequireComponent(typeof(PlayerBody))]
     public class WalkingController : MonoBehaviour{
         /// <summary>
         ///     Base walking speed in units per second.
@@ -15,7 +16,13 @@ namespace Player{
         /// <summary>
         ///     Jump height in world units.
         /// </summary>
-        [Range(1f, 20f)] public float jumpHeight = 1.5f;
+        [Range(1f, 20f)] public float jumpHeight = 1.25f;
+
+        /// <summary>
+        ///     Jump height in world units of the capsule (<see cref="PlayerBodyKind.Capsule" />).
+        /// </summary>
+        [Tooltip("Jump height with the CharacterController")]
+        [Range(1f, 20f)] public float capsuleJumpHeight = 1f;
 
         /// <summary>
         ///     Gravity value applied to the character (negative for downward acceleration).
@@ -29,6 +36,7 @@ namespace Player{
         /// </summary>
         public bool isGrounded;
 
+        private PlayerBody _body;
         private CharacterController _controller;
 
         private bool _jumpInput;
@@ -39,7 +47,7 @@ namespace Player{
 
         private void Update(){
             float speedModifier = _sprintInput ? 1.5f : 1.0f;
-            isGrounded = _controller.isGrounded;
+            isGrounded = _body.Grounded;
 
             // Create movement vector relative to camera orientation
             Vector3 forward = transform.forward;
@@ -51,14 +59,21 @@ namespace Player{
             // Create movement direction
             Vector3 moveDirection = forward * _moveInput.y + right * _moveInput.x;
 
-            _controller.Move(moveDirection.normalized * (moveSpeed * speedModifier * Time.deltaTime));
+            Vector3 speed = moveDirection.normalized * (moveSpeed * speedModifier);
+            if (_body.Kind == PlayerBodyKind.Box){
+                _body.Walk(new Vector2(speed.x, speed.z), _jumpInput, jumpHeight, gravity, Time.deltaTime);
+                isGrounded = _body.Grounded;
+                return;
+            }
+
+            _controller.Move(speed * Time.deltaTime);
 
             // Handle jumping
             if (isGrounded){
                 // Apply gravity
                 if (_velocity.y < 0) _velocity.y = -2f; // small downward force to keep grounded
 
-                if (_jumpInput) _velocity.y = Mathf.Sqrt(2f * -gravity * jumpHeight);
+                if (_jumpInput) _velocity.y = Mathf.Sqrt(2f * -gravity * capsuleJumpHeight);
             }
 
             _velocity.y += gravity * Time.deltaTime;
@@ -79,6 +94,7 @@ namespace Player{
         }
 
         private void OnEnable(){
+            _body = GetComponent<PlayerBody>();
             _controller = GetComponent<CharacterController>();
         }
 

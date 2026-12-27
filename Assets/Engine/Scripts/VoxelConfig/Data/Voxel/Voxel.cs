@@ -248,6 +248,22 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public int collisionHeight;
 
         /// <summary>
+        ///     One box that stops the player where the voxel's shape is no block (rock columns, crystal clusters), in texels
+        ///     (1/16 block) from the voxel's corner as authored; it turns with the voxel. All zero: none. It goes before
+        ///     <see cref="collision" /> for bodies and changes nothing else: the generator and the plants still see a voxel
+        ///     without collision.
+        /// </summary>
+        [Tooltip("Lower corner of a box that stops the player, in texels, for a shape that is no block; both corners zero for none")]
+        public Vector3 bodyFrom;
+
+        /// <summary>The upper corner of the box, see <see cref="bodyFrom" />.</summary>
+        [Tooltip("Upper corner of the box that stops the player, in texels")]
+        public Vector3 bodyTo;
+
+        /// <summary>The voxel has a box of its own that stops the player.</summary>
+        public bool HasBodyBox => bodyTo.x > bodyFrom.x && bodyTo.y > bodyFrom.y && bodyTo.z > bodyFrom.z;
+
+        /// <summary>
         ///     If true, the player cannot break this voxel. Generation and <c>VoxelWorld.SetVoxel</c> still replace it.
         /// </summary>
         [Tooltip("The player cannot break it; generation and scripts still can")]
