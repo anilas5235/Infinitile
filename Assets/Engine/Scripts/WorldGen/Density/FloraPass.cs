@@ -78,7 +78,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         </item>
     ///         <item>
     ///             Stamp in world order; a multi-block plant whose ground the carvers carved is left out (the raw carve,
-    ///             before the rock skin and the seal). A solid flora voxel replaces water, ice and a snow layer; a standing
+    ///             before the rock skin and the seal), and so is one whose ground the chunk's own pond took
+    ///             (<see cref="PondTakes" />). A solid flora voxel replaces water, ice and a snow layer; a standing
     ///             trunk reaches down at most <see cref="TrunkReachDown" /> voxels of air or water in its own columns; the
     ///             top leaves of a snowy column take one snow layer.
     ///         </item>
@@ -1090,6 +1091,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
                     tree.Clear();
                     TemplateShape.Build(wx, wz, cfg.Seed, p.Pick, set, cfg.Templates, ref tree);
+                    if (b.AnyPond != 0 && PondTakes(ref b, cfg, d, p, tree)) continue;
                     bool underWater = d.WaterGround != 0;
                     for (int k = 0; k < tree.Length; k++){
                         FloraVoxel fv = tree[k];
@@ -1112,6 +1114,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
                 else{
                     // A stacked voxel (cactus) stays on its column; one that is not solid starts above the water.
+                    if (b.AnyPond != 0 && PondDepth(ref b, x, z) > WadeDepth(d)) continue;
                     int height = FloraPlacement.StackHeight(wx, wz, cfg, d);
                     if (d.VoxelClass != FloraVoxelClass.Solid) baseY = math.max(baseY, Level(ctx, b, x, z));
                     for (int k = 0; k < height; k++) any |= Put(vox, x, baseY + k, z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop);
@@ -1125,6 +1128,42 @@ namespace Engine.Scripts.WorldGen.Density{
             plants.Dispose();
             queries.Dispose();
             tops.Dispose();
+        }
+
+        /// <summary>
+        ///     Whether the chunk's pond or dry pan took the ground under template plant <paramref name="p" /> (AD-406): one of its trunk
+        ///     columns, or its anchor column without a trunk, lies in it deeper than the plant's rule wades. A plant beside the pond that
+        ///     only leans over it stays. Only this chunk knows its pond, so a plant that reaches into another chunk, with its voxels or the
+        ///     roots of its trunk, stays too: that chunk draws its part whatever this one decides.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool PondTakes(ref DensityChunkBuffers b, in WorldGenConfig cfg, in FloraRuleDef d, in Plant p, in NativeList<FloraVoxel> tree){
+            TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
+            int2 at = new(p.X, p.Z);
+            int deepest = t.TrunkCount == 0 ? PondDepth(ref b, p.X, p.Z) : 0;
+            for (int k = 0; k < t.TrunkCount; k++){
+                int2 c = at + TemplateShape.Orient(cfg.Templates.Columns[t.TrunkStart + 2 * k], p.Pick.Orientation);
+                deepest = math.max(deepest, PondDepth(ref b, c.x, c.y));
+                if (math.any(c < TreeRoots.Reach) || math.any(c >= N - TreeRoots.Reach)) return false;
+            }
+
+            if (deepest <= WadeDepth(d)) return false;
+            for (int k = 0; k < tree.Length; k++){
+                int2 c = at + tree[k].Offset.xz;
+                if (math.any(c < 0) || math.any(c >= N)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>How deep the chunk's pond or dry pan is in column (x, z); 0 outside it or the chunk.</summary>
+        private static int PondDepth(ref DensityChunkBuffers b, int x, int z){
+            return (uint)x < N && (uint)z < N ? b.PondDepth[x * N + z] : 0;
+        }
+
+        /// <summary>How many blocks of water a plant's rule lets it stand in; of the plants on land only the Swamp's willows wade.</summary>
+        private static int WadeDepth(in FloraRuleDef d){
+            return math.max(0, -d.MinHeightAboveWater);
         }
 
         /// <summary>
@@ -1326,7 +1365,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     A standing trunk column whose base lies over air or water in the chunk (a pond) reaches down by up to
+        ///     A standing trunk column whose base lies over air or water in the chunk reaches down by up to
         ///     <see cref="TrunkReachDown" /> trunk voxels there.
         /// </summary>
         private static void ReachDown(ushort* vox, int x, int z, int y, ushort trunk, in WorldGenConfig cfg, bool underWater = false){
