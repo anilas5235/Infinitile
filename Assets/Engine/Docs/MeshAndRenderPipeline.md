@@ -2156,7 +2156,8 @@ camera, and only then read the terrain's depth and threw the cloud away. Now the
   walk ended and with a fog too thin to see, which walks the whole way.
 - **Cost.** GPU time of the pass per 1920 × 1080 view, old and new shader in one focused Editor session, order old, new,
   new, old, medians of 600 frames: open sky 0.392 / 0.390 / 0.394 / 0.399 ms (no change), looking up under a roof 0.353 /
-  0.140 / 0.144 / 0.376, a mountain valley 0.146 / 0.129 / 0.121 / 0.139. No player build measured.
+  0.140 / 0.144 / 0.376, a mountain valley 0.146 / 0.129 / 0.121 / 0.139. Not explained: in the open sky the whole GPU
+  frame read about 0.025 ms more per view with the new shader. No player build measured.
 
 # Version 1.32 (Measuring Tools: Places for the Render Probe, Reach Count, One Build's GPU Time)
 
