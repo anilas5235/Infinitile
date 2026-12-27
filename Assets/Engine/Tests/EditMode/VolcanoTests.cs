@@ -1234,7 +1234,7 @@ namespace Engine.Tests.EditMode{
                     found++;
                 }
 
-                Assert.Greater(found, 0, $"{Engine.Scripts.World.VoxelWorld.VolcanoActivityTargets[activity]} on the five seeds");
+                Assert.Greater(found, 0, $"{Engine.Scripts.World.WorldLocator.VolcanoActivityTargets[activity]} on the five seeds");
             }
         }
 

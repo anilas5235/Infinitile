@@ -854,7 +854,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>`locate shield_island` and its kin find an island of that age (members too) on the five seeds.</summary>
         [Test]
         public void Locate_FindsEachAge(){
-            for (int age = 0; age < Engine.Scripts.World.VoxelWorld.IslandAgeTargets.Length; age++){
+            for (int age = 0; age < Engine.Scripts.World.WorldLocator.IslandAgeTargets.Length; age++){
                 int found = 0;
                 foreach (uint seed in BiomeWorldReport.Seeds){
                     if (!FeatureList.FindNearest(_graph, _configs[seed], _hotspot, int2.zero, 20000, out Feature f, age, false, -1, true)) continue;
@@ -862,8 +862,8 @@ namespace Engine.Tests.EditMode{
                     found++;
                 }
 
-                TestContext.WriteLine($"{Engine.Scripts.World.VoxelWorld.IslandAgeTargets[age]}: {found} of 5 seeds within 20 km");
-                Assert.Greater(found, 0, $"{Engine.Scripts.World.VoxelWorld.IslandAgeTargets[age]} on the five seeds");
+                TestContext.WriteLine($"{Engine.Scripts.World.WorldLocator.IslandAgeTargets[age]}: {found} of 5 seeds within 20 km");
+                Assert.Greater(found, 0, $"{Engine.Scripts.World.WorldLocator.IslandAgeTargets[age]} on the five seeds");
             }
         }
 
