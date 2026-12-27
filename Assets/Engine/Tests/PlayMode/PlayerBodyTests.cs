@@ -145,7 +145,8 @@ namespace Engine.Tests.PlayMode{
             _body.Walk(new Vector2(6f, 0f), false, 0.1f);
             Assert.AreEqual(0.5f, Feet.y, 1e-3f, "on the slab at once");
             yield return null;
-            Assert.Less(_camera.transform.position.y - _body.Feet.y, Eye - 1e-3f, "the eye is still below its place");
+            if (Time.deltaTime < 0.1f) // after a long frame it is there already
+                Assert.Less(_camera.transform.position.y - _body.Feet.y, Eye - 1e-3f, "the eye is still below its place");
             yield return new WaitForSeconds(0.5f);
             Assert.AreEqual(Eye, _camera.transform.position.y - _body.Feet.y, 1e-3f, "and then at it");
 

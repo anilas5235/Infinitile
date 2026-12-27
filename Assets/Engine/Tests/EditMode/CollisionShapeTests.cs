@@ -253,6 +253,9 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{hollow.Count} blocks of hollow, {places.Count} places to stand, {outside} of them outside the hollow, {cracks} in cracks of the rock, {stuck} held by crystals:{first}");
             Assert.Greater(places.Count, 20);
+            // Otherwise a mover that gets nobody away would pass, or one that sets everybody somewhere else
+            Assert.Less(cracks, places.Count / 10, "places in cracks of the rock");
+            Assert.Less(outside, places.Count / 3, "places outside the hollow");
             Assert.AreEqual(0, stuck, $"places the crystals hold one in:{first}");
         }
 

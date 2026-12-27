@@ -78,11 +78,12 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and
-        ///     it is built (for a capsule: its collider is ready) again, e.g. while the world is built anew at another draw distance, after
+        ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and built again
+        ///     (for a capsule: its collider is ready), e.g. while the world is built anew at another draw distance, after
         ///     <see cref="VoxelWorld.Regenerate" /> or after a teleport. Then the player goes on from where it was; only
-        ///     a body that reaches into the ground is set down just above it, and a spectator is never moved. A movement
-        ///     mode switched to while held applies on release (<see cref="PlayerControllerManager.RequestedMode" />).
+        ///     a body that is in something is set free (a capsule just above the ground, a box onto it or into the free room
+        ///     beside it), and a spectator is never moved. A movement mode switched to while held applies on release
+        ///     (<see cref="PlayerControllerManager.RequestedMode" />).
         /// </summary>
         public void HoldUntilGrounded(){
             DisablePlayer();

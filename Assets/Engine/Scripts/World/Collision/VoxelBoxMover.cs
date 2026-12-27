@@ -91,11 +91,11 @@ namespace Engine.Scripts.World.Collision{
             float3 part = way / parts;
             for (int i = 0; i < parts; i++){
                 float3 next = p;
-                bool blocked = Slide(ref world, shapes, origin, ref next, part, body, eps);
-                if (blocked && grounded && body.StepHeight > 0f &&
+                bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps);
+                if (math.any(blocked) && grounded && body.StepHeight > 0f &&
                     TryStepUp(ref world, shapes, origin, p, ref next, part, body, eps, ref blocked))
                     result.Stepped += next.y - p.y;
-                result.HitWall |= blocked;
+                result.HitWall |= math.any(blocked);
                 p = next;
 
                 if (part.y > 0f){
@@ -202,16 +202,16 @@ namespace Engine.Scripts.World.Collision{
             return math.max(Tolerance, math.cmax(math.abs(feet)) * (1f / (1 << 21)));
         }
 
-        /// <summary>Moves sideways, the longer axis first; true when something was in the way.</summary>
-        private static bool Slide<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, float3 way,
+        /// <summary>Moves sideways, the longer axis first; true for an axis on which something was in the way.</summary>
+        private static bool3 Slide<T>(ref T world, in CollisionShapes shapes, int3 origin, ref float3 p, float3 way,
             in BodyBox body, float eps) where T : struct, IVoxelSource{
             int first = math.abs(way.x) >= math.abs(way.z) ? 0 : 2;
-            bool blocked = false;
+            bool3 blocked = false;
             for (int k = 0; k < 2; k++){
                 int axis = k == 0 ? first : 2 - first;
                 if (way[axis] == 0f) continue;
                 float free = Clip(ref world, shapes, origin, p, body, axis, way[axis], eps);
-                blocked |= free != way[axis];
+                blocked[axis] = free != way[axis];
                 p[axis] += free;
             }
 
@@ -224,19 +224,18 @@ namespace Engine.Scripts.World.Collision{
         ///     afterwards: at a high frame rate a single way is shorter than the tolerance, and no step would ever hold it.
         /// </summary>
         private static bool TryStepUp<T>(ref T world, in CollisionShapes shapes, int3 origin, float3 p, ref float3 next,
-            float3 way, in BodyBox body, float eps, ref bool blocked) where T : struct, IVoxelSource{
+            float3 way, in BodyBox body, float eps, ref bool3 blocked) where T : struct, IVoxelSource{
             float up = Clip(ref world, shapes, origin, p, body, 1, body.StepHeight, eps);
             if (up <= eps) return false;
             float3 q = p, over = way;
             for (int axis = 0; axis <= 2; axis += 2){
-                float gone = next[axis] - p[axis];
                 // A way along the wall whose rounding points into it does not climb it
-                if (gone == way[axis] || math.abs(way[axis]) < 0.01f * math.cmax(math.abs(way.xz))) continue;
-                over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(gone) + 2f * eps);
+                if (!blocked[axis] || math.abs(way[axis]) < 0.01f * math.cmax(math.abs(way.xz))) continue;
+                over[axis] = math.sign(way[axis]) * math.max(math.abs(way[axis]), math.abs(next[axis] - p[axis]) + 2f * eps);
             }
 
             q.y += up;
-            bool stillBlocked = Slide(ref world, shapes, origin, ref q, over, body, eps);
+            bool3 stillBlocked = Slide(ref world, shapes, origin, ref q, over, body, eps);
             if (math.dot(way.xz, q.xz - p.xz) <= math.dot(way.xz, next.xz - p.xz) + 1e-9f) return false;
             q.y += Clip(ref world, shapes, origin, q, body, 1, -up, eps);
             if (q.y <= p.y + eps) return false; // nothing to stand on up there

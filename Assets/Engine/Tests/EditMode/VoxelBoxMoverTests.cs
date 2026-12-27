@@ -117,6 +117,16 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Step_AddsNothingAlongTheEdge([Values(0.0125f, 0.0215f, 0.0417f, 0.1f)] float way){
+            _world.Fill(new int3(0, Floor, -2), new int3(3, Floor, 3), Slab);
+            float3 feet = At(-0.3f, 0f, 0.137f);
+            BodyMoveResult move = _world.Move(feet, new float3(way, -0.001f, way));
+            Assert.AreEqual(0.5f, move.Stepped, Near, "a step up");
+            Assert.AreEqual(way, move.Feet.z - feet.z, Near, "along the edge exactly the way");
+            Assert.LessOrEqual(move.Feet.x - feet.x, math.max(way, 2f * VoxelBoxMover.Tolerance) + Near, "over the edge at least two tolerances");
+        }
+
+        [Test]
         public void Step_NeedsRoomAbove(){
             _world[0, Floor, 0] = Slab;
             _world[-1, Floor + 2, 0] = Stone; // the low ceiling is over the place in front
