@@ -179,7 +179,7 @@ checks = [f"Pass {n}: other programs used {text(f'pass{n}/others')}." for n in r
 if dry == "no":
     looks = sum(int(line.split()[1]) for n in range(1, int(passes) + 1) for line in text(f"pass{n}/focused").splitlines())
     checks.insert(0, f"The measured window had the focus at every one of {looks} looks, one every 5 s.")
-json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "passes": int(passes), "only": only, "player": player == "yes",
+json.dump({"date": text("date"), "commit": text("commit"), "branch": branch, "workers": int(text("workers")), "passes": int(passes), "only": only, "dry": dry == "yes", "player": player == "yes",
            "pinned": bool(pinned), "checks": checks}, open(os.path.join(out, "run.json"), "w", encoding="utf-8"), indent=1)
 P
 if [ $DRY = yes ] || [ -n "$ONLY" ]; then

@@ -35,7 +35,7 @@ def write_player(folder, visible, scale, noise, p):
         stops.append({"row": row, "problem": "", "load_seconds": 3.5, "load_max": 12.0, "load_cut": 3, "store_pages": 60000, "buffers": 9, "points": 9000000, "flight_share": 0.8, "parts": parts, "shot": row + ".png"})
     os.makedirs(os.path.join(folder, "tour"))
     with open(os.path.join(folder, "tour", "tour.json"), "w", encoding="utf-8") as f:
-        json.dump({"finished": True, "problem": "", "build": "one", "window": "1920 x 1080, FullScreenWindow", "draw": 12, "workers": 13, "stops": stops}, f)
+        json.dump({"finished": True, "shortened": False, "problem": "", "build": "one", "window": "1920 x 1080, FullScreenWindow", "draw": 12, "workers": 13, "stops": stops}, f)
 
 
 def write_run(folder, passes=2, scale=None, shift=None, rows=ROWS, noise=0.01, pinned=False):
@@ -185,6 +185,7 @@ class PerfReport(unittest.TestCase):
 
         tour("stop", lambda d: d["stops"].pop(), "no stop, or an unknown one: Land.river")
         tour("half", lambda d: d.update(finished=False, problem="stopped"), "did not finish: stopped")
+        tour("short", lambda d: d.update(shortened=True), "cut short")
         tour("focus", lambda d: d["stops"][3]["parts"][2].update(unfocused=7), "Biome.Jungle/flight has 7 frames without the focus")
         tour("part", lambda d: d["stops"][3]["parts"].pop(), "Biome.Jungle was not toured whole")
         tour("built", lambda d: d["stops"][0].update(problem="not built"), "Class.Ocean: not built")

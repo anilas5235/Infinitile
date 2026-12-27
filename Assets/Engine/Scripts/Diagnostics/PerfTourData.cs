@@ -76,6 +76,10 @@ namespace Engine.Scripts.Diagnostics{
         public string date, build, window, problem = "";
         public int draw, workers, seed;
         public bool finished;
+
+        /// <summary>The parts were cut short to try the tour: its numbers do not count.</summary>
+        public bool shortened;
+
         public PerfTourStop[] stops = Array.Empty<PerfTourStop>();
     }
 }

@@ -46,13 +46,18 @@ namespace Engine.Editor.Performance{
             }
         }
 
+        /// <summary>Which voxels are parts of a tree, by their id.</summary>
+        private static bool[] Trees(PerfWorld world) =>
+            world.VoxelNames.Select(n => n != null && (n.StartsWith("Leaves", StringComparison.Ordinal) || n.StartsWith("Log", StringComparison.Ordinal))).ToArray();
+
         private static int Index(int x, int y, int z) => (x * ChunkDepth + z) * ChunkHeight + y;
 
-        /// <summary>Whether an eye may be in the block: air or a liquid, no leaf and no plant right before it.</summary>
-        private static bool Free(in Voxel.VoxelDef def) => def.IsAir || def.Liquid;
+        /// <summary>Whether an eye may be in the block: air or water; no lava, no leaf and no plant right before it.</summary>
+        private static bool Free(in Voxel.VoxelDef def) => def.IsAir || def.Liquid && def.LightEmission == 0;
 
         /// <summary>The block nearest to the middle of the chunk that has only sky over it; one that is not a part of a tree when there is any.</summary>
         private static int3? Ground(PerfWorld world, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs){
+            bool[] tree = Trees(world);
             int3? best = null;
             float bestScore = float.MaxValue;
             for (int x = 0; x < ChunkWidth; x++)
@@ -60,9 +65,7 @@ namespace Engine.Editor.Performance{
                 int y = ChunkHeight - 4;
                 while (y > 0 && !defs[voxels[Index(x, y, z)]].Collision && !defs[voxels[Index(x, y, z)]].Liquid) y--;
                 if (y == 0 || !Free(defs[voxels[Index(x, y + 2, z)]])) continue;
-                string name = world.VoxelNames[voxels[Index(x, y, z)]];
-                bool tree = name.StartsWith("Leaves", StringComparison.Ordinal) || name.StartsWith("Log", StringComparison.Ordinal);
-                float score = math.distance(new float2(x, z), ChunkWidth / 2f) + (tree ? 1000f : 0f);
+                float score = math.distance(new float2(x, z), ChunkWidth / 2f) + (tree[voxels[Index(x, y, z)]] ? 1000f : 0f);
                 if (score >= bestScore) continue;
                 bestScore = score;
                 best = new int3(x, y, z);
@@ -76,15 +79,15 @@ namespace Engine.Editor.Performance{
         ///     the content is no voxel, the one nearest to the found place, or the highest one when that lies elsewhere.
         /// </summary>
         private static int3? Hollow(PerfWorld world, PerfRow row, ushort[] voxels, NativeArray<Voxel.VoxelDef> defs, int3? place){
-            bool[] shown = Shown(world, row);
+            bool[] shown = Shown(world, row), tree = Trees(world);
             bool look = voxels.Any(id => shown[id]);
             if (place is{ } found && (math.any(found.xz < 0) || math.any(found.xz >= ChunkWidth))) place = null;
             int3? best = null;
             float bestScore = float.MinValue;
             for (int x = 1; x < ChunkWidth - 1; x++)
             for (int z = 1; z < ChunkDepth - 1; z++){
-                int roof = ChunkHeight - 1; // the highest block that covers: nothing over it is under the ground
-                while (roof > 0 && !defs[voxels[Index(x, roof, z)]].Collision) roof--;
+                int roof = ChunkHeight - 1; // the highest block that covers, trees left out: nothing over it is under the ground
+                while (roof > 0 && (!defs[voxels[Index(x, roof, z)]].Collision || tree[voxels[Index(x, roof, z)]])) roof--;
                 for (int y = 2, free = 0; y < ChunkHeight - 1; y++){
                     if (Free(defs[voxels[Index(x, y, z)]])){
                         free++;
@@ -97,7 +100,7 @@ namespace Engine.Editor.Performance{
 
                 // Water open to the sky: a sea floor.
                 int bed = roof;
-                if (bed > 0 && Enumerable.Range(1, Room).All(i => bed + i < ChunkHeight && defs[voxels[Index(x, bed + i, z)]].Liquid)) Rate(bed, Room);
+                if (bed > 0 && Enumerable.Range(1, Room).All(i => bed + i < ChunkHeight && defs[voxels[Index(x, bed + i, z)]].Liquid && Free(defs[voxels[Index(x, bed + i, z)]]))) Rate(bed, Room);
                 continue;
 
                 void Rate(int floor, int height){

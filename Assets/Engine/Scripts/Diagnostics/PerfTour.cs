@@ -44,7 +44,7 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>The way of a flight in blocks.</summary>
         public const float FlightLength = FlightSeconds * FlightSpeed;
 
-        private const float LoadTimeoutSeconds = 180f, StartTimeoutSeconds = 360f, SlackSeconds = 10f;
+        private const float LoadTimeoutSeconds = 180f, StartTimeoutSeconds = 360f, SlackSeconds = 30f;
 
         /// <summary>Directions a turn is split into to find the slowest.</summary>
         private const int Sectors = 36;
@@ -117,6 +117,7 @@ namespace Engine.Scripts.Diagnostics{
             _result.date = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
             _result.build = File.Exists(info) ? File.ReadAllText(info).Trim().Replace("\r", "").Replace("\n", "; ") : "";
             _result.draw = _draw;
+            _result.shortened = _scale < 1f;
             _result.seed = list.seed;
             yield return FreshWorld();
             if (_finished) yield break;

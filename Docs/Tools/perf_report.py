@@ -158,7 +158,7 @@ def collect(folder):
     return {"format": FORMAT, "date": run["date"], "commit": run["commit"], "branch": run.get("branch", ""), "unity": unity, "seed": samples[0]["seed"],
             "pinned": bool(run.get("pinned")), "workers": run.get("workers"), "passes": len(passes), "machine": machine,
             "checks": run.get("checks", []), "explained": {}, "rows": rows, "everyday": everyday,
-            **(player_of(folder, passes, samples[0], with_goal=not run.get("only")) if run.get("player") else {})}
+            **(player_of(folder, passes, samples[0], with_goal=not run.get("only"), dry=run.get("dry", False)) if run.get("player") else {})}
 
 
 def goal_of(path):
@@ -180,11 +180,13 @@ def goal_of(path):
     return phases
 
 
-def tour_of(path, visible):
+def tour_of(path, visible, dry):
     """The stops of a tour: row -> stop. Every place the player can see has to be there, measured with the focus."""
     tour = read(path)
     if not tour["finished"]:
         raise Refused(f"{path}: the tour did not finish: {tour['problem']}")
+    if tour["shortened"] and not dry:
+        raise Refused(f"{path}: the tour was cut short to try it, its numbers do not count")
     stops = {s["row"]: s for s in tour["stops"]}
     if set(stops) != set(visible):
         raise Refused(f"{path}: no stop, or an unknown one: {', '.join(sorted(set(stops) ^ set(visible)))}")
@@ -197,14 +199,14 @@ def tour_of(path, visible):
     return tour, stops
 
 
-def player_of(folder, passes, samples, with_goal):
+def player_of(folder, passes, samples, with_goal, dry):
     """The player's half: the goal run and, per row, the frame times of its place; every number once per pass."""
     for name in passes:
         if not os.path.exists(os.path.join(folder, name, "player-done")):
             raise Refused(f"{name} has no finished player's half")
     goals = [goal_of(os.path.join(folder, name, "goal.txt")) for name in passes] if with_goal else [{}]
     visible = {s["row"]: s for s in samples["samples"] if s["visible"]}
-    tours = [tour_of(os.path.join(folder, name, "tour", "tour.json"), visible) for name in passes]
+    tours = [tour_of(os.path.join(folder, name, "tour", "tour.json"), visible, dry) for name in passes]
     if len({t["build"] for t, _ in tours}) > 1 or len({t["window"] for t, _ in tours}) > 1:
         raise Refused("the passes toured with other builds or window sizes")
     if any(set(g) != set(goals[0]) for g in goals):
