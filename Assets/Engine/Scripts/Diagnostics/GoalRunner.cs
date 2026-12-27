@@ -9,6 +9,7 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
+using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -23,6 +24,8 @@ namespace Engine.Scripts.Diagnostics{
     ///         next to the executable), <c>-goalrun-draw 6,12</c> (the draw distances, in this order),
     ///         <c>-goalrun-at x,z</c> (stand and start the flights over this column instead of the spawn, for a view of a
     ///         landmark; numbers of different places do not compare with each other),
+    ///         <c>-goalrun-free-workers &lt;n&gt;</c> (processor threads kept free of jobs instead of the settings' number,
+    ///         see <see cref="SchedulerSettings.freeWorkerThreads" />; 0: jobs use every worker),
     ///         <c>-goalrun-label &lt;text&gt;</c> (a name for the run in the file and the file name),
     ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30),
     ///         <c>-goalrun-trace</c> (one CSV per draw distance next to the result, with a row per frame: what the main
@@ -48,6 +51,7 @@ namespace Engine.Scripts.Diagnostics{
         private const string OutFlag = "-goalrun-out";
         private const string DrawFlag = "-goalrun-draw";
         private const string AtFlag = "-goalrun-at";
+        private const string FreeWorkersFlag = "-goalrun-free-workers";
         private const string LabelFlag = "-goalrun-label";
         private const string TimeoutFlag = "-goalrun-timeout";
         private const string TraceFlag = "-goalrun-trace";
@@ -126,6 +130,9 @@ namespace Engine.Scripts.Diagnostics{
 
             /// <summary>The column to stand over; null: the spawn's.</summary>
             internal int2? At;
+
+            /// <summary>Processor threads to keep free of jobs; null: the settings' number.</summary>
+            internal int? FreeWorkers;
             internal readonly List<string> Problems = new();
 
             internal static Options Parse(string[] args){
@@ -150,6 +157,12 @@ namespace Engine.Scripts.Diagnostics{
                     if (parts.Length == 2 && int.TryParse(parts[0].Trim(), NumberStyles.Integer, Inv, out int x) &&
                         int.TryParse(parts[1].Trim(), NumberStyles.Integer, Inv, out int z)) options.At = new int2(x, z);
                     else options.Problems.Add($"ignored {AtFlag} '{at}'");
+                }
+
+                string free = Value(args, FreeWorkersFlag);
+                if (free != null){
+                    if (int.TryParse(free, NumberStyles.Integer, Inv, out int threads) && threads >= 0) options.FreeWorkers = threads;
+                    else options.Problems.Add($"ignored {FreeWorkersFlag} '{free}'");
                 }
 
                 string timeout = Value(args, TimeoutFlag);
@@ -261,6 +274,7 @@ namespace Engine.Scripts.Diagnostics{
             while (!stages.Idle && Time.realtimeSinceStartup < deadline) yield return null;
 
             _settings.Chunk.DrawDistance = draw;
+            if (_options.FreeWorkers is{ } free) _settings.Scheduler.freeWorkerThreads = free;
             AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
             while (!load.isDone) yield return null;
 
@@ -284,9 +298,9 @@ namespace Engine.Scripts.Diagnostics{
             VoxelWorld world = VoxelWorld.Instance;
             int draw = world.Settings.Chunk.DrawDistance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}",
+            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}, {3} worker threads",
                 world.Scheduler.MeshHandler.MeshBatchSize, renderer ? renderer.BuildSlots : -1,
-                world.Settings.Chunk.LoadDistance);
+                world.Settings.Chunk.LoadDistance, JobsUtility.JobWorkerCount);
             run.Window = WindowText();
             Transform focus = world.FocusTransform;
             Transform stand = GoalRunRig.FlightBody(focus);
