@@ -922,8 +922,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The deep slate layer (§10.6, DEC-1169): in every column all of the rock is deep slate up to the border's height and
-        ///     none above it, whether the fill or the strata's basement rule placed it, so no block lies loose in the other rock.
+        ///     The deep slate layer (§10.6, DEC-1169): in every column all of the stone is deep slate up to the border's height and
+        ///     none above it, whether the fill or the strata's basement rule placed it, so no block lies loose within a column.
         /// </summary>
         [Test]
         public unsafe void DeepSlate_EndsAtTheBorder(){
@@ -977,8 +977,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The border's shape over 16 × 16 chunks on both sides of the origin: it stays between DeepSlateFull and
-        ///     DeepSlateTop, uses every height between them, and moves by one block at most from a column to the next, across the
-        ///     chunks' edges too.
+        ///     DeepSlateTop, uses every height between them, and moves by one block at most from a column to the next. A step of two
+        ///     is possible elsewhere, about once in ten million neighbours; that the chunks agree at their edges to the block is
+        ///     shown by the reference in <see cref="OreReferenceTests" />.
         /// </summary>
         [Test]
         public unsafe void DeepSlateBorder_IsACalmWave(){
