@@ -55,7 +55,12 @@ With `-batchmode` Unity opens a hidden console window, and that window becomes t
 loses the keyboard in the middle of a game. `quiet_unity.py` starts Unity on a desktop of its own beside the one on the screen,
 and no window there can get the focus. Import workers and compilers it starts are on it too. `select_tests.py --run` does the same by itself.
 
-- All arguments but `--minutes` go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
+- **A whole Editor that nobody has to look at**, instead of `unity open`: `python Docs/Tools/quiet_unity.py --editor -logFile
+  "$(pwd -W)/Logs/editor.log"`, started with `run_in_background` (the Editor ends with the script). It has its window on the
+  other desktop. `unity cmd`, Play mode, `capture game_view` and `unity close` work, and `Application.isFocused` is true there.
+  `unity open` puts the window on the owner's screen: only for a look for the owner or a timing.
+- Unity has no command line option for the focus (manual of 6000.3).
+- `--minutes` and `--editor` come first, all other arguments go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
   and gives back Unity's exit code, 124 after `--minutes`. The shell's `timeout` around it works as well: Unity ends with the script.
 - From another script: `quiet_unity.QuietProcess(args)`, used like `subprocess.Popen`.
 - An Editor slot and the memory rule count as for any other start (`editor-queue-timing`).

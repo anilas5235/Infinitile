@@ -2,8 +2,10 @@
 
     python Docs/Tools/quiet_unity.py -runTests -testPlatform EditMode -testFilter Foo -testResults C:/x/foo.xml -logFile C:/x/foo.log
     python Docs/Tools/quiet_unity.py --minutes 5 -executeMethod My.Method -quit -logFile C:/x/method.log
+    python Docs/Tools/quiet_unity.py --editor -logFile C:/x/editor.log
 
-All arguments but --minutes go to Unity; -batchmode and the -projectPath of this worktree are added when they are missing.
+--minutes and --editor come first, all other arguments go to Unity. -batchmode and the -projectPath of this worktree are
+added when they are missing. --editor starts a whole Editor with its window, which nobody can see: for `unity cmd`.
 It waits for Unity and gives back its exit code. When this script is stopped, its Unity is stopped too.
 
 Why: with -batchmode Unity opens a console window of its own. That window is hidden and still becomes the foreground
@@ -30,14 +32,14 @@ def unity_exe(root=ROOT):
         return UNITY.format(re.search(r"m_EditorVersion: (\S+)", file.read()).group(1))
 
 
-def command(args, root=ROOT):
+def command(args, root=ROOT, editor=False):
     """Unity's command line for these arguments, with the Unity version of the project they name."""
     given = [a.lower() for a in args]
     if "-projectpath" in given:
         root = args[given.index("-projectpath") + 1]
     else:
         args = ["-projectPath", root, *args]
-    return [unity_exe(root), *([] if "-batchmode" in given else ["-batchmode"]), *args]
+    return [unity_exe(root), *([] if editor or "-batchmode" in given else ["-batchmode"]), *args]
 
 
 class StartupInfo(ctypes.Structure):
@@ -87,7 +89,7 @@ def checked(result):
 class QuietProcess:
     """A process on the quiet desktop, with what select_tests.py uses of subprocess.Popen."""
 
-    def __init__(self, args, show_output=False):
+    def __init__(self, args, show_output=False, editor=False):
         import msvcrt
         self._kernel, self._user = windows()
         self._handle = self._job = self._desktop = None
@@ -108,7 +110,7 @@ class QuietProcess:
             # Unity ends with this script. What it starts itself is not in the job: the compile server serves other Unitys too.
             limits = JobLimits(flags=0x2000 | 0x1000)  # KILL_ON_JOB_CLOSE, SILENT_BREAKAWAY_OK
             checked(self._kernel.SetInformationJobObject(self._job, 9, ctypes.byref(limits), ctypes.sizeof(limits)))
-            info, made = StartupInfo(desktop="winsta0\\" + DESKTOP, flags=0x1 | 0x100, show=0), ProcessInformation()  # USESHOWWINDOW with SW_HIDE, USESTDHANDLES
+            info, made = StartupInfo(desktop="winsta0\\" + DESKTOP, flags=0x1 | 0x100, show=int(editor)), ProcessInformation()  # USESHOWWINDOW with SW_HIDE or SW_SHOWNORMAL, USESTDHANDLES
             info.cb = ctypes.sizeof(info)
             info.stdin, info.stdout, info.stderr = (msvcrt.get_osfhandle(copy) for copy in copies)
             line = ctypes.create_unicode_buffer(subprocess.list2cmdline(args))
@@ -157,13 +159,16 @@ class QuietProcess:
 
 
 def main(args):
-    minutes = None
-    if args[:1] == ["--minutes"]:
-        minutes, args = float(args[1]), args[2:]
+    minutes, editor = None, False
+    while args[:1] in (["--minutes"], ["--editor"]):
+        if args[0] == "--editor":
+            editor, args = True, args[1:]
+        else:
+            minutes, args = float(args[1]), args[2:]
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 0 if args else 2
-    process = QuietProcess(command(args), show_output=True)
+    process = QuietProcess(command(args, editor=editor), show_output=True, editor=editor)
     end = None if minutes is None else time.monotonic() + minutes * 60
     try:
         while process.wait(0.5) is None:  # in short steps, so that Ctrl+C gets through

@@ -443,6 +443,7 @@ class QuietStart(unittest.TestCase):
         self.assertEqual([quiet_unity.unity_exe(), "-batchmode", "-projectPath", quiet_unity.ROOT, "-quit"], quiet_unity.command(["-quit"]))
         given = ["-BatchMode", "-projectPath", quiet_unity.ROOT, "-quit"]
         self.assertEqual([quiet_unity.unity_exe(), *given], quiet_unity.command(given, "another project"))
+        self.assertNotIn("-batchmode", quiet_unity.command(["-quit"], editor=True))
 
     def test_a_process_runs_on_the_other_desktop_and_gives_its_exit_code(self):
         self.assertEqual(7, quiet_unity.QuietProcess([self.PYTHON, "-c", self.DESKTOP, quiet_unity.DESKTOP]).wait(30))
