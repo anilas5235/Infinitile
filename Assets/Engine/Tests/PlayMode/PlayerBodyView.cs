@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Engine.Scripts.World.Collision;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -22,11 +23,15 @@ namespace Engine.Tests.PlayMode{
 
         public bool Grounded => (bool)Get("Grounded");
         public bool Sneaking => (bool)Get("Sneaking");
+        public bool Swims => (bool)Get("Swims");
+        public bool Lies => Get("Stance").ToString() == "Lying";
         public Vector3 Feet => (Vector3)Get("Feet");
+        public BodyBox Box => (BodyBox)Get("Box");
 
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
         public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
         public void Walk(Vector2 speed, bool jump, float time, bool holdEdges = false) => Call("Walk", speed, jump, 1.25f, -25f, time, holdEdges);
+        public void WalkOrSwim(Vector2 speed, bool jump, float time, BodySwim swim) => Call("WalkOrSwim", speed, jump, 1.25f, -25f, time, false, swim);
         public bool Sneak(bool sneak) => (bool)Call("Sneak", sneak);
 
         private object Get(string property){
