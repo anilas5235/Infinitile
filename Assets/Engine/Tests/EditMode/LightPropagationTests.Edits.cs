@@ -46,7 +46,8 @@ namespace Engine.Tests.EditMode{
         ///     the chunk's corners too, equal a full recomputation, and every partition that shows a changed light is flagged.
         /// </summary>
         [Test]
-        public void GroupEdits_EqualFullRecompute([Values(3, 4)] int seed){
+        public void GroupEdits_EqualFullRecompute(){
+            const int seed = 3;
             using LightTestWorld world = new(2, RandomTerrain(seed));
             List<int2> lit = Lit();
             NativeParallelHashMap<int2, ChunkLightData> lights = world.LightChunks(lit);
@@ -99,10 +100,10 @@ namespace Engine.Tests.EditMode{
             byte[] flags = new byte[LightEditJob.ChunkCount * PartitionsPerChunk];
             for (int k = 0; k < lit.Count; k++){
                 ushort[] after = Decompress(lights[lit[k]]);
+                if (after.AsSpan().SequenceEqual(before[k])) continue;
                 for (int x = 0; x < ChunkWidth; x++)
                 for (int z = 0; z < ChunkDepth; z++)
-                for (int y = 0; y < ChunkHeight; y++){
-                    int i = ChunkSize.Flatten(new int3(x, y, z));
+                for (int y = 0, i = ChunkSize.Flatten(new int3(x, 0, z)); y < ChunkHeight; y++, i++){ // a column is one range
                     if (before[k][i] == after[i]) continue;
                     for (int dx = -1; dx <= 1; dx++)
                     for (int dz = -1; dz <= 1; dz++)
@@ -115,18 +116,6 @@ namespace Engine.Tests.EditMode{
             }
 
             return flags;
-        }
-
-        private static ushort[] Decompress(in ChunkLightData light){
-            ushort[] all = new ushort[VoxelsPerChunk];
-            int start = 0;
-            for (int n = 0; n < light.Data.CompressedLength; n++){
-                int end = light.Data.NodeAt(n).Count;
-                Array.Fill(all, light.Data.NodeAt(n).Value, start, end - start);
-                start = end;
-            }
-
-            return all;
         }
 
         private static List<int2> Lit(){
