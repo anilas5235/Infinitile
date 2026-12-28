@@ -160,8 +160,11 @@ namespace Engine.Scripts.Jobs.Core{
         /// </summary>
         internal bool FocusInOneItem;
 
-        /// <summary>True while parts of the last requested focus update have not run yet.</summary>
-        internal bool FocusPending => _focusPart < FocusParts;
+        /// <summary>
+        ///     True while parts of the last requested focus update have not run yet, or chunks of the place the focus
+        ///     jumped away from are left.
+        /// </summary>
+        internal bool FocusPending => _focusPart < FocusParts || _chunkPool.LeftBehind;
 
         /// <summary>The parts of the last requested focus update that have not run yet.</summary>
         internal int FocusPartsLeft => FocusParts - _focusPart;
@@ -190,25 +193,33 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     Runs the pending parts of the focus update while the budget allows. Returns false when the budget ran
-        ///     out before the last part.
+        ///     Runs the pending parts of the focus update while the budget allows, then after a jump the evictions of
+        ///     the old place, one item each (<see cref="ChunkPool.EvictLeftBehind" />). Under a frame budget an eviction
+        ///     never waits for a job that still reads the chunk: the frame ends there, as in the collect of the data
+        ///     stage. Returns false when the budget ran out, or such a job runs, before the last one.
         /// </summary>
         private bool RunFocusParts(){
             bool finished = true;
             using (VoxelProfilerMarkers.FocusUpdate.Auto()){
-                while (_focusPart < FocusParts){
-                    if (!Budget.Next()){
+                while (FocusPending){
+                    if (ReaderOfNextLeftBehindRuns() || !Budget.Next()){
                         finished = false;
                         break;
                     }
 
-                    FocusPart(_focusPart++, _pendingFocus);
+                    if (_focusPart < FocusParts) FocusPart(_focusPart++, _pendingFocus);
+                    else _chunkPool.EvictLeftBehind();
                 }
             }
 
             Budget.EndItem();
             if (Budget.TimeItems) LongestFocusItemMs = Budget.LongestItemMs;
             return finished;
+        }
+
+        private bool ReaderOfNextLeftBehindRuns(){
+            return Budget.Limited && _focusPart == FocusParts && _chunkScheduler.EvictionReadersRunning != null &&
+                   _chunkScheduler.EvictionReadersRunning(_chunkPool.NextLeftBehind);
         }
 
         private void FocusPart(int part, PriorityUtil.Focus focus){
@@ -244,6 +255,7 @@ namespace Engine.Scripts.Jobs.Core{
             _focusPart = FocusParts;
             using StageMarker.Scope _ = VoxelProfilerMarkers.FocusUpdate.Auto();
             for (int part = 0; part < FocusParts; part++) FocusPart(part, focus);
+            while (_chunkPool.LeftBehind) _chunkPool.EvictLeftBehind();
         }
 
         #endregion

@@ -6,6 +6,7 @@ using Engine.Scripts.Utils.Extensions;
 using Unity.Mathematics;
 using static Engine.Scripts.Jobs.Core.PriorityUtil;
 using static Engine.Scripts.Utils.VoxelConstants;
+using static Unity.Mathematics.math;
 
 namespace Engine.Scripts.World{
     /// <summary>
@@ -20,6 +21,7 @@ namespace Engine.Scripts.World{
         private readonly EvictionQueue _chunkQueue;
         private readonly int _partitionPoolSize;
         private readonly EvictionQueue _partitionQueue;
+        private readonly int _reach;
         internal Action<int2> OnChunkEvicted;
         internal Action<int3> OnPartitionEvicted;
         private bool _emitEvictionEvents = true;
@@ -30,6 +32,7 @@ namespace Engine.Scripts.World{
         ///     Constructs a pool sized from the draw distance.
         /// </summary>
         internal ChunkPool(VoxelEngineSettings settings){
+            _reach = settings.Chunk.LoadDistance;
             _chunkPoolSize = (settings.Chunk.ActiveDrawDistance + 2).SquareSize();
             _activePartitions = new Dictionary<int2, uint>(_chunkPoolSize);
             _partitionPoolSize = settings.Chunk.ActiveDrawDistance.SquareSize() * PartitionsPerChunk;
@@ -57,8 +60,41 @@ namespace Engine.Scripts.World{
         ///     scheduler runs the two halves as separate items of the frame's budget.
         /// </summary>
         internal void FocusUpdateChunks(Focus focus){
+            bool jumped = cmax(abs(focus.Pos.xz - _focus.Pos.xz)) > MaxFlightChunks;
             _focus = focus;
             _chunkQueue.UpdateFocus(focus);
+            LeftBehind = (LeftBehind || jumped) && FarthestIsOutOfReach();
+        }
+
+        /// <summary>
+        ///     Chunks the focus moves at most between two focus checks in a flight, three times the fastest one. A
+        ///     longer way is a jump. With a check every 0.5 s a flight of more than about 260 to 320 blocks per second
+        ///     counts as one too, by where in a chunk it starts.
+        /// </summary>
+        internal const int MaxFlightChunks = 4;
+
+        /// <summary>
+        ///     True after a jump while chunks beyond the load distance are active. The pool holds more than the draw
+        ///     window, so without <see cref="EvictLeftBehind" /> a part of the old place would stay drawn for good. A
+        ///     flight leaves its chunks to the pool: they lie next to the window and are there when the player turns.
+        /// </summary>
+        internal bool LeftBehind{ get; private set; }
+
+        /// <summary>
+        ///     Evicts the farthest chunk while <see cref="LeftBehind" /> (DEC-1220). Chunks inside the load distance stay:
+        ///     the new place would generate them again.
+        /// </summary>
+        internal void EvictLeftBehind(){
+            if (!LeftBehind) return;
+            ReclaimChunk(_chunkQueue.DequeueColumn());
+            LeftBehind = FarthestIsOutOfReach();
+        }
+
+        /// <summary>The chunk <see cref="EvictLeftBehind" /> takes next; only valid while <see cref="LeftBehind" />.</summary>
+        internal int2 NextLeftBehind => _chunkQueue.FirstColumn;
+
+        private bool FarthestIsOutOfReach(){
+            return _chunkQueue.Count > 0 && cmax(abs(_chunkQueue.FirstColumn - _focus.Pos.xz)) > _reach;
         }
 
         /// <summary>The second half of <see cref="FocusUpdate" />: reprioritises the partition queue.</summary>
