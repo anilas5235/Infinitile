@@ -4,12 +4,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Engine.Scripts.Data;
+using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -20,9 +22,12 @@ namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     An edit at a partition's border changes the meshes of both partitions, and both have to show it in the same frame:
     ///     with only one of them new, the face between the two is missing and one looks through the ground. The renderer is
-    ///     kept busy, so that there is one free build slot when the two come up.
+    ///     kept busy, so that there is one free build slot when the two come up. When more partitions hang together than there are
+    ///     build slots, they may follow each other, but only so that no face is missing: the wall behind a broken block first, a
+    ///     placed block before the wall behind it goes.
     /// </summary>
     public class BorderSwapTests{
+        private const int FewSlotsDistance = 4; // a draw distance with three build slots, fewer than a block in a corner changes meshes
         private const float Away = 7f; // the camera's distance from the middle of the edited cell
 
         private VoxelWorld _world;
@@ -30,7 +35,8 @@ namespace Engine.Tests.PlayMode{
         private Camera _camera;
         private DistancePicture _picture;
         private readonly List<string> _wrong = new();
-        private int _frames, _edits;
+        private readonly List<Behaviour> _paused = new();
+        private int _frames, _edits, _distance;
 
         [UnitySetUp]
         public IEnumerator SetUp(){
@@ -41,6 +47,7 @@ namespace Engine.Tests.PlayMode{
             _before.Clear();
             _wrong.Clear();
             _frames = _edits = 0;
+            _distance = _world.DrawDistance;
             _camera = new GameObject("BorderSwapTests.Camera").AddComponent<Camera>();
             _camera.enabled = false; // drawn by hand
             _camera.fieldOfView = 10f;
@@ -57,6 +64,10 @@ namespace Engine.Tests.PlayMode{
             Object.Destroy(_camera.gameObject);
             _camera = null;
             _picture.Dispose();
+            if (_world.DrawDistance != _distance) yield return At(_distance);
+            foreach (Behaviour behaviour in _paused) behaviour.enabled = true;
+            _paused.Clear();
+            VoxelWorld.RequestedDrawDistance = 0;
             yield return Quiet();
         }
 
@@ -64,6 +75,42 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(240000)]
         public IEnumerator BlockAtEachSide_BothMeshesChangeInOneFrame(){
+            yield return EditEachSide();
+            Check(24);
+        }
+
+        /// <summary>
+        ///     The same where there are fewest build slots, and a block at an edge, which needs all of them. One in the corner needs
+        ///     more than there are.
+        /// </summary>
+        [UnityTest]
+        [Timeout(420000)]
+        public IEnumerator FewBuildSlots_NoFaceIsMissing(){
+            foreach (MonoBehaviour behaviour in PlayModeFixtures.GetPrivateField<Transform>(_world, "focus").root.GetComponentsInChildren<MonoBehaviour>()){
+                if (!behaviour.enabled) continue;
+                behaviour.enabled = false; // the player would fall while the world under it is built again
+                _paused.Add(behaviour);
+            }
+
+            yield return At(FewSlotsDistance);
+            Assert.AreEqual(3, VoxelWorldRenderer.Instance.BuildSlots);
+            yield return EditEachSide();
+            _camera.gameObject.SetActive(false); // the cells are inside the rock
+            int3 corner = Corner(), edge = corner + new int3(0, 0, 2);
+            int3[] besideEdge ={ edge + new int3(-1, 0, 0), edge + new int3(0, -1, 0) };
+            int3[] besideCorner ={ corner + new int3(-1, 0, 0), corner + new int3(0, -1, 0), corner + new int3(0, 0, -1) };
+            foreach (bool busy in new[]{ true, false }){
+                yield return Edit(edge, 0, besideEdge, busy, $"break at the edge, busy {busy}");
+                yield return Edit(edge, Id("Stone"), besideEdge, busy, $"place at the edge, busy {busy}");
+                yield return Edit(corner, 0, besideCorner, busy, $"break in the corner, busy {busy}");
+                yield return Edit(corner, Id("Stone"), besideCorner, busy, $"place in the corner, busy {busy}");
+            }
+
+            yield return EditAgainAndAgain(9);
+            Check(32);
+        }
+
+        private IEnumerator EditEachSide(){
             int3 corner = Corner();
             Set(Box(corner - 4, 8, "Stone"));
             yield return Quiet();
@@ -83,8 +130,14 @@ namespace Engine.Tests.PlayMode{
                 Set(filled);
                 yield return Quiet();
             }
+        }
 
-            Check(24);
+        /// <summary>Builds the world again at another draw distance.</summary>
+        private IEnumerator At(int drawDistance){
+            Assert.IsTrue(_world.ChangeDrawDistance(drawDistance));
+            yield return null;
+            yield return AllocationTests.WaitForFocusColumn(_world, 90f, true);
+            yield return Quiet();
         }
 
         /// <summary>The cell in a partition's corner touches three others, so four meshes change.</summary>
@@ -175,14 +228,18 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(240000)]
         public IEnumerator EditsThatFollowEachOther_AreAllShownSoon([Values(1, 3, 9)] int every){
+            yield return EditAgainAndAgain(every);
+            Check(0);
+        }
+
+        private IEnumerator EditAgainAndAgain(int every){
             int3 c = Corner();
             Set(Box(c - 4, 8, "Stone"));
             yield return Quiet();
-            // under, beside and behind the same partition, and at another border of the lower one
-            (int3 cell, int3 beside)[] places ={
-                (c + new int3(2, 0, 2), c + new int3(2, -1, 2)), (c + new int3(0, 2, 2), c + new int3(-1, 2, 2)),
-                (c + new int3(-1, -1 - 2, 2), c + new int3(0, -1 - 2, 2)), (c + new int3(2, 2, 0), c + new int3(2, 2, -1))
-            };
+            // Under, beside and behind the same partition: with it as many as there are build slots, so that they always fit
+            (int3 cell, int3 beside)[] places = new[]{
+                (c + new int3(2, 0, 2), c + new int3(2, -1, 2)), (c + new int3(0, 2, 2), c + new int3(-1, 2, 2)), (c + new int3(2, 2, 0), c + new int3(2, 2, -1))
+            }.Take(VoxelWorldRenderer.Instance.BuildSlots - 1).ToArray();
             const int edits = 40;
             int frameRate = Application.targetFrameRate, vSync = QualitySettings.vSyncCount;
             List<(int3 own, int3 beside, int version, int frame)> open = new();
@@ -216,31 +273,92 @@ namespace Engine.Tests.PlayMode{
             }
 
             waited.Sort();
-            Debug.Log($"border swaps: an edit every {every} frames is shown after {waited[waited.Count / 2]} frames (median), {waited[waited.Count * 9 / 10]} (p90), " +
+            Debug.Log($"border swaps: {VoxelWorldRenderer.Instance.BuildSlots} build slots, an edit every {every} frames is shown after {waited[waited.Count / 2]} frames (median), {waited[waited.Count * 9 / 10]} (p90), " +
                       $"{waited[^1]} (longest); {_wrong.Count} frames with one side only");
             Assert.AreEqual(edits, waited.Count);
-            Assert.IsEmpty(_wrong, string.Join("\n", _wrong));
         }
 
-        /// <summary>The frames after an edit at a border allocate no managed memory in the renderer.</summary>
+        /// <summary>
+        ///     Blocks are broken and placed at five borders at once, which ties six partitions together, more than there are build
+        ///     slots: the wall behind each broken block is there before the block goes, and each placed one before the wall goes.
+        /// </summary>
+        [UnityTest]
+        [Timeout(240000)]
+        public IEnumerator MorePartitionsThanBuildSlots_NoFaceIsMissing(){
+            int3 c = Corner();
+            Set(Box(c - 4, 8, "Stone"));
+            yield return Quiet();
+            // Each cell lies at one border only; the partition beside it is that of the next cell
+            (int3 cell, int3 side)[] chain ={
+                (c + new int3(0, 2, 2), new int3(-1, 0, 0)), (c + new int3(-3, 2, 0), new int3(0, 0, -1)), (c + new int3(-3, 0, -3), new int3(0, -1, 0)),
+                (c + new int3(-1, -3, -3), new int3(1, 0, 0)), (c + new int3(2, -3, -1), new int3(0, 0, 1))
+            };
+            List<int3> partitions = chain.Select(e => PartitionOf(e.cell)).Append(PartitionOf(chain[^1].cell + chain[^1].side)).ToList();
+            Assert.AreEqual(chain.Length + 1, partitions.Distinct().Count());
+            Assert.Greater(partitions.Count, VoxelWorldRenderer.Instance.BuildSlots);
+            foreach (bool breaks in new[]{ true, false, true, false }){
+                int[] versions = chain.Select(e => SetOne(e.cell, breaks ? (ushort)0 : Id("Stone"))).ToArray();
+                // first in the queue: the one that has to wait for all others
+                _world.RequestPartitionBuild(new HashSet<int3>{ breaks ? partitions[0] : partitions[^1] });
+                int shown = 0;
+                for (int frame = 1; shown < chain.Length; frame++){
+                    Assert.Less(frame, 600, "every edit is shown");
+                    yield return null;
+                    shown = 0;
+                    for (int i = 0; i < chain.Length; i++){
+                        bool own = Drawn(partitions[i]) >= versions[i], beside = Drawn(partitions[i + 1]) >= versions[i];
+                        if (own && beside) shown++;
+                        if (breaks ? own && !beside : beside && !own) _wrong.Add($"{(breaks ? "break" : "place")} {i}, frame {frame}: a face is missing");
+                    }
+
+                    if (shown == chain.Length) Debug.Log($"border swaps: {partitions.Count} partitions that hang together are shown after {frame} frames");
+                }
+
+                yield return Quiet();
+            }
+
+            Check(0);
+        }
+
+        /// <summary>The engine starts the builds of an edit at a border together and draws them together without managed memory.</summary>
         [UnityTest]
         [Timeout(240000)]
         public IEnumerator Swap_DoesNotAllocate(){
             int3 corner = Corner();
             Set(Box(corner - 4, 8, "Stone"));
-            yield return Quiet();
+            int3[] partitions = new[]{ corner, corner + new int3(-1, 0, 0), corner + new int3(0, -1, 0), corner + new int3(0, 0, -1) }.Select(PartitionOf).ToArray();
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-            Action update = (Action)Delegate.CreateDelegate(typeof(Action), renderer, PlayModeFixtures.GetPrivateMethod(typeof(VoxelWorldRenderer), "Update"));
+            VoxelEngineScheduler scheduler = PlayModeFixtures.GetPrivateField<VoxelEngineScheduler>(_world, "_scheduler");
+            Action update = RendererStep(renderer, "Update"), lateUpdate = RendererStep(renderer, "LateUpdate");
+            TestDelegate step = () => {
+                scheduler.ScheduleUpdate(_world.Focus);
+                update();
+                lateUpdate();
+            };
             for (int round = 0; round < 6; round++){
-                Set(new List<(int3, ushort)>{ (corner, round % 2 == 0 ? (ushort)0 : Id("Stone")) });
-                for (int frame = 0; frame < 12; frame++){
-                    if (round < 4) update();
-                    else Assert.That(() => update(), Is.Not.AllocatingGCMemory());
-                    yield return null;
+                yield return Quiet();
+                int version = SetOne(corner, round % 2 == 0 ? (ushort)0 : Id("Stone"));
+                // All in one frame, so that no step of the game itself takes part of it
+                for (int steps = 0; !partitions.Any(IsBuilding); steps++){
+                    Assert.Less(steps, 50, "the builds start");
+                    Step(round);
                 }
 
-                yield return Quiet();
+                Assert.IsTrue(partitions.All(IsBuilding), "all start in the same step");
+                Assert.IsTrue(partitions.All(p => Drawn(p) < version));
+                AsyncGPUReadback.WaitAllRequests();
+                Step(round);
+                Assert.IsTrue(partitions.All(p => Drawn(p) >= version), "all are drawn by the same step");
             }
+
+            void Step(int round){
+                if (round < 2) step(); // lists grow to their size
+                else Assert.That(step, Is.Not.AllocatingGCMemory());
+            }
+        }
+
+        private static Action RendererStep(VoxelWorldRenderer renderer, string method){
+            return (Action)Delegate.CreateDelegate(typeof(Action), renderer, PlayModeFixtures.GetPrivateMethod(typeof(VoxelWorldRenderer), method));
         }
 
         private static readonly int3[] Sides ={ new(0, -1, 0), new(0, 1, 0), new(-1, 0, 0), new(1, 0, 0), new(0, 0, -1), new(0, 0, 1) };
@@ -317,7 +435,7 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     Sets one voxel and looks at every frame until the world is quiet again: all meshes the edit changes are the old ones
-        ///     or all are the new ones, and the picture shows the block or the wall behind it, nothing farther.
+        ///     or all are the new ones, or, when they are more than the build slots, none that is new needs an old one, and the picture shows the block or the wall behind it, nothing farther.
         /// </summary>
         /// <param name="beside">A cell in each partition beside the edited one whose faces change.</param>
         /// <param name="busy">Other partitions take all build slots but one, and the mesh that must not be alone comes first.</param>
@@ -342,8 +460,10 @@ namespace Engine.Tests.PlayMode{
                 Assert.Less(frame, 2000, $"{what}: never quiet");
                 yield return null;
                 _frames++;
-                int drawn = (Shows(own, true) ? 1 : 0) + others.Count(o => Shows(o, false));
-                if (drawn != 0 && drawn != 1 + others.Length)
+                bool edited = Shows(own, true);
+                int drawn = (edited ? 1 : 0) + others.Count(o => Shows(o, false));
+                bool fits = 1 + others.Length <= VoxelWorldRenderer.Instance.BuildSlots;
+                if (fits ? drawn != 0 && drawn != 1 + others.Length : id == 0 ? edited && drawn != 1 + others.Length : !edited && drawn != 0)
                     _wrong.Add($"{what}, frame {frame}: {drawn} of {1 + others.Length} meshes show it, the edited one {(Shows(own, true) ? "does" : "does not")}");
                 if (_camera.gameObject.activeSelf){
                     float[] distances = _picture.Of(_camera);
