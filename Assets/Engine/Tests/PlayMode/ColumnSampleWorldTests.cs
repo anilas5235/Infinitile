@@ -32,20 +32,31 @@ namespace Engine.Tests.PlayMode{
             int ground = sample.ColumnHeight;
             Assert.AreNotEqual(0, world.GetVoxel(new int3(at.x, ground, at.y)), "the ground is a block");
 
-            int3 raised = new(at.x, ground + 40, at.y), log = raised + new int3(0, 1, 0);
+            int3 raised = new(at.x, ground + 40, at.y), log = raised + new int3(0, 1, 0), snow = log + new int3(0, 10, 0), ice = snow + new int3(0, 10, 0);
             try{
                 Set(world, raised, "Stone");
                 Set(world, log, "LogOak");
+                Set(world, snow, "SnowLayer");
+                Set(world, ice, "Ice");
                 Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
-                Assert.AreEqual(raised.y, sample.ColumnHeight, "the new stone is the ground, the log on it is not");
+                Assert.AreEqual(raised.y, sample.ColumnHeight, "the new stone is the ground; the log on it, a layer of snow and the ice of a lake are not");
             }
             finally{
+                Set(world, ice, null);
+                Set(world, snow, null);
                 Set(world, log, null);
                 Set(world, raised, null);
             }
 
             Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
             Assert.AreEqual(ground, sample.ColumnHeight, "and back");
+        }
+
+        /// <summary>The shipped noise graph has fitting generated code, and the goal run's result file says so (DEC-1240).</summary>
+        [UnityTest]
+        public IEnumerator Noise_ComesFromTheGeneratedCode(){
+            yield return null;
+            Assert.AreEqual("generated noise code", VoxelWorld.Instance.NoiseSource);
         }
 
         private static void Set(VoxelWorld world, int3 cell, string voxel){

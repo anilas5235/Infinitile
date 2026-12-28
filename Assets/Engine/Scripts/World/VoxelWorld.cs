@@ -497,7 +497,7 @@ namespace Engine.Scripts.World{
             if (!cfg.IsCreated) return false;
             if (cfg.Generator == WorldGenerator.Density){
                 if (!TrySampleDensityColumn(x, z, cfg, out sample)) return false;
-                ReadLoadedColumn(x, z, ref sample);
+                ReadLoadedColumn(x, z, cfg.IceVoxel, ref sample);
                 return true;
             }
 
@@ -539,12 +539,13 @@ namespace Engine.Scripts.World{
         }
 
         private Predicate<ushort> _isGround;
+        private ushort _iceOnWater;
 
         /// <summary>
         ///     Puts what the loaded chunk holds into the noise graph's <paramref name="sample" />: the chunk job's biomes, which
         ///     know the islands and volcanoes the graph does not, and the highest ground block. Nothing while no chunk is loaded there.
         /// </summary>
-        private void ReadLoadedColumn(int x, int z, ref ColumnSample sample){
+        private void ReadLoadedColumn(int x, int z, ushort ice, ref ColumnSample sample){
             if (ChunkManager == null) return;
             int2 chunkPos = new(FloorDiv(x, ChunkWidth), FloorDiv(z, ChunkDepth));
             if (!ChunkManager.TryGetChunk(chunkPos, out Chunk chunk) || !chunk.VoxelData.HasBiomes) return;
@@ -552,16 +553,21 @@ namespace Engine.Scripts.World{
             byte hard = chunk.VoxelData.GetBiome(local.x, local.y), surface = chunk.VoxelData.GetSurfaceBiome(local.x, local.y);
             if (hard != byte.MaxValue) sample.HardBiome = sample.DominantMaterialBiome = hard;
             if (surface != byte.MaxValue) sample.SurfaceSource = surface;
+            _iceOnWater = ice;
             int top = chunk.VoxelData.TopOf(local.x, local.y, _isGround ??= IsGround);
             if (top < 0) return;
             sample.ColumnHeight = top;
             sample.Height = top;
         }
 
-        /// <summary>A block of the ground: earth or rock that carries plants, so no tree, no plant, no water and no loose stone.</summary>
-        private static bool IsGround(ushort id){
-            return DataImporter.Instance && DataImporter.Instance.VoxelRegistry.TryGet(id, out Voxel voxel) &&
-                   voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None;
+        /// <summary>
+        ///     A block of the ground: earth or rock that carries plants, so no tree, no plant, no water, no loose stone, and neither the
+        ///     ice on water nor a layer of snow.
+        /// </summary>
+        private bool IsGround(ushort id){
+            return id != _iceOnWater && DataImporter.Instance && DataImporter.Instance.VoxelRegistry.TryGet(id, out Voxel voxel) &&
+                   voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None &&
+                   voxel.layers <= 1;
         }
 
         /// <summary>
