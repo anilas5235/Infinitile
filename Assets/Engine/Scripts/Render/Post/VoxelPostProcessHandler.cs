@@ -187,16 +187,19 @@ namespace Engine.Scripts.Render.Post{
                 return;
             }
 
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world || !world.isActiveAndEnabled) return; // none, or it could not be built (WorldFailure)
+
             Vector3 position = target.transform.position;
             Vector3Int camPos = Vector3Int.FloorToInt(position);
 
             // Base voxel: a turned variant shows its base's effects, an in-liquid variant its liquid's
-            ushort voxelId = AsLiquid(_voxelRegistry, VoxelAt(VoxelWorld.Instance, camPos));
+            ushort voxelId = AsLiquid(_voxelRegistry, VoxelAt(world, camPos));
 
             // The top layer of a liquid is drawn LiquidSurfaceDrop lower: above its surface the camera is in the
             // voxel above
             if (position.y - camPos.y > 1f - LiquidSurfaceDrop){
-                ushort above = AsLiquid(_voxelRegistry, VoxelAt(VoxelWorld.Instance, camPos + Vector3Int.up));
+                ushort above = AsLiquid(_voxelRegistry, VoxelAt(world, camPos + Vector3Int.up));
                 if (IsLiquidTop(_voxelRegistry, voxelId, above)) voxelId = above;
             }
             if (voxelId != currentVoxelId){
@@ -204,12 +207,12 @@ namespace Engine.Scripts.Render.Post{
                 UpdatePostProcessing(currentVoxelId);
             }
 
-            BindWorld(VoxelWorld.Instance);
-            bool lit = VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light);
+            BindWorld(world);
+            bool lit = world.TryGetLight(camPos.Int3(), out ushort light);
             if (lit) _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
             if (_biomeFog) UpdateBiomeFogColor(position, lit ? _airFogExposure : 1f);
             UpdateAirFogTarget(camPos.x, camPos.z);
-            _airFogHeight = HeightFade(position.y - GroundTop(VoxelWorld.Instance, camPos));
+            _airFogHeight = HeightFade(position.y - GroundTop(world, camPos));
 
             if (UnderwaterFogFeature.Enabled)
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
