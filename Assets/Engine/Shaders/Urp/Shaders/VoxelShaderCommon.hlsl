@@ -3,6 +3,9 @@
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
 #include "../VoxelCommon.hlsl"
+#ifdef VOXEL_PLANTS
+#include "VoxelWind.hlsl"
+#endif
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Vertex data
@@ -94,6 +97,10 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
     }
     v.faceUv = saturate(float2(dot(corner - 0.5f, quad.right), dot(corner - 0.5f, quad.up)) + 0.5f);
 
+    #ifdef VOXEL_PLANTS
+    // The cut-out shader draws plants and leaves, never a liquid
+    corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
+    #else
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;
     // A step down to a lower liquid: the side reaches that surface, or the block below would show between the two
@@ -102,6 +109,7 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         if (corner.y < 0.5f) corner.y -= LIQUID_SURFACE_DROP;
         corner += quad.normal * LIQUID_STEP_OFFSET;
     }
+    #endif
     v.positionOS += corner;
     return v;
 }

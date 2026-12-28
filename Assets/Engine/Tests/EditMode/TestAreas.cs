@@ -28,6 +28,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>What the menus work with. Only a rule of the file map brings it, never every code change.</summary>
         public const string UI = Prefix + "UI";
 
+        /// <summary>Plants in the wind. Only a rule of the file map brings it, never every code change.</summary>
+        public const string Wind = Prefix + "Wind";
+
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";
 
