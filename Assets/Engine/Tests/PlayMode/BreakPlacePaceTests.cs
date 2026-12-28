@@ -116,9 +116,9 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator Click_BreaksAndPlacesExactlyOne(){
             FillRow();
             yield return Frames(0.1f, 60);
-            // A click takes 0.08 to 0.12 s; one of 0.15 s and more breaks a second block
+            // Twice as long as most clicks
             _rig.Press(PlayerButtonTestState.Attack);
-            yield return Frames(0.12f, 60);
+            yield return Frames(0.2f, 60);
             _rig.Release(PlayerButtonTestState.Attack);
             yield return Frames(0.5f, 60);
             Assert.AreEqual(Row - 1, Filled(), "a click breaks one block");
@@ -143,21 +143,36 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
-        public IEnumerator Held_BreaksEvery150Milliseconds_AtEveryFrameRate([Values(20, 60, 144)] int framesPerSecond){
+        public IEnumerator Held_BreaksAfter250MillisecondsThenEvery150_AtEveryFrameRate([Values(20, 60, 144)] int framesPerSecond){
             FillRow();
             yield return Frames(0.1f, framesPerSecond);
             _rig.Press(PlayerButtonTestState.Attack);
-            yield return Frames(0.1f, framesPerSecond);
-            Assert.AreEqual(Row - 1, Filled(), "after 0.1 s");
+            yield return Frames(0.2f, framesPerSecond);
+            Assert.AreEqual(Row - 1, Filled(), "after 0.2 s");
             yield return Frames(0.15f, framesPerSecond);
-            Assert.AreEqual(Row - 2, Filled(), "after 0.25 s");
+            Assert.AreEqual(Row - 2, Filled(), "after 0.35 s");
             yield return Frames(0.15f, framesPerSecond);
-            Assert.AreEqual(Row - 3, Filled(), "after 0.4 s");
+            Assert.AreEqual(Row - 3, Filled(), "after 0.5 s");
             yield return Frames(0.15f, framesPerSecond);
-            Assert.AreEqual(Row - 4, Filled(), "after 0.55 s");
+            Assert.AreEqual(Row - 4, Filled(), "after 0.65 s");
             _rig.Release(PlayerButtonTestState.Attack);
             yield return Frames(0.5f, framesPerSecond);
             Assert.AreEqual(Row - 4, Filled(), "after the release");
+
+            // Almost a second, with a new block of another kind in front after every break: 0, 0.25, 0.4, 0.55, 0.7 and 0.85 s
+            Set(0, Id("Stone"));
+            yield return Frames(0.1f, framesPerSecond);
+            int broken = 0;
+            _rig.Press(PlayerButtonTestState.Attack);
+            for (int i = 0; i < Mathf.RoundToInt(0.95f * framesPerSecond); i++){
+                yield return null;
+                if (At(0) != 0) continue;
+                broken++;
+                Set(0, Id(broken % 2 == 0 ? "Stone" : "Dirt"));
+            }
+
+            _rig.Release(PlayerButtonTestState.Attack);
+            Assert.AreEqual(6, broken, "in almost a second");
         }
 
         [UnityTest]

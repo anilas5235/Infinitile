@@ -19,8 +19,11 @@ namespace Player{
         /// <summary>How far the player reaches to break, place and pick voxels, in metres.</summary>
         public const float Reach = 5f;
 
-        /// <summary>Seconds from one broken voxel to the next while the break button is held.</summary>
-        public const float BreakInterval = 0.15f;
+        /// <summary>
+        ///     Seconds from one broken voxel to the next while the break button is held, and from the first to the second: a slow
+        ///     click still breaks one.
+        /// </summary>
+        public const float BreakInterval = 0.15f, FirstBreakInterval = 0.25f;
 
         /// <summary>Seconds from one placed voxel to the next while the place button is held.</summary>
         public const float PlaceInterval = 0.2f;
@@ -48,7 +51,7 @@ namespace Player{
         private Mesh _outlineMesh;
         private PlantEdit _edit;
 
-        private readonly HeldButton _break = new(BreakInterval), _place = new(PlaceInterval);
+        private readonly HeldButton _break = new(BreakInterval, FirstBreakInterval), _place = new(PlaceInterval);
 
         // The held break button took a plant (or another loose piece) first and leaves the blocks behind it alone
         private bool _breaksPlants;
