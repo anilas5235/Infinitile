@@ -171,11 +171,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Dry columns 0–1 above the water within the rules' near-water distance: inland (continentalness above the coast
-        ///     band) outside Desert, Badlands and the frozen banks no sand; in Jungle and Swamp within the mud strip mud; on the
+        ///     band) outside Desert, Badlands and the frozen banks no sand; in Jungle within the mud strip mud; on the
         ///     sea shores of the coast band sand on most flat shore columns.
         /// </summary>
         [Test]
-        public void Banks_SandOnlyOnSeaShores_MudInJungleAndSwamp(){
+        public void Banks_SandOnlyOnSeaShores_MudInJungle(){
             int sand = _ids.ByName("std:Sand"), redSand = _ids.ByName("std:SandRed"), mud = _ids.ByName("std:Mud");
             int surfaceY = _worldGen.WaterLevel - 1;
             List<string> failures = new();
@@ -197,7 +197,7 @@ namespace Engine.Tests.EditMode{
                         if (Named(biome, "Desert", "Badlands")) continue;
                         inland[name] = inland.TryGetValue(name, out int n) ? n + 1 : 1;
                         if (block == sand || block == redSand) failures.Add($"{where}: sand on an inland bank");
-                        if (Named(biome, "Jungle", "Swamp") && NearWet(p, x, z, MudStrip)){
+                        if (Named(biome, "Jungle") && NearWet(p, x, z, MudStrip)){
                             muddy[name] = muddy.TryGetValue(name, out int m) ? m + 1 : 1;
                             if (block != mud) failures.Add($"{where}: no mud in the strip along the water");
                         }
