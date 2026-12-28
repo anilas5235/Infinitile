@@ -11,7 +11,8 @@
 // A corner of a leaf block: it depends on its resting place and the time alone, so all faces that meet in a corner go the
 // same way and no slit opens. Light must not scale it, the faces of one corner have different light.
 
-float4 _VoxelWind; // x = 1 on, 0 off; y = most a hanging plant's end goes; z = distance without movement; w = 1 / fade length
+float4 _VoxelWind; // x = 1 on, 0 off; y = most a hanging plant's end goes; zw = limit of the plants (wind_fade)
+float4 _VoxelFarLeaves; // xy = limit of the leaves (wind_fade), from FarLeaves.cs
 float4 _VoxelWindRule; // way of the free end of a plant one block high and its fall per further block, in air (xy) and water (zw)
 float4 _VoxelWindPhase; // of the four waves in air, 0 to 2 pi
 float4 _VoxelWindWaterPhase; // xy: of the two waves under water
@@ -51,10 +52,11 @@ float2 wind_leaves(const float3 p)
     return float2(0.8f * a + 0.2f * b, 0.8f * b - 0.2f * a) * gust;
 }
 
-// The movement gets less with the distance from the camera: 1 near it, 0 where all stands still.
-float wind_fade(const float3 rest, const float3 camera)
+// The movement gets less with the distance from the camera: 1 near it, 0 where all stands still. limit: x = that distance,
+// y = 1 / fade length.
+float wind_fade(const float3 rest, const float3 camera, const float2 limit)
 {
-    return saturate((_VoxelWind.z - distance(rest, camera)) * _VoxelWind.w);
+    return saturate((limit.x - distance(rest, camera)) * limit.y);
 }
 
 // How far a place of a plant goes at a push of 1, in blocks, from its distance to the hold and to the free end
@@ -77,7 +79,7 @@ float3 plant_sway(const uint4 packed, const float3 position, const float3 corner
     const uint kind = get_plant_wind_kind(packed);
     if (kind == WIND_NONE || _VoxelWind.x == 0.0f) return 0.0f;
     const float3 rest = position + corner;
-    const float fade = wind_fade(rest, camera);
+    const float fade = wind_fade(rest, camera, _VoxelWind.zw);
     if (fade == 0.0f) return 0.0f;
 
     const uint2 pieces = get_plant_pieces(packed);
@@ -97,14 +99,19 @@ float3 plant_sway(const uint4 packed, const float3 position, const float3 corner
     return float3(push.x, 0.0f, push.y);
 }
 
-// Sideways shift of corner position0c of a leaf block's face, resting at rest.
+// Sideways shift of corner position0c of a leaf block's face, resting at rest. Real branches: of all the leaves in view most
+// stand still, and those skip the waves.
 float3 leaf_sway(const uint4 packed, const float3 rest, const uint c, const float3 camera)
 {
-    if (is_still_corner(packed, c) || _VoxelWind.x == 0.0f) return 0.0f;
-    const float fade = wind_fade(rest, camera);
-    if (fade == 0.0f) return 0.0f;
-    const float2 push = wind_leaves(rest) * (LEAVES_WAY * fade);
-    return float3(push.x, 0.0f, push.y);
+    float3 sway = 0.0f;
+    [branch]
+    if (_VoxelWind.x != 0.0f && !is_still_corner(packed, c))
+    {
+        const float fade = wind_fade(rest, camera, _VoxelFarLeaves.xy);
+        [branch]
+        if (fade > 0.0f) sway.xz = wind_leaves(rest) * (LEAVES_WAY * fade);
+    }
+    return sway;
 }
 
 #endif

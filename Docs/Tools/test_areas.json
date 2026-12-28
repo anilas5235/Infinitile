@@ -59,6 +59,7 @@
     {"path": "Assets/Engine/Scripts/Controls/**", "run": ["UI", "Player", "Engine", "PlayMode", "Window"], "why": "the player's keys"},
     {"path": "Assets/Engine/Scripts/Shots/**", "run": ["Engine", "PlayMode"], "why": "the shot runner"},
     {"path": "Assets/Engine/Scripts/Render/VoxelWind.cs", "run": ["Wind", "Engine", "PlayMode"], "why": "how plants and leaves sway"},
+    {"path": "Assets/Engine/Scripts/Render/FarLeaves.cs", "run": ["Wind", "Engine", "PlayMode"], "why": "from how far on leaves are drawn more simply"},
     {"path": "Assets/Engine/Scripts/Render/P*Bu*.cs", "run": ["Wind", "Engine", "PlayMode"], "why": "the point build and the bounds of its pages"},
     {"path": "Assets/Engine/Scripts/Render/**", "run": ["Engine", "PlayMode"], "why": "rendering"},
     {"path": "Assets/Engine/Scripts/ThirdParty/**", "run": ["Engine", "PlayMode"], "why": "the priority queue of the scheduler"},

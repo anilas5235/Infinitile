@@ -460,7 +460,8 @@ namespace Engine.Tests.EditMode{
             using GraphicsBuffer output = new(GraphicsBuffer.Target.Structured, places.Count, 16);
             input.SetData(places);
             VoxelWind.Apply(time);
-            foreach (int id in new[]{ VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID }) shader.SetVector(id, Shader.GetGlobalVector(id));
+            FarLeaves.Apply();
+            foreach (int id in new[]{ VoxelFarLeavesNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID }) shader.SetVector(id, Shader.GetGlobalVector(id));
             Vector4 wind = Shader.GetGlobalVector(VoxelWindNameID);
             if (follow > 0f) wind.z = follow; // no place is far away
             shader.SetVector(VoxelWindNameID, wind);

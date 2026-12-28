@@ -29,7 +29,7 @@ namespace Engine.Scripts.Render{
         /// <summary>The most the free end of a hanging plant goes, in blocks.</summary>
         public const float HangingWay = 0.14f;
 
-        /// <summary>Blocks from the camera at which the movement starts to fade, and from which plants and leaves stand still.</summary>
+        /// <summary>Blocks from the camera at which the movement starts to fade, and from which plants stand still. Leaves: <see cref="FarLeaves" />.</summary>
         public const float FadeFrom = 48f, FadeTo = 80f;
 
         /// <summary>

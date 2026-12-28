@@ -219,7 +219,7 @@ namespace Engine.Tests.EditMode{
             Assert.Less(LeafSwayMax, PlantOffsetMax, "the page boxes");
             Assert.Less(LeafSwayMax, ViewWalkKernel.FrustumMargin, "the walk through the view");
 
-            Assert.IsTrue(Probe(places, 5.0, camera + new float3(0f, VoxelWind.FadeTo + 25f, 0f)).All(s => s.xyz.Equals(float3.zero)), "far away");
+            Assert.IsTrue(Probe(places, 5.0, camera + new float3(0f, FarLeaves.From + 25f, 0f)).All(s => s.xyz.Equals(float3.zero)), "far away");
             bool on = VoxelWind.On;
             try{
                 VoxelWind.On = false;
@@ -227,6 +227,33 @@ namespace Engine.Tests.EditMode{
             }
             finally{
                 VoxelWind.On = on;
+            }
+        }
+
+        /// <summary>
+        ///     Leaves move up to two chunks from the camera: in full near it, less and less over the last blocks, without a step,
+        ///     and not at all from the limit on.
+        /// </summary>
+        [Test]
+        public void TheMovement_FadesOutWithoutAStep(){
+            Assert.AreEqual(2 * ChunkWidth, FarLeaves.DefaultFrom);
+            Assert.AreEqual(FarLeaves.DefaultFrom, FarLeaves.From, "nothing left it changed");
+            Unity.Mathematics.Random random = new(11);
+            List<LeafPlace> places = new();
+            for (int i = 0; i < 64; i++) places.Add(new LeafPlace{ Rest = Middle + random.NextInt3(-30, 30) });
+            float3 rest = places[0].Rest, to = math.normalize(new float3(3f, 1f, -2f));
+            double time = Enumerable.Range(0, 40).Select(i => 3.0 + i * 0.7).First(t => math.length(Probe(places, t, rest)[0].xyz) > 0.015f);
+            float full = math.length(Probe(places, time, rest)[0].xyz), last = full, step = 0.5f;
+            for (float d = 0f; d <= 100f; d += step){
+                float4[] sways = Probe(places, time, rest + to * d);
+                float way = math.length(sways[0].xyz);
+                float expected = full * math.saturate((FarLeaves.From - d) / (FarLeaves.FadeShare * FarLeaves.From));
+                Assert.AreEqual(expected, way, 1e-5f, $"{d} blocks away");
+                Assert.LessOrEqual(math.abs(way - last), full * 1.01f * step / (FarLeaves.FadeShare * FarLeaves.From) + 1e-5f, $"a step {d} blocks away");
+                last = way;
+                for (int i = 0; i < places.Count; i++)
+                    if (math.distance(places[i].Rest, rest + to * d) > FarLeaves.From + 0.01f && !sways[i].xyz.Equals(float3.zero))
+                        Assert.Fail($"{places[i].Rest} moves beyond the limit, camera {rest + to * d}");
             }
         }
 
@@ -353,7 +380,8 @@ namespace Engine.Tests.EditMode{
             using GraphicsBuffer output = new(GraphicsBuffer.Target.Structured, places.Count, 16);
             input.SetData(places);
             VoxelWind.Apply(time);
-            foreach (int id in new[]{ VoxelWindNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID })
+            FarLeaves.Apply();
+            foreach (int id in new[]{ VoxelWindNameID, VoxelFarLeavesNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID })
                 shader.SetVector(id, Shader.GetGlobalVector(id));
             shader.SetVector("_Camera", new float4(camera, 0f));
             shader.SetInt("_PlaceCount", places.Count);

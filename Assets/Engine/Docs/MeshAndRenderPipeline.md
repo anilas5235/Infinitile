@@ -2443,12 +2443,13 @@ the pause, teleport and regenerating, the draws and allocations.
 ## Description
 
 Leaf blocks move a little in the wind: every cut-out block (`Voxel.alphaCutout`, 13 kinds), without a mark or a number on the asset. Drawing only, as
-with the plants (1.37); collision and picking stay at the resting shape. Decision DEC-1213, rules AD-421.
+with the plants (1.37); collision and picking stay at the resting shape. Decisions DEC-1213, DEC-1214, rules AD-421.
 
 - **Movement** (`leaf_sway`, `wind_leaves` in `VoxelWind.hlsl`). Two small swings and the gust of the plants, sideways only, 0.03 blocks at a push of 1, at most
   0.035. It is worked out from the corner's resting place and the time alone. Faces that meet in a corner rest in the same place, so they go the
   same way and no slit opens, over partitions and chunks too. Light must not scale it, as it does for the plants: the faces of one corner have different light. So leaves
-  in a dark place move as well. It fades out between 48 and 80 blocks from the camera.
+  in a dark place move as well. It fades out between 48 and 64 blocks (two chunks) from the camera (DEC-1214);
+  corners at rest skip the waves in a real branch. The point build costs the same near and far: what a chunk's points say holds until its next build.
 - **Corners that stand still.** A corner with anything but air and leaves in one of the eight cells round it (wood, ground, water, snow, moss that hangs from the leaves)
   stays where it is, since the face or the plant there does. `PointBuilder.compute` finds them (`still_corners`: 18 cells per leaf face, all in the prepared box) and
   writes a bit per corner into `packed.z` bits 8-11, the fog slot, which leaves have no use for. A point stays at 28 bytes.

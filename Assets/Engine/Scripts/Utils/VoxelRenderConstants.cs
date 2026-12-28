@@ -224,6 +224,9 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelWindPhaseNameID = Shader.PropertyToID("_VoxelWindPhase");
         public static readonly int VoxelWindWaterPhaseNameID = Shader.PropertyToID("_VoxelWindWaterPhase");
 
+        /// <summary>Global Vector: from where on leaves are far away (Render.FarLeaves, VoxelWind.hlsl).</summary>
+        public static readonly int VoxelFarLeavesNameID = Shader.PropertyToID("_VoxelFarLeaves");
+
         // Caustics on faces under water (VoxelCaustics, VoxelShaderCommon.hlsl)
         public static readonly int VoxelCausticsTexNameID = Shader.PropertyToID("_VoxelCausticsTex");
         public static readonly int VoxelCausticsParamsNameID = Shader.PropertyToID("_VoxelCausticsParams");

@@ -416,6 +416,7 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
             VoxelCaustics.Apply(rSettings, DrawCaustics);
             VoxelWind.Apply(Time.timeAsDouble);
+            FarLeaves.Apply();
             VoxelPostProcessHandler.ApplySettings(rSettings);
             VoxelPostProcessHandler.ApplyAirFogSettings(rSettings);
         }
