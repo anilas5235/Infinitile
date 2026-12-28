@@ -334,7 +334,9 @@ namespace Engine.Scripts.World{
         ///     block touches, if that neighbour holds voxels (<see cref="ReMeshNeighbour" />).
         /// </summary>
         /// <param name="blockPosition">World block position that changed.</param>
-        private void ReMeshPartitions(int3 blockPosition){
+        /// <param name="wasAir">Whether it is known to have held air: the partitions beside it can only lose faces.</param>
+        /// <param name="isAir">Whether it holds air now: the partitions beside it can only get faces.</param>
+        private void ReMeshPartitions(int3 blockPosition, bool wasAir, bool isAir){
             int3 pCoords = GetPartitionCoords(blockPosition);
             _reMeshPartitions.Add(pCoords);
             _version++;
@@ -343,28 +345,28 @@ namespace Engine.Scripts.World{
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Left);
+                    ReMeshTogether(pCoords, 1, wasAir, isAir);
                     break;
                 case MaxXPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Right);
+                    ReMeshTogether(pCoords, 0, wasAir, isAir);
                     break;
             }
 
             switch (localPos.z % PartitionDepth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Backward);
+                    ReMeshTogether(pCoords, 5, wasAir, isAir);
                     break;
                 case MaxZPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Forward);
+                    ReMeshTogether(pCoords, 4, wasAir, isAir);
                     break;
             }
 
             switch (localPos.y % PartitionHeight){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Down);
+                    ReMeshTogether(pCoords, 3, wasAir, isAir);
                     break;
                 case MaxYPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Up);
+                    ReMeshTogether(pCoords, 2, wasAir, isAir);
                     break;
             }
 
@@ -375,11 +377,69 @@ namespace Engine.Scripts.World{
         ///     Flags a partition that borders an edited block. One without a voxel is left alone: the edit changes
         ///     none of its faces, because it has none.
         /// </summary>
-        private void ReMeshNeighbour(int3 partition){
-            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
+        /// <returns>True when it was flagged.</returns>
+        private bool ReMeshNeighbour(int3 partition){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return false;
             _reMeshPartitions.Add(partition);
             chunk.ViewLinks.WriteNextTo(partition.y, _version);
             ViewLinksChanged?.Invoke(partition.xz);
+            return true;
+        }
+
+        /// <summary>
+        ///     Flags the partition over <paramref name="side" /> of the edited one, and notes that the two change together: with
+        ///     only one of the new meshes drawn, the face between them can be missing (DEC-1249). A broken block may not be gone
+        ///     before the face behind it is there; a placed one has to be there before the face behind it goes.
+        /// </summary>
+        private void ReMeshTogether(int3 edited, int side, bool wasAir, bool isAir){
+            int3 beside = edited + SwapDirections[side];
+            if (!ReMeshNeighbour(beside) || !_chunks.TryGetValue(edited.xz, out Chunk chunk)) return;
+            Chunk next = _chunks[beside.xz];
+            byte there = (byte)(1 << side), back = (byte)(1 << (side ^ 1));
+            chunk.SwapSides[edited.y] |= there;
+            next.SwapSides[beside.y] |= back;
+            if (!wasAir) chunk.SwapAfter[edited.y] |= there;
+            if (!isAir) next.SwapAfter[beside.y] |= back;
+        }
+
+        /// <summary>The way to the partition over each side, in the order of <c>FaceDirections</c>; the opposite of side s is s ^ 1.</summary>
+        internal static readonly int3[] SwapDirections ={ Int3Right, Int3Left, Int3Up, Int3Down, Int3Forward, Int3Backward };
+
+        /// <summary>
+        ///     The sides of a partition, a bit each in the order of <see cref="SwapDirections" />, over which an edit changed it and
+        ///     the partition there since they were last built: their new meshes have to be drawn from the same frame on.
+        /// </summary>
+        internal int SwapSides(int3 partition){
+            return _chunks.TryGetValue(partition.xz, out Chunk chunk) ? chunk.SwapSides[partition.y] : 0;
+        }
+
+        /// <summary>Those of the <see cref="SwapSides" /> over which the partition there may not be drawn later than this one.</summary>
+        internal int SwapAfter(int3 partition){
+            return _chunks.TryGetValue(partition.xz, out Chunk chunk) ? chunk.SwapAfter[partition.y] : 0;
+        }
+
+        /// <summary>
+        ///     The renderer starts the build of a partition from the voxels as they are now, together with those it changes with.
+        ///     A remesh flag from an edit it has seen is consumed, so the partition is not built twice.
+        /// </summary>
+        internal void BuildStarted(int3 partition){
+            _reMeshPartitions.Remove(partition);
+            ForgetSwap(partition);
+        }
+
+        /// <summary>No partition waits for this one any more: it is being built, or it cannot be.</summary>
+        internal void ForgetSwap(int3 partition){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk)) return;
+            for (int sides = chunk.SwapSides[partition.y]; sides != 0; sides &= sides - 1){
+                int side = math.tzcnt(sides);
+                int3 beside = partition + SwapDirections[side];
+                if (!_chunks.TryGetValue(beside.xz, out Chunk next)) continue;
+                next.SwapSides[beside.y] &= (byte)~(1 << (side ^ 1));
+                next.SwapAfter[beside.y] &= (byte)~(1 << (side ^ 1));
+            }
+
+            chunk.SwapSides[partition.y] = 0;
+            chunk.SwapAfter[partition.y] = 0;
         }
 
         /// <summary>The renderer has the chunk's voxels as they are now.</summary>
@@ -499,7 +559,7 @@ namespace Engine.Scripts.World{
             bool result = chunk.VoxelData.SetVoxel(blockPos, voxelId);
             if (result) RaiseEdited(chunkPos, position, oldVoxel); // light follows every edit
             if (remesh && result){
-                ReMeshPartitions(position);
+                ReMeshPartitions(position, oldVoxel == 0, voxelId == 0);
                 OnChunkChange?.Invoke(chunk);
             }
             else if (result) OpenLinks(chunk, blockPos, 1);
@@ -559,7 +619,7 @@ namespace Engine.Scripts.World{
                 // the readers of a chunk are completed before its first write
                 if (edited.Add(chunkPos)) CompleteReadersOf(chunkPos);
                 if (!chunk.VoxelData.SetVoxel(blockPos, id)) continue;
-                ReMeshPartitions(position);
+                ReMeshPartitions(position, false, id == 0); // what was there is not looked up for so many
                 set++;
             }
 
@@ -594,7 +654,8 @@ namespace Engine.Scripts.World{
 
             if (_edits.Count == 0) return 0;
             VoxelsEdited?.Invoke(chunkPos, _edits);
-            foreach ((int3 position, ushort _) in _edits) ReMeshPartitions(position);
+            foreach ((int3 position, ushort old) in _edits)
+                ReMeshPartitions(position, old == 0, chunk.VoxelData.GetVoxel(GetLocalVoxelCoords(position)) == 0);
             OnChunkChange?.Invoke(chunk);
             return _edits.Count;
         }

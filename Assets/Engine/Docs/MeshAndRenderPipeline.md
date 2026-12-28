@@ -10,7 +10,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 1. **Chunk data on the GPU.** The voxel and light interval lists of every loaded chunk live in one paged buffer,
    the `ChunkIntervalStore` (Version 1.5).
 2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
-   requests the GPU build; partitions without voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
+   requests the GPU build; partitions without voxels are not built (Versions 1.8, 1.9). Partitions that an edit at their
+   common border changed are built and drawn together (1.36). `PointBuilderHandler` decompresses only the box that the point builder
    reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
    box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
@@ -2300,3 +2301,52 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
   each way and lets a pixel pass when any of them agree, and at most eight others per frame.
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
+
+# Version 1.36 (Both Sides of a Border Change in One Frame)
+
+## Description
+
+An edit in the outermost layer of a partition changes two meshes: the edited one loses or gets a block, and the one beside it
+gets or loses the face behind that block. A block in an edge changes three, one in a corner four. Until now each was built when a build slot was
+free and drawn when its own read-back came, so with busy slots the edited partition could be drawn some frames before the other.
+The face between them was missing for that time, and one looked through the ground into the caves (DEC-1249). A placed block had the
+same gap when the partition beside it came first.
+
+- **Who belongs together.** `ChunkManager.ReMeshPartitions` notes for both partitions the side they share (`Chunk.SwapSides`, a bit
+  per side), unless the one beside holds no voxel. The note stays until one of the two is built from the new voxels, and it does not
+  matter who asked for that build: a build that was waiting for another reason, such as light, sees the edit too and takes its
+  partner along.
+- **Start.** `VoxelWorldRenderer` takes the next partition of its list with its partners and their partners, and starts them all in
+  the same frame, from the same voxels. A partner that the mesh stage has not asked for yet joins, and its remesh flag is
+  consumed. While too few slots are free, or an older build of one of them still runs, nothing else starts, so the group cannot starve.
+- **End.** Their results are copied in the frame in which the last read-back is there. One result is not dropped because
+  a newer build of its partition waits already, as it is for a single build: the others need it.
+- **A read-back that is done has to be looked at at once.** Unity gives a finished request up after a frame, and from then on it says it has
+  failed. `PointBuilderHandler.IsReadBackDone` therefore keeps the answer the first time, so the counts can wait for the group.
+- **Nothing waits for ever.** A build waits only for builds that run, never for one that is still to be started. One whose read-back
+  fails counts as ended: the others are drawn, and it is built again. One whose partition is released leaves its group.
+- **Edits that overlap.** A second edit at the same partitions waits until the first group is drawn and starts in that frame. The results
+  of the first are drawn too, so a held button cannot push the picture back again and again.
+- **More than the build slots** (AD-433). A mesh shows every edit made so far, so edits whose builds still wait tie more and more
+  partitions together, and all of them can be more than there are slots (3 at draw distance 4, 4 at 6, 5 at 8, 8 at 12). They then follow each
+  other in an order in which no face is ever missing. `Chunk.SwapAfter` notes for each side whether the partition there may be drawn later:
+  the wall behind a broken block comes before the block goes, and a placed block comes before the wall behind it goes. For that moment
+  there is one face too many, and the block of the old mesh hides it. `VoxelWorldRenderer.CollectSwapGroup` takes partitions that need none
+  outside their own number, and a later group is never drawn before an earlier one.
+- **What is left.** Only partitions that all need each other have to change in one frame. Two of them do when blocks were edited on
+  both sides of their border before either was built, or when a block that is not air took the place of another that is not air. One
+  sees through for some frames only when more partitions than there are slots are tied like that: one block that replaces
+  another (such as water or a plant) in the very corner of a partition, at draw distance 4; edits in 4 partitions (at draw distance 4, in 5 at 6, in 6 at 8)
+  on both sides of each border between them or round in a ring, all made before the first is drawn; and a fill over that many partitions.
+  Breaking a block, or placing one in the air, never shows a hole by itself, at any draw distance. A fill of more than some frames'
+  work (`ChunkManager.RefreshVoxels`) notes nothing, and its partitions are drawn one after the other.
+- **Light is not part of it.** Partitions whose light alone changed (up to 27 for one block) are still drawn one after the other. No
+  face is missing then; for some frames the shade differs a little along the border.
+- **The view walk** (1.35) was not the cause: it is off as shipped, and it holds a partition open until both sides are drawn
+  (`ChunkViewLinks.Settled`). The page culling works on the box of the partition, which no edit changes.
+- **Cost.** No more builds than before, mostly fewer: a partner is not built twice. The edit itself sets two bits. A list with room for the group is kept and used again.
+- **Tests.** `BorderSwapTests` (PlayMode): break and place at all six sides, in a corner, and the first block of a partition of air,
+  with one free build slot and with all; every frame it asks which mesh shows the edit, and measures in a picture how far one sees. The
+  same with three build slots, with an edge and a corner. Six partitions tied together by five edits, 40 edits at the borders of
+  the same partitions, one every 1, 3 or 9 frames, a build of a group that fails, a chunk unloaded under one, and no managed memory for the
+  start and the end of a group.
