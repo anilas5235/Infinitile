@@ -29,6 +29,7 @@ namespace Engine.Tests.PlayMode{
     /// </summary>
     public class ViewWalkWorldTests{
         private const int PictureWidth = 640, PictureHeight = 360;
+        private const int TransparentLayer = 1; // of the renderer's layers: glass and liquids
 
         /// <summary>
         ///     Draws the frame without the walk and with it. The distances must be equal in every pixel. Where two faces at the same
@@ -37,14 +38,22 @@ namespace Engine.Tests.PlayMode{
         ///     counts when no drawing with the walk shows what one without it does; a few of them are still such faces.
         /// </summary>
         private sealed class Comparison : IDisposable{
-            private const int Draws = 8, FewPixels = 8;
+            private const int Draws = 8;
+
+            /// <summary>
+            ///     One such face changes about ten pixels, for the smoothing of the edges spreads it. What is solid or liquid is
+            ///     proven by the distances; the colours alone see glass, which writes none.
+            /// </summary>
+            private const int FewPixels = 40;
+
             private readonly RenderTexture _target = new(PictureWidth, PictureHeight, 24);
             private readonly Texture2D _picture = new(PictureWidth, PictureHeight, TextureFormat.RGB24, false);
             private readonly DistancePicture _distances = new(PictureWidth, PictureHeight);
             private readonly byte[][] _off = new byte[Draws][], _on = new byte[Draws][];
             private readonly string _name;
             internal readonly List<string> Wrong = new();
-            internal int Frames, Pending, Walked, Redrawn, MostRestless, Loose;
+            internal int Frames, Pending, Walked, Redrawn, MostRestless, Loose, LeftOutDrawn, Outside;
+            internal long LeftOutPixels;
             internal double Reached;
             private double _sky;
 
@@ -67,7 +76,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             /// <summary>How far away the frame is at each pixel, in blocks. The pages' order does not change it.</summary>
-            private float[] Distances(Camera camera, bool walk){
+            internal float[] Distances(Camera camera, bool walk){
                 VoxelWorldRenderer.Instance.CullUnreachable = walk;
                 return _distances.Of(camera);
             }
@@ -115,7 +124,54 @@ namespace Engine.Tests.PlayMode{
                 }
 
                 _sky += sky / (double)off.Length;
+                CompareWithTheLeftOut(camera, what, off);
                 if (uneven > 0) Add(camera, $"{what}: {uneven} distances differ, the first {off[first]:F3} without, {on[first]:F3} with the walk", first);
+            }
+
+            /// <summary>
+            ///     Draws only what the walk leaves out: at every pixel it must lie behind the picture. Where the distances of the
+            ///     pictures are equal, this is the rest of the proof: a face left out never was one of two at the front.
+            /// </summary>
+            private void CompareWithTheLeftOut(Camera camera, string what, float[] whole){
+                // the last picture was drawn with the walk of this view
+                ReachedPartitions reached = PlayModeFixtures.GetPrivateField<ReachedPartitions>(VoxelWorldRenderer.Instance, "_reached");
+                if (reached.Bits == null) return;
+                uint[] kept = new uint[reached.Bits.count];
+                reached.Bits.GetData(kept);
+                float[] leftOut = DistancesOf(camera, reached, kept, kept.Select(k => ~k & 0xFFFF).ToArray());
+                float[] outside = null;
+                int seen = 0, first = -1;
+                for (int p = 0; p < whole.Length; p++){
+                    if (leftOut[p] >= 0.99f * camera.farClipPlane) continue;
+                    LeftOutPixels++;
+                    if (leftOut[p] > whole[p]) continue;
+                    // chunks outside the square of the walk, such as those of the place before, are always drawn
+                    outside ??= DistancesOf(camera, reached, kept, new uint[kept.Length]);
+                    if (outside[p].Equals(leftOut[p])){
+                        Outside++;
+                        continue;
+                    }
+
+                    seen++;
+                    if (first < 0) first = p;
+                }
+
+                LeftOutDrawn++;
+                if (seen > 0) Add(camera, $"{what}: {seen} pixels show what is left out, the first at {leftOut[first]:F3}, the picture at {whole[first]:F3}", first);
+            }
+
+            /// <summary>The distances of a frame that keeps other partitions than the walk found.</summary>
+            private float[] DistancesOf(Camera camera, ReachedPartitions reached, uint[] kept, uint[] others){
+                VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+                renderer.FreezeCulling = true; // no walk writes over them
+                reached.Bits.SetData(others);
+                try{
+                    return Distances(camera, true);
+                }
+                finally{
+                    reached.Bits.SetData(kept);
+                    renderer.FreezeCulling = false;
+                }
             }
 
             private void CompareColours(Camera camera, string what){
@@ -161,12 +217,12 @@ namespace Engine.Tests.PlayMode{
             public override string ToString() =>
                 $"{_name}: {Frames} frames compared ({Pending} with pages to upload), {_sky / Frames:P0} of them sky; {Walked} with the walk, it reaches " +
                 $"{(Walked > 0 ? Reached / Walked : 1):P1} of the partitions; {Redrawn} frames drawn again, at most {MostRestless} pixels of one change by " +
-                $"themselves, {Loose} more at equal distances; {Wrong.Count} differ" + string.Concat(Wrong.Take(20).Select(w => "\n  " + w));
+                $"themselves, {Loose} more at equal distances; what is left out drawn alone in {LeftOutDrawn}, {(LeftOutDrawn > 0 ? LeftOutPixels / LeftOutDrawn : 0)} pixels each, {Outside} of all from outside the walk; {Wrong.Count} differ" + string.Concat(Wrong.Take(20).Select(w => "\n  " + w));
         }
 
         [UnityTearDown]
         public IEnumerator TearDown(){
-            if (VoxelWorldRenderer.Instance != null) VoxelWorldRenderer.Instance.CullUnreachable = false;
+            if (VoxelWorldRenderer.Instance != null) VoxelWorldRenderer.Instance.CullUnreachable = VoxelWorld.Instance.Settings.Renderer.cullUnreachable;
             yield return PipelineThroughputTests.FreshSceneAfterFlight();
         }
 
@@ -212,6 +268,25 @@ namespace Engine.Tests.PlayMode{
             }
 
             Assert.AreEqual(20, quiet, $"{pose.Name} is built");
+        }
+
+        /// <summary>
+        ///     The distances see the water: without it the sea is as far away as its floor. So a hole in it is found by them, not
+        ///     only by the colours. The glass passes write no depth; only the colours see them.
+        /// </summary>
+        private static void CheckThatTheDistancesSeeWater(Comparison comparison){
+            int[] skip = VoxelWorldRenderer.Instance.DiagnosticSkipMaterials;
+            float[] with = comparison.Distances(_view.Camera, false), without;
+            skip[TransparentLayer] = 1;
+            try{
+                without = comparison.Distances(_view.Camera, false);
+            }
+            finally{
+                skip[TransparentLayer] = 0;
+            }
+
+            int nearer = with.Where((d, i) => d < without[i] - 0.01f).Count();
+            Assert.Greater(nearer, with.Length / 10, "pixels whose distance is the water's");
         }
 
         /// <summary>Looks round from the pose, then flies through rock and air and turns on the way.</summary>
@@ -369,10 +444,10 @@ namespace Engine.Tests.PlayMode{
         ///     Writes Logs/world-report/view-walk.txt.
         /// </summary>
         [UnityTest]
-        [Explicit(PlayModeTestTiers.ReportReason)]
-        [Category(PlayModeTestTiers.Report)]
+        [Explicit(PlayModeTestTiers.SlowReason)]
+        [Category(PlayModeTestTiers.Slow)]
         [Timeout(3600000)]
-        public IEnumerator AtManyPlaces_ThePictureIsTheSame_Report(){
+        public IEnumerator AtManyPlaces_ThePictureIsTheSame(){
             yield return PlayModeFixtures.LoadGameScene(180f, 12);
             yield return Spectate();
             List<ProbePose> poses = new();
@@ -392,6 +467,11 @@ namespace Engine.Tests.PlayMode{
                 restless = math.max(restless, comparison.MostRestless);
             }
 
+            static IEnumerator SeesWater(Comparison comparison){
+                CheckThatTheDistancesSeeWater(comparison);
+                yield break;
+            }
+
             foreach (ProbePose pose in poses){
                 bool cave = pose.Name.Contains("cave");
                 yield return Go(pose, cave ? new Vector3(0.3f, 0.5f, 1.2f) : new Vector3(0.3f, 0.02f, 1.6f), cave ? c => Dig(pose, -35f, 80, c) : null);
@@ -399,7 +479,7 @@ namespace Engine.Tests.PlayMode{
 
             ProbePose reef = Pose("reef"), caveAgain = Pose("cave"), sky = Pose("sky");
             ProbePose dive = new("dive", reef.Eye + new Vector3(0f, 6f, 0f), reef.Yaw, 30f);
-            yield return Go(dive, new Vector3(0.1f, -0.1f, 0.4f), null);
+            yield return Go(dive, new Vector3(0.1f, -0.1f, 0.4f), SeesWater);
             ProbePose top = new("top", new Vector3(sky.Eye.x, ChunkHeight - 6.5f, sky.Eye.z), sky.Yaw, 10f);
             yield return Go(top, new Vector3(0.2f, 0.08f, 0.6f), c => Build(top, 12, c));
             ProbePose bottom = new("bottom", new Vector3(caveAgain.Eye.x, 3.5f, caveAgain.Eye.z), caveAgain.Yaw, 0f);

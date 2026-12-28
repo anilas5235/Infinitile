@@ -11,6 +11,7 @@ using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -106,7 +107,7 @@ namespace Engine.Scripts.Render{
         [SerializeField] private bool cullBackFacePages = true;
 
         [Tooltip("Leaves out the partitions no view from the game camera can come to; the image must not change. Initialised from RendererSettings.cullUnreachable.")]
-        [SerializeField] private bool cullUnreachable;
+        [SerializeField] private bool cullUnreachable = true;
 
         [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
         [SerializeField] private bool freezeCulling;
@@ -140,6 +141,18 @@ namespace Engine.Scripts.Render{
             reached = _reached.Bits != null ? _viewWalk.Reached : 0;
             all = _reached.Width * _reached.Width * PartitionsPerChunk;
             return _reached.Bits != null;
+        }
+
+        /// <summary>
+        ///     The same as bits, one uint per chunk column of a square of <paramref name="width" /> from <paramref name="origin" />,
+        ///     as in <see cref="ReachedPartitions" />. Only for reading at once: the next walk writes over them.
+        /// </summary>
+        internal bool TryGetReachedBits(out NativeArray<uint>.ReadOnly bits, out int2 origin, out int width){
+            bool any = _reached.Bits != null;
+            bits = any ? _viewWalk.Drawn : default;
+            origin = _reached.Origin;
+            width = _reached.Width;
+            return any;
         }
 
         /// <summary>
@@ -282,6 +295,9 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetDefaults(); // lit without a DayNightCycle, which overrides these per frame
             if (_settings.Renderer.skyMaterial) RenderSettings.skybox = _settings.Renderer.skyMaterial;
             UpdateSkyGlobals();
+            // once: a change of the draw distance creates the resources again and leaves the switches as they are
+            GpuCulling = _settings.Renderer.gpuCulling;
+            CullUnreachable = _settings.Renderer.cullUnreachable;
             try{
                 CreateResources();
             }
@@ -333,8 +349,6 @@ namespace Engine.Scripts.Render{
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
 
             _culler = new GpuCuller(rSettings.pageCulling);
-            GpuCulling = rSettings.gpuCulling;
-            CullUnreachable = rSettings.cullUnreachable;
 
             VoxelRegistry voxelRegistry = DataImporter.Instance.VoxelRegistry;
             _pointBuilderHandlers = new PointBuilderHandler[_maxInFlight];

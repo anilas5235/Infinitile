@@ -27,6 +27,8 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-goalrun-free-workers &lt;n&gt;</c> (processor threads kept free of jobs instead of the settings' number,
     ///         see <see cref="SchedulerSettings.freeWorkerThreads" />; 0: jobs use every worker; at most a quarter of them,
     ///         the result names the workers that ran),
+    ///         <c>-goalrun-cull-unreachable on|off</c> (whether the partitions no view can come to are left out, instead of
+    ///         the settings' choice, see <see cref="RendererSettings.cullUnreachable" />; the result names what ran),
     ///         <c>-goalrun-label &lt;text&gt;</c> (a name for the run in the file and the file name),
     ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30),
     ///         <c>-goalrun-trace</c> (one CSV per draw distance next to the result, with a row per frame: what the main
@@ -53,6 +55,7 @@ namespace Engine.Scripts.Diagnostics{
         private const string DrawFlag = "-goalrun-draw";
         private const string AtFlag = "-goalrun-at";
         private const string FreeWorkersFlag = "-goalrun-free-workers";
+        private const string CullUnreachableFlag = "-goalrun-cull-unreachable";
         private const string LabelFlag = "-goalrun-label";
         private const string TimeoutFlag = "-goalrun-timeout";
         private const string TraceFlag = "-goalrun-trace";
@@ -134,6 +137,9 @@ namespace Engine.Scripts.Diagnostics{
 
             /// <summary>Processor threads to keep free of jobs; null: the settings' number.</summary>
             internal int? FreeWorkers;
+
+            /// <summary>Whether to leave out what no view can come to; null: the settings' choice.</summary>
+            internal bool? CullUnreachable;
             internal readonly List<string> Problems = new();
 
             internal static Options Parse(string[] args){
@@ -164,6 +170,12 @@ namespace Engine.Scripts.Diagnostics{
                 if (free != null){
                     if (int.TryParse(free, NumberStyles.Integer, Inv, out int threads) && threads >= 0) options.FreeWorkers = threads;
                     else options.Problems.Add($"ignored {FreeWorkersFlag} '{free}'");
+                }
+
+                if (IndexOf(args, CullUnreachableFlag) >= 0){
+                    string cull = Value(args, CullUnreachableFlag);
+                    options.CullUnreachable = cull switch{ "on" => true, "off" => false, _ => null };
+                    if (options.CullUnreachable == null) options.Problems.Add($"ignored {CullUnreachableFlag} '{cull}'");
                 }
 
                 string timeout = Value(args, TimeoutFlag);
@@ -276,6 +288,7 @@ namespace Engine.Scripts.Diagnostics{
 
             _settings.Chunk.DrawDistance = draw;
             if (_options.FreeWorkers is{ } free) _settings.Scheduler.freeWorkerThreads = free;
+            if (_options.CullUnreachable is{ } cull) _settings.Renderer.cullUnreachable = cull;
             AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
             while (!load.isDone) yield return null;
 
@@ -299,9 +312,11 @@ namespace Engine.Scripts.Diagnostics{
             VoxelWorld world = VoxelWorld.Instance;
             int draw = world.Settings.Chunk.DrawDistance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}, {3} worker threads, {4}",
+            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}, {3} worker threads, {4}, " +
+                                           "partitions out of reach {5}",
                 world.Scheduler.MeshHandler.MeshBatchSize, renderer ? renderer.BuildSlots : -1,
-                world.Settings.Chunk.LoadDistance, JobsUtility.JobWorkerCount, world.NoiseSource);
+                world.Settings.Chunk.LoadDistance, JobsUtility.JobWorkerCount, world.NoiseSource,
+                renderer && renderer.CullUnreachable ? "left out" : "drawn");
             run.Window = WindowText();
             Transform focus = world.FocusTransform;
             Transform stand = GoalRunRig.FlightBody(focus);

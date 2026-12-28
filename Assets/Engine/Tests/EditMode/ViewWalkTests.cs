@@ -190,6 +190,131 @@ namespace Engine.Tests.EditMode{
             return Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(array);
         }
 
+        /// <summary>
+        ///     Straight views through a world of voxels, cell by cell: every partition one passes has to be drawn, and the one
+        ///     with the voxel it ends at. Knows nothing of sides, links and octants.
+        /// </summary>
+        [Test]
+        public void EveryPartitionAViewPasses_IsDrawn(){
+            const int width = 5, columns = width * width, cells = width * ChunkWidth, height = 160;
+            using VoxelViewTable table = new(8, Allocator.Persistent);
+            table.Set(Rock, VoxelViewTable.Blocks);
+            using NativeArray<ushort> rows = new(columns * ViewWalkKernel.RowsPerColumn, Allocator.Persistent);
+            using NativeArray<ushort> insideRows = new(columns, Allocator.Persistent), walked = new(columns, Allocator.Persistent);
+            using NativeArray<uint> drawn = new(columns, Allocator.Persistent);
+            Random random = new(4711);
+            bool[] rock = CarvedRock(ref random, cells, height);
+            bool IsRock(int3 c) => c.y < height && rock[(c.x * cells + c.z) * height + c.y];
+            int2 origin = new(-9, 4);
+            ushort* rowsPtr = (ushort*)Ptr(rows);
+            int far = 0, leftOut = 0, inRock = 0;
+            ChunkVoxelData middle = default;
+            try{
+                for (int x = 0; x < width; x++)
+                for (int z = 0; z < width; z++){
+                    ChunkVoxelData data = new(16 * ChunkWidth * ChunkDepth);
+                    for (int cx = x * ChunkWidth; cx < (x + 1) * ChunkWidth; cx++)
+                    for (int cz = z * ChunkDepth; cz < (z + 1) * ChunkDepth; cz++){
+                        for (int y = 0; y < height;){
+                            int from = y;
+                            bool solid = IsRock(new int3(cx, y, cz));
+                            while (y < height && IsRock(new int3(cx, y, cz)) == solid) y++;
+                            data.AddVoxels(solid ? Rock : (ushort)0, y - from);
+                        }
+
+                        data.AddVoxels(0, ChunkHeight - height);
+                    }
+
+                    data.CreateLinks(table);
+                    ViewWalkKernel.SetRows(data.Links.Ptr, rowsPtr + ViewWalkKernel.Slot(origin + new int2(x, z), width) * ViewWalkKernel.RowsPerColumn);
+                    if (x == width / 2 && z == width / 2) middle = data;
+                    else data.Dispose();
+                }
+
+                float3 corner = new float3(origin.x, 0, origin.y) * ChunkWidth;
+                for (int round = 0; round < 60; round++){
+                    int3 cell; // in the middle column, now and then over the hills or over the world
+                    do cell = new int3(width / 2 * ChunkWidth + random.NextInt(ChunkWidth), round % 8 == 0 ? random.NextInt(height, 600) : random.NextInt(height), width / 2 * ChunkDepth + random.NextInt(ChunkDepth));
+                    while (IsRock(cell));
+                    float3 eye = cell + random.NextFloat3(0.05f, 0.95f);
+                    quaternion rotation = random.NextQuaternionRotation();
+                    float fov = random.NextFloat(30f, 100f);
+                    int startSides = cell.y >= ChunkHeight ? 63 : PartitionLinks.SidesFrom(middle.Data, table, cell.x % ChunkWidth, cell.y, cell.z % ChunkDepth);
+                    ViewWalkKernel.Run(new ViewWalkInput{
+                        Width = width, Origin = origin, StartY = math.min(cell.y / PartitionHeight, PartitionsPerChunk), StartSides = startSides,
+                        Planes = Look(corner + eye, rotation, fov), Rows = rowsPtr, Inside = (ushort*)Ptr(insideRows), Walked = (ushort*)Ptr(walked),
+                        Drawn = (uint*)Ptr(drawn)
+                    });
+                    for (int column = 0; column < columns; column++) leftOut += math.countbits(insideRows[column] & ~drawn[column]);
+
+                    float2 edge = math.tan(math.radians(fov) / 2f) * new float2(_camera.aspect, 1f);
+                    for (int view = 0; view < 300; view++){
+                        float3 way = math.rotate(rotation, new float3(random.NextFloat2(-edge, edge), 1f));
+                        int3 at = cell, step = (int3)math.sign(way), last = -1;
+                        float3 each = math.abs(1f / way), next = math.select(at + 1 - eye, eye - at, way < 0f) * each;
+                        for (int passed = 0;;){
+                            if (at.y < ChunkHeight){
+                                int3 partition = at / PartitionWidth;
+                                if (!partition.Equals(last)){
+                                    last = partition;
+                                    if (++passed == 4) far++;
+                                    Assert.IsTrue((drawn[partition.x * width + partition.z] >> partition.y & 1) != 0,
+                                        $"round {round}: a view from {eye} along {way} passes {at} in {partition}, which is not drawn");
+                                }
+
+                                if (IsRock(at)){
+                                    inRock++;
+                                    break;
+                                }
+                            }
+
+                            int axis = next.x < next.y ? next.x < next.z ? 0 : 2 : next.y < next.z ? 1 : 2;
+                            at[axis] += step[axis];
+                            next[axis] += each[axis];
+                            if (math.any(at.xz < 0) || math.any(at.xz >= cells) || at.y < 0 || at.y >= ChunkHeight && step.y >= 0) break;
+                        }
+                    }
+                }
+            }
+            finally{
+                middle.Dispose();
+            }
+
+            Assert.Greater(far, 500, "views through four partitions or more");
+            Assert.Greater(inRock, 5000, "views that end at rock");
+            Assert.Greater(leftOut, 500, "partitions in the frustum left out");
+        }
+
+        /// <summary>Hills of rock with winding tunnels, some of them walled up again, and single blocks taken out.</summary>
+        private static bool[] CarvedRock(ref Random random, int cells, int height){
+            bool[] rock = new bool[cells * cells * height];
+            for (int x = 0; x < cells; x++)
+            for (int z = 0; z < cells; z++){
+                int top = 125 + (int)(25f * math.sin(x * 0.05f) * math.cos(z * 0.07f));
+                for (int y = 0; y < top; y++) rock[(x * cells + z) * height + y] = random.NextInt(50) != 0;
+            }
+
+            for (int tunnel = 0; tunnel < 45; tunnel++){
+                float3 at = random.NextFloat3(new float3(cells, 130, cells)), way = random.NextFloat3Direction();
+                for (int i = 0; i < 50; i++){
+                    int radius = random.NextInt(2, 5);
+                    bool wall = random.NextInt(25) == 0;
+                    for (int x = -radius; x <= radius; x++)
+                    for (int y = -radius; y <= radius; y++)
+                    for (int z = -radius; z <= radius; z++){
+                        int3 c = (int3)math.floor(at) + new int3(x, y, z);
+                        if (x * x + y * y + z * z > radius * radius || math.any(c < 0) || math.any(c >= new int3(cells, height, cells))) continue;
+                        rock[(c.x * cells + c.z) * height + c.y] = wall;
+                    }
+
+                    way = math.normalize(way + 0.4f * random.NextFloat3Direction());
+                    at += 2f * way;
+                }
+            }
+
+            return rock;
+        }
+
         [Test]
         public void TheSidesOfACell_AreThoseItsAirTouches(){
             using VoxelViewTable table = new(8, Allocator.Persistent);
