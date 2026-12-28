@@ -83,6 +83,9 @@ namespace Engine.Scripts.Diagnostics{
         public string date, build, window, problem = "";
         public int draw, workers, seed;
 
+        /// <summary>The game left out the partitions its view cannot come to (AD-402).</summary>
+        public bool cull_unreachable;
+
         /// <summary>Errors, exceptions and asserts the game logged, from its start on.</summary>
         public int errors;
 

@@ -21,7 +21,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
    a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
    shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.37). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
@@ -2189,9 +2189,11 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   semicolons) or `-renderprobe-list <file>` (a shot list, as the shot runner takes; `Docs/Tools/shots/render-poses.json`
   holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
   the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
-  place waits until the world round it is built. Nine variants (four more since 1.35): each layer off, the clouds off, everything of the
-  voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
-  it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
+  place waits until the world round it is built. The variants: each layer off, the clouds off, everything of the
+  voxels off, half render scale, the base twice, and what no view can come to drawn, left out, left out and drawn (AD-402), once with a
+  still view and once while the view turns round once in the measured time. A still view does not walk again, so only the turning rows hold the
+  walk's cost; their mean frame time is the measured seconds by the frames. `-renderprobe-only <text>` measures only the variants with that
+  text in their name. The view is set again in every frame, so the mouse cannot turn it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
   throws or when the run takes longer than all its waits together.
 - **Reach count** (`ReachCount`, `-renderprobe-reach`, or `-renderprobe-reach-only` to count without measuring). How full
   the pages are per layer, and how many of the points that the culling lets through lie in partitions no view from the
@@ -2269,7 +2271,7 @@ base for leaving out what the camera cannot reach, and it changes no picture.
 
 A walk from the camera through the joined sides of the partitions (1.34) finds those a view can come to, and the page
 culling leaves out the rest: caves under the feet, the land behind a cave wall. The picture stays the same to the pixel.
-It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
+It ships **on** since 2026-12-28 (`RendererSettings.cullUnreachable`, DEC-1187); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
 
 - **The walk** (`ViewWalkKernel`, AD-402). A straight view never turns back along an axis, so there is one walk for each of
   the eight octants of directions. Each goes over the chunk columns away from the camera once; everything that can lead into
@@ -2290,16 +2292,20 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **The culling.** The result is one `uint` per chunk column, a bit per partition (`_ReachedPartitions`); `CullPages` finds
   the partition from the middle of the page's box. Pages outside the square are drawn.
 - **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
-  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`.
-- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
+  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`. A switch
+  set at run time stays when the draw distance changes.
+- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, straight views through
+  random rock cell by cell (every partition one passes must be drawn), the kept links against links read anew while
   chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
   walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
-  `AtManyPlaces_ThePictureIsTheSame_Report` (explicit, on request) does so at draw distance 12 at the six places, on a dive
+  `AtManyPlaces_ThePictureIsTheSame` (slow, about 6 min, in the daily run) does so at draw distance 12 at the six places, on a dive
   through the surface of the sea, and at the top and the bottom of the world with blocks built and dug there.
 - **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
   where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
   order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
   each way and lets a pixel pass when any of them agree, and at most eight others per frame.
+- **Water and glass.** Liquids write their depth, so the distances see a hole in the water; the big test checks that at the dive.
+  Glass writes none, only the colours see it.
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
 
@@ -2343,7 +2349,7 @@ same gap when the partition beside it came first.
   work (`ChunkManager.RefreshVoxels`) notes nothing, and its partitions are drawn one after the other.
 - **Light is not part of it.** Partitions whose light alone changed (up to 27 for one block) are still drawn one after the other. No
   face is missing then; for some frames the shade differs a little along the border.
-- **The view walk** (1.35) was not the cause: it is off as shipped, and it holds a partition open until both sides are drawn
+- **The view walk** (1.35) was not the cause: it was off then, and it holds a partition open until both sides are drawn
   (`ChunkViewLinks.Settled`). The page culling works on the box of the partition, which no edit changes.
 - **Cost.** No more builds than before, mostly fewer: a partner is not built twice. The edit itself sets two bits. A list with room for the group is kept and used again.
 - **Tests.** `BorderSwapTests` (PlayMode): break and place at all six sides, in a corner, and the first block of a partition of air,

@@ -18,7 +18,8 @@ namespace Engine.Tests.PlayMode{
     ///     over three cave lakes, each view built and settled, then its frame times and GPU frame times recorded. Prints
     ///     avg, p50, p95, p99, max and the frames over 8.33 and 16.7 ms per view. It uses nothing of the cave biomes
     ///     itself, so the same test compares a world without them. The game camera and the post-process handler are off
-    ///     while measuring, as in <see cref="UnderwaterCostReport" />. A timing run: it needs one focused Editor.
+    ///     while measuring, as in <see cref="UnderwaterCostReport" />. The report's camera is not the game's, so it draws the
+    ///     partitions out of reach too (AD-402) and the caves cost more here than in the game. A timing run: it needs one focused Editor.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]

@@ -111,7 +111,7 @@ def report(path, phase, head, rows, slow_ms, listed):
             break
         print(f"| {head[i]} | {a:.2f} | {b:.2f} | {a - b:+.2f} | {max(r[i] for r in slow):.2f} |")
 
-    counts = [i for i, n in enumerate(head) if i > ms and i not in timed and n not in ("x", "stage")]
+    counts = [i for i, n in enumerate(head) if i > ms and i not in timed and n not in ("x", "stage", "clock")]
     print("\n| count | slow, mean | normal, mean | slow, max |\n|---|---|---|---|")
     for i in counts:
         a, b = mean(slow, i), mean(normal, i)
