@@ -123,7 +123,6 @@
     {"path": "Assets/Engine/Scripts/*", "run": ["All"], "why": "engine scripts outside the folders"},
     {"path": "Assets/Engine/Editor/WorldGen/NoiseGraphCodeGenerator.cs", "run": ["WholeWorld"], "why": "writes the graph code"},
     {"path": "Assets/Engine/Editor/WorldGen/DensityFixture.cs", "run": ["World"], "why": "the world tests share it"},
-    {"path": "Assets/Engine/Editor/WorldGen/LocalVoxelIds.cs", "run": ["World"], "why": "the world tests share it"},
     {"path": "Assets/Engine/Editor/WorldGen/BiomeWorldReport.cs", "run": ["World"], "why": "the world tests share it"},
     {"path": "Assets/Engine/Editor/WorldGen/**", "run": ["World"], "why": "the generation preview and its reports"},
     {"path": "Assets/Engine/Editor/Performance/**", "run": ["Geology", "Engine"], "why": "the rows of the performance suite"},

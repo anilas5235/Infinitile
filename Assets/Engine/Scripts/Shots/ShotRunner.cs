@@ -59,7 +59,8 @@ namespace Engine.Scripts.Shots{
         private string _oldMode;
         private float _oldTime, _oldYaw, _oldPitch, _oldFov;
         private bool _oldFrozen, _oldHud, _hasClock;
-        private Vector3 _oldEye;
+        private Vector3 _oldEye, _oldFeet;
+        private ICommandPlayer _player;
 
         private enum Phase{
             Move,
@@ -206,6 +207,8 @@ namespace Engine.Scripts.Shots{
 
             _oldMode = movement.Mode;
             _oldEye = view.Eye;
+            _player = context.Player;
+            _oldFeet = _player?.Position ?? default;
             _oldYaw = view.Yaw;
             _oldPitch = view.Pitch;
             _oldFov = view.Camera.fieldOfView;
@@ -460,6 +463,8 @@ namespace Engine.Scripts.Shots{
                 // the mode first: a walking player moved back is held until the ground there is built again
                 if (_oldMode != null && _oldMode != "none") _movement.TrySetMode(_oldMode);
                 _view.SetView(_oldEye, _oldYaw, _oldPitch);
+                // the eye of a crawling or sneaking player was lower over the feet than the one of the spectator is
+                _player?.Teleport(_oldFeet);
             }
             catch (Exception e){
                 Debug.LogException(e);
