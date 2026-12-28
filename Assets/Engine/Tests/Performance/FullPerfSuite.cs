@@ -50,7 +50,7 @@ namespace Engine.Tests.Performance{
         [OneTimeSetUp]
         public void SetUp(){
             Assert.IsTrue(BurstCompiler.Options.EnableBurstCompileSynchronously, "BurstSetup did not run");
-            Assert.IsTrue(BurstCompiler.IsEnabled && BurstRuns(), "Burst is off: the numbers would be worthless");
+            Assert.IsTrue(BurstCheck.JobsRunCompiled(), "Burst is off: the numbers would be worthless");
             _world = PerfWorld.Load();
             Assert.IsTrue(GraphEvaluator.HasGeneratedCode(_world.Graph), "the generated graph code is out of date");
             _sampler = new PerfSampler(_world);
@@ -211,28 +211,6 @@ namespace Engine.Tests.Performance{
                 }
 
                 flat.Dispose();
-            }
-        }
-
-        /// <summary>Whether jobs run as Burst code: a compile error anywhere leaves them managed without a word.</summary>
-        private static bool BurstRuns(){
-            using NativeArray<int> burst = new(1, Allocator.TempJob);
-            new BurstProbe{ On = burst }.Run();
-            return burst[0] == 1;
-        }
-
-        [BurstCompile(CompileSynchronously = true)]
-        private struct BurstProbe : IJob{
-            public NativeArray<int> On;
-
-            public void Execute(){
-                On[0] = 1;
-                Managed(ref On);
-            }
-
-            [BurstDiscard]
-            private static void Managed(ref NativeArray<int> on){
-                on[0] = 0;
             }
         }
     }

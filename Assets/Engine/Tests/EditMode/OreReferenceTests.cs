@@ -212,7 +212,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 OreRuleDef rule = new(){
-                    Shape = shape, VeinSize = new int2(size, random.NextBool() ? size : size + random.NextInt(1, 9)), MinY = y, MaxY = y + random.NextInt(0, 120),
+                    Salt = r * 7 % 24, Shape = shape, VeinSize = new int2(size, random.NextBool() ? size : size + random.NextInt(1, 9)), MinY = y, MaxY = y + random.NextInt(0, 120),
                     VeinsPerCell = shape == OreShape.Walk ? random.NextFloat(0f, 3f) : random.NextFloat(0f, 12f / (size + 4)),
                     Hosts = (OreHosts)random.NextInt(3), Distribution = (OreDistribution)random.NextInt(2),
                     BiomeMask = random.NextInt(3) switch{ 0 => 1u << random.NextInt(32), 1 => random.NextUInt() & random.NextUInt(), _ => uint.MaxValue },
@@ -414,9 +414,9 @@ namespace Engine.Tests.EditMode{
                 for (int cz = first.z; cz <= last.z; cz++){
                     int3 cell = new(cx, cy, cz);
                     uint cellHash = Hash.Hash32(cx, cy, cz, cfg.Seed, HashSalts.OreCell);
-                    int count = (int)whole + (Hash.Hash01(r, 0, cellHash, HashSalts.OreCount) < def.VeinsPerCell - whole ? 1 : 0);
+                    int count = (int)whole + (Hash.Hash01(def.Salt, 0, cellHash, HashSalts.OreCount) < def.VeinsPerCell - whole ? 1 : 0);
                     for (int k = 0; k < count; k++){
-                        uint hash = Hash.Hash32(r, k, cellHash, HashSalts.OreVein);
+                        uint hash = Hash.Hash32(def.Salt, k, cellHash, HashSalts.OreVein);
                         OreVein vein = new(){
                             Seed = cell * cellSize + new int3((int)(Roll(hash, 0) % cellSize), (int)(Roll(hash, 1) % cellSize), (int)(Roll(hash, 2) % cellSize)),
                             Size = def.VeinSize.x + (int)(Roll(hash, 3) % (uint)(def.VeinSize.y - def.VeinSize.x + 1)), Hash = hash
@@ -434,7 +434,7 @@ namespace Engine.Tests.EditMode{
                             int3 v = vein.Seed;
                             for (int s = 0; s < vein.Size; s++){
                                 if (s > 0) v = OreVeins.Next(vein, s, v);
-                                if (math.all(v >= lo) && math.all(v <= hi)) Put(vox, v, origin, r, def, cfg, false);
+                                if (math.all(v >= lo) && math.all(v <= hi)) Put(vox, v, origin, def, cfg, false);
                             }
 
                             continue;
@@ -451,7 +451,7 @@ namespace Engine.Tests.EditMode{
                             for (int z = from.z; z <= to.z; z++)
                             for (int y = from.y; y <= to.y; y++){
                                 float dxz = (x - centre.x) * (x - centre.x) + (z - centre.z) * (z - centre.z), dy = y - centre.y;
-                                if (dxz <= radius * radius && dxz + dy * dy <= radius * radius) Put(vox, new int3(x, y, z), origin, r, def, cfg, true);
+                                if (dxz <= radius * radius && dxz + dy * dy <= radius * radius) Put(vox, new int3(x, y, z), origin, def, cfg, true);
                             }
                         }
                     }
@@ -460,7 +460,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The voxel at world <paramref name="p" /> becomes the rule's ore where it is a host; <paramref name="lime" />: with the limestone versions and the lenses.</summary>
-        private static unsafe void Put(ushort* vox, int3 p, int3 origin, int r, in OreRuleDef def, in WorldGenConfig cfg, bool lime){
+        private static unsafe void Put(ushort* vox, int3 p, int3 origin, in OreRuleDef def, in WorldGenConfig cfg, bool lime){
             ref readonly CaveConfig c = ref cfg.Caves;
             int3 l = p - origin;
             ushort v = vox[Index(l)], ore = OreVeins.OreAt(v, p.y, def, c);
@@ -468,7 +468,7 @@ namespace Engine.Tests.EditMode{
             byte pale = v < c.LimeRock.Length ? c.LimeRock[v] : (byte)0;
             if (lime && ore != 0) ore = OreVeins.InLime(ore, v, (byte*)c.LimeRock.GetUnsafeReadOnlyPtr(), c.LimeRock.Length, limeOre, c.LimeOre.Length);
             else if (lime && pale == CaveConfig.LimeLens && !(v == c.GeodeMiddle && ChunkJob.MayBeGeode(c, p, cfg.Seed))) ore = OreVeins.InLens(def, limeOre, c.LimeOre.Length);
-            if (ore == 0 || !def.KeepsOn(v, p, cfg.Seed, r)) return;
+            if (ore == 0 || !def.KeepsOn(v, p, cfg.Seed)) return;
             if (def.AirExposureDiscard > 0f){
                 bool air = false;
                 for (int side = 0; side < 6; side++){
@@ -477,7 +477,7 @@ namespace Engine.Tests.EditMode{
                     air |= math.all(q >= 0) && q.x < N && q.y < Height && q.z < N && vox[Index(q)] == 0;
                 }
 
-                if (air && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard)) return;
+                if (air && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)def.Salt * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard)) return;
             }
 
             vox[Index(l)] = ore;

@@ -76,6 +76,9 @@ timeout 60 unity cmd editor.playmode stop > /dev/null 2>&1
 git checkout -- ProjectSettings/                        # Play mode rewrites some ProjectSettings files
 ```
 
+- The Editor for pictures runs on the desktop nobody sees: `python Docs/Tools/quiet_unity.py --editor -logFile …`
+  (`unity-cli`, "Without the screen and the focus"), never `unity open`. Only a timing may take the screen and the focus, and only
+  when the owner has agreed; `unity open` is for an Editor the owner wants to look into.
 - Start `watch-editor.ps1 -Mode health` in the background and hidden before Play mode (`unity-cli`, "Fail fast":
   Bash tool, `-WindowStyle Hidden`), so a frozen Play session trips within minutes. Bound the manifest wait too
   (about 2 min per spot plus 1 s per shot).

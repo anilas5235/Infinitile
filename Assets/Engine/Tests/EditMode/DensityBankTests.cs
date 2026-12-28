@@ -181,7 +181,7 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             Dictionary<string, int> inland = new(), muddy = new();
             int shore = 0, shoreSand = 0;
-            foreach (int2 chunk in _rivers.Concat(_coasts)){
+            foreach (int2 chunk in _rivers.Concat(_coasts).Concat(SwampChunks)){
                 DensityProbeResult p = Probe(chunk);
                 float[] c = Continentalness(chunk);
                 for (int x = 0; x < Size; x++)
@@ -256,7 +256,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Swamp chunks with water two deep, found once by a scan of the shipped world.</summary>
-        private static readonly int2[] SwampChunks ={ new int2(140, -20), new int2(100, -60) };
+        private static readonly int2[] SwampChunks ={ new int2(62, 33), new int2(16, 87) };
 
         /// <summary>
         ///     Reeds stand on the ground, never on the water: short on land, tall in water at most one deep (two in the Swamp) and
@@ -664,144 +664,6 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(cells, inside.Count, 0.12 * cells, "one patch per cell");
             Assert.Greater(inside.Select(p => p.Min(q => q.y) % (step + FloraPlacement.GroupSlope)).Distinct().Count(), step - 2, "a straight bank along x meets patches wherever it runs");
             Assert.Greater(inside.Select(p => (p.Min(q => q.x) % step + step) % step).Distinct().Count(), step / 2, "the patches lie on a grid");
-        }
-
-        /// <summary>
-        ///     Tour spots: inland water (wet, continentalness ≥ 0) per land biome in an 8 × 8 km square of the shipped world,
-        ///     up to four per biome at least 512 blocks apart, nearest to the origin first, with the river output.
-        /// </summary>
-        [Test, Explicit, Category(TestTiers.Report)]
-        public void BankSpots_Report(){
-            const int half = 4096, step = 32;
-            List<float2> points = new();
-            for (int x = -half; x <= half; x += step)
-            for (int z = -half; z <= half; z += step)
-                points.Add(new float2(x, z));
-            float2[] sorted = points.OrderBy(q => math.abs(q.x) + math.abs(q.y)).ToArray();
-            using BiomeColumns c = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, DensityFixture.Seed, sorted, true, true, _worldGen.WaterLevel);
-            Dictionary<string, List<float2>> spots = new();
-            System.Text.StringBuilder sb = new();
-            for (int i = 0; i < c.Count; i++){
-                if (c.Wet[i] == 0 || c.Biome[i] == byte.MaxValue || _layout.Biomes[c.Biome[i]].IsWater) continue;
-                if (c.Climate[2 * c.Count + i] < 0f) continue;
-                string name = _layout.NameOf(c.Biome[i]);
-                if (!spots.TryGetValue(name, out List<float2> list)) spots[name] = list = new List<float2>();
-                if (list.Count >= 4 || list.Any(q => math.distance(q, sorted[i]) < 512f)) continue;
-                list.Add(sorted[i]);
-                sb.AppendLine($"{name} {sorted[i].x} {sorted[i].y} top {c.Top[i]} river {(c.River.Length > i ? c.River[i] : 0f):F2}");
-            }
-
-            TestContext.WriteLine(sb.ToString());
-        }
-
-        /// <summary>
-        ///     Spots to look at: (a) lily pads and reeds on sea water in the coast band (a land biome over shallow sea,
-        ///     continentalness below the band's edge) on up to 40 shore chunks; (b) open inland rivers in Forest and Plains that
-        ///     are cold but never freeze (T −0.585 … −0.45, DEC-780, DEC-786), with what grows there.
-        /// </summary>
-        [Test, Explicit, Category(TestTiers.Report)]
-        public void SeaPlantsAndColdRivers_Report(){
-            int reeds = _ids.ByName("std:Reeds"), lily = _ids.ByName("std:LilyPad"), water = _ids.ByName("std:Water");
-            int level = _worldGen.WaterLevel;
-            System.Text.StringBuilder sb = new();
-
-            // (a) shore chunks
-            const int half = 64;
-            List<int2> chunks = new();
-            for (int cx = -half; cx <= half; cx++)
-            for (int cz = -half; cz <= half; cz++)
-                chunks.Add(new int2(cx, cz));
-            chunks = chunks.OrderBy(q => math.abs(q.x) + math.abs(q.y)).ThenBy(q => q.x).ThenBy(q => q.y).ToList();
-            int2[] centres = chunks.Select(q => q * Size + Size / 2).ToArray();
-            float[] v = GraphEvaluator.SamplePoints(_graph, DensityFixture.Seed, centres,
-                new[]{ GraphOutputs.Continentalness, GraphOutputs.PreliminarySurface }, out _);
-            List<int2> shores = new();
-            for (int i = 0; i < chunks.Count && shores.Count < 40; i++)
-                if (v[i * 2] >= -0.25f && v[i * 2] < CoastEdge && math.abs(v[i * 2 + 1] - level) <= 4f && shores.All(q => math.cmax(math.abs(q - chunks[i])) >= 4))
-                    shores.Add(chunks[i]);
-            int seaLily = 0, seaReeds = 0, inLily = 0, inReeds = 0, shoreWater = 0;
-            foreach (int2 chunk in shores){
-                DensityProbeResult p = Probe(chunk);
-                float[] c = Continentalness(chunk);
-                int chunkLily = 0, chunkReeds = 0;
-                string first = null;
-                for (int x = 0; x < Size; x++)
-                for (int z = 0; z < Size; z++){
-                    int col = x * Size + z, top = p.Heightmap[col];
-                    if (top < 0) continue;
-                    int biome = p.Surface[col];
-                    bool land = biome < _worldGen.BiomeCount && !_layout.Biomes[biome].IsWater;
-                    if (land && c[col] < CoastEdge && top < level - 1 && p.Voxels[col * Height + level - 1] == water) shoreWater++;
-                    for (int y = top + 1; y < math.min(Height, top + 5); y++){
-                        int id = p.Voxels[col * Height + y];
-                        if (id != lily && id != reeds) continue;
-                        bool sea = c[col] < CoastEdge;
-                        if (id == lily){
-                            if (sea){ seaLily++; chunkLily++; }
-                            else inLily++;
-                        }
-                        else{
-                            if (sea){ seaReeds++; chunkReeds++; }
-                            else inReeds++;
-                        }
-
-                        if (sea && first == null)
-                            first = $"{_ids.Name(id)} at ({chunk.x * Size + x}, {y}, {chunk.y * Size + z}) in {(land ? _layout.NameOf(biome) : "water biome")}, C {c[col]:F3}, depth {level - 1 - top}";
-                    }
-                }
-
-                if (chunkLily + chunkReeds > 0) sb.AppendLine($"  shore chunk {chunk}: sea lily pads {chunkLily}, sea reeds {chunkReeds}; first {first}");
-            }
-
-            sb.Insert(0, $"(a) {shores.Count} shore chunks: land-biome sea-water columns {shoreWater}; on the sea (C < {CoastEdge}) lily pads {seaLily}, reeds {seaReeds}; " +
-                         $"inland of the band lily pads {inLily}, reeds {inReeds}\n");
-
-            // (b) cold open rivers
-            const int span = 8192, step = 16;
-            List<float2> points = new();
-            for (int x = -span; x <= span; x += step)
-            for (int z = -span; z <= span; z += step)
-                points.Add(new float2(x, z));
-            float2[] sorted = points.OrderBy(q => math.abs(q.x) + math.abs(q.y)).ToArray();
-            using BiomeColumns s = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, DensityFixture.Seed, sorted, true, true, level);
-            int n = s.Count, cold = 0;
-            List<float2> spots = new();
-            for (int i = 0; i < n; i++){
-                float t = s.Climate[BiomeBox.Temperature * n + i], cc = s.Climate[BiomeBox.Continentalness * n + i];
-                if (s.Wet[i] == 0 || s.River.Length <= i || s.River[i] < 0.5f || cc < 0f || t < -0.585f || t >= -0.45f) continue;
-                if (s.Biome[i] == byte.MaxValue || !Named(s.Biome[i], "Forest", "BirchForest", "AutumnForest", "Plains", "CherryGrove")) continue;
-                cold++;
-                if (spots.Count < 8 && spots.All(q => math.distance(q, sorted[i]) >= 1024f)) spots.Add(sorted[i]);
-            }
-
-            sb.AppendLine($"(b) open inland river points in Forest/Plains with T in [-0.585, -0.45): {cold} of {n} (stride {step})");
-            foreach (float2 spot in spots){
-                int2 chunk = (int2)math.floor(spot / Size);
-                DensityProbeResult p = Probe(chunk);
-                int open = 0, frozen = 0, r = 0, l = 0;
-                float tMin = 9f, tMax = -9f;
-                for (int col = 0; col < Size * Size; col++){
-                    int top = p.Heightmap[col];
-                    if (top < 0) continue;
-                    if (p.FrozenRiver[col] != 0) frozen++;
-                    else if (top < level - 1 && p.Voxels[col * Height + level - 1] == water) open++;
-                    for (int y = top + 1; y < math.min(Height, top + 5); y++){
-                        int id = p.Voxels[col * Height + y];
-                        if (id == reeds) r++;
-                        else if (id == lily) l++;
-                    }
-
-                    float t = p.ColumnTemperature[col];
-                    tMin = math.min(tMin, t);
-                    tMax = math.max(tMax, t);
-                }
-
-                int k = System.Array.IndexOf(sorted, spot);
-                sb.AppendLine($"  {_layout.NameOf(s.Biome[k])} river at ({spot.x}, {s.Top[k]}, {spot.y}), T {s.Climate[k]:F3}: chunk {chunk} open water {open}, frozen {frozen}, " +
-                              $"reeds {r}, lily pads {l}, column T {tMin:F3}…{tMax:F3}");
-            }
-
-            TestContext.WriteLine(sb.ToString());
         }
 
         private static int2 Owner(int x, int z, out int lx, out int lz){

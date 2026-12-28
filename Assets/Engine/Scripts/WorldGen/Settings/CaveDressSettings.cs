@@ -83,7 +83,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Only near an active or dormant volcano's vent (CaveSettings.VentReach).")]
         public bool NearVent;
 
-        [Tooltip("Rows of a higher priority come before the rows above them in the list; a row's place in the list alone picks its noise.")]
+        [Tooltip("Rows of a higher priority come before the rows above them in the list.")]
         public int Priority;
+
+        // DEC-1236
+        [Tooltip("The number that alone picks where the lenses lie. Every row has its own: give a new one a number no row has, then no other row moves. " +
+                 "-1: the row's place in the list.")]
+        [Min(-1)]
+        public int Salt = -1;
     }
 }

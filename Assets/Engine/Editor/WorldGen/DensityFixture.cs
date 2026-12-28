@@ -44,10 +44,24 @@ namespace Engine.Editor.WorldGen{
 
         public const float BlendWidth = 32f;
 
+        /// <summary>The water level of the hand-built test world (<see cref="UseTestWorld" />), three blocks under the shipped sea.</summary>
+        public const int TestWaterLevel = 124;
+
         /// <summary>
-        ///     Gives <paramref name="cfg" /> the shipped sea level: the test configs are built from v1 settings, which keep
-        ///     the legacy water level (AD-39).
+        ///     Makes <paramref name="settings" />, created in code, the plain world the hand-built tests and benchmarks stand on:
+        ///     the density generator with its base caves alone. The passes that are on by default are off here, because they
+        ///     would change the pinned test chunks; a test adds what it checks.
         /// </summary>
+        public static void UseTestWorld(WorldGenSettings settings){
+            settings.Generator = WorldGenerator.Density;
+            settings.WaterLevel = TestWaterLevel;
+            CaveSettings caves = settings.Caves;
+            caves.Aquifers = caves.Canyons = caves.Carver = caves.SeaCaves = caves.FloorPools = caves.Dressing = caves.LargeVeins = caves.Geodes = false;
+            settings.Strata.FoldAmplitude = 0f;
+            settings.Strata.SkinDepth = settings.Strata.OreFreeDepth = 0;
+        }
+
+        /// <summary>Gives <paramref name="cfg" /> the shipped sea level instead of the test world's (<see cref="TestWaterLevel" />).</summary>
         public static void UseShippedSea(ref WorldGenConfig cfg){
             cfg.WaterLevel = WorldGenSettings.DefaultWaterLevel;
         }
