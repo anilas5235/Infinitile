@@ -2325,7 +2325,7 @@ same gap when the partition beside it came first.
 - **A read-back that is done has to be looked at at once.** Unity gives a finished request up after a frame, and from then on it says it has
   failed. `PointBuilderHandler.IsReadBackDone` therefore keeps the answer the first time, so the counts can wait for the group.
 - **Nothing waits for ever.** A build waits only for builds that run, never for one that is still to be started. One whose read-back
-  fails counts as ended: the others are drawn, and it is built again. One whose partition is released leaves its group.
+  fails counts as ended: the others are drawn, and it is built again at once. One whose partition is released leaves its group.
 - **Edits that overlap.** A second edit at the same partitions waits until the first group is drawn and starts in that frame. The results
   of the first are drawn too, so a held button cannot push the picture back again and again.
 - **More than the build slots** (AD-433). A mesh shows every edit made so far, so edits whose builds still wait tie more and more
