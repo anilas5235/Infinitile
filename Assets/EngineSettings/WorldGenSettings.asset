@@ -1072,54 +1072,63 @@ MonoBehaviour:
       Height: 8
       Threshold: 0.55
       NearVent: 0
+      Salt: 0
     - Biome: 2
       Voxel: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
       Wavelength: 24
       Height: 8
       Threshold: 0.55
       NearVent: 0
+      Salt: 1
     - Biome: 2
       Voxel: {fileID: 11400000, guid: 5f1713228b9846d8a68632974b37fc82, type: 2}
       Wavelength: 20
       Height: 6
       Threshold: 0.6
       NearVent: 0
+      Salt: 2
     - Biome: 2
       Voxel: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       Wavelength: 32
       Height: 10
       Threshold: -0.1
       NearVent: 0
+      Salt: 3
     - Biome: 3
       Voxel: {fileID: 11400000, guid: e6aef13d2a5a401fb03b4996bd1d3254, type: 2}
       Wavelength: 32
       Height: 10
       Threshold: 0.5
       NearVent: 0
+      Salt: 4
     - Biome: 3
       Voxel: {fileID: 11400000, guid: a0254e99cf594614496c8d97c76c38f0, type: 2}
       Wavelength: 24
       Height: 8
       Threshold: 0.35
       NearVent: 0
+      Salt: 5
     - Biome: 4
       Voxel: {fileID: 11400000, guid: 536da29da8cc4f1eba9ac9f7ce9187e8, type: 2}
       Wavelength: 24
       Height: 6
       Threshold: 0.6
       NearVent: 1
+      Salt: 6
     - Biome: 4
       Voxel: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
       Wavelength: 24
       Height: 8
       Threshold: 0.3
       NearVent: 0
+      Salt: 7
     - Biome: 4
       Voxel: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
       Wavelength: 32
       Height: 10
       Threshold: 0.1
       NearVent: 0
+      Salt: 8
     - Biome: 4
       Voxel: {fileID: 11400000, guid: 40c6e38946a94e1c9a40d29023607784, type: 2}
       Wavelength: 24
@@ -1127,6 +1136,7 @@ MonoBehaviour:
       Threshold: 0.5
       NearVent: 0
       Priority: 1
+      Salt: 9
     Decor:
       Enabled: 1
       Speleothems:
@@ -1397,6 +1407,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 0
     - Ore: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1411,6 +1422,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 1
     - Ore: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
@@ -1425,6 +1437,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 2
     - Ore: {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1439,6 +1452,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 3
     - Ore: {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
@@ -1453,6 +1467,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 4
     - Ore: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1467,6 +1482,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 5
     - Ore: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
@@ -1481,6 +1497,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 6
     - Ore: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1495,6 +1512,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 7
     - Ore: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
@@ -1509,6 +1527,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 8
     - Ore: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1523,6 +1542,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 9
     - Ore: {fileID: 11400000, guid: ca0797d71edf493f92224f7bb545a398, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1539,6 +1559,7 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
       - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      Salt: 10
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 200
@@ -1554,6 +1575,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Coal
+      Salt: 11
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
@@ -1569,6 +1591,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: Coal
+      Salt: 12
     - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 144
@@ -1584,6 +1607,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Iron
+      Salt: 13
     - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 40
@@ -1599,6 +1623,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Iron
+      Salt: 14
     - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1614,6 +1639,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Iron
+      Salt: 15
     - Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 48
@@ -1629,6 +1655,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: CopperGold
+      Salt: 16
     - Ore: {fileID: 11400000, guid: bfb81ac8385b49e5b05d16f3dffd5e18, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 48
@@ -1644,6 +1671,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Tin
+      Salt: 17
     - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1659,6 +1687,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: CopperGold
+      Salt: 18
     - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1674,6 +1703,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: CopperGold
+      Salt: 19
     - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 96
@@ -1690,6 +1720,7 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
       Region: CopperGold
+      Salt: 20
     - Ore: {fileID: 11400000, guid: 0690ee3ac77bf394fa1f396e1e4f62b3, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 16
@@ -1705,6 +1736,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: CopperGold
+      Salt: 21
     - Ore: {fileID: 11400000, guid: 5b43148894bf475b8b01243da16fd05f, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1722,6 +1754,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
       Region: Corundum
+      Salt: 22
     - Ore: {fileID: 11400000, guid: 5b43148894bf475b8b01243da16fd05f, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: -32
@@ -1739,6 +1772,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
       Region: Corundum
+      Salt: 23
     - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: -80
@@ -1754,6 +1788,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: Diamond
+      Salt: 24
     - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1769,6 +1804,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.5
       Biomes: []
       Region: Diamond
+      Salt: 25
     - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: -80
@@ -1784,6 +1820,7 @@ MonoBehaviour:
       AirExposureDiscard: 0.7
       Biomes: []
       Region: Diamond
+      Salt: 26
     - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: -80
@@ -1799,6 +1836,7 @@ MonoBehaviour:
       AirExposureDiscard: 1.0
       Biomes: []
       Region: Diamond
+      Salt: 27
     - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1814,6 +1852,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Lapis
+      Salt: 28
     - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1829,6 +1868,7 @@ MonoBehaviour:
       AirExposureDiscard: 1.0
       Biomes: []
       Region: Lapis
+      Salt: 29
     - Ore: {fileID: 11400000, guid: c73f088e2e77402f8d5e93ec3cdfa87e, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 48
@@ -1846,6 +1886,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
       - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
       Region: Emerald
+      Salt: 30
     - Ore: {fileID: 11400000, guid: 5d04e55e9e4942a29c023dff42da2931, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
@@ -1862,6 +1903,7 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
       Region: Corundum
+      Salt: 31
     - Ore: {fileID: 11400000, guid: ef40f27a41ad42ed96edadaf82387a49, type: 2}
       Host: {fileID: 11400000, guid: 4169b571b2d44cc3bc6d7bea183c2e08, type: 2}
       MinY: 72
@@ -1876,6 +1918,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 32
     - Ore: {fileID: 11400000, guid: 4602c0257cca4e06a800a9d2f2debbf0, type: 2}
       Host: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       MinY: 72
@@ -1890,6 +1933,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 33
     - Ore: {fileID: 11400000, guid: aee0bebd145a42309e2fdadce0ff88c0, type: 2}
       Host: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       MinY: 72
@@ -1904,6 +1948,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 34
     - Ore: {fileID: 11400000, guid: ea02b05752af4f19bde4b672024c2042, type: 2}
       Host: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       MinY: 72
@@ -1918,6 +1963,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 35
     - Ore: {fileID: 11400000, guid: c692ef7a52294cefbb391fcc73a40b6d, type: 2}
       Host: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       MinY: 72
@@ -1932,6 +1978,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Salt: 36
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4169b571b2d44cc3bc6d7bea183c2e08, type: 2}
       MinY: 64
@@ -1947,6 +1994,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Coal
+      Salt: 37
     - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       Host: {fileID: 11400000, guid: 45519c2f7e634c6abee96850ff8ef9fd, type: 2}
       MinY: 64
@@ -1962,6 +2010,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: Iron
+      Salt: 38
     - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
       Host: {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
       MinY: 120
@@ -1977,6 +2026,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes: []
       Region: CopperGold
+      Salt: 39
     RockHosts:
     - {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
     - {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}

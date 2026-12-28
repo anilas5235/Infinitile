@@ -14,6 +14,7 @@ using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
@@ -127,6 +128,9 @@ namespace Engine.Scripts.World{
         ///     <see cref="PartitionBuilder.RendererBehind" />.
         /// </summary>
         internal int PendingPartitionBuilds{ get; set; }
+
+        /// <summary>What computes the noise graph (<see cref="ChunkScheduler.NoiseSource" />).</summary>
+        internal string NoiseSource => _chunkScheduler?.NoiseSource;
 
         /// <summary>
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
@@ -588,14 +592,20 @@ namespace Engine.Scripts.World{
         ///     Samples column (<paramref name="x" />, <paramref name="z" />) with the generation config the chunks are
         ///     built from (after <see cref="Regenerate" /> the new one): climate fields, height, biomes and flora as
         ///     <see cref="WorldSampler.SampleColumn(int,int,in WorldGenConfig,out ColumnSample)" /> gives them. Biome
-        ///     indices resolve with <see cref="BiomeName" />. False while the world is not running.
+        ///     indices resolve with <see cref="BiomeName" />. In a loaded chunk of the density generator the biomes and the height
+        ///     are the chunk's own, with its islands, volcanoes and edits (DEC-1242). False while the world is not running.
         /// </summary>
         public bool TrySampleColumn(int x, int z, out ColumnSample sample){
             sample = default;
             if (_isShuttingDown || _chunkScheduler == null) return false;
             WorldGenConfig cfg = _chunkScheduler.WorldGen;
             if (!cfg.IsCreated) return false;
-            if (cfg.Generator == WorldGenerator.Density) return TrySampleDensityColumn(x, z, cfg, out sample);
+            if (cfg.Generator == WorldGenerator.Density){
+                if (!TrySampleDensityColumn(x, z, cfg, out sample)) return false;
+                ReadLoadedColumn(x, z, ref sample);
+                return true;
+            }
+
             WorldSampler.SampleColumn(x, z, cfg, out sample);
             return true;
         }
@@ -631,6 +641,32 @@ namespace Engine.Scripts.World{
             _densitySample = sample;
             _densitySampleProvince = c.Province.IsCreated && c.Province[0] < GeologyNames.Provinces.Length ? c.Province[0] : -1;
             return true;
+        }
+
+        private Predicate<ushort> _isGround;
+
+        /// <summary>
+        ///     Puts what the loaded chunk holds into the noise graph's <paramref name="sample" />: the chunk job's biomes, which
+        ///     know the islands and volcanoes the graph does not, and the highest ground block. Nothing while no chunk is loaded there.
+        /// </summary>
+        private void ReadLoadedColumn(int x, int z, ref ColumnSample sample){
+            if (ChunkManager == null) return;
+            int2 chunkPos = new(FloorDiv(x, ChunkWidth), FloorDiv(z, ChunkDepth));
+            if (!ChunkManager.TryGetChunk(chunkPos, out Chunk chunk) || !chunk.VoxelData.HasBiomes) return;
+            int2 local = new(x - chunkPos.x * ChunkWidth, z - chunkPos.y * ChunkDepth);
+            byte hard = chunk.VoxelData.GetBiome(local.x, local.y), surface = chunk.VoxelData.GetSurfaceBiome(local.x, local.y);
+            if (hard != byte.MaxValue) sample.HardBiome = sample.DominantMaterialBiome = hard;
+            if (surface != byte.MaxValue) sample.SurfaceSource = surface;
+            int top = chunk.VoxelData.TopOf(local.x, local.y, _isGround ??= IsGround);
+            if (top < 0) return;
+            sample.ColumnHeight = top;
+            sample.Height = top;
+        }
+
+        /// <summary>A block of the ground: earth or rock that carries plants, so no tree, no plant, no water and no loose stone.</summary>
+        private static bool IsGround(ushort id){
+            return DataImporter.Instance && DataImporter.Instance.VoxelRegistry.TryGet(id, out Voxel voxel) &&
+                   voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None;
         }
 
         /// <summary>

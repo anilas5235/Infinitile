@@ -406,6 +406,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     OreRegion region = density ? FindRegion(rule, s.OreRegions) : null;
                     float strength = region != null ? math.saturate(region.Strength) : 0f;
                     ores.Add(new OreRuleDef{
+                        Salt = rule.Salt >= 0 ? rule.Salt : ores.Count,
                         Ore = Id(rule.Ore, voxelId),
                         Host = Id(rule.Host, voxelId),
                         MinY = rule.MinY,
@@ -688,7 +689,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (id == 0) continue;
                         ranked.Add((r.Priority, new CaveSwapDef{
                             Biome = (byte)r.Biome, NearVent = r.NearVent ? (byte)1 : (byte)0, Voxel = id, Cell = math.max(4, r.Wavelength), CellY = math.max(2, r.Height),
-                            Threshold = r.Threshold, Salt = Core.HashSalts.CaveSwap ^ (uint)(i + 1) * 0x9E3779B9u
+                            Threshold = r.Threshold, Salt = Core.HashSalts.CaveSwap ^ (uint)((r.Salt >= 0 ? r.Salt : i) + 1) * 0x9E3779B9u
                         }));
                     }
 

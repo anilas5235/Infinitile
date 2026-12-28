@@ -4,6 +4,7 @@ using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Editor.WorldGen;
 using Engine.Scripts.Data;
 using Unity.Collections;
 using UnityEngine;
@@ -32,13 +33,12 @@ namespace Engine.Tests.Performance{
         internal const int CaveTypeCount = 20;
 
         internal static GeneratorConfig CreateGeneratorConfig(Allocator allocator){
-            // One Biome-first biome at offset 100 with a small amplitude keeps the surface near y = 100 for the
-            // tests that fill terrain here; block ids are patched in because no registry exists in the fixture.
+            // One biome without a place in the layout; block ids are patched in because no registry exists in the fixture.
             WorldGenSettings settings = ScriptableObject.CreateInstance<WorldGenSettings>();
             BiomeSet set = ScriptableObject.CreateInstance<BiomeSet>();
             Biome biome = ScriptableObject.CreateInstance<Biome>();
             try{
-                settings.Architecture = GenArchitecture.BiomeFirst;
+                DensityFixture.UseTestWorld(settings);
                 biome.name = "Plains";
                 biome.TargetTemperature = .5f;
                 biome.TargetHumidity = .5f;
