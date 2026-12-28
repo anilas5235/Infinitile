@@ -34,13 +34,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 return;
             }
 
-            FixedString32Bytes fullName;
-            try{
-                fullName = new FixedString32Bytes(packagePrefix + ":" + so.name);
-            }
-            catch (ArgumentException e){
+            if (!VoxelNames.TryMake(packagePrefix + ":" + so.name, out FixedString32Bytes fullName)){
                 VoxelEngineLogger.Error<TopLevelRegistry<T>>(
-                    $"Name '{so.name}' exceeds the maximum length of {FixedString32Bytes.UTF8MaxLengthInBytes} bytes. Registration skipped.({e.Message})");
+                    $"Name '{packagePrefix}:{so.name}' exceeds the maximum length of {VoxelNames.MaxBytes} bytes. Registration skipped.");
                 return;
             }
 

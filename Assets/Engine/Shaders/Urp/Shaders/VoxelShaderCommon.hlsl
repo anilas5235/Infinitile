@@ -547,22 +547,22 @@ float3 biome_tint_color(const float3 positionWS, const uint layer)
     return sum * 0.25f;
 }
 
-// The cave layer of the map (CaveWaterTint): one byte per 8 x 8 x 8 cell, 4 x 4 x 48 cells per chunk slot, y contiguous;
+// The cave layer of the map (CaveWaterTint): one byte per cave biome cell, a chunk per slot, y contiguous;
 // _VoxelBiomeTintParams.z = map size in chunks, 0 without the layer. _VoxelCaveWater: the water colour of each cave
 // biome, a = how much of the surface water's colour it replaces.
 StructuredBuffer<uint> _VoxelCaveBiomes;
-float4 _VoxelCaveWater[5];
+float4 _VoxelCaveWater[CAVE_BIOME_COUNT];
 
 float4 cave_cell_water(const int3 cell)
 {
-    if (cell.y < 0 || cell.y >= 48) return 0.0f;
+    if (cell.y < 0 || cell.y >= CAVE_CELLS_Y) return 0.0f;
     const int size = (int)_VoxelBiomeTintParams.z;
-    const int2 chunk = cell.xz >> 2;
+    const int2 chunk = cell.xz >> CAVE_CELLS_XZ_SHIFT;
     const int2 slot = ((chunk % size) + size) % size;
-    const int2 local = cell.xz & 3;
-    const uint i = (uint)((local.x * 4 + local.y) * 48 + cell.y);
-    const uint word = _VoxelCaveBiomes[(uint)(slot.x + slot.y * size) * 192u + (i >> 2)];
-    const float4 water = _VoxelCaveWater[min((word >> ((i & 3u) * 8u)) & 0xFFu, 4u)];
+    const int2 local = cell.xz & (CAVE_CELLS_XZ - 1);
+    const uint i = (uint)((local.x * CAVE_CELLS_XZ + local.y) * CAVE_CELLS_Y + cell.y);
+    const uint word = _VoxelCaveBiomes[(uint)(slot.x + slot.y * size) * CAVE_CHUNK_WORDS + (i >> 2)];
+    const float4 water = _VoxelCaveWater[min((word >> ((i & 3u) * 8u)) & 0xFFu, CAVE_BIOME_COUNT - 1u)];
     return float4(water.rgb * water.a, water.a);
 }
 
@@ -571,7 +571,7 @@ float4 cave_cell_water(const int3 cell)
 float4 cave_water_tint(const float3 positionWS)
 {
     if (_VoxelBiomeTintParams.z < 1.0f) return 0.0f;
-    const float3 q = positionWS / 8.0f - 0.5f;
+    const float3 q = positionWS / (float)CAVE_CELL_SIZE - 0.5f;
     const int3 cell = (int3)floor(q);
     const float3 t = q - floor(q);
     float4 sum = 0.0f;

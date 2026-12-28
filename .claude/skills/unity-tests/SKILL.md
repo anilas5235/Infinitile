@@ -5,9 +5,9 @@ description: Load before you run, wait for or judge Unity tests in this project,
 
 # Running the tests
 
-Tests run **in a Unity without a window**: it takes up to 3.3 GB of memory and never the focus, so several may run at once.
-Open a window only for what needs one: window tests, pictures, timing, a look for the owner. Every run needs an Editor slot
-(`editor-queue-timing`), with or without a window. Read `unity-cli` first for the
+Tests run **off the screen**: such a Unity takes up to 3.3 GB of memory and never the focus, so several may run at once.
+**Only a timing may take the screen and the focus, and only when the owner has agreed** (owner, 2026-12-28): among the tests
+that is the timing gates alone. Every run needs an Editor slot (`editor-queue-timing`). Read `unity-cli` first for the
 forbidden commands and the restart recipe. Timing runs (benchmarks, frame-time recordings) are not tests in this sense:
 they follow `editor-queue-timing` and need the owner's go every time.
 
@@ -50,8 +50,8 @@ The times are from 2026-12-27; the longer ones are with three other Unitys runni
 - **A changed benchmark, gate or report** is not part of any set. The script names the file; run that one yourself.
 - **More is always allowed**, less is not. If a rule looks wrong, change `Docs/Tools/test_areas.json` in the same PR.
 - **Window tests** (category `Window`: the HUD's layout, the real player's steps) are picked when the PR touches what they
-  check: the UI, the player, the inventory, picking and placing, collision on the voxel data. They open a window: ask the coordinator, then
-  `--run --window`. If there is no moment for it, leave them to the daily run and write that into the PR.
+  check: the UI, the player, the inventory, picking and placing, collision on the voxel data. `--run` runs them
+  by itself, in a whole Editor on a desktop nobody sees (about 2 min): no question to the coordinator, no break of the owner.
 
 ### When a result stays valid
 
@@ -71,19 +71,19 @@ python Docs/Tools/select_tests.py --tested <commit>
 ### The daily run
 
 Once a day, while the owner is away, one session runs everything on master: plain and slow EditMode tests, PlayMode, the
-benchmarks as a plain check, then the window and gate tests. It covers every PR merged since the last green run.
+the window tests, then the benchmarks as a plain check and the timing gates. It covers every PR merged since the last green run.
 
 ```bash
 git fetch && git switch --detach origin/master      # in a clean worktree of its own, Editor closed
 python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
 ```
 
-- Run it in the background. It takes one slot and about 30 min for the tests, 4 min for the benchmarks and 7 min for the window part.
-- **The benchmarks and the window part with the gates are timing** and come last. The script then writes `timing` on its
+- Run it in the background. It takes one slot and about 32 min for the tests, 4 min for the benchmarks and 6 min for the gates.
+- **The benchmarks and the gates are timing** and come last. The script then writes `timing` on its
   line, so nobody new starts, and waits up to 60 min until no other line is taken and no other Unity runs; it prints for
   whom it waits. Sessions that hold a line may finish. What found no place stands in the log line as "not started", and
   the line is then PARTIAL, not RED. The owner's go for a timing (`editor-queue-timing`) is still yours to get first.
-  `--window` opens an Editor window for that last part and takes the focus, so use it only when nobody sits at the PC;
+  `--window` adds the gates: they open an Editor on the screen and take the focus, so use it only when nobody sits at the PC;
   without it the log line says PARTIAL.
 - **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
   green run, failures.
@@ -128,14 +128,15 @@ PlayMode tests carry the same category (`PlayModeTestTiers.Body`). Check with `p
 | `Smoke` | the voxel and asset fixtures, plain |
 | `Slow`, `Slow<Area>` | from `[SlowTest]`, explicit: daily run, and PRs in that area |
 | `SlowPlayMode` | long PlayMode tests, explicit: daily run only |
-| `Window` | PlayMode, explicit: needs a visible window |
+| `Window` | PlayMode, explicit: needs a whole Editor with its window; runs on the hidden desktop |
 | `Gate` | PlayMode timing gates, explicit: daily run |
 | `Report` | prints values for tuning, explicit: on request |
 
 ## The commands behind it
 
-`--run` starts `Unity.exe -batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and stops
-a run that stands still. **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
+`--run` starts Unity with `-batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and a whole Editor for the window tests, and stops
+a run that stands still. A run of your own (one fixture, a picture script) starts through `Docs/Tools/quiet_unity.py`, never with
+`Unity.exe -batchmode`: that takes the focus from the owner (`unity-cli`, "Without the screen and the focus"). **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
 Unity then skips every one of them without a word, and the run is green. Its results are in `Logs/select_tests/`. This is the quickest way: no window, no pipeline, no polling.
 Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Editor open on it.
 
@@ -279,7 +280,7 @@ A coverage run needs a worktree **with no Editor open on it** and takes hours, s
 command-line flags only, never Editor prefs and never eval files:
 
 ```
-"C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Unity.exe" -batchmode -projectPath "<wt>" -runTests
+python Docs/Tools/quiet_unity.py -projectPath "<wt>" -runTests
   -testPlatform EditMode|PlayMode -testResults "<out>.xml" -logFile "<out>.log"
   -debugCodeOptimization --burst-disable-compilation -enableCodeCoverage -coverageResultsPath "<wt>\CodeCoverage"
   -coverageOptions "generateHtmlReport;generateAdditionalMetrics;dontClear;assemblyFilters:+Assembly-CSharp,+Engine.Editor,+Engine.Runtime"
