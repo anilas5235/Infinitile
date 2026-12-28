@@ -1,4 +1,5 @@
-﻿using Engine.Scripts.Data;
+﻿using Engine.Editor.WorldGen;
+using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
@@ -29,13 +30,12 @@ namespace Engine.Tests.EditMode{
         internal const int Seed = 1337;
 
         internal static GeneratorConfig CreateGeneratorConfig(Allocator allocator){
-            // One Biome-first biome at offset 100 with a small amplitude keeps the surface near y = 100 for the
-            // tests that fill terrain here; block ids are patched in because no registry exists in the fixture.
+            // One biome without a place in the layout; block ids are patched in because no registry exists in the fixture.
             WorldGenSettings settings = ScriptableObject.CreateInstance<WorldGenSettings>();
             BiomeSet set = ScriptableObject.CreateInstance<BiomeSet>();
             Biome biome = ScriptableObject.CreateInstance<Biome>();
             try{
-                settings.Architecture = GenArchitecture.BiomeFirst;
+                DensityFixture.UseTestWorld(settings);
                 biome.name = "Plains";
                 biome.TargetTemperature = .5f;
                 biome.TargetHumidity = .5f;

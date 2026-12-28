@@ -409,7 +409,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>Every voxel the pass changes becomes a flora voxel (a plant, a trunk, leaves, a structure's block, a snow layer), and trees grow.</summary>
+        /// <summary>Every voxel the pass changes becomes a flora voxel (a plant, a trunk, leaves, a snow layer), and trees grow.</summary>
         [Test]
         public void Flora_WritesOnlyFloraVoxels(){
             HashSet<ushort> flora = new();
@@ -418,17 +418,8 @@ namespace Engine.Tests.EditMode{
                 flora.Add(_worldGen.FloraRules[i].TopVoxel);
                 flora.UnionWith(new[]{ _worldGen.FloraRules[i].TallVoxel, _worldGen.FloraRules[i].TallWetVoxel, _worldGen.FloraRules[i].TallTopVoxel });
             }
-            for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
-            HashSet<ushort> trunks = new();
-            for (int i = 0; i < _worldGen.TreeVariants.Length; i++){
-                TreeVariantDef v = _worldGen.TreeVariants[i];
-                trunks.Add(v.TrunkVoxel);
-                trunks.Add(v.TrunkVoxelX);
-                trunks.Add(v.TrunkVoxelZ);
-                flora.Add(v.LeafVoxel);
-                flora.Add(v.AltLeafVoxel);
-            }
 
+            HashSet<ushort> trunks = new();
             // Template plants: every palette voxel is flora, and their logs count as trunks.
             for (int i = 0; i < _worldGen.Templates.PaletteIds.Length; i++){
                 ushort id = _worldGen.Templates.PaletteIds[i];

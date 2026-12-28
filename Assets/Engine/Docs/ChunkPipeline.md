@@ -230,7 +230,7 @@ chunk the batch read applies the rest first).
   (`FrameTimeStats`) are the ones the PlayMode tests use. Per draw distance (6, then 12) it loads a fresh world,
   stands 40 s, flies at 80 u/s for 30 s and stops until the world is built, then the same at 40 u/s; uncapped
   (vSync off, no target frame rate). It writes one text file per run: the machine, the window, the build
-  (`build-info.txt`), one table per draw distance in the column order of the probe's goal rows (p95, p99, max,
+  (`build-info.txt`), whether the generated noise code or the interpreter ran, one table per draw distance in the column order of the probe's goal rows (p95, p99, max,
   frames over 8.33 ms and over 16.67 ms, world built after, meshed share near the focus and of the draw window),
   a verdict per phase (frames from 20 s after the world start are judged: p95 at most 8.33 ms) and the same rows
   as CSV. Frame times are the wall-clock time between frames. The scheduler's milliseconds per frame are not in
