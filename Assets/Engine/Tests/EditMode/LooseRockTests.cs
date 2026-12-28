@@ -116,9 +116,10 @@ namespace Engine.Tests.EditMode{
             AssertRingsAgree(probes, centre, reach);
         }
 
-        /// <summary>A block that touches its hill only across a cell, and a wide ledge with trees on a leaning foot: no point near them is dropped, and they still hang over air.</summary>
+        /// <summary>A block that touches its hill only across a cell, a wide ledge with trees on a leaning foot and a natural bridge: no point near them is dropped, and they still hang over air.</summary>
         [TestCase(1337, -3228, 1852, 1)]
         [TestCase(4711, -327, 3370, 100)]
+        [TestCase(4711, -7206, -3995, 100)]
         public void RockWithAWayDown_Stays(int seed, int x, int z, int columns){
             using ProbeMap probes = Region(seed, x, z, 1, out _);
             Assert.AreEqual(0, probes.Values.Sum(p => p.Counters.LoosePoints), "points dropped");
