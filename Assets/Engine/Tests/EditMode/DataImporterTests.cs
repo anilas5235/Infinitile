@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Editor.Performance;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
@@ -152,6 +153,7 @@ namespace Engine.Tests.EditMode{
             // which disposes it in OnDestroy. Ownership must be clear: disposing both in runtime order must not throw.
             LoadPackages();
             WorldGenSettings worldGen = ScriptableObject.CreateInstance<WorldGenSettings>();
+            worldGen.Generator = WorldGenerator.Density;
             GeneratorConfig config;
             try{
                 config = _importer.CreateConfig();
@@ -213,7 +215,6 @@ namespace Engine.Tests.EditMode{
                 int templated = 0;
                 for (int i = 0; i < cfg.FloraRules.Length; i++){
                     FloraRuleDef d = cfg.FloraRules[i];
-                    Assert.AreNotEqual(0, d.Species);
                     Assert.AreEqual(-1, d.Tree, $"rule {i}: no procedural tree in the density generator");
                     Assert.AreEqual(-1, d.Structure, $"rule {i}: no procedural structure in the density generator");
                     if (d.TemplateSet >= 0){
@@ -227,16 +228,6 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(0, cfg.TreeSpecies.Length, "every tree rule is templated");
                 for (int i = 0; i < cfg.Templates.PaletteIds.Length; i++)
                     Assert.AreNotEqual(0, cfg.Templates.PaletteIds[i], $"template palette entry {i}: registry id");
-                for (int i = 0; i < cfg.TreeVariants.Length; i++){
-                    TreeVariantDef v = cfg.TreeVariants[i];
-                    if (v.TrunkHeight.y > 0) Assert.AreNotEqual(0, v.TrunkVoxel, $"variant {i}: trunk voxel");
-                    if (v.Crown == CrownShape.None && v.ClusterRadius.y == 0) continue;
-                    Assert.AreNotEqual(0, v.LeafVoxel, $"variant {i}: leaf voxel");
-                    // Boulders build their "crown" of stone.
-                    Assert.That(v.LeafClass, Is.EqualTo(FloraVoxelClass.Leaves).Or.EqualTo(FloraVoxelClass.Solid), $"variant {i}: leaf class");
-                }
-
-                for (int i = 0; i < cfg.FloraVoxels.Length; i++) Assert.AreNotEqual(0, cfg.FloraVoxels[i].Voxel, $"structure voxel {i}");
 
                 Assert.AreEqual(FloraVoxelClass.Foliage, cfg.VoxelClassOf(Id("std:GrassF")));
                 Assert.AreEqual(FloraVoxelClass.Leaves, cfg.VoxelClassOf(Id("std:Leaves")));
@@ -271,6 +262,14 @@ namespace Engine.Tests.EditMode{
             return id;
         }
 
+        /// <summary>The name of the template set a rule places, empty without one.</summary>
+        private static string SetOf(FloraRule rule) => rule.TemplateSet ? PerfWorld.SetName(rule.TemplateSet) : "";
+
+        /// <summary>The sets that are no trees, bushes or logs: stones, cacti, reefs and ice.</summary>
+        private static readonly HashSet<string> NoTrees = new(){ "Boulder", "BoulderMossy", "Erratic", "SeaBoulder", "Cactus", "CoralReef", "Iceberg", "IcebergDeep" };
+
+        private static bool IsTree(FloraRule rule) => rule.TemplateSet && !NoTrees.Contains(SetOf(rule));
+
         [Test]
         public void ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil(){
             // Every tree, bush and fallen log rule of the shipped biomes ends at the tree line and needs soil;
@@ -284,16 +283,16 @@ namespace Engine.Tests.EditMode{
             int trees = 0, others = 0, palms = 0, dampPlants = 0;
             foreach (Biome biome in settings.Biomes.Biomes)
             foreach (FloraRule rule in biome.FloraRules){
-                string species = rule.SpeciesTree ? rule.SpeciesTree.name : "";
+                bool tree = IsTree(rule);
+                string species = SetOf(rule);
                 if (biome.name == "Desert" && rule.RequiresBankGround){
                     Assert.IsFalse(rule.StopsAtTreeLine, "Desert shores: StopsAtTreeLine");
-                    Assert.IsFalse(rule.SpeciesTree && rule.RequiresSoil, "Desert shores: the palms stand on sand");
-                    if (rule.SpeciesTree) palms++;
+                    Assert.IsFalse(tree && rule.RequiresSoil, "Desert shores: the palms stand on sand");
+                    if (tree) palms++;
                     else if (rule.RequiresSoil) dampPlants++;
                     continue;
                 }
 
-                bool tree = species.Length > 0 && !species.StartsWith("Boulder") && species != "Cactus";
                 Assert.AreEqual(tree, rule.StopsAtTreeLine, $"{biome.name}: {species} StopsAtTreeLine");
                 Assert.AreEqual(tree, rule.RequiresSoil, $"{biome.name}: {species} RequiresSoil");
                 if (tree) trees++;
@@ -309,14 +308,14 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void ShippedWorldGenSettings_TaigaTreesAreSpruces(){
             // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there), some of
-            // them with larch crowns through a leaf swap; its other tree species are the fallen spruce log, the
-            // mossy boulder and the granite erratic (the big boulder shapes of the Erratic set with a granite swap, DEC-719).
+            // them with larch crowns through a leaf swap; its other template sets are the fallen log, the mossy boulder
+            // and the erratic (the big boulder shapes with a granite swap, DEC-719).
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Biome taiga = settings.Biomes.Biomes.Find(b => b.name == "Taiga");
             Assert.IsNotNull(taiga, "Taiga");
-            List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).Distinct().ToList();
-            CollectionAssert.AreEquivalent(new[]{ "Spruce", "FallenLogSpruce", "BoulderMossy", "Boulder" }, species);
+            List<string> sets = taiga.FloraRules.Where(r => r.TemplateSet).Select(SetOf).Distinct().ToList();
+            CollectionAssert.AreEquivalent(new[]{ "Spruce", "FallenLog", "BoulderMossy", "Erratic" }, sets);
         }
 
         [Test]
@@ -350,7 +349,7 @@ namespace Engine.Tests.EditMode{
         public void ShippedWorldGenSettings_FallenLogsAreOfTheBiomesTrees(){
             // A biome's fallen logs are made of the trunk of a tree that stands in the same biome: Spruce logs in the
             // Taiga, Jungle logs in the Jungle, Oak logs in the Swamp (Willow), Oak and Birch logs in Forest and
-            // Plains. A bush (trunk of one block) is no tree here.
+            // Plains. A bush is no tree here.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Dictionary<string, string[]> expected = new(){
@@ -361,12 +360,8 @@ namespace Engine.Tests.EditMode{
             foreach (Biome biome in settings.Biomes.Biomes){
                 HashSet<string> standing = new(), lying = new();
                 foreach (FloraRule rule in biome.FloraRules){
-                    if (!rule.SpeciesTree) continue;
-                    foreach (TreeVariant v in rule.SpeciesTree.Variants){
-                        if (!v.TrunkVoxel) continue;
-                        if (v.Lying) lying.Add(v.TrunkVoxel.name);
-                        else if (v.TrunkHeight.Min >= 2) standing.Add(v.TrunkVoxel.name);
-                    }
+                    if (!IsTree(rule) || SetOf(rule) == "Bush") continue;
+                    (SetOf(rule) == "FallenLog" ? lying : standing).UnionWith(Logs(rule));
                 }
 
                 foreach (string log in lying)
@@ -385,34 +380,47 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(expected.Count, withLogs, "biomes with fallen logs");
         }
 
+        /// <summary>The names of the log voxels in the templates of the rule's set, after the rule's swaps.</summary>
+        private static IEnumerable<string> Logs(FloraRule rule){
+            HashSet<string> logs = new();
+            foreach (PlantTemplate t in Templates(rule.TemplateSet, out _))
+            foreach (string entry in t.Palette){
+                PlantTemplatePalette.TrySplit(entry, out string voxel, out string _);
+                foreach (TemplateSwap swap in rule.TemplateSwaps ?? Array.Empty<TemplateSwap>())
+                    if (PlantTemplatePalette.FullName(swap.From) == voxel){
+                        voxel = PlantTemplatePalette.FullName(swap.To);
+                        break;
+                    }
+
+                string name = voxel[(voxel.IndexOf(':') + 1)..];
+                if (name.StartsWith("Log")) logs.Add(name);
+            }
+
+            return logs;
+        }
+
+        private static List<PlantTemplate> Templates(TextAsset file, out PlantTemplateSet set){
+            List<PlantTemplate> templates = new();
+            List<string> errors = new();
+            set = PlantTemplateLibrary.Set(file, templates, errors);
+            Assert.IsNotNull(set, $"{file.name}: " + string.Join("\n", errors));
+            return templates;
+        }
+
         [Test]
-        public void ShippedWorldGenSettings_BouldersSitAThirdToAHalfInTheGround(){
-            // Every variant of the boulder species the shipped biomes plant has one radius and one sink depth, and the
-            // sink is a third to a half of the boulder's height (2 r + 1): no boulder rests on its lowest voxel.
+        public void ShippedWorldGenSettings_BouldersSitInTheGround(){
+            // No boulder of the shipped biomes lies on the ground with its lowest layer, and none is sunk out of sight.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
-            HashSet<TreeSpecies> boulders = new();
+            Dictionary<string, TextAsset> boulders = new();
             foreach (Biome biome in settings.Biomes.Biomes)
             foreach (FloraRule rule in biome.FloraRules)
-                if (rule.SpeciesTree && rule.SpeciesTree.name.StartsWith("Boulder")) boulders.Add(rule.SpeciesTree);
-            Assert.AreEqual(4, boulders.Count, "Boulder, BoulderGrey, BoulderMossy, BoulderRed");
-            foreach (TreeSpecies species in boulders){
-                bool small = false, large = false;
-                foreach (TreeVariant v in species.Variants){
-                    string id = $"{species.name} {v.Name}";
-                    Assert.AreEqual(0, v.TrunkHeight.Max, $"{id}: no trunk");
-                    Assert.AreEqual(CrownShape.Round, v.CrownShape, $"{id}: round");
-                    Assert.AreEqual(1, v.CrownBase, $"{id}: lowest layer on the ground before sinking");
-                    Assert.AreEqual(v.CrownRadius.Min, v.CrownRadius.Max, $"{id}: one radius");
-                    Assert.AreEqual(v.Sink.Min, v.Sink.Max, $"{id}: one sink depth");
-                    int height = 2 * v.CrownRadius.Max + 1, sink = v.Sink.Max;
-                    Assert.GreaterOrEqual(3 * sink, height, $"{id}: at least a third of {height} blocks in the ground");
-                    Assert.LessOrEqual(2 * sink, height, $"{id}: at most half of {height} blocks in the ground");
-                    small |= v.CrownRadius.Max == 1;
-                    large |= v.CrownRadius.Max == 2;
-                }
-
-                Assert.IsTrue(small && large, $"{species.name}: a small and a large variant");
+                if (SetOf(rule) is "Erratic" || SetOf(rule).Contains("Boulder")) boulders[SetOf(rule)] = rule.TemplateSet;
+            CollectionAssert.AreEquivalent(new[]{ "Boulder", "BoulderMossy", "Erratic", "SeaBoulder" }, boulders.Keys);
+            foreach ((string name, TextAsset file) in boulders)
+            foreach (PlantTemplate t in Templates(file, out PlantTemplateSet set)){
+                Assert.GreaterOrEqual(t.Ground + set.SinkMin, 1, $"{name} {t.Name}: at least one layer in the ground");
+                Assert.Less(t.Ground + set.SinkMax, t.SizeY, $"{name} {t.Name}: at least one layer above the ground");
             }
         }
     }

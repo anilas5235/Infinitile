@@ -2,7 +2,7 @@
 
     python Docs/Tools/select_tests.py                     what this branch needs against origin/master, and why
     python Docs/Tools/select_tests.py --run --queue <queue.md> --line EDITOR2 --name <session>
-                                                          the same, and runs it without a window, when queue.md, the
+                                                          the same, and runs it, never on the screen, when queue.md, the
                                                           number of open Unitys and the free memory allow it; takes the
                                                           lock line first and frees it at the end
     python Docs/Tools/select_tests.py --tested <commit>   what must run again since the commit the tests ran on
@@ -28,11 +28,12 @@ import subprocess
 import sys
 import time
 
+import quiet_unity
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RULES = os.path.join(HERE, "test_areas.json")
 TESTS = "Assets/Engine/Tests/EditMode/"
-UNITY = r"C:\Program Files\Unity\Hub\Editor\{0}\Editor\Unity.exe"
 
 
 
@@ -53,6 +54,7 @@ SLOW_SECONDS = 5.0
 MOST_UNITYS, FREE_GB = 4, 6  # how many may run at once, and the memory a start needs (skill editor-queue-timing)
 WAITS, RUNS, SECOND = "timing, waits until it is alone", "timing, runs now", "waits for the timing on"  # what a timing writes on its lock line
 SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
+BATCH, EDITOR, SCREEN = "no window", "a whole Editor on the hidden desktop", "an Editor on the screen, which takes the focus"  # how a run starts
 NOT_EXPLICIT = "!^Slow$;!^SlowPlayMode$;!^Window$;!^Gate$;!^Report$"
 # What an Editor rewrites on its own (skill pr-workflow): not a change as long as nobody commits it.
 CHURN = re.compile(r"^ProjectSettings/|\.mat$|/PC_RPAsset\.asset$|/UniversalRenderPipelineGlobalSettings\.asset$|^Assets/InitTestScene")
@@ -269,42 +271,50 @@ def repeat(own_paths, since, rules):
 # ---- The commands ----------------------------------------------------------------------------------------------------
 
 def unity_runs(s):
-    """[(name, platform, assembly, category filter, needs a window)]. Unity skips every explicit test, silently, when the
+    """[(name, platform, assembly, category filter, how it starts)]. Unity skips every explicit test, silently, when the
     filter leaves out anything with "!", so the slow tests and the window tests have a run of their own without one."""
     runs = []
     wanted = (["Smoke"] if "Smoke" in s.parts else []) + ["Area" + a for a in s.areas()]
     if wanted:
-        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", f"^({'|'.join(wanted)})$;{NOT_EXPLICIT}", False))
+        runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", f"^({'|'.join(wanted)})$;{NOT_EXPLICIT}", BATCH))
     if s.slow():
-        runs.append(("Slow", "EditMode", "Engine.Tests.EditMode", f"^Slow({'|'.join(s.slow())})$", False))
+        runs.append(("Slow", "EditMode", "Engine.Tests.EditMode", f"^Slow({'|'.join(s.slow())})$", BATCH))
     if "PlayMode" in s.parts:  # the PlayMode tests of an area like Body have the area's name as their category
         without = "".join(f";!^Area{a}$" for a in NAMED if a not in s.parts)
-        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT + without, False))
+        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT + without, BATCH))
     if "Window" in s.parts:
-        runs.append(("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", True))
+        runs.append(("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", EDITOR))
     return runs
 
 
 def minutes(s):
-    """About how long the runs take on a calm PC, with the starts of Unity; without the window tests."""
+    """About how long the runs take on a calm PC, with the starts of Unity."""
     with open(RULES, encoding="utf-8") as file:
         known = json.load(file)["seconds"]
     wanted = s.areas() + (["Smoke"] if "Smoke" in s.parts and "Engine" not in s.parts else [])
     seconds = 40 + sum(known.get(a, [5, 0])[0] for a in wanted) + (25 if set(WORLD) & set(wanted) else 0) if wanted else 0
     seconds += 25 + sum(known.get(a, [0, 10])[1] for a in s.slow()) if s.slow() else 0
     seconds += 170 + sum(known.get(a + "PlayMode", [0])[0] for a in NAMED if a in s.parts) if "PlayMode" in s.parts else 0
-    return seconds / 60
-
-
-def unity_exe():
-    with open(os.path.join(ROOT, "ProjectSettings", "ProjectVersion.txt"), encoding="utf-8") as file:
-        return UNITY.format(re.search(r"m_EditorVersion: (\S+)", file.read()).group(1))
+    return (seconds + (110 if "Window" in s.parts else 0)) / 60
 
 
 def command(run, folder):
-    name, platform, assembly, category, window = run
-    return [unity_exe(), *([] if window else ["-batchmode"]), "-projectPath", ROOT, "-runTests", "-testPlatform", platform, "-assemblyNames", assembly,
+    name, platform, assembly, category, how = run
+    return [quiet_unity.unity_exe(), *(["-batchmode"] if how == BATCH else []), "-projectPath", ROOT, "-runTests", "-testPlatform", platform, "-assemblyNames", assembly,
             "-testCategory", category, "-testResults", os.path.join(folder, name + ".xml"), "-logFile", os.path.join(folder, name + ".log")]
+
+
+def shown_command(args, how=BATCH):
+    """The command as one line for the shell. All but a run on the screen go through quiet_unity.py, so that they cannot take the focus."""
+    if how != SCREEN:
+        args = ["python", os.path.join(HERE, "quiet_unity.py"), *(["--editor"] if how == EDITOR else []), *(a for a in args[1:] if a != "-batchmode")]
+    return " ".join(a if re.fullmatch(r"[\w.-]+", a) else f'"{a}"' for a in args)
+
+
+def start_unity(args, how=BATCH):
+    if how != SCREEN:
+        return quiet_unity.QuietProcess(args, editor=how == EDITOR)
+    return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def open_editor_commands(s):
@@ -332,7 +342,7 @@ def left_out(s):
     lost = [f"the plain tests of {', '.join(plain)}" + (" outside Smoke" if "Smoke" in s.parts else "")] if plain else []
     lost += [f"the slow tests of {', '.join(slow)}"] if slow else []
     lost += ["the slow PlayMode tests"] if "PlayMode" in s.parts else ["PlayMode"]
-    lost += ["the tests that need a window" + (", unless they run with --window" if "Window" in s.parts else "")]
+    lost += [] if "Window" in s.parts else ["the window tests"]
     return lost + ["the timing gates and benchmarks"]
 
 
@@ -348,14 +358,14 @@ def report(s, folder, again=False):
         print("  " + ", ".join(parts))
         for why, files in json.loads(key).items():
             print(f"      {why}: {', '.join(files[:3])}{f' and {len(files) - 3} more' if len(files) > 3 else ''}")
-    print(f"About {math.ceil(minutes(s))} min on a calm PC" + (", plus the window tests" if "Window" in s.parts else ""))
+    print(f"About {math.ceil(minutes(s))} min on a calm PC")
     print(f"Left to the daily run: {'; '.join(left_out(s))}")
     changed = sorted({p for p in s.own if p.endswith(".cs") and p.startswith("Assets/Engine/Tests/") and re.search(r"Performance\]|Tiers\.(?:Gate|Report)\b", read(p)) and "Tiers.cs" not in p})
     if changed:
         print(f"Changed, but its benchmarks, gates or reports are not run here; run the changed ones yourself: {', '.join(changed)}")
-    print("\nWithout a window (--run does this, one after the other; needs an Editor slot):")
+    print("\nWithout the screen and the focus (--run does this, one after the other; needs an Editor slot):")
     for run in unity_runs(s):
-        print("  " + " ".join(a if re.fullmatch(r"[\w.-]+", a) else f'"{a}"' for a in command(run, folder)) + ("   <- opens a window: ask the coordinator first" if run[4] else ""))
+        print("  " + shown_command(command(run, folder), run[4]))
     print("\nOr in an Editor that is already open on this worktree (poll `unity cmd test status` between them):")
     for line in open_editor_commands(s):
         print("  " + line)
@@ -377,7 +387,7 @@ def compile_errors(log):
         return sorted(set(re.findall(r".*(?:error CS\d+|Burst error).*", file.read())))[:20]
 
 
-def run_unity(args, minutes, stall=240):
+def run_unity(args, minutes, how=BATCH, stall=240):
     """Runs Unity and stops it when it stands still or takes too long. Returns seconds and what went wrong, or None."""
     log, xml = args[args.index("-logFile") + 1], args[args.index("-testResults") + 1]
     os.makedirs(os.path.dirname(xml), exist_ok=True)
@@ -385,7 +395,7 @@ def run_unity(args, minutes, stall=240):
         if os.path.exists(old):
             os.remove(old)
     start = moved = looked = time.monotonic()
-    process, cpu, size = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), 0.0, 0
+    process, cpu, size = start_unity(args, how), 0.0, 0
     problem = None
     try:
         while process.poll() is None and problem is None:
@@ -761,9 +771,9 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
     for run in runs:
         try:
             if is_timed(run):
-                why = may_time(queue, run[4], patience, line, name, what)
+                why = may_time(queue, run[4] == SCREEN, patience, line, name, what)
             else:
-                why = may_start(queue, run[4], 600 if done else 0, line, bool(done))
+                why = may_start(queue, run[4] == SCREEN, 600 if done else 0, line, bool(done))
         except (OSError, SystemExit) as error:  # queue.md is locked or gone: what is done so far still counts
             why = str(error)
         if why:
@@ -771,11 +781,11 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
             done.append((run[0], 0.0, None, why))
             break
         print(f"{datetime.datetime.now():%H:%M} {run[0]} ...", flush=True)
-        seconds, problem = run_unity(command(run, folder), minutes)
+        seconds, problem = run_unity(command(run, folder), minutes, run[4])
         results = show_results(os.path.join(folder, run[0] + ".xml")) if problem is None else None
         if results is not None and results.count("Passed") == 0:
             problem = "no test passed: does the category filter still fit?"
-        elif results is not None and run[0] in ("Slow", "SlowPlayMode", "Window") and results.count("Skipped"):
+        elif results is not None and run[0] in ("Slow", "SlowPlayMode", "Window", "Gate") and results.count("Skipped"):
             problem = f"{results.count('Skipped')} explicit tests were skipped"
         elif results is not None and results.count("Inconclusive"):
             problem = f"{results.count('Inconclusive')} tests came to no result: {', '.join(c['fullname'] for c in results.cases if c['result'] == 'Inconclusive')}"
@@ -790,13 +800,14 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
 
 # ---- The daily run ---------------------------------------------------------------------------------------------------
 
-def big_runs(window):
-    runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;{NOT_EXPLICIT}", False),
-            ("Slow", "EditMode", "Engine.Tests.EditMode", "^Slow$", False),
-            ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, False),
-            ("SlowPlayMode", "PlayMode", "Engine.Tests.PlayMode", "^SlowPlayMode$", False),
-            ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, False)]
-    return runs + ([("Window", "PlayMode", "Engine.Tests.PlayMode", "^(Window|Gate)$", True)] if window else [])
+def big_runs(gates):
+    runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;{NOT_EXPLICIT}", BATCH),
+            ("Slow", "EditMode", "Engine.Tests.EditMode", "^Slow$", BATCH),
+            ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, BATCH),
+            ("SlowPlayMode", "PlayMode", "Engine.Tests.PlayMode", "^SlowPlayMode$", BATCH),
+            ("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", EDITOR),
+            ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, BATCH)]
+    return runs + ([("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", SCREEN)] if gates else [])
 
 
 def last_green(log):
@@ -841,7 +852,7 @@ def big(args, folder):
     counts = ", ".join(f"{name} {r.count('Passed')}/{len(r.cases)}" if r else f"{name} -" for name, _, r, _ in done)
     line = (f"- {datetime.datetime.now():%Y-%m-%d %H:%M} {head[:8]} {state} {(time.monotonic() - start) / 60:.0f} min | {counts} | "
             f"merged since {green or 'the start'}: {' '.join(prs) or 'nothing new'}"
-            + ("" if args.window else " | window and gate tests not run") + (f" | not started: {', '.join(left)}{why}" if left else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
+            + ("" if args.window else " | gate tests not run") + (f" | not started: {', '.join(left)}{why}" if left else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
     with open(args.log, "a", encoding="utf-8", newline="\n") as file:
         file.write(line + "\n")
     print("\n" + line)
@@ -876,7 +887,7 @@ def main():
     parser.add_argument("--range")
     parser.add_argument("--tested", metavar="COMMIT")
     parser.add_argument("--run", action="store_true")
-    parser.add_argument("--window", action="store_true", help="with --run or --big: also the tests that need a window (ask the coordinator first)")
+    parser.add_argument("--window", action="store_true", help="with --big: also the timing gates, in a window on the screen that takes the focus (ask the coordinator first); --run needs it for nothing")
     parser.add_argument("--queue", metavar="QUEUE.MD", help="with --run or --big: the coordinator's queue.md, read before every start")
     parser.add_argument("--line", metavar="EDITOR2", help="with --queue: take this lock line when it is free, and free it at the end")
     parser.add_argument("--name", help="with --line: the name of the session")
@@ -903,7 +914,7 @@ def main():
             parser.error("--big needs --log")
         if args.queue and not args.line:
             parser.error("--big --queue needs --line and --name: the line must say when the timing runs")
-        return on_the_line(args, "daily run" + (" WITH A WINDOW at its end" if args.window else ", no window"), lambda: big(args, args.out))
+        return on_the_line(args, "daily run" + (" WITH A WINDOW ON THE SCREEN at its end" if args.window else ", no window"), lambda: big(args, args.out))
     rules = load_rules()
     if args.check:
         return check(rules)
@@ -924,11 +935,8 @@ def main():
     report(selection, args.out, bool(args.tested))
     if not args.run or not selection.parts:
         return 0
-    runs = [r for r in unity_runs(selection) if args.window or not r[4]]
-    done = on_the_line(args, f"tests of its branch, about {math.ceil(minutes(selection))} min, {'WITH A WINDOW at the end' if any(r[4] for r in runs) else 'no window'}", lambda: execute(runs, args.out, args.queue, line=args.line, name=args.name))
+    done = on_the_line(args, f"tests of its branch, about {math.ceil(minutes(selection))} min, no window", lambda: execute(unity_runs(selection), args.out, args.queue, line=args.line, name=args.name))
     bad = any(problem or r.failed() for _, _, r, problem in done)
-    if "Window" in selection.parts and not args.window:
-        print("Not run: the tests that need a window (--window, ask the coordinator first).")
     return 1 if bad else 0
 
 
