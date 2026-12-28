@@ -344,6 +344,7 @@ namespace Engine.Scripts.Render{
             CompleteFinishedPartitionBuilds();
             StartPendingPartitionBuilds();
             ReportPendingBuilds();
+            RestoreBiomeTint();
             UpdateSkyGlobals();
         }
 
@@ -759,13 +760,45 @@ namespace Engine.Scripts.Render{
                 int2 pos = chunkPos + new int2(dx, dz);
                 if (_biomeTint.Owns(pos) && palette.Version == _biomeTintVersion) continue;
                 if (!world.ChunkManager.TryGetChunk(pos, out Chunk chunk)) continue;
-                _biomeTint.Ensure(pos, chunk.VoxelData, palette);
+                // A build queued before the player turned back can take the slot of a chunk that is in sight now
+                if (_biomeTint.Ensure(pos, chunk.VoxelData, palette)) _biomeTintRestored = false;
             }
 
             _biomeTintVersion = palette.Version;
         }
 
         private int _biomeTintVersion = int.MinValue;
+
+        /// <summary>
+        ///     When the focus has come to another chunk or a slot has changed its owner: writes the colours of the chunks it came back to, which are
+        ///     still drawn but lost their place in the tint map to chunks on the other side (DEC-1221). A few per
+        ///     frame; they are at the edge of the drawn square, in the horizon fog.
+        /// </summary>
+        private void RestoreBiomeTint(){
+            if (_biomeTint == null || world.ChunkManager == null) return;
+            int2 focus = world.Focus.Pos.xz;
+            if (!focus.Equals(_biomeTintFocus)){
+                _biomeTintFocus = focus;
+                _biomeTintRestored = false;
+            }
+
+            if (_biomeTintRestored) return;
+            using StageMarker.Scope _ = VoxelProfilerMarkers.BiomeTintUpload.Auto();
+            for (int i = 0; i < BiomeTintsRestoredPerFrame; i++){
+                if (!_biomeTint.TryGetDisplaced(focus, _settings.Chunk.ActiveDrawDistance + 1, out int2 chunk)){
+                    _biomeTintRestored = true;
+                    return;
+                }
+
+                if (world.ChunkManager.TryGetChunk(chunk, out Chunk data))
+                    _biomeTint.Ensure(chunk, data.VoxelData, world.BiomeTintPalette);
+                else _biomeTint.Forget(chunk);
+            }
+        }
+
+        private const int BiomeTintsRestoredPerFrame = 2;
+        private int2 _biomeTintFocus;
+        private bool _biomeTintRestored;
 
         private bool TryDequeuePendingBuild(out int3 partition){
             while (_pendingBuilds.Count > 0){

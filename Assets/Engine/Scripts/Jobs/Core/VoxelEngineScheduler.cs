@@ -158,8 +158,11 @@ namespace Engine.Scripts.Jobs.Core{
         /// </summary>
         internal bool FocusInOneItem;
 
-        /// <summary>True while parts of the last requested focus update have not run yet.</summary>
-        internal bool FocusPending => _focusPart < FocusParts;
+        /// <summary>
+        ///     True while parts of the last requested focus update have not run yet, or chunks of the place the focus
+        ///     jumped away from are left.
+        /// </summary>
+        internal bool FocusPending => _focusPart < FocusParts || _chunkPool.LeftBehind;
 
         /// <summary>The parts of the last requested focus update that have not run yet.</summary>
         internal int FocusPartsLeft => FocusParts - _focusPart;
@@ -188,19 +191,21 @@ namespace Engine.Scripts.Jobs.Core{
         }
 
         /// <summary>
-        ///     Runs the pending parts of the focus update while the budget allows. Returns false when the budget ran
-        ///     out before the last part.
+        ///     Runs the pending parts of the focus update while the budget allows, then after a jump the evictions of
+        ///     the old place, one item each (<see cref="ChunkPool.EvictLeftBehind" />). Returns false when the budget
+        ///     ran out before the last one.
         /// </summary>
         private bool RunFocusParts(){
             bool finished = true;
             using (VoxelProfilerMarkers.FocusUpdate.Auto()){
-                while (_focusPart < FocusParts){
+                while (FocusPending){
                     if (!Budget.Next()){
                         finished = false;
                         break;
                     }
 
-                    FocusPart(_focusPart++, _pendingFocus);
+                    if (_focusPart < FocusParts) FocusPart(_focusPart++, _pendingFocus);
+                    else _chunkPool.EvictLeftBehind();
                 }
             }
 
@@ -242,6 +247,7 @@ namespace Engine.Scripts.Jobs.Core{
             _focusPart = FocusParts;
             using StageMarker.Scope _ = VoxelProfilerMarkers.FocusUpdate.Auto();
             for (int part = 0; part < FocusParts; part++) FocusPart(part, focus);
+            while (_chunkPool.LeftBehind) _chunkPool.EvictLeftBehind();
         }
 
         #endregion

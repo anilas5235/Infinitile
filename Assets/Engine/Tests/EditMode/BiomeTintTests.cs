@@ -267,6 +267,29 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void TintMap_NamesTheLoadedChunksWhoseSlotWasTaken(){
+            WriteHalves();
+            BiomeTintMap map = Map(1); // 6 chunks
+            BiomeTintPalette palette = Palette(1);
+            int2 behind = new(0, 0), ahead = new(6, 0); // the same slot
+            map.Ensure(behind, _data, palette);
+            Assert.IsFalse(map.TryGetDisplaced(behind, 2, out _), "nothing taken yet");
+
+            map.Ensure(ahead, _data, palette);
+            Assert.IsFalse(map.TryGetDisplaced(ahead, 2, out _), "far from the focus nothing shows it");
+            Assert.IsTrue(map.TryGetDisplaced(new int2(2, 0), 2, out int2 displaced));
+            Assert.AreEqual(behind, displaced);
+
+            map.Ensure(behind, _data, palette);
+            Assert.IsFalse(map.TryGetDisplaced(behind, 2, out _), "written again");
+            Assert.IsTrue(map.TryGetDisplaced(ahead, 2, out displaced), "and now the other one has lost its colours");
+            Assert.AreEqual(ahead, displaced);
+
+            map.Forget(ahead);
+            Assert.IsFalse(map.TryGetDisplaced(ahead, 2, out _), "an unloaded chunk needs none");
+        }
+
+        [Test]
         public void TintMap_WritesEveryLayerIntoTheChunksSlot(){
             WriteHalves();
             BiomeTintMap map = Map(1); // 6 chunks, 48 texels
