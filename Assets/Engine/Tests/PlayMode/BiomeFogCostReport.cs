@@ -16,6 +16,7 @@ namespace Engine.Tests.PlayMode{
     ///     and off (density 0, the shaders' uniform branch skips the mist) in interleaved rounds, on-off then off-on, the
     ///     difference of the median GPU frame times per rendered view. The player's handler is off while measuring and the
     ///     globals are set every frame as it sets them. Prints only; a timing run, so it needs one focused Editor.
+    ///     The report's cameras are not the game's, so both sides draw the partitions out of reach too (AD-402).
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]

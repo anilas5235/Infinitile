@@ -259,7 +259,9 @@ chunk the batch read applies the rest first).
   them (waiting for the last present, the physics step, the canvases, the renderers, the cameras' rendering, handing
   the frame over), the time and calls of every marker in `VoxelProfilerMarkers` (the parts of the focus update, the
   stages, evictions, job starts, uploads, page tables, culling), the builds started and finished, points copied, bytes
-  uploaded, the scheduler's stage and queues, garbage collections, the GPU, main and render thread times, and when the
+  uploaded, the scheduler's stage and queues, how many partitions the view comes to and how many came to them and left
+  them since the row before (AD-402), the system's clock at the row's start (to lay a recording of Windows beside the
+  rows), garbage collections, the GPU, main and render thread times, and when the
   GPU got its first work, the frame was presented and the GPU was done. The markers are `StageMarker`s: profiler
   markers that also add to the `StageClock` while a trace runs, because a release player records no profiler marker.
   Without a trace each costs one test of a static field. The rows go into arrays made before the run, and the file is
@@ -294,7 +296,8 @@ chunk the batch read applies the rest first).
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
    window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
    than the spawn's (a landmark in view; compare such a run only with one of the same place),
-   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers), `-goalrun-trace` for a
+   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers),
+   `-goalrun-cull-unreachable on|off` to leave out or draw what no view can come to (AD-402), whatever the settings say, `-goalrun-trace` for a
    row per frame (above).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).

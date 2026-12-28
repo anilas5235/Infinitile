@@ -1066,6 +1066,19 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>
+        ///     Gives a compute kernel what the voxel materials of a layer have: its texture array, the quads, and the biome
+        ///     tint of its textures with the tint's map and masks.
+        /// </summary>
+        internal void ApplyToCompute(ComputeShader shader, int kernel, MeshLayer layer){
+            shader.SetTexture(kernel, TexturesNameID, GetTextureArray(layer));
+            shader.SetBuffer(kernel, QuadBufferNameID, QuadBuffer);
+            shader.SetBuffer(kernel, VoxelTexTintNameID, _texTintBuffers[(int)layer]);
+            shader.SetTexture(kernel, VoxelTintMasksNameID, TintMaskArray);
+            shader.SetTextureFromGlobal(kernel, VoxelBiomeTintNameID, VoxelBiomeTintNameID);
+            shader.SetVector(VoxelBiomeTintParamsNameID, Shader.GetGlobalVector(VoxelBiomeTintParamsNameID));
+        }
+
+        /// <summary>
         ///     Returns a list of all registered IDs and their corresponding names.
         /// </summary>
         /// <returns>List of ID/name pairs.</returns>

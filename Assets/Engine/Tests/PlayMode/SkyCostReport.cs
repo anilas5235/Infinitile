@@ -15,6 +15,7 @@ namespace Engine.Tests.PlayMode{
     ///     costs, so their difference says little; compare the pass times. Four views at noon: looking up into the clouds,
     ///     at the horizon, from the height of the clouds and from above them. The clouds stand still, so every run sees
     ///     the same ones. Prints only; a timing run, so it needs one focused Editor.
+    ///     The report's cameras are not the game's, so both sides draw the partitions out of reach too (AD-402).
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]

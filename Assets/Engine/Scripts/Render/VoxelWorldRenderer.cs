@@ -11,6 +11,7 @@ using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -106,7 +107,7 @@ namespace Engine.Scripts.Render{
         [SerializeField] private bool cullBackFacePages = true;
 
         [Tooltip("Leaves out the partitions no view from the game camera can come to; the image must not change. Initialised from RendererSettings.cullUnreachable.")]
-        [SerializeField] private bool cullUnreachable;
+        [SerializeField] private bool cullUnreachable = true;
 
         [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
         [SerializeField] private bool freezeCulling;
@@ -140,6 +141,18 @@ namespace Engine.Scripts.Render{
             reached = _reached.Bits != null ? _viewWalk.Reached : 0;
             all = _reached.Width * _reached.Width * PartitionsPerChunk;
             return _reached.Bits != null;
+        }
+
+        /// <summary>
+        ///     The same as bits, one uint per chunk column of a square of <paramref name="width" /> from <paramref name="origin" />,
+        ///     as in <see cref="ReachedPartitions" />. Only for reading at once: the next walk writes over them.
+        /// </summary>
+        internal bool TryGetReachedBits(out NativeArray<uint>.ReadOnly bits, out int2 origin, out int width){
+            bool any = _reached.Bits != null;
+            bits = any ? _viewWalk.Drawn : default;
+            origin = _reached.Origin;
+            width = _reached.Width;
+            return any;
         }
 
         /// <summary>
@@ -269,6 +282,9 @@ namespace Engine.Scripts.Render{
         // blocky cloud layer drawn after the transparent voxels; null without a cloud material
         private VoxelClouds _clouds;
 
+        /// <summary>The crumbs of broken blocks; null without their shaders in the settings.</summary>
+        public BreakCrumbs Crumbs{ get; private set; }
+
         protected override void Awake(){
             base.Awake();
 
@@ -279,6 +295,9 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetDefaults(); // lit without a DayNightCycle, which overrides these per frame
             if (_settings.Renderer.skyMaterial) RenderSettings.skybox = _settings.Renderer.skyMaterial;
             UpdateSkyGlobals();
+            // once: a change of the draw distance creates the resources again and leaves the switches as they are
+            GpuCulling = _settings.Renderer.gpuCulling;
+            CullUnreachable = _settings.Renderer.cullUnreachable;
             try{
                 CreateResources();
             }
@@ -330,8 +349,6 @@ namespace Engine.Scripts.Render{
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
 
             _culler = new GpuCuller(rSettings.pageCulling);
-            GpuCulling = rSettings.gpuCulling;
-            CullUnreachable = rSettings.cullUnreachable;
 
             VoxelRegistry voxelRegistry = DataImporter.Instance.VoxelRegistry;
             _pointBuilderHandlers = new PointBuilderHandler[_maxInFlight];
@@ -355,6 +372,15 @@ namespace Engine.Scripts.Render{
             _biomeTint.SetGlobals();
 
             if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
+            if (rSettings.crumbShader && rSettings.crumbColours){
+                try{
+                    Crumbs = new BreakCrumbs(rSettings, world);
+                }
+                catch (Exception e){
+                    // The world does without them
+                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Broken blocks throw no crumbs: {e}");
+                }
+            }
         }
 
         /// <summary>
@@ -445,6 +471,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted += RemovePartitionRenderData;
             world.PartitionBuildRequested += UpdatePartitions;
             world.DrawDistanceRebuilding += HandleDrawDistanceRebuilding;
+            world.Regenerating += HandleRegenerating;
         }
 
         /// <summary>
@@ -461,6 +488,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted -= RemovePartitionRenderData;
             world.PartitionBuildRequested -= UpdatePartitions;
             world.DrawDistanceRebuilding -= HandleDrawDistanceRebuilding;
+            world.Regenerating -= HandleRegenerating;
             world.PendingPartitionBuilds = 0; // nobody builds them while the renderer is off
         }
 
@@ -485,6 +513,10 @@ namespace Engine.Scripts.Render{
             _buffersRebuildPending = false;
             world.PendingPartitionBuilds = 0;
             CreateResources();
+        }
+
+        private void HandleRegenerating(){
+            Crumbs?.Clear();
         }
 
         private void ReleaseResources(){
@@ -520,6 +552,8 @@ namespace Engine.Scripts.Render{
             _biomeTint = null;
             SafeDispose(_clouds);
             _clouds = null;
+            SafeDispose(Crumbs);
+            Crumbs = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -597,6 +631,7 @@ namespace Engine.Scripts.Render{
             for (int l = 0; l < _layers.Length; l++)
                 _layers[l].Draw(cam, _culler, state, parameters, DiagnosticSkipMaterials[l], DiagnosticMaxDistance[l]);
             if (DrawClouds) _clouds?.Draw(cam);
+            Crumbs?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }

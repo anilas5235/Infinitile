@@ -21,7 +21,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
    a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
    shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.39). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
@@ -36,6 +36,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20); stairs are picked and outlined at
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
+   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -2188,9 +2189,11 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   semicolons) or `-renderprobe-list <file>` (a shot list, as the shot runner takes; `Docs/Tools/shots/render-poses.json`
   holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
   the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
-  place waits until the world round it is built. Nine variants (four more since 1.35): each layer off, the clouds off, everything of the
-  voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
-  it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
+  place waits until the world round it is built. The variants: each layer off, the clouds off, everything of the
+  voxels off, half render scale, the base twice, and what no view can come to drawn, left out, left out and drawn (AD-402), once with a
+  still view and once while the view turns round once in the measured time. A still view does not walk again, so only the turning rows hold the
+  walk's cost; their mean frame time is the measured seconds by the frames. `-renderprobe-only <text>` measures only the variants with that
+  text in their name. The view is set again in every frame, so the mouse cannot turn it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
   throws or when the run takes longer than all its waits together.
 - **Reach count** (`ReachCount`, `-renderprobe-reach`, or `-renderprobe-reach-only` to count without measuring). How full
   the pages are per layer, and how many of the points that the culling lets through lie in partitions no view from the
@@ -2268,7 +2271,7 @@ base for leaving out what the camera cannot reach, and it changes no picture.
 
 A walk from the camera through the joined sides of the partitions (1.34) finds those a view can come to, and the page
 culling leaves out the rest: caves under the feet, the land behind a cave wall. The picture stays the same to the pixel.
-It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
+It ships **on** since 2026-12-28 (`RendererSettings.cullUnreachable`, DEC-1187); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
 
 - **The walk** (`ViewWalkKernel`, AD-402). A straight view never turns back along an axis, so there is one walk for each of
   the eight octants of directions. Each goes over the chunk columns away from the camera once; everything that can lead into
@@ -2289,16 +2292,20 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **The culling.** The result is one `uint` per chunk column, a bit per partition (`_ReachedPartitions`); `CullPages` finds
   the partition from the middle of the page's box. Pages outside the square are drawn.
 - **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
-  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`.
-- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
+  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`. A switch
+  set at run time stays when the draw distance changes.
+- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, straight views through
+  random rock cell by cell (every partition one passes must be drawn), the kept links against links read anew while
   chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
   walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
-  `AtManyPlaces_ThePictureIsTheSame_Report` (explicit, on request) does so at draw distance 12 at the six places, on a dive
+  `AtManyPlaces_ThePictureIsTheSame` (slow, about 6 min, in the daily run) does so at draw distance 12 at the six places, on a dive
   through the surface of the sea, and at the top and the bottom of the world with blocks built and dug there.
 - **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
   where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
   order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
   each way and lets a pixel pass when any of them agree, and at most eight others per frame.
+- **Water and glass.** Liquids write their depth, so the distances see a hole in the water; the big test checks that at the dive.
+  Glass writes none, only the colours see it.
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
 
@@ -2342,7 +2349,7 @@ same gap when the partition beside it came first.
   work (`ChunkManager.RefreshVoxels`) notes nothing, and its partitions are drawn one after the other.
 - **Light is not part of it.** Partitions whose light alone changed (up to 27 for one block) are still drawn one after the other. No
   face is missing then; for some frames the shade differs a little along the border.
-- **The view walk** (1.35) was not the cause: it is off as shipped, and it holds a partition open until both sides are drawn
+- **The view walk** (1.35) was not the cause: it was off then, and it holds a partition open until both sides are drawn
   (`ChunkViewLinks.Settled`). The page culling works on the box of the partition, which no edit changes.
 - **Cost.** No more builds than before, mostly fewer: a partner is not built twice. The edit itself sets two bits. A list with room for the group is kept and used again.
 - **Tests.** `BorderSwapTests` (PlayMode): break and place at all six sides, in a corner, and the first block of a partition of air,
@@ -2390,6 +2397,46 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Tests.** `PlantWindTests` (EditMode): which voxels sway, the rule in numbers, the shader's own functions run by a small compute shader (joints of plants of 1 to 24
   pieces, the largest shift against the bounds, off, far away, in the dark), the counted pieces over a partition border, and every edit of a stem
   against what the points say, and that both partitions change in one frame. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.
+
+# Version 1.38 (Crumbs of Broken Blocks)
+
+## Description
+
+When the player breaks a block, small cubes in its colours fly out, fall, lie on the ground for a moment and shrink away
+(`BreakCrumbs`, owned by `VoxelWorldRenderer.Crumbs`; shaders in `RendererSettings.crumbShader` and `crumbColours`, without
+them blocks break as before).
+
+- **A break.** `VoxelEditor` calls `Note` with the edit's writes while the world still holds the old voxels, writes them, and
+  calls `Throw`. The broken block gives 24 crumbs (14 from the second block of a held press on), a smaller voxel fewer, a plant at most 12; plants that lost their hold share
+  72, spread evenly over them. Each crumb is one 72-byte entry of a ring buffer for 1024. Above 640 the oldest begin to shrink
+  away early, so none vanishes at once when places run out; digging with the button held keeps fewer than 250, a meadow
+  fewer than 400.
+- **The first one.** Code, colour pass and shader are made ready while the world loads, by a throw that is forgotten and a
+  draw that shows nothing: in the Editor the player's first break would otherwise take 14 ms instead of about 1.
+- **Life.** About two seconds, a quarter more or less by chance, a quarter longer in a liquid; the last third of a second it shrinks.
+  A crumb without ground within 12 blocks is gone before it has fallen further than that.
+- **Limits.** `Note` is the only way in. An edit of more than 128 broken voxels throws nothing, nor do voxels more than 32
+  blocks from the camera; the console's edits never call it. A teleport and `VoxelWorld.Regenerate` clear the crumbs, another
+  draw distance builds the renderer's resources anew.
+- **Ground.** Where a crumb lands is worked out once: the time of the throw's fall to the highest solid box of
+  `CollisionShapes` under the landing point. Throws towards a closed side, or a block that stands higher, are shortened to
+  stay in the broken cell and come down a little off the wall, as if they had bounced. A break also looks for crumbs on the broken block: those that lie there start a new fall, those
+  in the air keep their curve and slow down sideways, so that they come down inside the hole.
+- **Colour.** `BreakCrumbs.compute` runs once per break for each kind of voxel in it: each crumb takes a spot of one of the voxel's own
+  quads (the quad and texture pairs of the mesh) where the tile covers it, and of the colours there the one most of its
+  neighbours share, so each colour of a tile comes as often as it covers it, and none is a blend of two. Biome tint,
+  glow and the shade the voxel material gives an open face go into the stored colour, so the draw reads no texture and
+  is the same for solid, transparent and foliage voxels.
+- **The draw.** `BreakCrumbs.shader` works out the place from the time since the break: a throw with gravity on land, a throw
+  that dies down and a slow sinking in a liquid. The crumb turns over by whole quarter turns while it falls, so it lies flat.
+  Its light is the brightest of the six cells around the block before the break, raised by the least block
+  light of the face its colour comes from (magma); the day's brightness, the fogs and a shade by
+  face direction are per vertex. The crumbs are opaque and write depth, so the underwater fog treats them like blocks. The
+  time is counted from the first crumb after a pause, to stay exact in long sessions.
+- **Cost.** One `RenderPrimitives` of 36 vertices per crumb and camera while crumbs fly, nothing otherwise.
+
+`BreakCrumbsTests` (PlayMode) covers the counts and limits, the ground, water, the shore, mining down with the button held, console edits,
+the pause, teleport and regenerating, the draws and allocations.
 
 # Version 1.39 (Leaves in the Wind)
 

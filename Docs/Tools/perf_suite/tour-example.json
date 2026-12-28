@@ -1,6 +1,6 @@
 {
  "date": "2026-12-30T01:00:00", "build": "one", "window": "1920 x 1080, FullScreenWindow", "problem": "",
- "draw": 12, "workers": 13, "seed": 1337, "errors": 0, "first_error": "", "finished": true, "shortened": false,
+ "draw": 12, "workers": 13, "seed": 1337, "cull_unreachable": true, "errors": 0, "first_error": "", "finished": true, "shortened": false,
  "stops": [
   {"row": "Biome.Jungle", "problem": "", "load_seconds": 3.5, "load_max": 12.0, "load_cut": 3, "store_pages": 60000, "buffers": 9, "points": 9000000, "flight_share": 0.8,
    "parts": [

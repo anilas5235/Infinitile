@@ -66,7 +66,14 @@ namespace Engine.Tests.PlayMode{
                 Assert.Greater(before.IntervalStoreBytes, 0L);
                 Assert.AreEqual(world.Settings.Scheduler.BuildSlotsAt(original), before.BuildSlots);
 
+                bool gpuCulling = renderer.GpuCulling, cullUnreachable = renderer.CullUnreachable;
+                renderer.GpuCulling = !gpuCulling;
+                renderer.CullUnreachable = !cullUnreachable;
                 Assert.IsTrue(world.ChangeDrawDistance(Smaller), "a new distance rebuilds the world");
+                Assert.AreEqual(!gpuCulling, renderer.GpuCulling, "a switch set at run time stays");
+                Assert.AreEqual(!cullUnreachable, renderer.CullUnreachable, "a switch set at run time stays");
+                renderer.GpuCulling = gpuCulling;
+                renderer.CullUnreachable = cullUnreachable;
                 Assert.AreEqual(Smaller, changedTo, "DrawDistanceChanged with the new distance");
                 Assert.AreEqual(Smaller, world.DrawDistance);
                 Assert.AreEqual(original, world.Settings.Chunk.DrawDistance, "the settings asset keeps its value");
