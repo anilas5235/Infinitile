@@ -29,8 +29,14 @@ namespace Engine.Scripts.Render{
         /// <summary>The most the free end of a hanging plant goes, in blocks.</summary>
         public const float HangingWay = 0.14f;
 
-        /// <summary>Blocks from the camera at which the movement starts to fade, and from which plants stand still. Leaves: <see cref="FarLeaves" />.</summary>
-        public const float FadeFrom = 48f, FadeTo = 80f;
+        /// <summary>The shipped <see cref="PlantsFrom" />.</summary>
+        public const float DefaultPlantsFrom = 80f;
+
+        /// <summary>The share of <see cref="PlantsFrom" /> over which the movement fades out before it.</summary>
+        private const float FadeShare = 0.4f;
+
+        /// <summary>Blocks from the camera from which on plants stand still. Leaves: <see cref="FarLeaves" />.</summary>
+        public static float PlantsFrom{ get; set; } = DefaultPlantsFrom;
 
         /// <summary>
         ///     Seconds of one round of the waves in air: the gust, its strength over the land, the swing along the wind and
@@ -52,7 +58,8 @@ namespace Engine.Scripts.Render{
         ///     game stands still, the plants do.
         /// </summary>
         public static void Apply(double time){
-            Shader.SetGlobalVector(VoxelWindNameID, new Vector4(On ? 1f : 0f, HangingWay, FadeTo, 1f / (FadeTo - FadeFrom)));
+            float from = math.max(PlantsFrom, 1f);
+            Shader.SetGlobalVector(VoxelWindNameID, new Vector4(On ? 1f : 0f, HangingWay, from, 1f / (FadeShare * from)));
             Shader.SetGlobalVector(VoxelWindRuleNameID, new Vector4(AirWay, AirFall, WaterWay, WaterFall));
             Shader.SetGlobalVector(VoxelWindPhaseNameID, AirPhases(time));
             Shader.SetGlobalVector(VoxelWindWaterPhaseNameID, WaterPhases(time));
