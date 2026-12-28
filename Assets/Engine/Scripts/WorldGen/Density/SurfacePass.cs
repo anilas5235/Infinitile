@@ -201,8 +201,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 // surf cave is such a column too.
                 int surface = waterLevel - 1;
                 if (rules.Ice != 0 && ice != 0 && !localLava && surface >= 0 && (b.Heightmap[c] < surface || SeaCavePass.Inlet(b, c, surface)) && worldGen.Layout.Defs[biome].neverSnows == 0){
-                    float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) * worldGen.Layout.Defs[biome].SeaIceWobble : 0f;
-                    float limit = IceLimit(rules, worldGen.Layout.Defs[biome]);
+                    float limit = IceLimit(rules, worldGen.Layout.Defs[biome], ref b, x, z, out float wobble);
+                    wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) * wobble : 0f;
                     if (rules.ColdAt(surface, col.Temperature, wobble, limit) ||
                         RiverIceCold(rules, ref col, ref b, surface) && NearDry(ref b, x, z, rules.RiverIceReach)){
                         column[surface] = ice;
@@ -369,9 +369,18 @@ namespace Engine.Scripts.WorldGen.Density{
             return a.CoverWith(rules.SnowLayers(top, col.Temperature, wobble, rules.SnowTemperature));
         }
 
-        /// <summary>The sea-ice temperature of a surface biome: its own where it has one, else the rules' limit.</summary>
-        internal static float IceLimit(in SurfaceRules rules, in Biome.BiomeDef def){
-            return def.ownSeaIce != 0 ? def.seaIceTemperature : rules.IceTemperature;
+        /// <summary>
+        ///     The temperature below which the water of chunk column (x, z) freezes and the factor on the ice wobble there: the
+        ///     surface biome's own where it has one, else the sea's near the sea and the rules' limit inland, with a smooth
+        ///     change along the continentalness between them (<see cref="SurfaceRules.SeaIce" />).
+        /// </summary>
+        internal static float IceLimit(in SurfaceRules rules, in Biome.BiomeDef def, ref DensityChunkBuffers b, int x, int z, out float wobble){
+            wobble = def.SeaIceWobble;
+            if (def.ownSeaIce != 0) return def.seaIceTemperature;
+            if (rules.SeaIce == 0) return rules.IceTemperature;
+            float inland = math.saturate(math.unlerp(rules.SeaIceCoast, rules.SeaIceInland, Lattice(b.Lattice, rules.ContinentalnessSlot, x, z)));
+            wobble = math.lerp(rules.SeaIceWobble, 1f, inland);
+            return math.lerp(rules.SeaIceTemperature, rules.IceTemperature, inland);
         }
 
         /// <summary>

@@ -223,10 +223,10 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int z = 0; z < DensityLayout.ChunkSize; z++){
                     int c = x * DensityLayout.ChunkSize + z;
                     Biome.BiomeDef surfaceDef = WorldGen.Layout.Defs[b.Surface[c]];
-                    float iceLimit = SurfacePass.IceLimit(WorldGen.SurfaceRules, surfaceDef);
+                    float iceLimit = SurfacePass.IceLimit(WorldGen.SurfaceRules, surfaceDef, ref b, x, z, out float iceWobble);
                     // The ice at the column's water level, a local lake's included (§10.18); lava never freezes.
                     int level = LocalFluid.Level(b, x, z, WorldGen.WaterLevel);
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, level, iceLimit, surfaceDef.SeaIceWobble, out float t, out int snow,
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, level, iceLimit, iceWobble, out float t, out int snow,
                         out int tree, out int rise, out bool ice, out int iceSnow, out int snowDepth);
                     if (LocalFluid.IsLava(b, x, z, WorldGen.WaterLevel)) ice = false;
                     ColumnTemperature[c] = t;

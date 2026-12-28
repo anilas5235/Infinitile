@@ -419,6 +419,52 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The sea ice does not stop at a biome border: where a frozen ocean meets a cold ocean or the open water of a coast,
+        ///     neighbouring columns on the two sides are nearly always both ice or both water. The climate block and the frozen
+        ///     oceans say the same about the ice.
+        /// </summary>
+        [Test]
+        public void SeaIce_CrossesTheBordersOfTheFrozenOceans(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                int[] frozen ={ layout.IdOf("FrozenOcean"), layout.IdOf("DeepFrozenOcean") };
+                foreach (int id in frozen){
+                    Assert.AreEqual(cfg.SurfaceRules.SeaIceTemperature, cfg.Layout.Defs[id].seaIceTemperature, 1e-6f, "sea ice temperature");
+                    Assert.AreEqual(cfg.SurfaceRules.SeaIceWobble, cfg.Layout.Defs[id].SeaIceWobble, 1e-6f, "sea ice wobble");
+                }
+
+                int ice = ids.ByName("std:Ice"), surface = cfg.WaterLevel - 1, sides = 0, cut = 0;
+                // The border of a frozen and a cold ocean, and a frozen bay with a coast.
+                int2[] open = (from x in Enumerable.Range(571, 6) from z in Enumerable.Range(-699, 6) select new int2(x, z)).ToArray();
+                int2[] bay = (from x in Enumerable.Range(-161, 5) from z in Enumerable.Range(160, 5) select new int2(x, z)).ToArray();
+                foreach (DensityProbeResult p in Probes.Each(graph, cfg, open.Concat(bay).Select(c => c * Size).ToArray())){
+                    bool Water(int c) => p.Heightmap[c] < surface;
+                    bool Ice(int c) => p.Voxels[c * Height + surface] == ice;
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++)
+                        foreach (int2 d in new[]{ new int2(1, 0), new int2(0, 1) }){
+                            if (x + d.x >= Size || z + d.y >= Size) continue;
+                            int c = x * Size + z, o = (x + d.x) * Size + z + d.y;
+                            if (!Water(c) || !Water(o) || frozen.Contains(p.Surface[c]) == frozen.Contains(p.Surface[o])) continue;
+                            sides++;
+                            if (Ice(c) != Ice(o)) cut++;
+                        }
+                }
+
+                TestContext.WriteLine($"{sides} water sides on a border of a frozen ocean, {cut} with ice on one side only");
+                Assert.Greater(sides, 200, "the sample holds borders");
+                Assert.Less(cut, 0.25f * sides, "the ice edge follows the biome border");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
         /// <summary>Chunks whose centre column has a Deep Frozen Ocean surface, on a coarse grid around the origin, for picking a sample.</summary>
         [Test]
         [Category(TestTiers.Report)]
