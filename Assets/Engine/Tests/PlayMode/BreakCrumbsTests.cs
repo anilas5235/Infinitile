@@ -180,9 +180,9 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator FirstBreak_FindsEverythingReady(){
-            yield return null;
-            Assert.IsTrue(Crumbs.IsWarm, "drawn once before the player breaks anything");
-            Assert.AreEqual(0, Crumbs.Flying, "and nothing of it is left");
+            Assert.AreEqual(0, Crumbs.Flying, "nothing is left of the throw while the world loaded");
+            Assert.AreEqual(0, DrawsOfAPicture(), "the first picture shows no crumbs");
+            Assert.IsTrue(Crumbs.IsWarm, "but has made the shader ready");
             Floor(0);
             yield return Click();
             Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
