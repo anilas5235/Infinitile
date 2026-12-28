@@ -41,7 +41,7 @@ namespace UI{
     ///     test (<see cref="AutomatedRun" />) plays with the shipped keys and saves nothing.
     /// </summary>
     public static class KeyBindings{
-        private const string SavedKey = "settings.keys";
+        private static string _savedKey = "settings.keys";
         private const string KeyboardMouse = "Keyboard&Mouse", GamepadGroup = "Gamepad";
 
         /// <summary>The order, names and groups of the actions the game has.</summary>
@@ -68,9 +68,7 @@ namespace UI{
             (SlotId + "9", KeyGroup.Hotbar, "Slot 9"),
             ("Hud/Inventory", KeyGroup.Windows, "Inventory"),
             ("Hud/Console", KeyGroup.Windows, "Console"),
-            ("Hud/TogglePanels", KeyGroup.Debug, "Debug panels"),
-            ("Hud/ToggleCulling", KeyGroup.Debug, "Culling"),
-            ("Hud/FreezeCulling", KeyGroup.Debug, "Freeze culling")
+            ("Hud/TogglePanels", KeyGroup.Debug, "Debug panels")
         };
 
         private const string JumpId = "Player/Jump", DoubleJumpId = "Player/DoubleJump", ConfirmId = "Hud/Confirm",
@@ -128,7 +126,7 @@ namespace UI{
                 if (InputSystem.actions.FindActionMap(map) is{ } found)
                     foreach (InputAction action in found.actions) AddAction(action);
             EntryList.Sort((a, b) => a.Order.CompareTo(b.Order));
-            if (!AutomatedRun.Active) _table.Load(PlayerPrefs.GetString(SavedKey, ""), KeyNames.CanBind);
+            if (!AutomatedRun.Active) _table.Load(PlayerPrefs.GetString(_savedKey, ""), KeyNames.CanBind);
             Apply();
         }
 
@@ -207,8 +205,8 @@ namespace UI{
             Apply();
             if (AutomatedRun.Active) return;
             string text = _table.Save();
-            if (text.Length > 0) PlayerPrefs.SetString(SavedKey, text);
-            else PlayerPrefs.DeleteKey(SavedKey);
+            if (text.Length > 0) PlayerPrefs.SetString(_savedKey, text);
+            else PlayerPrefs.DeleteKey(_savedKey);
             PlayerPrefs.Save();
         }
 

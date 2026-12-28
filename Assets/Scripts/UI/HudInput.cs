@@ -5,7 +5,7 @@ using UnityEngine.InputSystem.Controls;
 namespace UI{
     /// <summary>
     ///     The "Hud" map of the project-wide input actions (InputSystem_Actions): panels, inventory (with its gamepad
-    ///     actions), menu, hotbar and the culling debug keys. Unlike the "Player" map it stays on while the menu or
+    ///     actions), menu and hotbar. Unlike the "Player" map it stays on while the menu or
     ///     the inventory is open, so the key that closes it still works. The player's own keys are on it, see
     ///     <see cref="KeyBindings" />.
     /// </summary>

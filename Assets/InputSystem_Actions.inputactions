@@ -648,24 +648,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "ToggleCulling",
-                    "type": "Button",
-                    "id": "80d701ca-a3f1-4ade-a021-038e18628324",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "FreezeCulling",
-                    "type": "Button",
-                    "id": "6366294b-07a0-44a6-9710-01fd6ac61d1c",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "InventoryNavigate",
                     "type": "Value",
                     "id": "6cf54e8e-fb17-458b-9665-a88d0e197ce2",
@@ -987,50 +969,6 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "HotbarNext",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "a44daa5a-5675-44ad-8339-669c21ed7e25",
-                    "path": "<Keyboard>/f8",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "ToggleCulling",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "35e53b85-b37e-4d4a-baec-c67fab6dff4d",
-                    "path": "",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "ToggleCulling",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "d310672d-cc6d-48fb-9399-5ffc741ffd24",
-                    "path": "<Keyboard>/f9",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "FreezeCulling",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "939f7246-d05e-4e14-b3a6-9a1be49d2752",
-                    "path": "",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "FreezeCulling",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
