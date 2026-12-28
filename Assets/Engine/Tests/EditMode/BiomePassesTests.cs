@@ -358,6 +358,13 @@ namespace Engine.Tests.EditMode{
             Assert.IsNull(ChunkScheduler.BlendWidthError(BlendMethod.DistanceBlend, shipped.Reach, 32f));
         }
 
+        /// <summary>A 33rd biome is an error at the start of the world, not a world that loses it and every plant.</summary>
+        [Test]
+        public void Scheduler_RefusesMoreBiomesThanAWorldHolds(){
+            Assert.IsNull(ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes));
+            StringAssert.Contains("33 biomes", ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes + 1));
+        }
+
         // --- Test mod -------------------------------------------------------------------------------------------------
 
         [Test]
