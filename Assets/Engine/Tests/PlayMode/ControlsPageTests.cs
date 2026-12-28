@@ -313,6 +313,29 @@ namespace Engine.Tests.PlayMode{
             CollectionAssert.Contains(Texts(_hud, "hint__key"), "E", "the hint of the inventory");
         }
 
+        // ── The main page of the menu ────────────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator Menu_ShowsTheVersion_OnItsMainPage(){
+            _hudController.SendMessage("SetMenu", true);
+            yield return Frames(2);
+            Label version = _hud.Q<Label>("menu-version");
+            Assert.AreEqual(Application.version, version.text);
+            Assert.IsNotEmpty(version.text);
+            Assert.IsTrue(Shown("menu-version"));
+            foreach ((int width, int height) in new[]{ (1920, 1080), (1024, 768) }){
+                Screen(width, height);
+                yield return Frames(4);
+                Rect at = version.worldBound, all = _hud.worldBound;
+                Assert.IsTrue(at.width > 0f && at.xMin >= all.xMin && at.yMax <= all.yMax, $"{width} x {height}: at {at} on {all}");
+                Assert.IsFalse(at.Overlaps(_hud.Q("menu-quit").worldBound), $"{width} x {height}: below the buttons");
+            }
+
+            Press(_hud.Q<Button>("menu-settings"));
+            yield return Frames(2);
+            Assert.IsFalse(Shown("menu-version"), "not beside the settings");
+        }
+
         // ── The look of the page ─────────────────────────────────────────────
 
         [UnityTest]
