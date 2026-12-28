@@ -420,6 +420,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(graph.CodeHash, other.CodeHash);
             Assert.IsTrue(GraphEvaluator.HasGeneratedCode(graph));
             Assert.IsFalse(GraphEvaluator.HasGeneratedCode(other));
+            Assert.IsNull(Engine.Scripts.Jobs.Chunk.ChunkScheduler.NoiseCodeWarning(graph), "no warning while the code fits");
+            StringAssert.Contains("does not fit", Engine.Scripts.Jobs.Chunk.ChunkScheduler.NoiseCodeWarning(other));
             Assert.Throws<ArgumentException>(() => GraphEvaluator.EvaluateRegion<ShippedNoiseGraphCode>(other, 1u, int2.zero, new int2(16, 16), false));
         }
 

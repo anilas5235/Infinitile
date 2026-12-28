@@ -130,7 +130,7 @@ for about 10–20 minutes, because each target switch re-imports.
 
 `PlayerSettings.bundleVersion` is `dev` in the repository. `ReleaseBuild` sets it to `X.Y.Z` for the build only, so a
 release player reads its version as `Application.version`. The Editor and other builds (for example the goal-run
-player) read `dev`. Showing the version in a menu is a separate task.
+player) read `dev`. The Esc menu shows it in its bottom left corner.
 
 The product is called **Infinitile** (company `anilas5235`), so the player is `Infinitile.exe` / `Infinitile.x86_64`.
 Where the player keeps its data:
