@@ -476,7 +476,7 @@ namespace Engine.Tests.EditMode{
                     .Any(m => m.Severity == LayoutSeverity.Error), $"water_edge {bad}");
             foreach (string bad in new[]{
                          "'shore': 3", "'shore': { 'rim': 3 }", "'shore': { 'rim': 5, 'width': 4 }", "'shore': { 'rim': 3, 'width': 17 }",
-                         "'shore': { 'rim': 3, 'width': 12, 'inland': 'x' }", "'shore': { 'rim': 3, 'width': 12, 'by': 2 }"
+                         "'shore': { 'rim': 3, 'width': 12, 'inland': 'x' }", "'shore': { 'rim': 3, 'width': 12, 'by': -2 }"
                      })
                 Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { " + bad + " }, 'then': { 'block': '@top' } }").Messages
                     .Any(m => m.Severity == LayoutSeverity.Error), bad);
