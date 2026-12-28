@@ -1,19 +1,22 @@
 namespace Engine.Scripts.Utils{
     /// <summary>
     ///     The pace of a button that acts at once when it goes down and then again and again while it is held. Every press
-    ///     gets its try, also one released before the next frame. It acts at most once per frame and catches nothing up
+    ///     gets its try, also one released before the next frame. After the first action the pause can be longer, so that a
+    ///     slow click stays one action. It acts at most once per frame and catches nothing up
     ///     after a long frame; apart from that the pace does not depend on the frame rate.
     /// </summary>
     public sealed class HeldButton{
-        private readonly double _interval;
+        private readonly double _interval, _first;
 
         // The button went down and has not had its try yet
         private bool _pressed;
         private double _next;
 
         /// <param name="interval">Seconds from one action to the next while the button is held.</param>
-        public HeldButton(double interval){
+        /// <param name="first">Seconds from the first action of a press to its second; the same as the others when left out.</param>
+        public HeldButton(double interval, double first = 0){
             _interval = interval;
+            _first = first > 0 ? first : interval;
         }
 
         /// <summary>The button is down.</summary>
@@ -57,7 +60,7 @@ namespace Engine.Scripts.Utils{
             // The frame that acts is a little late; the next action makes up for that, so that the pace holds at every
             // frame rate. Time spent without a target, or in a long frame, is not made up for
             double late = Acted ? now - _next : 0;
-            _next = now + _interval - (late < frameTime && late < _interval * 0.5 ? late : 0);
+            _next = now + (Acted ? _interval : _first) - (late < frameTime && late < _interval * 0.5 ? late : 0);
             Acted = true;
         }
     }

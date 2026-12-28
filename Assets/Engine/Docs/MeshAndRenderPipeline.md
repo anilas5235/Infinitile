@@ -1199,9 +1199,8 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.
 - **Icons and tools.** `Voxel.DisplayTint` is the default layer colour / 0.70 for a tinted voxel;
   `DisplaySideTint` is white when the overlay carries the tint. `BlockIcon.Set` takes a side tint and an overlay
-  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The world-gen
-  preview colours tinted voxels the same way (`PreviewSlice.ColorOf`); the voxel inspector shows `biomeTint` and,
-  when set, `biomeTintMask`.
+  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The voxel
+  inspector shows `biomeTint` and, when set, `biomeTintMask`.
 - **Tests.** `BiomeTintTests` (palette defaults and config order; tint map size and slot wrap; the pixel layout per
   layer, the linear 4 × 4 mean and the defaults; ensure/forget/new palette; every slice of a written chunk read back
   from the GPU; no allocation; the face rule and the icon tints; tint words and mask slices of the registry, the
@@ -2293,14 +2292,18 @@ When the player breaks a block, small cubes in its colours fly out, fall, lie on
 them blocks break as before).
 
 - **A break.** `VoxelEditor` calls `Note` with the edit's writes while the world still holds the old voxels, writes them, and
-  calls `Throw`. The broken block gives 24 crumbs, a smaller voxel fewer, a plant at most 12; plants that lost their hold share
-  72, spread evenly over them. Each crumb is one 72-byte entry of a ring buffer for 512; a full ring drops the oldest.
+  calls `Throw`. The broken block gives 24 crumbs (14 from the second block of a held press on), a smaller voxel fewer, a plant at most 12; plants that lost their hold share
+  72, spread evenly over them. Each crumb is one 72-byte entry of a ring buffer for 1024. Above 640 the oldest begin to shrink
+  away early, so none vanishes at once when places run out; digging with the button held keeps fewer than 250, a meadow
+  fewer than 400.
+- **Life.** About two seconds, a quarter more or less by chance, a quarter longer in a liquid; the last third of a second it shrinks.
+  A crumb without ground within 12 blocks is gone before it has fallen further than that.
 - **Limits.** `Note` is the only way in. An edit of more than 128 broken voxels throws nothing, nor do voxels more than 32
   blocks from the camera; the console's edits never call it. A teleport and `VoxelWorld.Regenerate` clear the crumbs, another
   draw distance builds the renderer's resources anew.
 - **Ground.** Where a crumb lands is worked out once: the time of the throw's fall to the highest solid box of
   `CollisionShapes` under the landing point. Throws towards a closed side, or a block that stands higher, are shortened to
-  stay in the broken cell. A break also looks for crumbs on the broken block: those that lie there start a new fall, those
+  stay in the broken cell and come down a little off the wall, as if they had bounced. A break also looks for crumbs on the broken block: those that lie there start a new fall, those
   in the air keep their curve and slow down sideways, so that they come down inside the hole.
 - **Colour.** `BreakCrumbs.compute` runs once per break for each kind of voxel in it: each crumb takes a spot of one of the voxel's own
   quads (the quad and texture pairs of the mesh) where the tile covers it, and of the colours there the one most of its

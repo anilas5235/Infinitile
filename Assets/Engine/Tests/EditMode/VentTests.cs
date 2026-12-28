@@ -1,15 +1,9 @@
-using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Render;
-using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
-using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
@@ -548,85 +542,5 @@ namespace Engine.Tests.EditMode{
         }
 
         // ---- The report --------------------------------------------------------------------------------------------------
-
-        /// <summary>
-        ///     Writes the shot list of five vent fields on seed 1337 (the nearest in warm, temperate and cold sea, the one
-        ///     nearest to an island and the one nearest to the basin's edge) to <c>Temp/world-report/vent-fields.json</c>, with
-        ///     each field's chimneys in the output.
-        /// </summary>
-        [Test]
-        [Explicit(TestTiers.ReportReason)]
-        [Category(TestTiers.Report)]
-        [Timeout(600000)]
-        public void ShotList_Report(){
-            const uint seed = 1337;
-            Feature[] vents = Vents(seed), islands = _lists[seed].Where(f => f.Type == _hotspot).ToArray();
-            float[] t = Read(seed, vents.Select(f => f.Centre), GraphOutputs.Temperature), c = Read(seed, vents.Select(f => f.Centre), GraphOutputs.ContinentalnessUnlifted);
-            List<(string name, Feature f)> picks = new();
-            void Pick(string name, IEnumerable<int> order){
-                foreach (int i in order){
-                    if (picks.Any(p => p.f.Equals(vents[i]))) continue;
-                    picks.Add((name, vents[i]));
-                    return;
-                }
-            }
-
-            int[] all = Enumerable.Range(0, vents.Length).ToArray();
-            Pick("warm", all.Where(i => t[i] > .2f));
-            Pick("temperate", all.Where(i => math.abs(t[i]) <= .15f));
-            Pick("cold", all.Where(i => t[i] < -.15f));
-            Pick("chain", all.OrderBy(i => islands.Length == 0 ? 0f : islands.Min(o => math.distance((float2)o.Centre, vents[i].Centre))));
-            Pick("edge", all.OrderByDescending(i => c[i]));
-
-            StringBuilder json = new("{\n  \"name\": \"vent-fields\",\n  \"seed\": 1337,\n  \"width\": 1920, \"height\": 1080,\n  \"spots\": [\n");
-            for (int k = 0; k < picks.Count; k++){
-                (string name, Feature f) = picks[k];
-                Dictionary<int2, int> ground = new();
-                foreach (int2 origin in Chunks(f.Centre, f.Radius)){
-                    using DensityProbeResult p = DensityProbe.Run(_graph, _configs[seed], origin);
-                    for (int i = 0; i < N * N; i++) ground[origin + new int2(i / N, i % N)] = p.Heightmap[i];
-                }
-
-                VentShapes.Chimney[] chimneys = VentShapes.Chimneys(f);
-                VentShapes.Chimney main = chimneys.OrderByDescending(m => m.Height).First();
-                TestContext.WriteLine($"{name}: {At(seed, f)}, T {Read(seed, new[]{ f.Centre }, GraphOutputs.Temperature)[0]:0.00}, rise {f.Foot:0} to y {f.Top:0}, dir {f.Dir}; chimneys " +
-                                      string.Join(", ", chimneys.Select(m => $"{m.At} y {ground[m.At]} +{m.Height:0}")));
-
-                string Look(string shot, float3 eye, float3 target, float time = 12.5f){
-                    float3 d = target - eye;
-                    float yaw = math.degrees(math.atan2(d.x, d.z)), pitch = math.degrees(math.atan2(-d.y, math.length(d.xz)));
-                    return string.Format(CultureInfo.InvariantCulture, "        {{ \"name\": \"{0}\", \"pos\": [{1:0.0}, {2:0.0}, {3:0.0}], \"yaw\": {4:0.0}, \"pitch\": {5:0.0}, \"time\": {6:0.0} }}",
-                        shot, eye.x, eye.y, eye.z, yaw, math.clamp(pitch, -80f, 80f), time);
-                }
-
-                float2 side = new(-f.Dir.y, f.Dir.x);
-                float3 centre = new(f.Centre.x, f.Top - 2f, f.Centre.y), foot = new(main.At.x + .5f, ground[main.At] + 4f, main.At.y + .5f);
-                // The eye keeps clear of the ground round it.
-                float3 Off(float3 at, float2 way, float distance, float up){
-                    float3 eye = at + new float3(way.x * distance, up, way.y * distance);
-                    int high = 0;
-                    for (int x = -3; x <= 3; x++)
-                    for (int z = -3; z <= 3; z++)
-                        high = math.max(high, ground.TryGetValue((int2)math.floor(eye.xz) + new int2(x, z), out int g) ? g : 0);
-                    eye.y = math.max(eye.y, high + 3f);
-                    return eye;
-                }
-
-                // The free side for the near view: the one with the lowest ground on the way.
-                int Highest(float2 way) => Enumerable.Range(3, 14).Max(k => ground.TryGetValue((int2)math.floor(foot.xz + way * k), out int g) ? g : 0);
-                float2 crack = Enumerable.Range(0, 16).Select(k => new float2(math.sin(k * math.PI / 8f), math.cos(k * math.PI / 8f))).OrderBy(Highest).First();
-                List<string> shots = new(){
-                    Look("far", Off(centre, side, 60f, 8f), centre), Look("along", Off(foot, f.Dir, 26f, 6f), foot), Look("along-back", Off(foot, -f.Dir, 26f, 6f), foot),
-                    Look("chimney", Off(foot, crack, 13f, 3f), foot + new float3(0f, 1f, 0f)), Look("above", new float3(foot.x - 4f, 122f, foot.z), foot - new float3(0f, 4f, 0f)),
-                    Look("far-night", Off(centre, side, 45f, 8f), centre, 0f), Look("along-night", Off(foot, f.Dir, 26f, 6f), foot, 0f), Look("chimney-night", Off(foot, crack, 13f, 3f), foot, 0f), Look("surface", Off(foot, side, 20f, 140f - foot.y), foot)
-                };
-                json.Append(string.Format(CultureInfo.InvariantCulture, "    {{ \"name\": \"{0}\", \"at\": [{1:0.0}, {2:0.0}, {3:0.0}], \"shots\": [\n{4}\n    ] }}{5}\n", name, foot.x, foot.y + 12f, foot.z,
-                    string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
-            }
-
-            json.Append("  ]\n}\n");
-            Directory.CreateDirectory("Temp/world-report");
-            File.WriteAllText("Temp/world-report/vent-fields.json", json.ToString());
-        }
     }
 }

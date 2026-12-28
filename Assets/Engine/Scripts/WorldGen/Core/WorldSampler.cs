@@ -10,9 +10,7 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Core{
     /// <summary>
     ///     The static, Burst-compiled sampler: one entry point per quantity, all pure functions of world
-    ///     coordinates, seed and a read-only <see cref="WorldGenConfig" />. The chunk job and the preview window
-    ///     both call it; the region API (<see cref="WorldGenApi" />) wraps <see cref="SampleColumn(int,int,in WorldGenConfig)" />
-    ///     in a job.
+    ///     coordinates, seed and a read-only <see cref="WorldGenConfig" />. The chunk job calls it.
     ///     <para>
     ///         Terrain-first: spline height, then 6D classification (<see cref="TerrainFirstHeight" />). Biome-first:
     ///         5D classification, then the height composed from the biome parameters (<see cref="BiomeFirstHeight" />).
@@ -21,7 +19,7 @@ namespace Engine.Scripts.WorldGen.Core{
     ///     </para>
     ///     <para>
     ///         The <c>out</c>-parameter overloads are Burst direct-call entry points: managed callers
-    ///         (preview, tests) run the same compiled code as the jobs and get bit-identical results. Direct calls
+    ///         run the same compiled code as the jobs and get bit-identical results. Direct calls
     ///         cannot return structs or carry <c>bool</c> in their signature, hence the <c>out</c> shape; the
     ///         returning overloads are managed conveniences over them (and plain inlined calls inside jobs).
     ///         A compile error in one of these entry points disables Burst for every job in the Editor, which

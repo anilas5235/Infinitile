@@ -10,7 +10,6 @@ using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Mathematics;
-using UnityEngine;
 
 namespace Engine.Editor.WorldGen{
     /// <summary>One biome's strata rows of the world report for one seed (§13.5).</summary>
@@ -138,69 +137,6 @@ namespace Engine.Editor.WorldGen{
             }
 
             return rows.ToArray();
-        }
-
-        /// <summary>The colours of the datum sheet's curves: the source, then one per stride.</summary>
-        public static readonly Color32[] SheetColors ={ new(0, 0, 0, 255), new(220, 60, 40, 255), new(40, 120, 220, 255), new(30, 160, 60, 255) };
-
-        /// <summary>
-        ///     The datum sheet (the strata look, AD-80): a section along x at <paramref name="z" />, <paramref name="length" /> blocks
-        ///     from <paramref name="x0" />, one pixel per block and y 0…<paramref name="height" />. The terrain (probed, grey)
-        ///     and water (blue), <c>strata_datum_source</c> (black) and the datum for each stride (coloured).
-        /// </summary>
-        public static unsafe Color32[] DatumSection(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int x0, int z, int length, int height, int[] strides){
-            Color32[] px = new Color32[length * height];
-            Color32 sky = new(235, 240, 245, 255), ground = new(150, 140, 130, 255), water = new(90, 140, 210, 255);
-            for (int i = 0; i < px.Length; i++) px[i] = sky;
-            int cz = (int)math.floor(z / (float)Size) * Size, lz = z - cz;
-            for (int ox = (int)math.floor(x0 / (float)Size) * Size; ox < x0 + length; ox += Size){
-                using DensityProbeResult r = DensityProbe.Run(graph, worldGen, new int2(ox, cz));
-                for (int lx = 0; lx < Size; lx++){
-                    int x = ox + lx - x0;
-                    if (x < 0 || x >= length) continue;
-                    int top = r.Heightmap[lx * Size + lz];
-                    for (int y = 0; y < height; y++){
-                        bool solid = y <= top;
-                        bool wet = !solid && y < worldGen.WaterLevel;
-                        if (solid) px[y * length + x] = ground;
-                        else if (wet) px[y * length + x] = water;
-                    }
-                }
-            }
-
-            int snapped0 = (int)math.floor(x0 / 4f) * 4, sz = (int)math.floor(z / 4f) * 4;
-            int2[] raw = new int2[(length + 7) / 4 + 1];
-            for (int i = 0; i < raw.Length; i++) raw[i] = new int2(snapped0 + i * 4, sz);
-            float[] source = GraphEvaluator.SamplePoints(graph, worldGen.Seed, raw, new[]{ GraphOutputs.StrataDatumSource }, out _);
-            for (int i = 0; i < raw.Length; i++) Dot(px, length, height, raw[i].x - x0, worldGen.Strata.DatumBase + source[i], SheetColors[0]);
-            for (int s = 0; s < strides.Length; s++){
-                int stride = strides[s];
-                ControlRange(new int2(x0, z), new int2(x0 + length - 1, z), stride, out int2 first, out int2 last);
-                int2 n = last - first + 1;
-                int2[] points = new int2[n.x * n.y];
-                for (int gz = 0; gz < n.y; gz++)
-                for (int gx = 0; gx < n.x; gx++)
-                    points[gz * n.x + gx] = (first + new int2(gx, gz)) * stride;
-                float[] values = GraphEvaluator.SamplePoints(graph, worldGen.Seed, points, new[]{ GraphOutputs.StrataDatumSource }, out _);
-                fixed (float* v = values)
-                    for (int x = 0; x < length; x++)
-                        Dot(px, length, height, x, worldGen.Strata.DatumBase + Engine.Scripts.WorldGen.Geology.Strata.DatumAt(new int2(x0 + x, z), stride, first, n.x, v),
-                            SheetColors[1 + s % (SheetColors.Length - 1)]);
-            }
-
-            return px;
-        }
-
-        private static void ControlRange(int2 lo, int2 hi, int stride, out int2 first, out int2 last){
-            Engine.Scripts.WorldGen.Geology.Strata.ControlRange(lo, hi, stride, out first, out last);
-        }
-
-        private static void Dot(Color32[] px, int width, int height, int x, float y, Color32 c){
-            int yi = (int)math.round(y);
-            if (x < 0 || x >= width) return;
-            for (int d = -1; d <= 1; d++)
-                if (yi + d >= 0 && yi + d < height)
-                    px[(yi + d) * width + x] = c;
         }
 
         private static double Percentile(List<float> sorted, double q){

@@ -145,7 +145,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <h3 id="versions">Version log</h3>
 <p class="small">One line per PR, newest first.</p>
 <ul class="vlog">
-  <li><b>v1.11</b> · 2026-12-28 · PR #287 (break crumbs) — ROT-36: a held button breaks every 0.15 s (DEC-1205).</li>
+  <li><b>v1.11</b> · 2026-12-28 · PR #287 (break crumbs) — ROT-36: a held button breaks every 0.15 s, the second block after 0.25 s (DEC-1205).</li>
   <li><b>v1.10</b> · 2026-12-27 · leaving out what no view reaches — §16.12: built as a walk of the view, off as shipped (AD-402).</li>
   <li><b>v1.9</b> · 2026-12-27 · full performance suite, run script and report — PERF-02: its results go to <code>Docs/Performance/runs/</code> (DEC-1143).</li>
   <li><b>v1.8</b> · 2026-12-25 · PR #250 (hanging roots) — §18.8: the hanging roots are a column of three pieces like the hanging moss (DEC-1106).</li>
@@ -542,7 +542,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 
 <h3 id="s18-9">18.9 The pace of the break and place buttons</h3>
 <p>Decisions DEC-1111&hellip;DEC-1113, DEC-1205.</p>
-<div class="req"><span class="id">ROT-36</span><span class="kw must">MUST</span>Pace. A press acts in the frame it arrives, also when the button is up again before that frame. Held, breaking goes on every 0.15 s and placing every 0.2 s (<code>VoxelEditor.BreakInterval</code>, <code>PlaceInterval</code>), on average the same at every frame rate. At most one action per frame; a long frame is not caught up. A held button that finds nothing to act on tries again every frame, and its interval starts with the next action. <code>HeldButton</code> holds this rule and knows neither input nor world.</div>
+<div class="req"><span class="id">ROT-36</span><span class="kw must">MUST</span>Pace. A press acts in the frame it arrives, also when the button is up again before that frame. Held, breaking goes on after 0.25 s and then every 0.15 s, placing every 0.2 s (<code>VoxelEditor.FirstBreakInterval</code>, <code>BreakInterval</code>, <code>PlaceInterval</code>), on average the same at every frame rate. At most one action per frame; a long frame is not caught up. A held button that finds nothing to act on tries again every frame, and its interval starts with the next action. <code>HeldButton</code> holds this rule and knows neither input nor world.</div>
 <div class="req"><span class="id">ROT-37</span><span class="kw must">MUST</span>Presses. A hold whose first voxel belongs to a <code>VoxelPlant</code> breaks only such voxels until the next press. A break press lets go of a held place button, and a place press while the break button is held does not count. A change of the slot does not end the press. Loss of focus, a cancelled action, an open menu, inventory or console and the hold after a teleport end it, and only a new press acts again.</div>
 <div class="req"><span class="id">TST-45</span><span class="kw must">MUST</span><code>HeldButtonTests</code>: the pace alone at 20 to 1000 frames per second, short clicks, long frames. <code>PlayerButtonTests</code> (PlayMode): from the real button to the editor&rsquo;s state. <code>BreakPlacePaceTests</code> (PlayMode): from the real button to the voxels of the game&rsquo;s world.</div>
 
