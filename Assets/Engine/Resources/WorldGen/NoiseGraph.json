@@ -3924,15 +3924,15 @@
         "a": {
           "a": 4.8,
           "b": {
-            "from": 0.08,
+            "from": -0.02,
             "in": "swamp_pool",
             "op": "smoothstep",
-            "to": 0.36
+            "to": 0.5
           },
           "op": "mul"
         },
         "b": {
-          "from": 0.97,
+          "from": 0.98,
           "in": "swamp_weight",
           "op": "smoothstep",
           "to": 1
@@ -3968,12 +3968,12 @@
                 "from": -0.22,
                 "in": "temperature_value",
                 "op": "smoothstep",
-                "to": -0.065
+                "to": -0.05
               },
               "b": {
                 "a": 1,
                 "b": {
-                  "from": 0.262,
+                  "from": 0.25,
                   "in": "temperature_value",
                   "op": "smoothstep",
                   "to": 0.41
@@ -3986,7 +3986,7 @@
               "from": 0.15,
               "in": "humidity_value",
               "op": "smoothstep",
-              "to": 0.305
+              "to": 0.315
             },
             "op": "mul"
           },
@@ -3994,7 +3994,7 @@
             "from": 0.1,
             "in": "erosion_value",
             "op": "smoothstep",
-            "to": 0.335
+            "to": 0.35
           },
           "op": "mul"
         },

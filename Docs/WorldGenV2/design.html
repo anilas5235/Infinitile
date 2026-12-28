@@ -495,7 +495,7 @@ A           = bound of the N3 term (interval rules); K = the factor output
 <p>Every swamp is flat ground just above the sea level, with pools (DEC-1195, option E1). Four graph nodes do it, all pure functions of the position, so neighbouring chunks agree:</p>
 <ul class="tight">
   <li><code>swamp_weight</code>: 1 inside the climate box of the Swamp (&sect;6.4), 0 far outside, with a smooth step per axis (temperature, humidity, erosion, continentalness). The steps reach about a tenth to a fifth of a band outside the box, so the land falls over some 100 to 200 blocks; they end a little inside the box. Volcanic features are left out (<code>feature_land</code>).</li>
-  <li><code>swamp_pool</code>: a noise of wavelength 34. <code>swamp_floor</code>: y 128.25, up to 1.8 higher as a hummock where the noise is low, and down to 4.8 lower as a pool where it is high. Pools need the full weight, so none lies in the land around the swamp.</li>
+  <li><code>swamp_pool</code>: a noise of wavelength 34. <code>swamp_floor</code>: y 128.25, up to 1.8 higher as a hummock where the noise is low, and down to 4.8 lower as a gently sloping pool where it is high. Pools need the full weight, so none lies in the land around the swamp.</li>
   <li><code>swamp_surface</code>: the lower one of the land&rsquo;s surface and its blend towards the floor. The ground is never raised, so river beds, lakes and the sea stay. The 3D terrain noise fades with the weight.</li>
 </ul>
 <p>The water of the pools is the sea level, not a level of its own: nothing stands on a slope. If the swamp&rsquo;s box moves, the ends of the steps must move with it; a test compares the two.</p>

@@ -1191,7 +1191,9 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   that are loaded before the chunk's first partition is built (marker `Voxel.GpuUpload.BiomeTint`), so a chunk
   border never blends with the default colour. Globals `_VoxelBiomeTint` (the array) and `_VoxelBiomeTintParams`
   (x = 1 / size in blocks). `biome_tint_color(positionWS, layer)` in `VoxelShaderCommon.hlsl` takes the four
-  bilinear taps two blocks apart from mip 0 (the same blend over about 16 blocks); the liquid shader reads slice 0.
+  bilinear taps two blocks apart from mip 0 (the same blend over about 16 blocks). The liquid shader reads slice 0 per
+  vertex with `biome_water_color`: 16 taps eight blocks apart, so one water body changes its colour over about 40 blocks
+  (DEC-1196); the cave water's colour is mixed in at the same vertex.
 - **Which texture is tinted.** The packed point data has no free bit, so the tint goes by texture: the registry
   keeps a tint word per texture of each texture array (`TexRegistry.TintWords`, `_VoxelTexTint`, a
   `StructuredBuffer<uint>` per layer material): bits 0–1 the layer, bit 2 masked, bits 16–31 the slice of the mask
