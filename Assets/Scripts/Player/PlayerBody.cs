@@ -55,6 +55,7 @@ namespace Player{
 
         private BodyWalk _walk;
         private EyeGlide _eye; // the eye over the feet, on its way between two stances
+        private SurfaceBob _bob; // and its slow swing at the surface of a liquid
         private float _lag; // height the eye still has to catch up after a step
 
         /// <summary>The size of the box.</summary>
@@ -240,6 +241,7 @@ namespace Player{
         public void Rest(){
             _walk = default;
             _lag = 0f;
+            _bob = default;
             _eye.Set(EyeOver(Stance));
             ApplyEye();
         }
@@ -276,11 +278,13 @@ namespace Player{
         }
 
         private void LateUpdate(){
-            if (_lag == 0f && !_eye.Moving) return;
+            bool rests = _walk.RestsAtSurface;
+            if (_lag == 0f && !_eye.Moving && !_bob.Moving && !rests) return;
+            _bob.Advance(rests, Time.deltaTime);
             _lag *= Mathf.Exp(-Time.deltaTime / EaseTime);
             if (Mathf.Abs(_lag) < 0.002f) _lag = 0f;
             _eye.Advance(Time.deltaTime);
-            if (VoxelWorld.Instance){
+            if (VoxelWorld.Instance && (_lag > 0f || _eye.Moving)){
                 WorldVoxelSource world = new(VoxelWorld.Instance);
                 _eye.KeepClear(ref world, Shapes, Feet, _walk.Speed, Box, _walk.Swims);
                 // Going down a step, the eye stays behind above the head: not through a ceiling
@@ -304,7 +308,7 @@ namespace Player{
             Transform eye = _camera.transform;
             if (!eye.IsChildOf(transform)) return; // a measuring flight takes the camera away
             Vector3 local = eye.localPosition;
-            eye.localPosition = new Vector3(local.x, _eye.Height - feetToPosition + _lag, local.z);
+            eye.localPosition = new Vector3(local.x, _eye.Height - feetToPosition + _lag + _bob.Height, local.z);
         }
     }
 }

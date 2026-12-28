@@ -49,7 +49,7 @@ namespace Engine.Tests.EditMode{
             Pool("falling 10 blocks into deep water", 12, new float3(0.5f, 10f, 0.5f), _ => Swim(0f, speed: 0f), 1.5f, Ends(l => l.Feet.y is < -3f and > -5.5f && l.Body.Swims, "the water stops it"));
             Pool("falling 400 blocks into deep water", 30, new float3(0.5f, 400f, 0.5f), _ => Swim(0f, speed: 0f), 7f, Ends(l => l.Feet.y is < -14f and > -24f, "the water stops it"));
             Pool("falling 10 blocks into water 1 deep", 1, new float3(0.5f, 10f, 0.5f), _ => Swim(0f, speed: 0f), 1.5f, Ends(l => Near(l.Feet.y, -1f) && l.Body.Grounded && !l.Body.Swims, "it stands on the ground"));
-            Pool("rising with the key held", 6, new float3(0.5f, -6f, 0.5f), _ => Swim(0f, true, speed: 0f), 4f, Ends(l => Near(l.Feet.y, Rests) && l.Highest < Rests + 0.1f, "it rests at the surface"));
+            Pool("rising with the key held", 6, new float3(0.5f, -6f, 0.5f), _ => Swim(0f, true, speed: 0f), 4f, Ends(l => Near(l.Feet.y, Rests) && l.Highest < Rests + 0.1f && l.Body.RestsAtSurface, "it rests at the surface"));
             Pool("sinking without a key", 3, new float3(0.5f, Rests, 0.5f), _ => Swim(0f, speed: 0f), 4f, Ends(l => Near(l.Feet.y, -3f) && l.Body.Grounded, "it stands on the ground"));
             Pool("not yet sunk after a second", 6, new float3(0.5f, Rests, 0.5f), _ => Swim(0f, speed: 0f), 1f, Ends(l => l.Feet.y is < -1.8f and > -2.1f, "it sinks slowly"));
             Pool("diving with the key held", 6, new float3(0.5f, Rests, 0.5f), _ => Swim(0f, down: true, speed: 0f), 2.2f, Ends(l => Near(l.Feet.y, -6f) && l.Stance == BodyStance.Standing, "it is at the bottom, upright"));
@@ -58,7 +58,7 @@ namespace Engine.Tests.EditMode{
 
             foreach (int depth in new[]{ 1, 2, 3, 6 }){
                 Pool($"out of water {depth} deep", depth, new float3(0.5f, -depth, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => Out(l) && (depth == 1 || l.Highest < 0.1f), "it gets out, without a hop"));
-                Pool($"out of water {depth} deep, up a bank 1 higher", depth, new float3(0.5f, -depth, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => l.Feet.x > 4.2f && Near(l.Feet.y, 1f), "it gets onto the bank"))
+                Pool($"in water {depth} deep at a bank 1 higher", depth, new float3(0.5f, -depth, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => l.Feet.x < 3.72f && l.Highest < (depth == 1 ? 0.27f : Rests + 0.1f) && !l.Body.RestsAtSurface, "it stays in the water"))
                     .Fill(new int3(4, 0, -4), new int3(30, 0, 4), Stone);
             }
 
@@ -68,9 +68,13 @@ namespace Engine.Tests.EditMode{
             Pool("at a bank with no room on it", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => l.Feet.x < 3.72f && Near(l.Feet.y, Rests), "it stays in the water"))
                 .Fill(new int3(4, 1, -4), new int3(12, 4, 4), Stone);
             Pool("into a corner", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(45f, true), 4.5f, Ends(l => math.cmax(l.Feet.xz) > 4.2f && l.Feet.y > -0.01f, "it gets out"));
-            foreach ((ushort piece, string name, float height) in new[]{ (Slab, "a slab", 0.5f), (Stair, "a stair", 1f), (Layer, "a layer", 0.125f), (HighLayer, "a high layer", 0.625f) })
+            foreach ((ushort piece, string name, float height) in new[]{ (Slab, "a slab", 0.5f), (Stair, "a stair", 1f), (Layer, "a layer", 0.125f) })
                 Pool($"up a bank with {name} on it", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => l.Feet.x > 4.5f && Near(l.Feet.y, height), "it gets onto it"))
                     .Fill(new int3(4, 0, -4), new int3(4, 0, 4), piece).Fill(new int3(5, 0, -4), new int3(30, 0, 4), piece == Stair ? Stone : piece);
+            Pool("at a bank with a layer on it that is higher than a step", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 4.5f, Ends(l => l.Feet.x < 3.72f && Near(l.Feet.y, Rests), "it stays in the water"))
+                .Fill(new int3(4, 0, -4), new int3(30, 0, 4), HighLayer);
+            Pool("in lava at a bank 1 higher", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 7f, Ends(l => l.Feet.x < 3.72f && Near(l.Feet.y, Rests), "it stays in the lava"), Lava)
+                .Fill(new int3(4, 0, -4), new int3(30, 0, 4), Stone);
             New("out of a hole 1 x 1", new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 3f, Ends(l => l.Feet.x > 1.2f && l.Feet.y > -0.01f, "it gets out"))
                 .Fill(new int3(0, -3, 0), new int3(0, -1, 0), Water);
             Pool("out of lava", 3, new float3(0.5f, -3f, 0.5f), _ => Swim(90f, true), 7f, Ends(Out, "it gets out"), Lava);
@@ -78,8 +82,9 @@ namespace Engine.Tests.EditMode{
 
             // ── Under ice, gaps, plants ──
 
-            Pool("out of a hole in the ice", 6, new float3(0.5f, -2.5f, 0.5f), _ => Swim(90f, true), 3f, Ends(l => l.Feet.x > 1.2f && l.Feet.y > -0.01f, "it gets out"))
-                .Fill(new int3(-3, -1, -3), new int3(3, -1, 3), Stone).Put(0, -1, 0, Air);
+            foreach ((ushort hole, bool gets) in new[]{ (Water, true), (Air, false) })
+                Pool($"in a hole in the ice, the water {(gets ? "level with it" : "a block lower")}", 6, new float3(0.5f, -2.5f, 0.5f), _ => Swim(90f, true), 3f, Ends(l => (l.Feet.x > 1.2f && l.Feet.y > -0.01f) == gets, gets ? "it gets out" : "it stays in it"))
+                    .Fill(new int3(-3, -1, -3), new int3(3, -1, 3), Stone).Put(0, -1, 0, hole);
             Pool("along under the ice", 6, new float3(-2.5f, -4f, 0.5f), _ => Swim(90f, true), 4f, Ends(l => Near(l.Feet.x, 3.7f) && Near(l.Feet.y, -2.8f), "it is under the ice"))
                 .Fill(new int3(-3, -1, -3), new int3(3, -1, 3), Stone);
             foreach (int height in new[]{ 1, 2 })
@@ -105,7 +110,7 @@ namespace Engine.Tests.EditMode{
 
             New("diving along the view", new float3(-4.5f, -3f, 0.5f), _ => Dive(90f, -45f), 2f, Ends(l => l.Stance == BodyStance.Lying && l.Feet.y < -6f && l.Feet.x > 0.5f, "it lies and goes down"))
                 .Fill(new int3(-6, -12, -3), new int3(20, -1, 3), Water);
-            New("lying at the surface", new float3(-4.5f, -3f, 0.5f), _ => Dive(90f, 20f), 3f, Ends(l => l.Stance == BodyStance.Lying && Near(l.Feet.y, LiesAt) && l.Feet.x > 7f, "it lies at the surface"))
+            New("lying at the surface", new float3(-4.5f, -3f, 0.5f), _ => Dive(90f, 20f), 3f, Ends(l => l.Stance == BodyStance.Lying && Near(l.Feet.y, LiesAt) && l.Feet.x > 7f && !l.Body.RestsAtSurface, "it lies at the surface"))
                 .Fill(new int3(-6, -6, -3), new int3(20, -1, 3), Water);
             New("sprinting at the surface", new float3(-4.5f, Rests, 0.5f), _ => Dive(90f, 0f, true), 2f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.x < 3.5f && Near(l.Feet.y, Rests), "it stays upright and slow"))
                 .Fill(new int3(-6, -6, -3), new int3(20, -1, 3), Water);
@@ -167,13 +172,17 @@ namespace Engine.Tests.EditMode{
 
             // ── Up against a ceiling, out of the ice, into a passage ──
 
+            Deep("lying in a crawlspace half full of water, only up held", new float3(-4.5f, -3f, 0.5f), t => t < 3f ? Dive(90f, 20f) : Swim(0f, true, speed: 0f), 4.5f, Ends(l => l.Stance == BodyStance.Lying && l.Feet.x > 3f && Near(l.Feet.y, LiesAt) && !l.Body.RestsAtSurface, "its eye is too close to the water to swing"))
+                .Fill(new int3(2, -8, -3), new int3(25, -2, 3), Stone).Fill(new int3(2, -1, -3), new int3(25, -1, 3), WetSlab)
+                .Fill(new int3(2, 0, -3), new int3(25, 0, 3), UpperSlab);
+
             Deep("along the ground, then upright", new float3(-4.5f, -8f, 0.5f), t => t < 1.5f ? Dive(90f, -10f) : Swim(90f, speed: 0f), 3f, Ends(l => l.Stance == BodyStance.Standing && Near(l.Feet.y, -8f) && l.Body.Grounded, "it stands on the ground"));
             Deep("under a ceiling, water below, going up", new float3(-4.5f, -5f, 0.5f), t => t < 2f ? Dive(90f, 45f) : Swim(0f, true, speed: 0f), 4f, Ends(l => l.Stance == BodyStance.Lying && Near(l.Feet.y, -1.6f), "it stays lying there"))
                 .Fill(new int3(-6, -1, -3), new int3(25, -1, 3), Stone);
             Deep("under a ceiling, water below, no key held", new float3(-4.5f, -5f, 0.5f), t => t < 2f ? Dive(90f, 45f) : Swim(0f, speed: 0f), 5.5f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.y is < -2.79f and > -3.6f, "it sinks and gets up once there is room"))
                 .Fill(new int3(-6, -1, -3), new int3(25, -1, 3), Stone);
             Deep("lying under ice and out of a hole in it", new float3(-2.5f, -4f, 0.5f), _ => Dive(90f, 20f, true), 5f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.x > 6f && Near(l.Feet.y, 0f), "it gets out and up"))
-                .Fill(new int3(-6, -1, -3), new int3(25, -1, 3), Stone).Put(4, -1, 0, Air).Fill(new int3(5, -8, -3), new int3(25, -2, 3), Stone);
+                .Fill(new int3(-6, -1, -3), new int3(25, -1, 3), Stone).Put(4, -1, 0, Water).Fill(new int3(5, -8, -3), new int3(25, -2, 3), Stone);
             Lane low = Deep("into a passage 1 high right in front of it", new float3(-0.35f, -6f, 0.5f), _ => Dive(90f, 0f), 1.5f, Ends(l => l.Stance == BodyStance.Lying && l.Feet.x > 4f, "it swims through it"))
                 .Fill(new int3(0, -8, -3), new int3(25, -1, 3), Stone).Fill(new int3(0, -6, 0), new int3(25, -6, 0), Water);
             low.EyeSpeed = 35f; // it is there before the eye is down at its own pace, which hurries but does not leap

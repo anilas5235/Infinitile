@@ -13,6 +13,7 @@ colliders and no physics step runs.
 | `BodyWalk` | Gravity, jump and walking speed for a frame, on top of the mover; in a liquid wading, swimming and climbing out |
 | `BodyStance`, `BodySizes`, `SwimSpeeds` | Standing, sneaking or lying: which one the body wants, whether there is room, and how fast it swims |
 | `EyeGlide` | The way of the eye from one stance to another |
+| `SurfaceBob` | The slow swing of the eye at the surface of a liquid |
 | `PlayerBody` | The player's body in the scene: walking and flying controllers, teleports and the block editor go through it. It also lets the eye follow a step and a change of stance |
 
 The shapes, the mover and the walk are plain structs and static methods without managed memory; with a source of native
@@ -72,6 +73,8 @@ a slab that stands in water counts as water (AD-411).
 - **Upright**, from 1 block of the body in the water: 3 blocks/s on the level, the jump key goes up and `Crouch` down at 3.
   Without a key one sinks at 0.5. With the jump key one rests at the surface, 1.4 deep, the eye 0.3 above it. A shelf 1 block
   deep is then a step, so one walks out at a beach.
+- **At rest at the surface** the eye swings slowly, 0.12 down and back in 2.5 s, and never comes closer to the water than 0.18. It
+  begins and ends softly. Only the eye moves, not the body (`SurfaceBob`), so climbing out and building are as without it.
 - **Lying** begins with sprint and forward while the eye is under water: 5.5 along the view, 0.6 high, the eye 0.4 over the feet,
   through gaps 1 high. At the surface one lies 0.3 deep until one looks more than 20 degrees down. It goes on at
   that speed as long as forward is held, also when sprint is let go, and ends without forward, once there is room to stand. Forward
@@ -83,8 +86,9 @@ a slab that stands in water counts as water (AD-411).
   up has the head in the air already: there the legs go down into the water, and the eye rises only from 0.1 to 0.3 above it.
 - **Crawling**: out of the water where there is no room to stand one stays lying, at 2 blocks/s and without a jump, and gets
   up by itself: to 1.5 where 1.8 does not fit. On land nobody lies down.
-- **Out at a bank**: jump held and moving against it. The body rises at 5 blocks/s until the edge is a step away. The bank may
-  end 1.5 above the surface and needs room for the body. The next jump needs the key pressed again.
+- **Out at a bank**: jump held and moving against it. The body rises at 5 blocks/s until the edge is a step away. Only onto
+  ground level with the water, with no more on it than a step on land (0.55): a slab or up to four snow layers. A block higher is too
+  high (`BodyWalk.BankHeight`, 0.65 above the drawn surface), from lava too. The bank needs room for the body. The next jump needs the key pressed again.
 - **Shallow water**, more than 0.3 and less than 1 block: at most 3 blocks/s; jumps and sneaking at edges as on land. The limit
   holds until the body stands where it is shallower, so hopping through is no faster than wading.
 - **Lava** halves the speeds (`swimSpeed` on the voxel asset), and nobody lies down in it.
@@ -114,8 +118,8 @@ without a jump when the stance changes. At the start of the world over water the
 
 `VoxelBoxMoverTests` (every shape from every side, steps, ceilings, buried, the edges of the world, far out, no
 allocation, in a Burst job), `VoxelBoxMoverRandomTests` (random moves in random worlds against a slow reference; the long
-run is in the Slow tier), `BodyWalkTests` (the same jump and the same swimming at every frame rate), `EyeGlideTests` (the eye between two stances: soft, no jerk
-where it turns round, the same at every frame rate), `CollisionShapeTests` (the boxes and the liquid of every
+run is in the Slow tier), `BodyWalkTests` (the same jump and the same swimming at every frame rate), `EyeGlideTests` and `SurfaceBobTests` (the eye between two stances
+and at the surface: soft, no jerk, the same at every frame rate), `CollisionShapeTests` (the boxes and the liquid of every
 shipped voxel; nobody gets stuck in two geodes of the shipped world) and `PlayerBodyTests` (PlayMode: standing, edits,
 steps, teleports, placing, no collider in the scene).
 

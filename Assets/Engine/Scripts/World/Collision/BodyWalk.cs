@@ -36,14 +36,20 @@ namespace Engine.Scripts.World.Collision{
         /// <summary>Speed up a bank in blocks per second.</summary>
         public const float ClimbSpeed = 5f;
 
-        /// <summary>How far above the surface a bank may end: a block, and a few snow layers on it.</summary>
-        public const float BankHeight = 1.5f;
+        /// <summary>
+        ///     How far above the surface a bank may end: ground level with the liquid, whose surface is drawn a little lower, and
+        ///     on it no more than a step on land, like a slab or a few snow layers.
+        /// </summary>
+        public const float BankHeight = 0.65f;
 
         // How much of the body has to be in the liquid to begin a climb, and to be slowed where it is too shallow to swim
         private const float ClimbDepth = 0.5f, WadeDepth = 0.3f;
 
         // A body that keeps to the surface is held there from this far below the place where it rests
         private const float SurfaceBand = 0.3f;
+
+        // Slower than this and this close to its place a body rests at the surface
+        private const float RestSpeed = 0.3f, RestBand = 0.05f;
 
         // How far above the feet the surface is looked for. One further up is too far away to slow a body that rises.
         private const float SurfaceReach = 2.5f;
@@ -59,6 +65,9 @@ namespace Engine.Scripts.World.Collision{
 
         /// <summary>The body was deep enough in the liquid to swim in its last step.</summary>
         public bool Swims;
+
+        /// <summary>The body is upright, holds itself up at the surface and swims nowhere, as of its last step.</summary>
+        public bool RestsAtSurface;
 
         /// <summary>The body's speed as of its last step, in blocks per second; sideways as it would go without a wall.</summary>
         public readonly float3 Speed => new(_sideways.x, VerticalSpeed, _sideways.y);
@@ -147,6 +156,8 @@ namespace Engine.Scripts.World.Collision{
                 VerticalSpeed = after.y;
                 _sideways = after.xz;
                 Grounded = step.Grounded;
+                RestsAtSurface = Swims && !climbs && swim.Climbs && !Lies(body) && math.lengthsq(_sideways) < RestSpeed * RestSpeed &&
+                                 math.abs(Liquid.Surface - RestDepth(body)) < RestBand;
                 if (Grounded || (step.HitCeiling && VerticalSpeed > 0f)) VerticalSpeed = 0f;
                 all.HitWall |= step.HitWall;
                 all.HitCeiling |= step.HitCeiling;
