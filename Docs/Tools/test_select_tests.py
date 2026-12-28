@@ -71,7 +71,7 @@ class Select(unittest.TestCase):
 
     def test_what_is_left_out_is_named(self):
         self.assertIn("PlayMode", st.left_out(picked(TILE)))
-        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body, UI", st.left_out(picked(RENDER)))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body, UI, Wind", st.left_out(picked(RENDER)))
         self.assertIn("the plain tests of Body, UI", st.left_out(picked(SHARED)))
 
     def test_the_estimate_grows_with_the_set(self):
