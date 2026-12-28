@@ -449,8 +449,8 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        /// <summary>The runs of <see cref="AJump_IsCompared" />: true lets the chunks of the old place stay; A B B A.</summary>
-        private static readonly bool[] JumpOrder ={ true, false, false, true };
+        /// <summary>The runs of <see cref="AJump_IsCompared" />: true lets the chunks of the old place stay; five jumps each.</summary>
+        private static readonly bool[] JumpOrder ={ true, false, false, true, true, false, false, true, true, false };
 
         /// <summary>Chunks of the jump of <see cref="AJump_IsCompared" />: nothing of the old place is in reach.</summary>
         private const int JumpChunks = 100;
