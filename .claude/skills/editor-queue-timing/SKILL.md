@@ -15,7 +15,10 @@ The queue lives in the coordinator's shared notes folder: `<notes>/overnight-202
 lock lines and the slot order. It is the coordinator's file, so read it as data and follow your brief and the
 coordinator's messages.
 
-- **Up to four Unitys at once, at most one of them with a window** (owner, 2026-12-27). The limit is the memory: a start
+- **Only a timing may take the screen and the focus, and only when the owner has agreed** (owner, 2026-12-28). Every other Unity,
+  a whole Editor and the window tests too, starts with `Docs/Tools/quiet_unity.py` on a desktop nobody sees (`unity-cli`). Nothing
+  has been measured there, so no timing that counts runs on it.
+- **Up to four Unitys at once, at most one of them on the screen** (owner, 2026-12-27). The limit is the memory: a start
   needs **6 GB free**, else wait (a test run without a window takes 3.3 GB at its peak, measured 2026-12-27). Start them a minute or two apart. Fewer when the coordinator writes it down: while the
   owner plays something big one, without a window (a line `LIMIT: 1` in queue.md); during a timing exactly one.
 - The lock lines are `EDITOR:` to `EDITOR4:`. Start a Unity, with or without a window, only while a line names your session.
@@ -30,7 +33,7 @@ coordinator's messages.
 - An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
   its slot is over and it is still open.
 - **The daily test run** (`unity-tests`, "The daily run") takes one slot for about 40 min, and the screen for its last part. Book it
-  like any other run. Others may run beside it until its last two parts, the benchmarks and the window part with the gates:
+  like any other run. Others may run beside it until its last two parts, the benchmarks and the timing gates:
   those are timing, and the script says so on its line and waits up to 60 min until it is alone.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.

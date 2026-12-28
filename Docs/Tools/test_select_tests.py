@@ -165,18 +165,20 @@ class Repeat(unittest.TestCase):
 class Runs(unittest.TestCase):
     def test_a_run_for_explicit_tests_leaves_nothing_out(self):
         for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
-            self.assertEqual(name in ("Slow", "SlowPlayMode", "Window"), "!" not in filters, name)
+            self.assertEqual(name in ("Slow", "SlowPlayMode", "Window", "Gate"), "!" not in filters, name)
 
-    def test_a_run_without_a_window_starts_on_the_quiet_desktop(self):
-        for run in st.unity_runs(picked(CAVES, UI)):
-            args, window = st.command(run, "out"), run[0] == "Window"
-            self.assertEqual(not window, "-batchmode" in args, run[0])
+    def test_only_the_timing_gates_start_on_the_screen(self):
+        for run in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
+            args, editor, gate = st.command(run, "out"), run[0] == "Window", run[0] == "Gate"
+            self.assertEqual(not editor and not gate, "-batchmode" in args, run[0])
             with mock.patch.object(st.quiet_unity, "QuietProcess") as quiet, mock.patch.object(st.subprocess, "Popen") as loud:
-                st.start_unity(args)
-            self.assertEqual((0, 1) if window else (1, 0), (quiet.call_count, loud.call_count), run[0])
-            shown = st.shown_command(args)
-            self.assertEqual(not window, "quiet_unity.py" in shown, run[0])
-            self.assertEqual(window, "Unity.exe" in shown, run[0])
+                st.start_unity(args, run[4])
+            self.assertEqual((0, 1) if gate else (1, 0), (quiet.call_count, loud.call_count), run[0])
+            if not gate:
+                self.assertEqual(editor, quiet.call_args.kwargs["editor"], run[0])
+            shown = st.shown_command(args, run[4])
+            self.assertEqual((not gate, gate, editor), ("quiet_unity.py" in shown, "Unity.exe" in shown, "--editor" in shown), run[0])
+        self.assertNotIn(st.SCREEN, {r[4] for r in st.big_runs(False)})
 
     def test_the_slow_tests_have_their_own_run(self):
         self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
@@ -266,9 +268,9 @@ class Runs(unittest.TestCase):
             self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
 
     def test_benchmarks_and_gates_are_timed_and_nothing_else(self):
-        self.assertEqual(["Performance", "Window"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
+        self.assertEqual(["Performance", "Gate"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
         self.assertEqual([], [r[0] for r in st.unity_runs(picked(CAVES, UI)) if st.is_timed(r)])
-        self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", True)))
+        self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", st.SCREEN)))
 
     def test_a_waiting_timing_lets_others_finish_and_nobody_begin(self):
         def why(state, line=None, alone=False, unitys=0):
@@ -375,7 +377,7 @@ class Runs(unittest.TestCase):
                 with open(args.log) as file:
                     line = file.read().splitlines()[-1]
                 self.assertIn(f" {state} ", line)
-                self.assertEqual(state == "PARTIAL", "not started: Performance, Window" in line)
+                self.assertEqual(state == "PARTIAL", "not started: Performance, Gate" in line)
 
     def test_the_numbers_for_the_start_can_be_read(self):
         self.assertGreater(st.free_gb(), 0)
