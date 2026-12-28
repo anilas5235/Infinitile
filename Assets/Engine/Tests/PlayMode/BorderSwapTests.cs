@@ -365,7 +365,10 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>The corner of eight partitions high in the air over the focus.</summary>
         private int3 Corner(){
-            return new int3(_world.Focus.Pos.x * ChunkWidth, 9 * PartitionHeight, _world.Focus.Pos.z * ChunkDepth);
+            // The draw distance counts upwards too
+            int3 corner = _world.Focus.Pos + new int3(0, math.min(5, _world.DrawDistance), 0);
+            Assert.IsTrue(_world.IsInDrawWindow(corner));
+            return corner * PartitionSize;
         }
 
         private static ushort Id(string name){
@@ -443,7 +446,7 @@ namespace Engine.Tests.PlayMode{
             int3 own = PartitionOf(cell);
             int3[] others = beside.Select(PartitionOf).ToArray();
             foreach (int3 other in others) Assert.AreNotEqual(own, other);
-            Assert.IsTrue(Shows(own, true) && others.All(o => Shows(o, false)), $"{what}: settled before");
+            Assert.IsTrue(Shows(own, true) && others.All(o => Shows(o, false)), $"{what}: settled before; {State(own)}; {string.Join("; ", others.Select(State))}");
             _edits++;
             Set(new List<(int3, ushort)>{ (cell, id) });
             Assert.IsFalse(Shows(own, true) || others.Any(o => Shows(o, false)), $"{what}: nothing drawn yet");
@@ -486,6 +489,12 @@ namespace Engine.Tests.PlayMode{
                 if (_world.IsBuilt(partition) && _world.ChunkManager.PartitionHasVoxels(partition) && !partition.Equals(own) && !others.Contains(partition))
                     yield return partition;
             }
+        }
+
+        private string State(int3 partition){
+            if (!_world.ChunkManager.TryGetChunk(partition.xz, out Chunk chunk)) return $"{partition} is not loaded";
+            string numbers = string.Join(", ", new[]{ "_drawn", "_own", "_changed", "_linked" }.Select(name => $"{name} {PlayModeFixtures.GetPrivateField<int[]>(chunk.ViewLinks, name)[partition.y]}"));
+            return $"{partition}: {numbers}, links {PlayModeFixtures.GetPrivateField<bool>(chunk.ViewLinks, "_hasLinks")}, active {_world.IsBuilt(partition)}, focus {_world.Focus.Pos}";
         }
 
         private void Check(int edits){
