@@ -423,6 +423,48 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(holds ? "Cactus" : "", At(root + Up + side), "the arm");
         }
 
+        /// <summary>
+        ///     A cactus group that lost its hold breaks off as a whole; the same cells go as when each one that breaks asks again for
+        ///     its neighbours, which is what an edit with a <see cref="PlantEdit.Keep" /> does.
+        /// </summary>
+        [Test]
+        public void ACactusGroup_BreaksAtOnceLikeCellByCell([Values(1, 2, 3)] int seed){
+            System.Random random = new(seed);
+            int3 low = new(8, 72, 8);
+            int fallen = 0, stayed = 0;
+            for (int round = 0; round < 20; round++){
+                List<int3> cacti = new(), all = new();
+                for (int x = 0; x < 4; x++)
+                for (int z = 0; z < 2; z++)
+                for (int y = 0; y < 8; y++){
+                    int3 cell = low + new int3(x, y, z);
+                    all.Add(cell);
+                    string name = y == 0 ? random.Next(6) switch{ 0 => "Sand", 1 => "Dirt", 2 => "Stone", _ => null } : random.Next(3) < 2 ? "Cactus" : null;
+                    Set(cell, name);
+                    if (name == "Cactus") cacti.Add(cell);
+                }
+
+                foreach (int3 cell in cacti.OrderBy(_ => random.Next()).Take(6)){
+                    (int3, ushort)[] Planned(System.Func<int3, ushort, bool> keep){
+                        _edit.Keep = keep;
+                        _edit.Clear();
+                        _edit.Break(cell);
+                        return _edit.Writes.OrderBy(w => w.position.x).ThenBy(w => w.position.y).ThenBy(w => w.position.z).ToArray();
+                    }
+
+                    (int3, ushort)[] cellByCell = Planned((_, _) => false), atOnce = Planned(null);
+                    CollectionAssert.AreEqual(cellByCell, atOnce, $"round {round}, broken at {cell}");
+                    if (atOnce.Length > 1) fallen++;
+                    else stayed++;
+                }
+
+                foreach (int3 cell in all) Set(cell, null);
+            }
+
+            Assert.Greater(fallen, 5, "groups that fell");
+            Assert.Greater(stayed, 5, "groups that stayed");
+        }
+
         [Test]
         public void AGeneratedVine_StaysOnItsWall_WhenTheOneAboveGoes(){
             int3 wall = new(8, 72, 8), side = new(1, 0, 0);

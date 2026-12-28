@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
@@ -363,6 +364,19 @@ namespace Engine.Tests.EditMode{
         public void Scheduler_RefusesMoreBiomesThanAWorldHolds(){
             Assert.IsNull(ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes));
             StringAssert.Contains("33 biomes", ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes + 1));
+
+            WorldGenSettings settings = UnityEngine.ScriptableObject.CreateInstance<WorldGenSettings>();
+            BiomeSet set = UnityEngine.ScriptableObject.CreateInstance<BiomeSet>();
+            try{
+                for (int i = 0; i <= BiomeSet.MaxBiomes; i++) set.Biomes.Add(null);
+                settings.Biomes = set;
+                InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => ChunkScheduler.CheckLayout(settings, _config.WorldGen, _fixture));
+                StringAssert.Contains("33 biomes", error.Message, "the check before the first chunk refuses the set");
+            }
+            finally{
+                UnityEngine.Object.DestroyImmediate(set);
+                UnityEngine.Object.DestroyImmediate(settings);
+            }
         }
 
         // --- Test mod -------------------------------------------------------------------------------------------------
