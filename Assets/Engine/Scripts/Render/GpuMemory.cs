@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Engine.Scripts.Render{
@@ -76,6 +77,22 @@ namespace Engine.Scripts.Render{
     internal static class GpuBytes{
         internal static long Of(GraphicsBuffer buffer){
             return buffer != null && buffer.IsValid() ? (long)buffer.count * buffer.stride : 0L;
+        }
+
+        /// <summary>
+        ///     The buffer just made, or an exception when the graphics card did not give it. Unity refuses a size over
+        ///     <see cref="SystemInfo.maxGraphicsBufferSize" /> itself; a driver that is out of memory may only leave a buffer that
+        ///     is not valid, and the world would be empty without a word.
+        /// </summary>
+        internal static GraphicsBuffer Made(GraphicsBuffer buffer, string what){
+            if (buffer.IsValid()) return buffer;
+            buffer.Dispose();
+            throw Refused(what, 0);
+        }
+
+        internal static InvalidOperationException Refused(string what, long bytes){
+            string size = bytes > 0 ? $" ({bytes / (1024 * 1024)} MB)" : "";
+            return new InvalidOperationException($"The graphics card has no memory for the {what}{size}.");
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
+using Engine.Scripts.World;
 using Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,6 +33,7 @@ namespace UI{
         private VisualElement _con, _conBar, _conGhost, _conHint, _conLog, _conThumb, _conTrack, _conUsage;
         private Label _conAbout, _conCount, _conGhostRest, _conGhostTyped;
         private CommandConsole _console;
+        private VoxelWorld _consoleWorld;
         private InputAction _consoleAction;
         private bool _consoleOpen, _conFading, _slashTyped;
         private TextField _conField;
@@ -72,6 +74,8 @@ namespace UI{
             _console.LinesChanged += OnConsoleLinesChanged;
             EnsureConsoleServices();
             CommandConsole.Active = _console;
+            _consoleWorld = VoxelWorld.Instance;
+            if (_consoleWorld) _consoleWorld.DrawDistanceChanged += OnWorldRebuilt;
 
             _conLog.Clear();
             _conLines.Clear();
@@ -136,6 +140,8 @@ namespace UI{
             if (_con == null) return;
             if (_consoleOpen) SetConsole(false);
             if (CommandConsole.Active == _console) CommandConsole.Active = null;
+            if (_consoleWorld) _consoleWorld.DrawDistanceChanged -= OnWorldRebuilt;
+            _consoleWorld = null;
             _console.LinesChanged -= OnConsoleLinesChanged;
             _conField.UnregisterValueChangedCallback(OnConsoleChanged);
             _conField.UnregisterCallback<KeyDownEvent>(OnConsoleKeyDown, TrickleDown.TrickleDown);
@@ -145,6 +151,12 @@ namespace UI{
             _conGhostLayout = null;
             if (_conKeyboard != null) _conKeyboard.onTextInput -= OnConsoleTextInput;
             _conKeyboard = null;
+        }
+
+        /// <summary>A running edit and the undo steps belong to the world that is gone, whoever changed the draw distance.</summary>
+        private void OnWorldRebuilt(int drawDistance){
+            _console.StopEdit();
+            _console.Undo.Clear();
         }
 
         // ── Open, close ──────────────────────────────────────────────────────

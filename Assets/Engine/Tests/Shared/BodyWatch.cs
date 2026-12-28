@@ -13,7 +13,7 @@ namespace Engine.Tests.Shared{
         /// <summary>Less than this in a box is rounding.</summary>
         public const float Rounding = 0.0125f;
 
-        private readonly BodyBox _box;
+        private BodyBox _box;
         private readonly float _heldLimit;
         private readonly Func<ushort, string> _nameOf;
         private readonly CollisionShapes _shapes;
@@ -40,6 +40,11 @@ namespace Engine.Tests.Shared{
         /// <summary>The body was set down there: it did not move there itself.</summary>
         public void Placed(float3 feet){
             _last = feet;
+        }
+
+        /// <summary>The body has another size from now on: it lay down or got up.</summary>
+        public void Resized(in BodyBox box){
+            _box = box;
         }
 
         /// <summary>Looks at the body after a frame.</summary>
