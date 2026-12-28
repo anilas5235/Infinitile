@@ -78,7 +78,8 @@ a slab that stands in water counts as water (AD-411).
   up by itself: to 1.5 where 1.8 does not fit. On land nobody lies down.
 - **Out at a bank**: jump held and moving against it. The body rises at 5 blocks/s until the edge is a step away. The bank may
   end 1.5 above the surface and needs room for the body. The next jump needs the key pressed again.
-- **Shallow water**, more than 0.3 and less than 1 block: at most 3 blocks/s; jumps and sneaking at edges as on land.
+- **Shallow water**, more than 0.3 and less than 1 block: at most 3 blocks/s; jumps and sneaking at edges as on land. The limit
+  holds until the body stands where it is shallower, so hopping through is no faster than wading.
 - **Lava** halves the speeds (`swimSpeed` on the voxel asset), and nobody lies down in it.
 - In water `Crouch` counts only while it is held, also when sneaking is toggled, and getting into the water ends toggled sneaking.
 - Jump pressed twice starts flying in water too; flying is not slowed there.
@@ -94,6 +95,8 @@ lies down its top stays where it is, so the eye hardly moves. At the start of th
   that ground is built. Ground further below than the draw distance is not built from up there, so the player is not held for
   it (`VoxelWorld.IsInDrawWindow`): it falls onto the voxels. At the start of the world it is set onto the ground first and
   then held until that is built.
+- A body that was set somewhere, or was a spectator, takes the highest stance it has room for at its feet before its first move
+  (`PlayerBody.Fit`): in a passage 1 high it crawls on and is not moved out above the rock.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,
   or a block under the feet in a jump that is almost high enough.
 - `Physics.simulationMode` is `Script` in the project settings (AD-398), so no physics step runs.

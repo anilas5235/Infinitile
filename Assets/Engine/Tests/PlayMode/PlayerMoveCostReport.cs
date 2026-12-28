@@ -59,6 +59,7 @@ namespace Engine.Tests.PlayMode{
             FieldInfo move = Key("_moveInput"), up = Key("_jumpInput"), sprint = Key("_sprintInput");
             Dictionary<string, List<double>> calls = Ways.ToDictionary(way => way, _ => new List<double>());
             Dictionary<string, int> asMeant = Ways.ToDictionary(way => way, _ => 0);
+            int focused = 0;
             try{
                 Time.captureDeltaTime = Step;
                 foreach (string way in Ways.Concat(Ways.Reverse())){
@@ -86,6 +87,7 @@ namespace Engine.Tests.PlayMode{
                         if (frame < 0) continue;
                         calls[way].Add((after - before) * 1000.0 / Stopwatch.Frequency);
                         if (Does(way)) asMeant[way]++;
+                        if (Application.isFocused) focused++;
                     }
 
                     _walking.enabled = true;
@@ -102,7 +104,7 @@ namespace Engine.Tests.PlayMode{
                 input.ActivateInput();
             }
 
-            string text = $"One call a frame, {2 * Frames} frames a way, ms (mean / p50 / p99 / max), Editor in the foreground: {Application.isFocused}\n" +
+            string text = $"One call a frame, {2 * Frames} frames a way, ms (mean / p50 / p99 / max), Editor in the foreground in {100 * focused / (2 * Frames * Ways.Length)} % of them\n" +
                           string.Join("\n", Ways.Select(way => $"{way,-9} {Text(calls[way])}   {100 * asMeant[way] / (2 * Frames)} % of the frames as meant"));
             TestContext.WriteLine(text);
             UnityEngine.Debug.Log(text);
