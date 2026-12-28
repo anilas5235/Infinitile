@@ -157,6 +157,18 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
+    ///     step_edge(drop): a direct neighbour column (x ± 1 or z ± 1, inside the chunk) lies at least <see cref="Drop" />
+    ///     lower, so a side of the column's top block shows. Unlike steep it also holds on a ridge, where both sides fall.
+    /// </summary>
+    public sealed class StepEdgeCondition : RuleCondition{
+        public int Drop;
+
+        public override RuleCondition Clone(){
+            return (StepEdgeCondition)MemberwiseClone();
+        }
+    }
+
+    /// <summary>
     ///     near_water: a water probe (columns at multiples of 4, wet one block below the water level) lies within the
     ///     climate's distance, or within <see cref="Distance" /> blocks (<c>{"near_water": 6}</c>, 1 … 16).
     /// </summary>
@@ -823,6 +835,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 "never_snows" => new NeverSnowsCondition(),
                 "steep" => new SteepCondition{ Rise = 4 },
                 "step_foot" => new StepFootCondition{ Rise = 1 },
+                "step_edge" => new StepEdgeCondition{ Drop = 1 },
                 "beach_band" => new TopAboveWaterCondition{ BeachBand = true },
                 "dense_forest" => new DenseForestCondition(),
                 _ => null
@@ -943,6 +956,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                     }
                     case "step_foot": {
                         if (v is double rise && rise >= 1) return new StepFootCondition{ Rise = (int)rise };
+                        break;
+                    }
+                    case "step_edge": {
+                        if (v is double drop && drop >= 1) return new StepEdgeCondition{ Drop = (int)drop };
                         break;
                     }
                     case "noise_threshold": {

@@ -323,6 +323,7 @@ namespace Engine.Tests.EditMode{
         public void Swamp_LiesAtTheWater_WithMudOnlyThere(){
             const int highest = 7, highestMud = 1;
             int mud = _ids.ByName("std:Mud"), peat = _ids.ByName("std:Peat"), swamp = _layout.IdOf("Swamp"), surfaceY = _worldGen.WaterLevel - 1;
+            int grass = _ids.ByName("std:Grass");
             int[] wrongBeds = { _ids.ByName("std:Sand"), _ids.ByName("std:Clay"), _ids.ByName("std:Gravel"), _ids.ByName("std:Stone"), _ids.ByName("std:Dirt") };
             List<string> failures = new();
             int[] columns = new int[highest + 2], patches = new int[highest + 2];
@@ -342,6 +343,7 @@ namespace Engine.Tests.EditMode{
                     int row = math.min(above, highest + 1);
                     columns[row]++;
                     if (above > highest) failures.Add(where + ", too high for a swamp");
+                    if (block == grass && p.Rise[col] < 4 && ShowsASide(p, col)) failures.Add(where + ", shows its dirt side");
                     if (block != mud && block != peat) continue;
                     patches[row]++;
                     if (above > highestMud) failures.Add(where + ", not at the water");
@@ -352,6 +354,13 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(pools, 1000, "the swamps hold pools");
             Assert.Greater(patches[0] + patches[1], 100, "mud and peat lie at the water");
+        }
+
+        /// <summary>Whether a direct neighbour column inside the chunk lies lower (the rules' step_edge).</summary>
+        private static bool ShowsASide(DensityProbeResult p, int col){
+            int x = col / Size, z = col % Size, top = p.Heightmap[col];
+            return x > 0 && p.Heightmap[col - Size] < top || x < Size - 1 && p.Heightmap[col + Size] < top ||
+                   z > 0 && p.Heightmap[col - 1] < top || z < Size - 1 && p.Heightmap[col + 1] < top;
         }
 
         /// <summary>

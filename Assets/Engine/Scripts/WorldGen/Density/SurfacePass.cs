@@ -573,6 +573,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
+                case ColumnFlagKind.StepEdge:
+                    value = StepDown(col.Heights, col.X, col.Z) >= d.A;
+                    break;
                 case ColumnFlagKind.FrozenRiver:
                     value = RiverIceCold(rules, ref col, ref b, DensityLayout.WetnessY(worldGen.WaterLevel));
                     break;
@@ -744,6 +747,21 @@ namespace Engine.Scripts.WorldGen.Density{
             if (z > h.Z0) top = math.max(top, h.At(x, z - 1));
             if (z < h.Z1) top = math.max(top, h.At(x, z + 1));
             return top - self;
+        }
+
+        /// <summary>
+        ///     How much lower the lowest direct neighbour column (x ± 1, z ± 1) lies, 0 when none is lower. Only columns inside
+        ///     the view's owning chunk count, as in <see cref="StepUp(in HeightView,int,int)" />. A column without terrain has 0.
+        /// </summary>
+        internal static int StepDown(in HeightView h, int x, int z){
+            int self = h.At(x, z);
+            if (self < 0) return 0;
+            int low = self;
+            if (x > h.X0) low = math.min(low, h.At(x - 1, z));
+            if (x < h.X1) low = math.min(low, h.At(x + 1, z));
+            if (z > h.Z0) low = math.min(low, h.At(x, z - 1));
+            if (z < h.Z1) low = math.min(low, h.At(x, z + 1));
+            return self - low;
         }
 
         /// <summary>

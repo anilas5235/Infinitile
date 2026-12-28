@@ -115,6 +115,9 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>At least A wet probes within the flora's wide-water reach.</summary>
         public const byte WideWater = 9;
+
+        /// <summary>A direct neighbour column inside the chunk lies at least A lower (the edge of a step).</summary>
+        public const byte StepEdge = 11;
     }
 
     public struct ColumnFlagDef{

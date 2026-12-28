@@ -276,7 +276,7 @@
           },
           {
             "name": "swamp_lip",
-            "if": { "all": ["floor", { "biome": "Swamp" }, "dry", { "steep": 1 }, { "not": { "steep": 4 } }] },
+            "if": { "all": ["floor", { "biome": "Swamp" }, "dry", { "any": ["step_edge", { "steep": 1 }] }, { "not": { "steep": 4 } }] },
             "then": { "block": "@moss_block" }
           },
           {
