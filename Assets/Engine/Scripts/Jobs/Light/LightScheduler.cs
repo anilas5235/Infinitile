@@ -15,7 +15,7 @@ namespace Engine.Scripts.Jobs.Light{
     /// <summary>
     ///     Schedules <see cref="LightJob" /> batches for chunks whose 3 × 3 neighbourhood has voxel data and
     ///     applies the results to the chunks (<see cref="Data.Chunk.LightReady" />). Runs the incremental
-    ///     <see cref="LightEditJob" /> synchronously after each voxel edit.
+    ///     <see cref="LightEditJob" /> synchronously after each voxel edit, once for the voxels of one chunk.
     /// </summary>
     internal sealed class LightScheduler : JobScheduler{
         private readonly ChunkManager _chunkManager;
@@ -41,6 +41,8 @@ namespace Engine.Scripts.Jobs.Light{
         private NativeArray<ChunkVoxelData> _editVoxels;
         private NativeArray<ChunkLightData> _editLights;
         private NativeArray<byte> _editChangedPartitions;
+        private NativeList<int3> _editPositions;
+        private NativeList<ushort> _editOldVoxels;
         private readonly Data.Chunk[] _editChunks = new Data.Chunk[LightEditJob.ChunkCount];
 
         internal LightScheduler(VoxelEngineSettings settings, ChunkManager chunkManager, VoxelRegistry voxelRegistry,
@@ -54,10 +56,12 @@ namespace Engine.Scripts.Jobs.Light{
             _editVoxels = new NativeArray<ChunkVoxelData>(LightEditJob.ChunkCount, Allocator.Domain);
             _editLights = new NativeArray<ChunkLightData>(LightEditJob.ChunkCount, Allocator.Domain);
             _editChangedPartitions = new NativeArray<byte>(LightEditJob.ChunkCount * PartitionsPerChunk, Allocator.Domain);
+            _editPositions = new NativeList<int3>(ChunkManager.BulkEditLightThreshold, Allocator.Domain);
+            _editOldVoxels = new NativeList<ushort>(ChunkManager.BulkEditLightThreshold, Allocator.Domain);
 
             // The job reads the voxel data of the batch's 3 × 3 neighbourhoods
             _chunkManager.LightJobReading += CompleteIfRunning;
-            _chunkManager.VoxelEdited += OnVoxelEdited;
+            _chunkManager.VoxelsEdited += OnVoxelsEdited;
         }
 
         /// <summary>Gets a value indicating whether the scheduled batch has completed.</summary>
@@ -140,12 +144,11 @@ namespace Engine.Scripts.Jobs.Light{
         }
 
         /// <summary>
-        ///     Incremental update after <see cref="ChunkManager.SetVoxel" /> changed a voxel. Needs the 3 × 3
-        ///     chunks around the edit lit; otherwise the lit ones are invalidated and re-lit by the light job.
+        ///     Incremental update after voxels of chunk <paramref name="center" /> changed: their world positions and the
+        ///     voxels they held. Needs the 3 × 3 chunks around it lit; otherwise the lit ones are invalidated and re-lit by the light job.
         /// </summary>
-        private void OnVoxelEdited(int3 position, ushort oldVoxel){
+        private void OnVoxelsEdited(int2 center, List<(int3 position, ushort old)> edits){
             using StageMarker.Scope _ = VoxelProfilerMarkers.LightEdit.Auto();
-            int2 center = VoxelUtils.GetChunkCoords(position);
             bool allLit = true;
 
             for (int dx = -1; dx <= 1; dx++)
@@ -170,13 +173,20 @@ namespace Engine.Scripts.Jobs.Light{
                 _editLights[k] = _editChunks[k].LightData;
             }
 
+            _editPositions.Clear();
+            _editOldVoxels.Clear();
+            foreach ((int3 position, ushort old) in edits){
+                _editPositions.Add(position);
+                _editOldVoxels.Add(old);
+            }
+
             new LightEditJob{
                 Table = _voxelRegistry.GetLightTable(),
                 Voxels = _editVoxels,
                 Lights = _editLights,
                 CenterChunk = center,
-                Position = position,
-                OldVoxel = oldVoxel,
+                Positions = _editPositions.AsArray(),
+                OldVoxels = _editOldVoxels.AsArray(),
                 ChangedPartitions = _editChangedPartitions
             }.Run();
 
@@ -203,7 +213,7 @@ namespace Engine.Scripts.Jobs.Light{
         /// <summary>Disposes all native containers; results of a batch that was never applied are released.</summary>
         internal void Dispose(){
             _chunkManager.LightJobReading -= CompleteIfRunning;
-            _chunkManager.VoxelEdited -= OnVoxelEdited;
+            _chunkManager.VoxelsEdited -= OnVoxelsEdited;
             _handle.Complete();
 
             foreach (KeyValue<int2, ChunkLightData> r in _results) r.Value.Dispose();
@@ -212,6 +222,8 @@ namespace Engine.Scripts.Jobs.Light{
             _editVoxels.Dispose();
             _editLights.Dispose();
             _editChangedPartitions.Dispose();
+            _editPositions.Dispose();
+            _editOldVoxels.Dispose();
         }
     }
 }

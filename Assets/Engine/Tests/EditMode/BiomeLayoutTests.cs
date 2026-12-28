@@ -202,6 +202,36 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     Swamps lie only in their own mild and humid climate: a river that ends in flat land keeps the biome of the land
+        ///     around it instead of turning into a strip of swamp water.
+        /// </summary>
+        [Test]
+        public void Swamp_KeepsToItsMildHumidClimate_AtRiversToo(){
+            BiomeLayout layout = Shipped();
+            BiomeLookup lookup = Compile(layout);
+            try{
+                System.Random r = new(11);
+                int swamp = layout.IdOf("Swamp"), inside = 0;
+                for (int i = 0; i < 60000; i++){
+                    float[] p = RandomPoint(r, layout);
+                    p[BiomeBox.Continentalness] = -0.18f + 0.9f * (float)r.NextDouble();
+                    p[BiomeBox.Erosion] = 0.4f + 0.6f * (float)r.NextDouble();
+                    if (i % 2 == 0) p[BiomeBox.Weirdness] = 0.05f * (2f * (float)r.NextDouble() - 1f);
+                    bool climate = p[BiomeBox.Temperature] is >= -0.087f and < 0.28f && p[BiomeBox.Humidity] >= 0.28f;
+                    int box = lookup.Lookup(p);
+                    bool isSwamp = box >= 0 && layout.Boxes[box].Biome == swamp;
+                    if (isSwamp) inside++;
+                    Assert.IsTrue(climate || !isSwamp, $"swamp outside its climate at {string.Join(", ", p)}");
+                }
+
+                Assert.Greater(inside, 1000, "swamps in their own climate");
+            }
+            finally{
+                lookup.Dispose();
+            }
+        }
+
         [Test]
         public void Lookup_GapTakesTheNearestBox_TiesGoToTheLowerBiomeThenTheLowerBox(){
             BiomeLayout layout = Make(("Low", false), ("High", false));

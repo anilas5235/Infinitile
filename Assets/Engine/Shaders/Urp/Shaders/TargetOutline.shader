@@ -2,8 +2,9 @@ Shader "Hidden/Engine/TargetOutline"
 {
     // The frame around the pick shape of the voxel the player targets (VoxelEditor). Each box edge is a quad that the
     // vertex shader widens on screen to _Width pixels (at 1080 lines, scaled with the screen height) and lengthens by
-    // half a width at both ends, so the corners close. Drawn after the opaque voxels, depth tested, and pulled a
-    // little towards the camera so the edges show on the block's own faces.
+    // half a width at both ends, so the corners close. Drawn after the liquids, which would blend over it as it writes no
+    // depth (the order: MeshAndRenderPipeline.md, "Drawing order"), depth tested, and pulled a little towards the camera so
+    // the edges show on the block's own faces.
     Properties
     {
         _Color ("Color", Color) = (0, 0, 0, 0.7)
@@ -11,7 +12,7 @@ Shader "Hidden/Engine/TargetOutline"
     }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "RenderType" = "Transparent" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent+1" "RenderType" = "Transparent" }
         Pass
         {
             Name "Outline"

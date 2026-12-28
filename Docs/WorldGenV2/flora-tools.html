@@ -290,7 +290,7 @@
 
 <h4>S3a2 as built (2026-12-09)</h4>
 <ul>
-  <li><b>Sea ice from the band edge with wide leads (DEC-673, replacing DEC-670's 94 %; AD-167).</b> Frozen and Deep Frozen Ocean set their own sea-ice temperature, &minus;0.28 (the band edge), and scale the ice wobble by 2.5 (<code>SeaIceWobble</code>), so open channels and polynyas run through the ice; elsewhere the rules' &minus;0.58 and wobble stay. The snow on the ice moves with the biome's limit. In the test sample (33 026 Frozen and 22 551 Deep Frozen open-water columns) 74.9 % and 80.1 % are ice; the report <code>FrozenOceans_IceCoverSweep_Report</code> prints the cover for other values.</li>
+  <li><b>Sea ice from the band edge with wide leads (DEC-673, replacing DEC-670's 94 %; AD-167).</b> Frozen and Deep Frozen Ocean set their own sea-ice temperature, &minus;0.28 (the band edge), and scale the ice wobble by 2.5 (<code>SeaIceWobble</code>), so open channels and polynyas run through the ice; elsewhere the rules' &minus;0.58 and wobble stayed until DEC-1190 gave the whole sea this limit (&sect;8.3). The snow on the ice moves with the biome's limit. In the test sample (33 026 Frozen and 22 551 Deep Frozen open-water columns) 74.9 % and 80.1 % are ice; the report <code>FrozenOceans_IceCoverSweep_Report</code> prints the cover for other values.</li>
   <li><b>Sea pickles (DEC-632, DEC-671, AD-168).</b> Four rules (1&ndash;4 pickles per voxel) in Warm, Deep Warm, Lukewarm and Deep Lukewarm Ocean on the flowers density noise (wavelength 24, influence 1), with density minimums 0, 0.9, 1.3 and 1.6: 0.012, 0.008, 0.006, 0.005 per column in the warm oceans, half in the lukewarm ones. About 1.6 % of warm-ocean columns carry pickles; their glow lights the deep floors.</li>
   <li><b>Sponges (DEC-633, DEC-672).</b> TubeSponge as a single floor plant, 0.003 per column in the warm oceans, 0.0015 in the lukewarm ones. The Sponge block as floor disks (<code>disk_sponge</code>, first in the floor-disk rule): radius 2&ndash;4, spacing 20, chance 0.3, in Warm and Deep Warm Ocean.</li>
   <li><b>Floating templates (AD-166).</b> A set with <code>"ground": "water"</code> stamps its ground layer at the water level minus its sink and stands only where the floor under every column it fills lies at least two voxels below its lowest voxel; solid template voxels also replace the snow layer on sea ice, whatever its height. Used by the iceberg sets (DEC-634).</li>
@@ -408,18 +408,16 @@
 <!-- ============================================================ -->
 <h2 id="s13">13 · Tooling &amp; world report</h2>
 <h3 id="s13-1">13.1 Preview window</h3>
-<p>The preview window stays the main tuning tool. It adds:</p>
+<p>The preview window (menu Infinitile, World Generation Preview) stays the main tuning tool. It has the seed, the framed region, the inspectors of the world settings and the biomes, and two tabs:</p>
 <ul class="tight">
-  <li>every named graph output as a map, and the 3D outputs in the cross-section;</li>
-  <li>the hard and the surface-source biome maps;</li>
-  <li>the cross-section with terrain, caves, water, lava and the blocks of the rules (DEC-60);</li>
-  <li>the compare view as before: A is the asset, B the preview overrides;</li>
-  <li>built in V6g G1 and G2 (DEC-305, §16 V6g): top views of the province, the fault field and region, the rock age and the feature list, and a "rock" mode of the cross-section (false colour per rock, soil and air hidden, a legend). They read the same P1g and feature-list functions as the chunk.</li>
+  <li><strong>Graph outputs:</strong> every named graph output as a map or, in 3D, as a vertical slice; top views of the province, the fault region with its traces, and the features (DEC-305); the density cross-section with terrain, water, overhangs and, on a switch, the caves in the colours of their cave biomes (AD-120);</li>
+  <li><strong>Layout:</strong> the biome boxes (§13.2).</li>
 </ul>
+<p>An edited setting, seed or region redraws the views after a moment. The height and biome maps, the cross-section of the final blocks, the comparison of two settings and the height calibration showed the v1 generator and are gone (DEC-1244). For the final blocks, look in the game: <code>locate</code>, <code>goto</code> and the shot lists (§13.6).</p>
 
 <h3 id="s13-2">13.2 Layout tab</h3>
-<p>Shows the biome boxes as a T × F grid for each region of C, E and W (DEC-156), marks neighbour pairs and implausible pairs, and shows the validator's messages live. Edits go to the B overrides first, so A stays as shipped until the owner saves.</p>
-<p><strong>Built in V3:</strong> the “Layout” toggle of the preview's view bar. It is read-only: boxes are edited in the biome assets, and the tab revalidates when an asset changes. B overrides for boxes can follow if the owner wants them. Each cell shows the biome the compiled lookup gives at its centre; a darker cell is filled by the nearest box. Black lines are neighbour pairs, red lines implausible ones. Buttons run the sweep and the world report and show their tables.</p>
+<p>Shows the biome boxes as a T × F grid for each region of C, E and W (DEC-156), marks neighbour pairs and implausible pairs, and shows the validator's messages live.</p>
+<p><strong>Built in V3:</strong> a tab of the preview window. It is read-only: boxes are edited in the biome assets, and the tab revalidates when an asset changes. Each cell shows the biome the compiled lookup gives at its centre; a darker cell is filled by the nearest box. Black lines are neighbour pairs, red lines implausible ones. Buttons run the sweep and the world report and show their tables.</p>
 
 <h3 id="s13-3">13.3 Sweep</h3>
 <p>Runs the candidate layouts, wavelength sets and C curves of §6.7 and shows their table. The owner picks; nothing is picked automatically.</p>

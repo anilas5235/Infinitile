@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils.Collections;
@@ -209,13 +210,20 @@ namespace Engine.Tests.EditMode{
         public void TopOf_FindsTheHighestCellThatCounts(){
             ChunkVoxelData data = TestFixtures.CreateUniformChunk(TestFixtures.Air);
             try{
-                static bool Ground(ushort id) => id is TestFixtures.Stone or TestFixtures.Dirt;
+                static bool Ground(ushort id, ushort _) => id is TestFixtures.Stone or TestFixtures.Dirt;
                 Assert.AreEqual(-1, data.TopOf(4, 7, Ground), "an empty column");
                 data.SetColumn(new int3(4, 0, 7), 40, TestFixtures.Stone);
                 data.SetColumn(new int3(4, 40, 7), 3, TestFixtures.Dirt);
                 data.SetColumn(new int3(4, 43, 7), 20, TestFixtures.Water);
                 Assert.AreEqual(42, data.TopOf(4, 7, Ground), "under water");
                 Assert.AreEqual(-1, data.TopOf(4, 8, Ground), "the next column");
+                List<(ushort, ushort)> asked = new();
+                data.TopOf(4, 7, (id, below) => {
+                    asked.Add((id, below));
+                    return false;
+                });
+                CollectionAssert.AreEqual(new (ushort, ushort)[]{ (TestFixtures.Stone, 0), (TestFixtures.Dirt, TestFixtures.Stone), (TestFixtures.Water, TestFixtures.Dirt) },
+                    asked, "each run with what it lies on");
                 data.SetVoxel(new int3(4, 100, 7), TestFixtures.Stone);
                 Assert.AreEqual(100, data.TopOf(4, 7, Ground), "over a gap");
                 data.SetVoxel(new int3(4, ChunkHeight - 1, 7), TestFixtures.Stone);
