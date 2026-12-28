@@ -22,7 +22,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). Materials and passes per layer:
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). The bounds Unity gets for these draws
+   lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
@@ -36,6 +37,23 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
+
+### Drawing order
+
+The voxel draws have bounds round the camera, so URP's sorting by distance says nothing about them: it takes them for the
+nearest of their queue and draws them last in it. What has to lie over a liquid needs a later queue. The order, for every
+new thing that is drawn:
+
+| Step | What | Where it is set |
+| --- | --- | --- |
+| Geometry | solid voxels, opaque things such as block crumbs | queue 2000 |
+| AlphaTest | plants, leaves | queue 2450 |
+| after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
+| before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
+| Transparent | liquids | queue 3000 |
+| Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
+| Transparent+2 | smoke and other blended particles, over water and outline | queue 3002, nothing yet |
+| after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
 The CPU side (the queues, the scheduler's pacing, the light jobs) is in
 [`ChunkPipeline.md`](./ChunkPipeline.md).

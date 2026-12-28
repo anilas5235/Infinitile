@@ -11,6 +11,7 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -69,7 +70,10 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal event Action DrawDistanceRebuilding;
 
-        /// <summary>The world was built again with the draw distance passed; loading restarts around the focus.</summary>
+        /// <summary>
+        ///     The world was built again with the draw distance passed (the old one when the new one failed); loading
+        ///     restarts around the focus, and edits are gone.
+        /// </summary>
         public event Action<int> DrawDistanceChanged;
 
         internal void RaiseChunkChanged(Chunk chunk){
@@ -205,7 +209,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         /// <param name="pos">Partition position.</param>
         public bool IsBuilt(int3 pos){
-            return _chunkPool.IsPartitionActive(pos);
+            return _chunkPool != null && _chunkPool.IsPartitionActive(pos);
         }
 
         /// <summary>
@@ -372,7 +376,7 @@ namespace Engine.Scripts.World{
 
         private void TryFocusUpdate(){
             using StageMarker.Scope _ = VoxelProfilerMarkers.FocusCheck.Auto();
-            if (!_isFocused) return;
+            if (!_isFocused || _scheduler == null) return;
             PriorityUtil.Focus newFocus = new(VoxelConstants.WorldToPartitionPos(focus.position.Int3()),
                 focus.forward.Float3());
 
@@ -423,8 +427,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Draw distance a world is built with instead of the settings asset's, e.g. the player's saved choice;
         ///     0 for the asset's. Read when a world is built, so set it before the game scene loads. Ignored while
-        ///     <see cref="AutomatedRun.Active" />. <see cref="ChangeDrawDistance" /> sets it as well, so a world
-        ///     built later (a reloaded scene) keeps the distance.
+        ///     <see cref="AutomatedRun.Active" />, and lowered to what the graphics card can hold.
+        ///     <see cref="ChangeDrawDistance" /> sets it as well, so a world built later (a reloaded scene) keeps the distance.
         /// </summary>
         public static int RequestedDrawDistance{ get; set; }
 
@@ -454,33 +458,87 @@ namespace Engine.Scripts.World{
         ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
         ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
         ///     The settings asset is not written: the distance is held as an override until the world is destroyed.
+        ///     When the graphics card cannot hold the distance (<see cref="CanDrawAt" />), the running world is left alone; when
+        ///     the building fails for another reason, the world is built again at the old distance.
         /// </summary>
         /// <param name="drawDistance">
         ///     Chunks in each direction, <see cref="MinDrawDistance" /> to <see cref="MaxDrawDistance" />.
         /// </param>
-        /// <returns>False when nothing was rebuilt: the distance is the current one, or the world is shutting down.</returns>
+        /// <returns>
+        ///     False when the world does not have the new distance now: it had it already, the graphics card cannot hold it,
+        ///     the building failed, or the world is shutting down.
+        /// </returns>
         public bool ChangeDrawDistance(int drawDistance){
             if (drawDistance < MinDrawDistance || drawDistance > MaxDrawDistance)
                 throw new ArgumentOutOfRangeException(nameof(drawDistance), drawDistance,
                     $"the draw distance must be {MinDrawDistance} to {MaxDrawDistance}");
-            RequestedDrawDistance = drawDistance;
-            if (_isShuttingDown || _scheduler == null || drawDistance == DrawDistance) return false;
+            if (_isShuttingDown || _scheduler == null || !CanDrawAt(drawDistance)) return false;
+            int previous = DrawDistance;
+            if (drawDistance == previous){
+                RequestedDrawDistance = drawDistance;
+                return false;
+            }
 
             _scheduler.CompleteRunning();
-            _scheduler.Dispose();
-            _chunkPool.ReclaimAll(); // eviction events: the renderer releases its lists and pages
-            ChunkManager.UnloadAll();
-            DisposePool();
-            DisposeChunkManager();
+            TearDown();
+            bool changed = true;
+            try{
+                BuildAt(drawDistance);
+            }
+            catch (Exception e){
+                VoxelEngineLogger.Error<VoxelWorld>(
+                    $"The world could not be built at draw distance {drawDistance}, it is built at {previous} again: {e}");
+                changed = false;
+                TearDown(); // what was made before the error
+                BuildAt(previous);
+            }
 
+            if (changed) RequestedDrawDistance = drawDistance;
+            DrawDistanceChanged?.Invoke(DrawDistance);
+            return changed;
+        }
+
+        /// <summary>Whether the graphics card can hold a world with this draw distance.</summary>
+        public static bool CanDrawAt(int drawDistance){
+            return VoxelWorldRenderer.FitsGraphicsCard(drawDistance);
+        }
+
+        /// <summary>The largest draw distance up to <paramref name="wanted" /> that the graphics card can hold.</summary>
+        internal static int LargestDrawDistance(int wanted){
+            int distance = wanted;
+            while (distance > MinDrawDistance && !CanDrawAt(distance)) distance--;
+            return distance;
+        }
+
+        /// <summary>
+        ///     Releases the schedulers, the pool and the chunk store, with the eviction events: the renderer releases its lists
+        ///     and pages. No job may run any more. Nothing stays behind, so no later frame works with released parts.
+        /// </summary>
+        private void TearDown(){
+            if (_scheduler != null) _scheduler.Dispose(); // with the two below
+            else{
+                _chunkScheduler?.Dispose();
+                _lightScheduler?.Dispose();
+            }
+
+            _scheduler = null;
+            _chunkScheduler = null;
+            _lightScheduler = null;
+            _chunkPool?.ReclaimAll();
+            ChunkManager?.UnloadAll();
+            DisposePool();
+            _chunkPool = null;
+            DisposeChunkManager();
+            ChunkManager = null;
+        }
+
+        /// <summary>Builds everything that is sized from the draw distance, after <see cref="TearDown" />.</summary>
+        private void BuildAt(int drawDistance){
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
             DrawDistanceRebuilding?.Invoke();
-
             ConstructEngineComponents();
             Focus = UnsetFocus;
             TryFocusUpdate();
-            DrawDistanceChanged?.Invoke(drawDistance);
-            return true;
         }
 
         /// <summary>
@@ -680,10 +738,12 @@ namespace Engine.Scripts.World{
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
-            settings.Chunk.DrawDistanceOverride =
-                requested >= MinDrawDistance && requested <= MaxDrawDistance && requested != settings.Chunk.DrawDistance
-                    ? requested
-                    : 0;
+            int wanted = requested >= MinDrawDistance && requested <= MaxDrawDistance ? requested : settings.Chunk.DrawDistance;
+            int distance = LargestDrawDistance(wanted);
+            if (distance != wanted)
+                VoxelEngineLogger.Warn<VoxelWorld>(
+                    $"The graphics card cannot hold draw distance {wanted}; the world is built at {distance}.");
+            settings.Chunk.DrawDistanceOverride = distance == settings.Chunk.DrawDistance ? 0 : distance;
             JobWorkers.LeaveFree(settings.Scheduler.freeWorkerThreads);
             ConstructEngineComponents();
 
