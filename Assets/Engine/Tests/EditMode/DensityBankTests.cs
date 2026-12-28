@@ -332,14 +332,14 @@ namespace Engine.Tests.EditMode{
                     if (math.lengthsq(at - new int2(-879, -7044)) > 20 * 20) continue;
                     int col = x * Size + z, top = p.Heightmap[col];
                     if (p.PaddedWetAt(x, z)) wet++;
-                    else if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge - Margin && NearWet(p, x, z, NearWater)) bank++;
+                    else if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge && NearWet(p, x, z, NearWater)) bank++;
                     if (top >= 0 && p.Voxels[col * Height + top] == sand) failures.Add($"{at}, y {top}");
                 }
             }
 
             TestContext.WriteLine($"wet columns {wet}, bank columns {bank}");
             Assert.That(wet, Is.InRange(20, 200), "the pond is there");
-            Assert.Greater(bank, 15, "low banks in the coast band");
+            Assert.Greater(bank, 200, "low banks in the coast band, each near a wet probe");
             Assert.IsEmpty(failures, $"{failures.Count} sand columns:\n" + string.Join("\n", failures.Take(12)));
         }
 
