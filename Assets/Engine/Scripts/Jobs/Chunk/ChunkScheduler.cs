@@ -5,6 +5,7 @@ using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Blending;
@@ -83,6 +84,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             _world = world;
             if (config.WorldGen.Generator == WorldGenerator.Density){
                 _graph = CompileDensityGraph(out _terrain, out _generatedCode);
+                string drift = NoiseCodeWarning(_graph);
+                if (drift != null) VoxelEngineLogger.Warn<ChunkScheduler>(drift);
                 try{
                     CheckLayout(settings.WorldGen, config.WorldGen, _graph);
                     if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
@@ -143,6 +146,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         private static void CheckLayout(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph){
             if (!worldGen.Layout.HasBoxes || settings == null) return;
+            string countError = BiomeCountError(settings.Biomes.Count);
+            if (countError != null) throw new InvalidOperationException(countError);
             LayoutValidation validation = BiomeLayoutValidator.Validate(BiomeLayout.FromBiomeSet(settings.Biomes), graph);
             if (validation.HasErrors) throw new InvalidOperationException("The biome layout has errors:\n" + validation.ErrorText());
             string blendError = BlendWidthError(worldGen.MaterialMethod, worldGen.MaterialKernel.Reach, settings.MaterialBlendWidth);
@@ -155,7 +160,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         private static SurfaceRules CompileSurfaceRules(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph,
             VoxelConfig.Registry.VoxelRegistry registry){
-            Func<string, int> blockByName = registry == null ? null : name => name.Length <= FixedString32Bytes.UTF8MaxLengthInBytes && registry.TryGetId(new FixedString32Bytes(name), out ushort id) ? id : -1;
+            Func<string, int> blockByName = registry == null ? null :
+                name => VoxelConfig.Registry.VoxelNames.TryMake(name, out FixedString32Bytes full) && registry.TryGetId(full, out ushort id) ? id : -1;
             using SurfaceRuleCompileResult result = SurfaceRuleCompiler.CompileShipped(BiomeLayout.FromBiomeSet(settings.Biomes), worldGen.Layout.Defs.ToArray(), graph,
                 blockByName, Allocator.Persistent);
             if (!result.Succeeded) throw new InvalidOperationException("The surface rules have errors:\n" + result.ErrorText());
@@ -172,6 +178,14 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
+        ///     The refusal of a biome set with more biomes than <see cref="BiomeSet.MaxBiomes" />, whose rest the world would drop without
+        ///     a word (DEC-1237); null when they fit.
+        /// </summary>
+        internal static string BiomeCountError(int count){
+            return count <= BiomeSet.MaxBiomes ? null : $"The biome set has {count} biomes; a world holds at most {BiomeSet.MaxBiomes}.";
+        }
+
+        /// <summary>
         ///     The refusal of a blend kernel that reaches past the biome padding; null when the kernel fits or the
         ///     method has no kernel.
         /// </summary>
@@ -183,6 +197,19 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>The world-generation config the chunk jobs read; released with this scheduler.</summary>
         internal WorldGenConfig WorldGen => _config.WorldGen;
+
+        /// <summary>
+        ///     What to say when the generated code no longer fits <paramref name="graph" />, so that the interpreter runs it: the same
+        ///     world, but slower chunks (DEC-1240); null while the code fits.
+        /// </summary>
+        internal static string NoiseCodeWarning(CompiledNoiseGraph graph){
+            return GraphEvaluator.HasGeneratedCode(graph)
+                ? null
+                : "The generated noise code does not fit the noise graph: the interpreter runs it, and chunks take much longer. Run Infinitile > Generate Noise Graph Code.";
+        }
+
+        /// <summary>What computes the noise graph, for the result files of measurements.</summary>
+        internal string NoiseSource => _graph == null ? "no noise graph" : _generatedCode ? "generated noise code" : "INTERPRETED noise graph (the generated code is out of date)";
 
         /// <summary>The compiled noise graph of the density generator; null for the other generators.</summary>
         internal CompiledNoiseGraph Graph => _graph;

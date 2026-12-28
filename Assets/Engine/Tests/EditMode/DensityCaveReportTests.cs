@@ -377,7 +377,6 @@ namespace Engine.Tests.EditMode{
                 long chunks = (long)Chunks * Chunks;
                 double km2 = columns * (double)columns / 1e6;
                 s.AppendLine($"Density cave report, seed {DensityFixture.Seed}, {columns}² columns around the origin ({km2.ToString("F1", inv)} km²), {(DateTime.Now - start).TotalSeconds:F0} s");
-                MaskShares(s, inv);
                 s.AppendLine("Carved share of the terrain per 32-block band (y from … to):");
                 for (int band = 0; band < Bands; band++){
                     long terrain = totals[TerrainBand + band];
@@ -518,61 +517,6 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The cave masks every 8 columns of the window, from a copy of the shipped graph with two report outputs (cave_entrance is shipped)
-        ///     (the shipped graph does not output its masks; the copy runs on the interpreter).
-        /// </summary>
-        private static void MaskShares(StringBuilder s, CultureInfo inv){
-            string json = ShippedNoiseGraph.LoadJson();
-            if (!json.Contains("\"cave_mask_raise\":")){
-                s.AppendLine("Masks: none; the density cover and the entrance noise replace the cavern and entrance masks.");
-                return;
-            }
-
-            const string outputs = "\"outputs\": {";
-            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"tunnel_open\": \"tunnel_open\",");
-            GraphCompileResult compile = GraphCompiler.Compile(json, "cave-report.json");
-            if (compile.Graph == null){
-                s.AppendLine($"Mask shares: the report copy of the graph does not compile ({compile.Errors.FirstOrDefault()}).");
-                return;
-            }
-
-            using CompiledNoiseGraph graph = compile.Graph;
-            const int step = 8, side = Chunks * N / step;
-            float2[] p = new float2[side * side];
-            for (int j = 0; j < side; j++)
-            for (int i = 0; i < side; i++)
-                p[j * side + i] = new float2(i * step - Chunks * N / 2, j * step - Chunks * N / 2);
-            float[] values = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, p, out _);
-            float At(GraphOutputInfo o, int k){
-                return values[o.LatticeValue * p.Length + k];
-            }
-
-            GraphOutputInfo surface = graph.Outputs.FirstOrDefault(o => o.Name == GraphOutputs.PreliminarySurface);
-            GraphOutputInfo cavern = graph.Outputs.FirstOrDefault(o => o.Name == "cave_mask");
-            GraphOutputInfo entrance = graph.Outputs.FirstOrDefault(o => o.Name == "cave_entrance");
-            GraphOutputInfo open = graph.Outputs.FirstOrDefault(o => o.Name == "tunnel_open");
-            if (surface == null || cavern == null || entrance == null || surface.LatticeValue < 0 || cavern.LatticeValue < 0 ||
-                entrance.LatticeValue < 0){
-                s.AppendLine("Mask shares: the graph has no cave_mask / cave_entrance outputs.");
-                return;
-            }
-
-            int caverns = 0, land = 0, entrances = 0, opens = 0;
-            for (int k = 0; k < p.Length; k++){
-                // The raises are 0 inside the mask and 2 outside it; the edge fades over 0.1 of mask value.
-                if (At(cavern, k) < 1f) caverns++;
-                if (At(surface, k) < 127f) continue;
-                land++;
-                if (At(entrance, k) >= 0.5f) entrances++;
-                if (open is{ LatticeValue: >= 0 } && At(open, k) >= 0.5f) opens++;
-            }
-
-            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28; lava fills every carved voxel at y ≤ LavaLevel), " +
-                         $"entrances {(100.0 * entrances / math.max(1, land)).ToString("F1", inv)} % of the land (about 3), tunnels open to the surface on " +
-                         $"{(100.0 * opens / math.max(1, land)).ToString("F1", inv)} % of the land (slip mask or entrance)");
-        }
-
-        /// <summary>
         ///     The canyon row: starts in the area (below the ground or absolute), carved canyon voxels, replays per chunk, and
         ///     the canyons nearest the origin with a spot over the middle of each (preliminary surface + 30).
         /// </summary>
@@ -613,82 +557,6 @@ namespace Engine.Tests.EditMode{
             GraphOutputInfo top = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
             s.AppendLine("  nearest the origin: " + string.Join("; ", near.Select((c, k) =>
                 $"{c.length} long, {(c.ground ? "ground" : "absolute")}, middle at tp {c.middle.x:F0} {(tops[top.LatticeValue * near.Length + k] + 30f):F0} {c.middle.y:F0}")));
-        }
-
-        /// <summary>
-        ///     The mouths of the graph variants a script wrote to Temp/cave-shapes/mouths/*.json (one graph each), run by the
-        ///     interpreter, so no code has to be regenerated: the mouth and entrance rows and the carved volume on a smaller
-        ///     square of chunks round the origin. Writes Temp/cave-shapes/mouths/variants.txt.
-        /// </summary>
-        [Test]
-        [Timeout(3600000)]
-        public void MouthVariants_Report(){
-            const string dir = "Temp/cave-shapes/mouths";
-            const int chunks = 80, columns = chunks * N;
-            Assume.That(Directory.Exists(dir), "no variants written");
-            FixtureVoxelIds ids = new();
-            StringBuilder s = new();
-            CultureInfo inv = CultureInfo.InvariantCulture;
-            double km2 = columns * (double)columns / 1e6;
-            foreach (string file in Directory.GetFiles(dir, "*.json").OrderBy(f => f)){
-                GraphCompileResult compile = GraphCompiler.Compile(File.ReadAllText(file), file);
-                Assert.IsTrue(compile.Succeeded, file + ": " + string.Join("\n", compile.Messages));
-                using CompiledNoiseGraph graph = compile.Graph;
-                WorldGenConfig config = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath)
-                    .ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
-                config.Seed = DensityFixture.Seed;
-                byte[] open = new byte[columns * columns], depth = new byte[columns * columns], water = new byte[columns * columns], leads = new byte[columns * columns];
-                long carved = 0;
-                DateTime start = DateTime.Now;
-                for (int b = 0; b < chunks * chunks; b += Batch){
-                    int count = Math.Min(Batch, chunks * chunks - b);
-                    DensityProbeResult[] results = new DensityProbeResult[count];
-                    NativeArray<DensityWorkCounters>[] counters = new NativeArray<DensityWorkCounters>[count];
-                    NativeArray<byte>[] grids = new NativeArray<byte>[4 * count];
-                    NativeArray<JobHandle> handles = new(count, Allocator.Temp);
-                    for (int k = 0; k < count; k++){
-                        int2 origin = (new int2((b + k) % chunks, (b + k) / chunks) - chunks / 2) * N;
-                        DensityProbeJob<InterpretedPrograms> job =
-                            DensityProbe.Create<InterpretedPrograms>(graph, config, origin, DensityChunk.PassTerrain, out results[k]);
-                        counters[k] = job.Counters;
-                        for (int g = 0; g < 4; g++) grids[4 * k + g] = new NativeArray<byte>(N * N, Allocator.TempJob);
-                        handles[k] = new OpeningJob{
-                            Solid = results[k].Solid, Voxels = results[k].Voxels, Heightmap = results[k].Heightmap, Water = config.WaterVoxel,
-                            WaterLevel = config.WaterLevel, Openings = grids[4 * k], Depth = grids[4 * k + 1], SurfaceWater = grids[4 * k + 2], Leads = grids[4 * k + 3]
-                        }.Schedule(job.Schedule());
-                    }
-
-                    JobHandle.CompleteAll(handles);
-                    for (int k = 0; k < count; k++){
-                        int2 chunk = new((b + k) % chunks, (b + k) / chunks);
-                        for (int x = 0; x < N; x++)
-                        for (int z = 0; z < N; z++){
-                            int at = (chunk.y * N + z) * columns + chunk.x * N + x;
-                            open[at] = grids[4 * k][x * N + z];
-                            depth[at] = grids[4 * k + 1][x * N + z];
-                            water[at] = grids[4 * k + 2][x * N + z];
-                            leads[at] = grids[4 * k + 3][x * N + z];
-                        }
-
-                        carved += counters[k][0].Caves.CarvedVoxels;
-                        for (int g = 0; g < 4; g++) grids[4 * k + g].Dispose();
-                        results[k].Dispose();
-                        counters[k].Dispose();
-                    }
-
-                    handles.Dispose();
-                }
-
-                int mouths = Mouths(open, columns, 4, 1, out int mouthColumns);
-                s.AppendLine($"== {Path.GetFileNameWithoutExtension(file)}: {graph.InstructionCount} instructions, carved {carved}, {(DateTime.Now - start).TotalSeconds:F0} s; " +
-                             $"mouths {(mouths / km2).ToString("F1", inv)} per km², {mouthColumns} columns; " +
-                             $"seabed openings {Mouths(open, columns, 4, 2, out int seaColumns)}, {seaColumns} columns");
-                EntrancesRow(s, inv, graph, open, depth, water, leads, columns, km2);
-                config.Dispose();
-            }
-
-            File.WriteAllText(Path.Combine(dir, "variants.txt"), s.ToString());
-            TestContext.WriteLine(s.ToString());
         }
 
         private const int EntranceDepth = 4, WaterReach = 8, LeadsDown = 20, RiverReach = 24;

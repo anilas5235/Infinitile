@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
-using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -1032,54 +1031,6 @@ namespace Engine.Tests.EditMode{
         // ---------------------------------------------------------------------------------------------------------------
         // The report.
         // ---------------------------------------------------------------------------------------------------------------
-
-        /// <summary>
-        ///     The terrace sheets (DEC-865 look 4, the tuning tool): per volcano field with a sheet its step height and, over its
-        ///     chunks with the pass on, its plain's columns, those steep enough, its pools and rims and their levels.
-        /// </summary>
-        [Test]
-        [Category(TestTiers.Report)]
-        [Explicit(TestTiers.ReportReason)]
-        public unsafe void Sheets_Report(){
-            StringBuilder s = new();
-            foreach (Field field in AllFields().Where(f => f.OfVolcano)){
-                Feature f = field.F;
-                Feature[] sheets = field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace).ToArray();
-                if (sheets.Length == 0) continue;
-                Feature t = sheets[0];
-                WorldGenConfig cfg = _configs[field.Seed], off = cfg;
-                off.VolcanoBody.Sinter = 0;
-                int sea = cfg.WaterLevel;
-                using Block bare = new(_graph, off, Around(t.Centre, t.ShapeRadius + 1));
-                SheetGroundGrid grid = new(bare.Chunks);
-                long plain = 0, steep = 0, pools = 0, rims = 0;
-                int lo = int.MaxValue, hi = int.MinValue;
-                Feature[] parts = field.Parts.Where(p => Live(p, sea)).ToArray();
-                fixed (Feature* ps = parts)
-                fixed (short* heights = grid.Heights)
-                    foreach (KeyValuePair<int2, DensityProbeResult> chunk in bare.Chunks){
-                        ColourSprings.SheetGround view = grid.View(heights, chunk.Value, _surface);
-                        for (int x = 0; x < N; x++)
-                        for (int z = 0; z < N; z++){
-                            int2 column = chunk.Key + new int2(x, z);
-                            if (math.distance(column, t.Centre) > ColourSprings.SheetPlain * t.Depth) continue;
-                            plain++;
-                            if (view.Slope(column.x, column.y) >= ColourSprings.SlopeMin) steep++;
-                            if (!ColourSprings.TargetOf(ps, parts.Length, column.x, column.y, cfg.Seed, sea, cfg.VolcanoBody, view, out ColourSprings.Target target)) continue;
-                            if (target.Kind == ColourSprings.KindPool){
-                                pools++;
-                                lo = math.min(lo, target.Water);
-                                hi = math.max(hi, target.Water);
-                            }
-                            else if (target.Kind == ColourSprings.KindDam) rims++;
-                        }
-                    }
-
-                s.AppendLine($"seed {field.Seed} field {f.Centre} R {f.ShapeRadius}: step {t.Activity}, plain {plain} columns, steep {steep}, pools {pools}, rims {rims}, water {lo}…{hi}");
-            }
-
-            TestContext.WriteLine(s.ToString());
-        }
 
         /// <summary>
         ///     The colour springs report (the tuning tool and the tour's spots): per seed in the 32 km square the fault and
