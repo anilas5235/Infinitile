@@ -121,6 +121,12 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (count > 0) RunWetLayers(programs, terrain, code, seed, chunk, cy, h, markerRegister, points, count, ref b, ref counters);
+            // Rock over air may hang over the water: then the column is wet.
+            for (int i = 0; i < lattice * lattice; i++){
+                if ((b.PointState[i] & 4) == 0 || b.WetLayers[2 * i] > 0f) continue;
+                LooseRock.Drop(programs, terrain, code, seed, chunk, i % lattice - DensityLayout.BiomePadding / DensityLayout.CellXZ,
+                    i / lattice - DensityLayout.BiomePadding / DensityLayout.CellXZ, cy + 1, cy + 1, false, b.WetLayers + 2 * i - cy, ref b, ref counters);
+            }
         }
 
         private static void RunWetLayers<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int cy, int h,
