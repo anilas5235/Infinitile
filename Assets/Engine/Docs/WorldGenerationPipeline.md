@@ -235,7 +235,7 @@ categories (see `SystemOverview.md`, "Assemblies").
 |---|---|
 | Graph | `NoiseGraphCompilerTests`, `NoiseGraphNodeTests`, `NoiseGraphEquivalenceTests`, `NoiseGraphCodeTests`, `GraphSlopeTests`, `NoiseTests`, `HashAndSimplexTests` |
 | Terrain | `DensityTerrainTests` (voxel hash of the fixture chunks, W2-ID-05; work counters), `RiverTests` |
-| Biomes | `BiomeLayoutTests`, `ShippedBiomeLayoutTests`, `BiomePassesTests`, `BiomeBoundaryStatsTests`, `LocateSeveralTests` |
+| Biomes | `BiomeLayoutTests`, `ShippedBiomeLayoutTests`, `BiomePassesTests`, `LocateSeveralTests` |
 | Surface | `SurfaceRuleTests`, `DensityCutTests`, `DensityOceanTests`, `BottomLayerTests` |
 | Caves | `DensityCaveTests`, `DensityAquiferTests`, `DensityWaterSkinTests`, `CanyonTests`, `CaveCarverTests`, `CaveLocatorTests` |
 | Geology, ores | `GeologyLayerTests`, `FaultTests`, `FeatureListTests`, `StrataTests`, `OreRegionTests` |
@@ -245,9 +245,10 @@ categories (see `SystemOverview.md`, "Assemblies").
 
 ## Tools
 
-- **Preview window** (`Editor/WorldGen/WorldGenerationPreviewWindow*.cs`): graph mode (validator messages,
-  program sizes, work counters, every output), the density cross-section, the Layout tab of the biome boxes
-  (spec [§13.1](../../../Docs/WorldGenV2/flora-tools.html#s13-1), [§13.2](../../../Docs/WorldGenV2/flora-tools.html#s13-2)). Its Calibration and Gallery panels and `TreeGallery` serve the v1 generator.
+- **Preview window** (menu Infinitile, World Generation Preview; `Editor/WorldGen/WorldGenerationPreviewWindow*.cs`):
+  the tab Graph outputs (validator messages, program sizes, work counters, every output, the density cross-section)
+  and the tab Layout with the biome boxes (spec [§13.1](../../../Docs/WorldGenV2/flora-tools.html#s13-1), [§13.2](../../../Docs/WorldGenV2/flora-tools.html#s13-2)).
+  An edited setting redraws the views by itself, Rebuild does it by hand. Its Gallery panel and `TreeGallery` serve the v1 trees.
 - **Reports** (`Editor/WorldGen/`): `BiomeWorldReport`, `BiomeSweep`, `RiverReport`, `SnowReport`, `StrataReport`,
   `GeologyReport`, `FeatureReport`, run through the report tests (spec [§13.3](../../../Docs/WorldGenV2/flora-tools.html#s13-3), [§13.4](../../../Docs/WorldGenV2/flora-tools.html#s13-4)).
 - **Templates:** `TemplateCandidates` (template files from the v1 parametric trees) and the scripts in
