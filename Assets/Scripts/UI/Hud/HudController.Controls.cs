@@ -15,13 +15,13 @@ namespace UI{
     ///     the drawn keyboard, is in HudController.Overview.cs.
     /// </summary>
     public partial class HudController{
-        /// <summary>A row of the list, or one of the hotbar slots.</summary>
+        /// <summary>A row of the list.</summary>
         private sealed class KeyView{
             public KeyEntry Entry;
             public VisualElement Element, Swap;
             public Button[] Caps;
             public Button Reset;
-            public Label Other, SlotNumber;
+            public Label Other;
         }
 
         private enum Picking{
@@ -38,7 +38,7 @@ namespace UI{
         private readonly List<KeyView> _keyViews = new();
         private VisualElement _controlsPanel, _keyCatcher;
         private ScrollView _controlsList;
-        private Button _pageGraphics, _pageControls, _controlsReset, _controlsOverview, _slotsReset;
+        private Button _pageGraphics, _pageControls, _controlsReset, _controlsOverview;
         private Button _invertSwitch, _sprintHold, _sprintToggle, _sneakHold, _sneakToggle;
         private SliderInt _sensitivity; // in tenths, so that a step of the keyboard or the gamepad is one
         private Label _sensitivityValue;
@@ -60,7 +60,6 @@ namespace UI{
             _controlsOverview = Root.Q<Button>("controls-overview");
             AddGlyph("controls-reset-icon", GlyphKind.Reset, Paper);
             AddGlyph("controls-overview-icon", GlyphKind.Keyboard, Paper);
-            KeyNames.Font = displayFont;
 
             _keyViews.Clear();
             _controlsList.Clear();
@@ -74,9 +73,11 @@ namespace UI{
             foreach (Action<VisualElement> hold in new Action<VisualElement>[]{ Hold<KeyDownEvent>, Hold<KeyUpEvent>,
                          Hold<NavigationSubmitEvent>, Hold<NavigationCancelEvent>, Hold<NavigationMoveEvent> }) hold(_menu);
             BindOverview();
+            InputSystem.onDeviceChange += OnDeviceChange;
         }
 
         private void UnbindControls(){
+            InputSystem.onDeviceChange -= OnDeviceChange;
             StopPicking();
             _pageGraphics.clicked -= OpenGraphics;
             _pageControls.clicked -= OpenControls;
@@ -113,6 +114,8 @@ namespace UI{
             if (_keyViews.Count == 0) BuildControls();
             ShowSettingsPage(true);
             RefreshControls();
+            // Asks for the key names again, in case nobody said that the player changed the keyboard layout
+            if (Keyboard.current != null) InputSystem.QueueConfigChangeEvent(Keyboard.current);
         }
 
         private void ShowSettingsPage(bool controls){
@@ -158,9 +161,7 @@ namespace UI{
             if (_controlsList.childCount == 1)
                 foreach (string column in new[]{ "Key", "Second key", "Gamepad" }) head.Add(Text(column, "kr__col kr__head"));
 
-            if (group == KeyGroup.Hotbar) AddSlots(entries);
             foreach (KeyEntry entry in entries){
-                if (group == KeyGroup.Hotbar) break;
                 AddKeyRow(entry);
                 if (entry == KeyBindings.Jump) _startFlyingCap = AddFixedRow("Start flying", entry.Pad.Length > 0 ? "2 x " + entry.Pad : "");
             }
@@ -224,21 +225,6 @@ namespace UI{
 
             AddPad(row, entry.Pad);
             _keyViews.Add(view);
-        }
-
-        /// <summary>The nine hotbar keys in one row; a changed one says which slot it is.</summary>
-        private void AddSlots(List<KeyEntry> entries){
-            VisualElement row = Row($"Slots 1 to {entries.Count}");
-            row.AddToClassList("kr--slots");
-            row.Add(_slotsReset = ResetButton(ResetSlots));
-            VisualElement keys = Box("slots", row);
-            for (int i = 0; i < entries.Count; i++){
-                VisualElement slot = Box("slots__slot", keys);
-                KeyView view = new(){ Entry = entries[i], Element = slot, Caps = new Button[1] };
-                slot.Add(view.Caps[0] = KeyButton(view, 0));
-                slot.Add(view.SlotNumber = Text($"{i + 1}", "slots__number"));
-                _keyViews.Add(view);
-            }
         }
 
         private static void AddPad(VisualElement row, string pad){
@@ -339,7 +325,6 @@ namespace UI{
         // ── Refresh ──────────────────────────────────────────────────────────
 
         private void RefreshControls(){
-            bool slotsChanged = false;
             foreach (KeyView view in _keyViews){
                 KeyRow row = view.Entry.Row;
                 bool swapped = row == _swapA || row == _swapB;
@@ -360,19 +345,12 @@ namespace UI{
                 }
 
                 view.Element.EnableInClassList("kr--pick", _picking != Picking.No && view == _pickView);
-                view.Element.EnableInClassList("kr--swapped", swapped && view.SlotNumber == null);
-                if (view.SlotNumber != null){
-                    slotsChanged |= row.Changed;
-                    Show(view.SlotNumber, row.Changed);
-                    continue;
-                }
-
+                view.Element.EnableInClassList("kr--swapped", swapped);
                 view.Reset.EnableInClassList("kr__reset--on", row.Changed);
                 Show(view.Swap, swapped);
                 if (swapped) view.Other.text = LabelOf(row == _swapA ? _swapB : _swapA);
             }
 
-            _slotsReset?.EnableInClassList("kr__reset--on", slotsChanged);
             _controlsList.EnableInClassList("list--picking", _picking != Picking.No);
             if (_startFlyingCap != null){
                 _startFlyingCap.Clear();
@@ -434,6 +412,11 @@ namespace UI{
             RefreshControls();
         }
 
+        /// <summary>A key pressed in another window is not meant for the page.</summary>
+        private void OnApplicationFocus(bool focused){
+            if (!focused && _picking != Picking.No) _picking = Picking.Releasing;
+        }
+
         /// <summary>Waits for the new key; true while it does, and the keys do nothing else.</summary>
         private bool UpdatePicking(){
             switch (_picking){
@@ -442,7 +425,7 @@ namespace UI{
                     if (!AnyDown()) _picking = Picking.Waiting;
                     return true;
                 case Picking.Waiting:
-                    if (!Application.isFocused || CancelPressed()){
+                    if (CancelPressed()){
                         _picking = Picking.Releasing;
                         return true;
                     }
@@ -510,17 +493,20 @@ namespace UI{
             KeysChanged();
         }
 
-        private void ResetSlots(){
-            foreach (KeyView view in _keyViews)
-                if (view.SlotNumber != null) KeyBindings.Table.Reset(view.Entry.Row);
-            KeysChanged();
-        }
-
         /// <summary>Everything on the page as shipped: the keys, the look and hold or toggle.</summary>
         private void ResetControls(){
             KeyBindings.Table.ResetAll();
             ControlSettings.Reset();
             KeysChanged();
+        }
+
+        /// <summary>The player has another keyboard or keyboard layout: the keys may have other names.</summary>
+        private void OnDeviceChange(InputDevice device, InputDeviceChange change){
+            if (device is not Keyboard || change is not (InputDeviceChange.ConfigurationChanged or InputDeviceChange.Added)) return;
+            ShowKeyNames();
+            if (_keyViews.Count > 0) RefreshControls();
+            _boardSize = Vector2.zero;
+            DrawIfNew();
         }
 
         private void KeysChanged(){
@@ -531,6 +517,12 @@ namespace UI{
 
         private void CommitKeys(){
             KeyBindings.Commit();
+            ShowKeyNames();
+        }
+
+        /// <summary>The keys that stand outside the menu: on the hotbar and in the hints.</summary>
+        private void ShowKeyNames(){
+            KeyNames.Refresh();
             RefreshSlotKeys();
             BuildHints();
             RefreshHints();

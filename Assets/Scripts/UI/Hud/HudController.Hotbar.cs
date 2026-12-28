@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace UI{
@@ -18,7 +20,7 @@ namespace UI{
         private BlockInventory _blocks = new();
         private bool _blocksDirty, _blocksLoaded;
         private VisualElement _hotbar;
-        private int _selected;
+        private int _selected, _pressedSlot = -1;
         private Label _voxelName;
 
         private void BuildHotbar(){
@@ -41,11 +43,24 @@ namespace UI{
             LoadBlocks();
         }
 
+        /// <summary>
+        ///     Remembers the slot when its key goes down: a key that is pressed and let go of within one frame is no longer
+        ///     the action's control when the frame asks.
+        /// </summary>
+        private void OnSlotKey(InputAction.CallbackContext context){
+            _pressedSlot = KeyBindings.SlotOf(context.action, context.control);
+        }
+
+        /// <summary>The slot whose key went down in this frame, or -1.</summary>
+        private int PressedSlot(){
+            return Pressed(_hotbarSlot) ? _pressedSlot : -1;
+        }
+
         /// <summary>The player's keys in the corners of the slots.</summary>
         private void RefreshSlotKeys(){
             int slot = 0;
-            foreach (string key in KeyBindings.SlotKeys())
-                if (slot < _slots.Count) _slots[slot++].Q<Label>(className: "hs__num").text = KeyNames.Of(key);
+            foreach (KeyRow keys in KeyBindings.Slots())
+                if (slot < _slots.Count) _slots[slot++].Q<Label>(className: "hs__num").text = KeyNames.Of(keys[0]);
         }
 
         /// <summary>A block slot of the hotbar: the voxel's cube icon with its key in the corner.</summary>

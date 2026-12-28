@@ -277,8 +277,9 @@ def unity_runs(s):
         runs.append(("EditMode", "EditMode", "Engine.Tests.EditMode", f"^({'|'.join(wanted)})$;{NOT_EXPLICIT}", False))
     if s.slow():
         runs.append(("Slow", "EditMode", "Engine.Tests.EditMode", f"^Slow({'|'.join(s.slow())})$", False))
-    if "PlayMode" in s.parts:  # the PlayMode tests of the area Body have the area's name as their category
-        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT + ("" if "Body" in s.parts else ";!^AreaBody$"), False))
+    if "PlayMode" in s.parts:  # the PlayMode tests of an area like Body have the area's name as their category
+        without = "".join(f";!^Area{a}$" for a in NAMED if a not in s.parts)
+        runs.append(("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT + without, False))
     if "Window" in s.parts:
         runs.append(("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", True))
     return runs
@@ -291,7 +292,8 @@ def minutes(s):
     wanted = s.areas() + (["Smoke"] if "Smoke" in s.parts and "Engine" not in s.parts else [])
     seconds = 40 + sum(known.get(a, [5, 0])[0] for a in wanted) + (25 if set(WORLD) & set(wanted) else 0) if wanted else 0
     seconds += 25 + sum(known.get(a, [0, 10])[1] for a in s.slow()) if s.slow() else 0
-    return (seconds + (170 if "PlayMode" in s.parts else 0) + (known["BodyPlayMode"][0] if {"PlayMode", "Body"} <= set(s.parts) else 0)) / 60
+    seconds += 170 + sum(known.get(a + "PlayMode", [0])[0] for a in NAMED if a in s.parts) if "PlayMode" in s.parts else 0
+    return seconds / 60
 
 
 def unity_exe():

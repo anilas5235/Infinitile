@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Engine.Scripts.Controls;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -7,8 +8,8 @@ using UnityEngine.InputSystem.Controls;
 namespace UI{
     /// <summary>
     ///     Keys and buttons as the player reads them. Letters and signs have the name of the player's keyboard layout (the
-    ///     key right of T is Z on a German keyboard), every other key a short English one: Windows would name those in its
-    ///     own language.
+    ///     key right of T is Z on a German keyboard, see <see cref="KeyLabels" />), every other key a short English one:
+    ///     Windows would name those in its own language.
     /// </summary>
     public static class KeyNames{
         private const string KeyboardPrefix = "<Keyboard>/", MousePrefix = "<Mouse>/";
@@ -34,15 +35,30 @@ namespace UI{
             { Key("numpadEquals"), "Num =" }
         };
 
-        /// <summary>Keys that type nothing by themselves on some layouts; Windows calls them by a word.</summary>
-        private static readonly (string Word, string Sign)[] Accents ={
-            ("zirkumflex", "^"), ("circumflex", "^"), ("circonflexe", "^"), ("akut", "´"), ("acute", "´"), ("aigu", "´"),
-            ("gravis", "`"), ("grave", "`"), ("tilde", "~"), ("trema", "¨"), ("tréma", "¨"), ("diaeresis", "¨"),
-            ("umlaut", "¨")
-        };
+        private static readonly Dictionary<char, bool> Drawable = new();
+        private static readonly KeyLabels Labels = new(name => ControlOf(Key(name))?.displayName, CanDraw);
+        private static Font _font;
 
         /// <summary>The font that shows the names; a layout name it cannot draw gives way to the English one.</summary>
-        public static Font Font{ get; set; }
+        public static Font Font{
+            set{
+                _font = value;
+                Drawable.Clear();
+                Labels.Refresh();
+            }
+        }
+
+        /// <summary>The player has another keyboard or layout: the names are asked for again.</summary>
+        public static void Refresh(){
+            Labels.Refresh();
+        }
+
+        private static bool CanDraw(char character){
+            if (!_font) return true;
+            if (!Drawable.TryGetValue(character, out bool can))
+                Drawable[character] = can = KeyLabels.FontHas(_font, character);
+            return can;
+        }
 
         /// <summary>The path of a keyboard key by its control name ("w": the key where W is on an English keyboard).</summary>
         public static string Key(string name){
@@ -76,26 +92,21 @@ namespace UI{
             if (Named.TryGetValue(path, out string name)) return name;
             name = path[(path.IndexOf('/') + 1)..];
             if (name.StartsWith("numpad", StringComparison.OrdinalIgnoreCase)) return "Num " + name[6..];
-            string layout = ControlOf(path)?.displayName;
-            return LayoutName(layout) ?? name.ToUpperInvariant();
+            return Labels.Name(name);
         }
 
-        private static string LayoutName(string name){
-            if (string.IsNullOrWhiteSpace(name)) return null;
-            foreach ((string word, string sign) in Accents)
-                if (name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return sign;
-            foreach (char character in name)
-                if (character != ' ' && Font && !Font.HasCharacter(character)) return null;
-            return name.Length == 1 ? name.ToUpperInvariant() : name;
-        }
-
-        /// <summary>The character a key types without Shift, in upper case; '\0' when it types none.</summary>
+        /// <summary>The character a key really types without Shift, in upper case; '\0' when it types none.</summary>
         public static char Character(string path){
             if (string.IsNullOrEmpty(path) || IsMouse(path)) return '\0';
             if (path == Key("space")) return ' ';
-            string name = Of(path);
-            if (name.StartsWith("Num ", StringComparison.Ordinal) && name.Length == 5) name = name[4..];
-            return name.Length == 1 ? name[0] : '\0';
+            string key = path[(path.IndexOf('/') + 1)..];
+            if (key.StartsWith("numpad", StringComparison.OrdinalIgnoreCase)) return Of(path) is{ Length: 5 } name ? name[4] : '\0';
+            return Named.ContainsKey(path) ? '\0' : Labels.Character(key);
+        }
+
+        /// <summary>The key is held down right now.</summary>
+        public static bool IsDown(string path){
+            return ControlOf(path) is{ isPressed: true };
         }
 
         /// <summary>The key of a path on the keyboard in use; null when there is none.</summary>
@@ -104,18 +115,9 @@ namespace UI{
             return Keyboard.current.TryGetChildControl<KeyControl>(path[KeyboardPrefix.Length..]);
         }
 
-        /// <summary>
-        ///     The extra key an ISO keyboard has beside the left Shift ("&lt;" on a German one); null when the layout has none.
-        ///     An English (US) layout gives it the name of the backslash key, which is then the one that is really there.
-        /// </summary>
+        /// <summary>The path of the extra key beside the left Shift; null when the layout has none.</summary>
         public static string IsoKey(){
-            for (int i = 1; i <= 5; i++){
-                string path = Key("OEM" + i), name = ControlOf(path)?.displayName;
-                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("OEM", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name != ControlOf(Key("backslash"))?.displayName) return path;
-            }
-
-            return null;
+            return Labels.IsoKey() is{ } key ? Key(key) : null;
         }
 
         /// <summary>A gamepad button as it stands on the pad (Xbox names).</summary>

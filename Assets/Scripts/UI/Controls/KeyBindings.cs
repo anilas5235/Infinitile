@@ -41,7 +41,7 @@ namespace UI{
     ///     test (<see cref="AutomatedRun" />) plays with the shipped keys and saves nothing.
     /// </summary>
     public static class KeyBindings{
-        private const string SavedKey = "settings.keys";
+        private static string _savedKey = "settings.keys";
         private const string KeyboardMouse = "Keyboard&Mouse", GamepadGroup = "Gamepad";
 
         /// <summary>The order, names and groups of the actions the game has.</summary>
@@ -68,9 +68,7 @@ namespace UI{
             (SlotId + "9", KeyGroup.Hotbar, "Slot 9"),
             ("Hud/Inventory", KeyGroup.Windows, "Inventory"),
             ("Hud/Console", KeyGroup.Windows, "Console"),
-            ("Hud/TogglePanels", KeyGroup.Debug, "Debug panels"),
-            ("Hud/ToggleCulling", KeyGroup.Debug, "Culling"),
-            ("Hud/FreezeCulling", KeyGroup.Debug, "Freeze culling")
+            ("Hud/TogglePanels", KeyGroup.Debug, "Debug panels")
         };
 
         private const string JumpId = "Player/Jump", DoubleJumpId = "Player/DoubleJump", ConfirmId = "Hud/Confirm",
@@ -103,10 +101,16 @@ namespace UI{
             }
         }
 
-        /// <summary>The nine keys of the hotbar slots, "" for a slot without one.</summary>
-        public static IEnumerable<string> SlotKeys(){
+        /// <summary>The keys of the nine hotbar slots.</summary>
+        public static IEnumerable<KeyRow> Slots(){
             foreach (KeyEntry entry in Entries)
-                if (entry.Row.Id.StartsWith(SlotId, StringComparison.Ordinal)) yield return entry.Row[0];
+                if (entry.Row.Id.StartsWith(SlotId, StringComparison.Ordinal)) yield return entry.Row;
+        }
+
+        /// <summary>The hotbar slot of a key, counted from 0, or -1. The bindings have the slot's number as their name.</summary>
+        public static int SlotOf(InputAction slots, InputControl key){
+            int index = slots.GetBindingIndexForControl(key);
+            return index >= 0 && int.TryParse(slots.bindings[index].name, out int number) ? number - 1 : -1;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -128,14 +132,14 @@ namespace UI{
                 if (InputSystem.actions.FindActionMap(map) is{ } found)
                     foreach (InputAction action in found.actions) AddAction(action);
             EntryList.Sort((a, b) => a.Order.CompareTo(b.Order));
-            if (!AutomatedRun.Active) _table.Load(PlayerPrefs.GetString(SavedKey, ""), KeyNames.CanBind);
+            if (!AutomatedRun.Active) _table.Load(PlayerPrefs.GetString(_savedKey, ""), KeyNames.CanBind);
             Apply();
         }
 
         /// <summary>
-        ///     One entry per action, per direction of a composite, or per binding when an action has many (the hotbar
-        ///     slots). The jump key does start flying as well, and Confirm belongs to the inventory's Enter: neither is an
-        ///     action of its own on the page.
+        ///     One entry per action, or per part of it by the names of the bindings: the directions of a composite, the
+        ///     hotbar slots. The jump key does start flying as well, and Confirm belongs to the inventory's Enter: neither
+        ///     is an action of its own on the page.
         /// </summary>
         private static void AddAction(InputAction action){
             string id = $"{action.actionMap.name}/{action.name}";
@@ -207,8 +211,8 @@ namespace UI{
             Apply();
             if (AutomatedRun.Active) return;
             string text = _table.Save();
-            if (text.Length > 0) PlayerPrefs.SetString(SavedKey, text);
-            else PlayerPrefs.DeleteKey(SavedKey);
+            if (text.Length > 0) PlayerPrefs.SetString(_savedKey, text);
+            else PlayerPrefs.DeleteKey(_savedKey);
             PlayerPrefs.Save();
         }
 

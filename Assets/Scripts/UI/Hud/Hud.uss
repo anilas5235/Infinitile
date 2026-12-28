@@ -1591,42 +1591,8 @@
     opacity: 0.2;
 }
 
-.list--picking .kr--pick,
-.list--picking .kr--slots {
+.list--picking .kr--pick {
     opacity: 1;
-}
-
-.slots {
-    flex-direction: row;
-}
-
-.slots__slot {
-    width: 58px;
-    margin-left: 6px;
-}
-
-.slots__slot .key {
-    padding: 0 2px;
-}
-
-.list--picking .slots__slot {
-    opacity: 0.2;
-}
-
-.list--picking .slots__slot.kr--pick {
-    opacity: 1;
-}
-
-.slots__number {
-    position: absolute;
-    left: 4px;
-    top: -7px;
-    padding: 0 4px;
-    margin: 0;
-    border-radius: 4px;
-    font-size: 12px;
-    background-color: rgb(31, 36, 48);
-    color: rgb(226, 210, 156);
 }
 
 .t--small {

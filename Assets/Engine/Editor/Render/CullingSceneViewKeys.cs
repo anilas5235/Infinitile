@@ -4,9 +4,8 @@ using UnityEngine;
 
 namespace Engine.Editor.Render{
     /// <summary>
-    ///     Culling debug keys in the Scene view: the game-side keys go through the Input System, which in the Editor
-    ///     only receives the keyboard while the Game view has focus. While playing, F8 (culling) and F9 (freeze)
-    ///     therefore also work with the Scene view focused, and a status line shows the switches.
+    ///     Culling debug keys in the Scene view: while playing, F8 (culling) and F9 (freeze) work with the Scene view
+    ///     focused, and a status line shows the switches. The game itself has no keys for them (DEC-1188).
     /// </summary>
     [InitializeOnLoad]
     internal static class CullingSceneViewKeys{
