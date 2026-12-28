@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
@@ -16,7 +14,6 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEditor;
-using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -516,76 +513,6 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{rooms} rooms, {points} points, {open} carved, {told} told, {wrong} rooms apart");
             Assert.Greater(open, 0, "some rooms touch a cave");
             Assert.AreEqual(0, wrong);
-        }
-
-        [Test]
-        [Explicit(TestTiers.ReportReason)]
-        [Category(TestTiers.Report)]
-        [Timeout(600000)]
-        public void Shapes_Sheet_Report(){
-            Directory.CreateDirectory("Temp/sea-caves");
-            StringBuilder text = new();
-            int k = 0;
-            foreach ((uint seed, SeaCaveSite site) in Nearest(6)){
-                SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
-                text.AppendLine($"{k:00} {At(seed, site)}: deep {s.Deep:F0}, dry {s.Dry:F0}, sky {s.Open:F0}, mouth {2f * s.Mouth:F0}, bed {s.Bed:F0} to {s.Back:F0}, ground {site.Ground}; foot {s.Foot}, half {s.Half:F0}, rim {s.Rim:F0}");
-                Draw(_configs[seed], s, $"Temp/sea-caves/{k++:00}.png");
-            }
-
-            File.WriteAllText("Temp/sea-caves/sheet.txt", text.ToString());
-        }
-
-        /// <summary>Long section, cross sections and plans of a cave in the finished ground round it: rock, sea, other caves' air, own water and own air.</summary>
-        private void Draw(in WorldGenConfig cfg, in SeaCaveShapes.Space s, string path){
-            s.Bounds(out int2 lo, out int2 hi);
-            int2 first = (int2)math.floor((float2)lo / N) * N, chunks = ((int2)math.floor((float2)hi / N) * N - first) / N + 1;
-            Dictionary<int2, DensityProbeResult> ground = new();
-            for (int x = 0; x < chunks.x; x++)
-            for (int z = 0; z < chunks.y; z++)
-                ground[first + new int2(x, z) * N] = DensityProbe.Run(_graph, cfg, first + new int2(x, z) * N, DensityChunk.PassTerrain);
-            SeaCaveShapes.Space own = s;
-            Color32 Of(float3 p){
-                int3 v = (int3)math.round(p);
-                int2 c = (int2)math.floor((float2)v.xz / N) * N;
-                if (!ground.TryGetValue(c, out DensityProbeResult g) || v.y < 0 || v.y >= H) return new Color32(40, 40, 40, 255);
-                int column = (v.x - c.x) * N + v.z - c.y, top = g.Heightmap[column];
-                byte solid = g.Solid[column * H + v.y];
-                bool taken = SeaCaveShapes.Contains(own, v.x, v.y, v.z, top);
-                if (solid == 0) return v.y < own.Sea ? new Color32(70, 120, 210, 255) : new Color32(200, 225, 245, 255);
-                if (taken) return v.y < own.Sea && own.At(v.x, v.z, out SeaCaveShapes.Column k) && own.TakesRoom(k, v.y) ? new Color32(30, 200, 210, 255) : new Color32(255, 240, 150, 255);
-                return solid == 1 ? new Color32((byte)(110 + (v.y % 10 == 0 ? 15 : 0)), 100, 90, 255) : new Color32(40, 30, 30, 255);
-            }
-
-            const int scale = 4, w = 120, h = 90;
-            List<Func<int, int, float3>> views = new();
-            float2 at = own.Place, d = own.Dir, side = new(-d.y, d.x);
-            bool surf = own.Kind == SeaCaveKind.Surf;
-            int bottom = surf ? 95 : 50;
-            float start = surf ? -30f : -60f;
-            views.Add((i, j) => new float3((at + (start + i) * d).x, bottom + j, (at + (start + i) * d).y));
-            if (surf){
-                foreach (float t in new[]{ 2f, own.Deep * .5f, own.Deep * .8f })
-                    views.Add((i, j) => new float3((at + t * d + (i - 60) * side).x, bottom + j, (at + t * d + (i - 60) * side).y));
-                foreach (int y in new[]{ 124, 127, 129 }) views.Add((i, j) => new float3((at + (start + i) * d + (j - 45) * side).x, y, (at + (start + i) * d + (j - 45) * side).y));
-            }
-            else{
-                views.Add((i, j) => new float3((at + (i - 60) * side).x, bottom + j, (at + (i - 60) * side).y));
-                foreach (float y in new[]{ own.Floor - 2f, own.Kind == SeaCaveKind.BlueHole ? .5f * (own.Floor + own.Foot) : own.Foot + 8f, own.Foot + 3f })
-                    views.Add((i, j) => new float3((at + (i - 60) * d + (j - 45) * side).x, y, (at + (i - 60) * d + (j - 45) * side).y));
-            }
-
-            int across = 4, down = (views.Count + across - 1) / across;
-            Texture2D image = new(across * (w + 2) * scale, down * (h + 2) * scale, TextureFormat.RGB24, false);
-            for (int k = 0; k < views.Count; k++)
-            for (int i = 0; i < w; i++)
-            for (int j = 0; j < h; j++){
-                Color32 c = Of(views[k](i, j));
-                for (int a = 0; a < scale * scale; a++) image.SetPixel((k % across * (w + 2) + i) * scale + a % scale, ((down - 1 - k / across) * (h + 2) + j) * scale + a / scale, c);
-            }
-
-            File.WriteAllBytes(path, image.EncodeToPNG());
-            UnityEngine.Object.DestroyImmediate(image);
-            foreach (DensityProbeResult g in ground.Values) g.Dispose();
         }
     }
 }
