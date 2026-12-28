@@ -148,6 +148,9 @@ namespace Engine.Scripts.Render{
         /// </summary>
         public bool DrawCaustics{ get; set; } = true;
 
+        /// <summary>Draws the smoke over the deep sea's chimneys; off skips it, for comparing its cost.</summary>
+        public bool DrawSmoke{ get; set; } = true;
+
         /// <summary>
         ///     Reads back the visible page counts of the game camera every frame for <see cref="GetCullingStats" />.
         ///     Debug only: the read-backs cost GPU sync points.
@@ -256,6 +259,9 @@ namespace Engine.Scripts.Render{
         /// <summary>The crumbs of broken blocks; null without their shaders in the settings.</summary>
         public BreakCrumbs Crumbs{ get; private set; }
 
+        /// <summary>The smoke over the deep sea's chimneys; null without its shader in the settings.</summary>
+        public ChimneySmoke Smoke{ get; private set; }
+
         protected override void Awake(){
             base.Awake();
 
@@ -337,6 +343,7 @@ namespace Engine.Scripts.Render{
 
             if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
             if (rSettings.crumbShader && rSettings.crumbColours) Crumbs = new BreakCrumbs(rSettings, world);
+            if (rSettings.smokeShader) Smoke = new ChimneySmoke(rSettings.smokeShader, world);
         }
 
         /// <summary>
@@ -349,6 +356,7 @@ namespace Engine.Scripts.Render{
             StartPendingPartitionBuilds();
             ReportPendingBuilds();
             UpdateSkyGlobals();
+            if (DrawSmoke && Smoke != null && world.TryGetFocus(out Vector3 eye)) Smoke.Update(eye);
         }
 
         /// <summary>
@@ -499,6 +507,8 @@ namespace Engine.Scripts.Render{
             _clouds = null;
             SafeDispose(Crumbs);
             Crumbs = null;
+            SafeDispose(Smoke);
+            Smoke = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -532,6 +542,7 @@ namespace Engine.Scripts.Render{
         private void HandleChunkChange(Chunk chunk){
             AddOrUpdateChunk(chunk.Position, chunk.VoxelData.GetData());
             world.ChunkManager.VoxelsUploaded(chunk.Position);
+            Smoke?.Look(chunk.Position);
         }
 
         /// <summary>
@@ -541,6 +552,7 @@ namespace Engine.Scripts.Render{
         private void HandleChunkDataReady(Chunk chunk){
             AddOrUpdateChunk(chunk.Position, chunk.VoxelData.GetData());
             world.ChunkManager.VoxelsUploaded(chunk.Position);
+            Smoke?.Look(chunk.Position);
         }
 
         /// <summary>
@@ -575,6 +587,7 @@ namespace Engine.Scripts.Render{
                 _layers[l].Draw(cam, _culler, state, parameters, DiagnosticSkipMaterials[l], DiagnosticMaxDistance[l]);
             if (DrawClouds) _clouds?.Draw(cam);
             Crumbs?.Draw(cam);
+            if (DrawSmoke) Smoke?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }
@@ -896,6 +909,7 @@ namespace Engine.Scripts.Render{
             if (_voxelLists.Remove(chunk, out IntervalRange voxelList)) _intervalStore.Release(ref voxelList);
             if (_lightLists.Remove(chunk, out IntervalRange lightList)) _intervalStore.Release(ref lightList);
             _biomeTint?.Forget(chunk);
+            Smoke?.Forget(chunk);
         }
 
         /// <summary>

@@ -34,7 +34,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20); stairs are picked and outlined at
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
-   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.36).
+   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.36). The deep sea's chimneys smoke: one
+   instanced draw while one is near (1.37).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -2316,3 +2317,28 @@ them blocks break as before).
 
 `BreakCrumbsTests` (PlayMode) covers the counts and limits, the ground, water, the shore, mining down with the button held, console edits,
 the pause, teleport and regenerating, the draws and allocations.
+
+# Version 1.37 (Smoke of the Deep Sea's Chimneys)
+
+## Description
+
+Dark smoke out of coarse squares rises over the chimneys of the vent fields (`ChimneySmoke`, owned by `VoxelWorldRenderer.Smoke`;
+shader in `RendererSettings.smokeShader`, without it nothing smokes).
+
+- **Finding them.** The generator hands over nothing: a chunk is searched when its voxels arrive and after every edit, two chunks
+  per frame, each waiting once however often it changed. `FindTips` (Burst, on the main thread) goes through the interval list
+  once: a stack of three or more blocks of the chimney rock with water on top is a chimney's tip when none within two blocks at
+  overlapping heights is higher. So a broken tip smokes from the block below, and a pillar a player builds smokes too. The search
+  takes about 0.06 ms per chunk (in the Editor).
+- **Limits.** The 12 nearest chimneys within 192 blocks smoke; from 144 blocks on the puffs get smaller. A plume ends two blocks
+  under the water's surface. The taller the chimney, the higher and wider the plume.
+- **The draw.** Nothing is simulated: each plume is 36 puffs whose place, size and shade `ChimneySmoke.shader` works out from the
+  time, a seed and the puff's number. A puff is a flat square cut out in squares of a sixth of a block, in three plain tones. The
+  squares keep their size and place on the puff while it grows, so its outline gains one after the other. It faces the eye's
+  place, not the view's direction, upright until seen from more than 45 degrees above or below; from straight there all lie flat
+  and turned alike, so none spins as the eye passes over it. The puffs are opaque and write depth, so the underwater fog covers
+  them right.
+- **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation.
+
+`ChimneySmokeTests` (EditMode) covers the search, `VentTests` that every chimney of a field smokes, `ChimneySmokeTests` (PlayMode)
+edits, the limits, regenerating, the picture and allocations.

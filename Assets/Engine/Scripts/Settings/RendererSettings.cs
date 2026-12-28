@@ -59,6 +59,12 @@ namespace Engine.Scripts.Settings{
         public Shader crumbShader;
 
         /// <summary>
+        ///     Draws the smoke over the deep sea's chimneys (Hidden/Engine/ChimneySmoke, <see cref="Render.ChimneySmoke" />); without
+        ///     it they do not smoke.
+        /// </summary>
+        public Shader smokeShader;
+
+        /// <summary>
         ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its day, dusk and night keys are
         ///     blended by the sun's height (SkyPalette) for the sky and the horizon fog alike, so the fog meets the sky.
         ///     Empty keeps the scene's skybox.
