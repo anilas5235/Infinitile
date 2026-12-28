@@ -381,14 +381,16 @@ namespace Engine.Tests.PlayMode{
             yield return Gone();
         }
 
-        [Test]
-        public void FailedStart_LeavesNothingBehind(){
+        [UnityTest]
+        public IEnumerator FailedStart_LeavesNothingBehind(){
             RendererSettings settings = new(){ crumbShader = Shader.Find("Hidden/Engine/BreakCrumbs") };
             Assert.IsNotNull(settings.crumbShader);
             int before = CrumbMaterials();
             Assert.Catch(() => _ = new BreakCrumbs(settings, _world), "there is nothing to give the colours");
+            yield return null; // Unity destroys at the end of a frame
             Assert.AreEqual(before, CrumbMaterials(), "its material is gone again, and with it the buffers");
-            return;
+
+            yield break;
 
             int CrumbMaterials(){
                 int count = 0;
