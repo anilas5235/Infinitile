@@ -116,8 +116,12 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>At least A wet probes within the flora's wide-water reach.</summary>
         public const byte WideWater = 9;
 
-        /// <summary>preliminary_surface lies below the water level + A at a lattice point within 16 blocks.</summary>
-        public const byte LowGround = 10;
+        /// <summary>
+        ///     The strip of beach sand along the water: A blocks wide at water in raised ground, B at a long shore where the
+        ///     smooth ground reaches the water, narrower towards continentalness C; its edge swings by D · output[Output]
+        ///     (<see cref="Density.SurfacePass.Shore" />).
+        /// </summary>
+        public const byte Shore = 10;
     }
 
     public struct ColumnFlagDef{

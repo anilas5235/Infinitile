@@ -347,6 +347,29 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} sand columns:\n" + string.Join("\n", failures.Take(12)));
         }
 
+        /// <summary>
+        ///     A sea beach of 40 blocks along a straight shore in the shipped world: its edge has no row of one-block teeth, four
+        ///     blocks apart, as a hard distance to the probes gives.
+        /// </summary>
+        [Test]
+        public void ABeach_HasNoTeeth(){
+            int sand = _ids.ByName("std:Sand"), columns = 0;
+            DensityProbeResult p = Probe(new int2(1, 4));
+            bool Sand(int x, int z){
+                int col = x * Size + z, top = p.Heightmap[col];
+                return !p.PaddedWetAt(x, z) && top >= 0 && p.Voxels[col * Height + top] == sand;
+            }
+
+            bool Tooth(int x, int z) => z > 0 && z < Size - 1 && Sand(x, z) && !Sand(x, z - 1) && !Sand(x, z + 1) && Sand(x + 1, z - 1) && Sand(x + 1, z + 1);
+            for (int x = 0; x < Size - 1; x++)
+            for (int z = 0; z < Size; z++){
+                if (Sand(x, z)) columns++;
+                Assert.IsFalse(Tooth(x, z) && Tooth(x, z + 4) && Tooth(x, z + 8), $"three teeth in a row from {new int2(1, 4) * Size + new int2(x, z)}");
+            }
+
+            Assert.Greater(columns, 150, "the beach is there");
+        }
+
         /// <summary>A desert lake, a wide river, a narrow river and a small lake: the 4 × 4 chunks around each.</summary>
         private static readonly int2[] DesertWaters ={ new(-5504, 32), new(-2112, -2944), new(-5152, -160), new(-2364, 4044) };
 

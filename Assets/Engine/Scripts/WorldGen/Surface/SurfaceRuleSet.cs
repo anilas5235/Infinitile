@@ -181,29 +181,26 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>
-    ///     wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>);
-    ///     <c>{"wide_water": 6}</c> asks for a number of wet probes of its own within the same 16 blocks (1 … 64).
-    /// </summary>
+    /// <summary>wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>).</summary>
     public sealed class WideWaterCondition : RuleCondition{
-        /// <summary>The wet probes asked for; 0 takes the flora's number.</summary>
-        public int Probes;
-
         public override RuleCondition Clone(){
             return (WideWaterCondition)MemberwiseClone();
         }
     }
 
     /// <summary>
-    ///     low_ground(h): somewhere within 16 blocks the smooth terrain (preliminary_surface) lies less than
-    ///     <see cref="Height" /> blocks above the water level. True on the shores of the sea, lakes and rivers; false round a
-    ///     pond that is only a dent of the small noise.
+    ///     shore: the column lies in the strip of beach sand along the water, up to 16 blocks from it. The strip is
+    ///     <see cref="Rim" /> blocks wide where the smooth terrain (preliminary_surface) stays above the water, and widens to
+    ///     <see cref="Width" /> where it comes down to it. Little water makes it narrower, so a pond of a few blocks has none.
+    ///     With <see cref="Inland" /> it narrows to the rim towards that continentalness and ends there; <see cref="By" /> ·
+    ///     <see cref="Wobble" /> (a 2D graph output) moves its edge in and out.
     /// </summary>
-    public sealed class LowGroundCondition : RuleCondition{
-        public float Height;
+    public sealed class ShoreCondition : RuleCondition{
+        public float Rim, Width, Inland = float.PositiveInfinity, By = 1f;
+        public string Wobble;
 
         public override RuleCondition Clone(){
-            return (LowGroundCondition)MemberwiseClone();
+            return (ShoreCondition)MemberwiseClone();
         }
     }
 
@@ -993,13 +990,26 @@ namespace Engine.Scripts.WorldGen.Surface{
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
                         break;
                     }
-                    case "low_ground": {
-                        if (v is double height && height >= -16 && height <= 16) return new LowGroundCondition{ Height = (float)height };
-                        break;
-                    }
-                    case "wide_water": {
-                        if (v is double probes && probes >= 1 && probes <= 64) return new WideWaterCondition{ Probes = (int)probes };
-                        break;
+                    case "shore": {
+                        if (v is not Dictionary<string, object> f || !f.TryGetValue("rim", out object rv) || rv is not double rim ||
+                            !f.TryGetValue("width", out object wv) || wv is not double width || rim < 0 || width < rim || width <= 0 || width > 16) break;
+                        ShoreCondition c = new(){ Rim = (float)rim, Width = (float)width };
+                        if (f.TryGetValue("inland", out object iv)){
+                            if (iv is double inland) c.Inland = (float)inland;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("wobble", out object nv)){
+                            if (nv is string wobble) c.Wobble = wobble;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("by", out object by)){
+                            if (by is double scale && scale != 0 && c.Wobble != null) c.By = (float)scale;
+                            else break;
+                        }
+
+                        return c;
                     }
                     case "water_edge": {
                         if (v is double edge && edge >= 1 && edge <= 4) return new WaterEdgeCondition{ Distance = (int)edge };

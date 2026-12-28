@@ -299,14 +299,17 @@ namespace Engine.Scripts.WorldGen.Surface{
                             rule);
                     case WaterEdgeCondition edge:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WaterEdge, A = edge.Distance }), 0, t, f, rule);
-                    case WideWaterCondition wide:
-                        return Leaf(RuleNodeKind.Flag,
-                            Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = wide.Probes > 0 ? wide.Probes : Density.FloraPass.WideWaterProbes }), 0, t, f,
-                            rule);
-                    case LowGroundCondition low:
+                    case WideWaterCondition:
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
+                    case ShoreCondition shore:
                         if (LatticeSlot(GraphOutputs.PreliminarySurface) < 0)
-                            Error(rule, $"low_ground needs the graph's lattice output \"{GraphOutputs.PreliminarySurface}\".", "output");
-                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.LowGround, A = low.Height }), 0, t, f, rule);
+                            Error(rule, $"shore needs the graph's lattice output \"{GraphOutputs.PreliminarySurface}\".", "output");
+                        if (!float.IsPositiveInfinity(shore.Inland) && LatticeSlot(GraphOutputs.Continentalness) < 0)
+                            Error(rule, $"shore with \"inland\" needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
+                            Kind = ColumnFlagKind.Shore, A = shore.Rim, B = shore.Width, C = shore.Inland, D = shore.Wobble != null ? shore.By : 0f,
+                            Output = shore.Wobble != null ? Output(shore.Wobble, rule) : -1
+                        }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);

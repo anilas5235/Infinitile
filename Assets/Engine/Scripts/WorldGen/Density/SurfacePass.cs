@@ -561,9 +561,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.WideWater:
                     value = WideWater(ref b, col.X, col.Z, FloraPass.WideWaterReach, (int)d.A);
                     break;
-                case ColumnFlagKind.LowGround:
-                    value = LowGround(b.Lattice, rules.PreliminarySurfaceSlot, col.X, col.Z, worldGen.WaterLevel + d.A);
+                case ColumnFlagKind.Shore: {
+                    float c = float.IsPositiveInfinity(d.C) ? 0f : Lattice(b.Lattice, rules.ContinentalnessSlot, col.X, col.Z);
+                    value = Shore(ref b, rules.PreliminarySurfaceSlot, worldGen.WaterLevel, col.X, col.Z, d.A, d.B, d.C, c,
+                        d.Output >= 0 ? d.D * Output(rules, ref col, ref b, d.Output) : 0f);
                     break;
+                }
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
@@ -834,29 +837,58 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Whether preliminary_surface lies below <paramref name="height" /> at a lattice point within
-        ///     <see cref="LowGroundReach" /> blocks (Euclidean) of chunk column (x, z).
+        ///     Whether chunk column (x, z) lies in the strip of beach sand along the water (DEC-1224): its
+        ///     <see cref="ShoreDistance" /> is below a width between <paramref name="rim" /> and <paramref name="width" />. The
+        ///     width follows how much of the water lies where the smooth ground reaches it, and falls to the rim over
+        ///     <see cref="ShoreFade" /> below continentalness <paramref name="inland" />. <paramref name="wobble" /> moves the
+        ///     edge, less at a narrow strip.
         /// </summary>
-        internal static bool LowGround(float* lattice, int slot, int x, int z, float height){
-            const int size = DensityLayout.LatticeSize, r = LowGroundReach;
-            if (slot < 0) return false;
-            int px = x + DensityLayout.Padding, pz = z + DensityLayout.Padding;
-            int i0 = math.max(0, px - r + 3 >> 2), i1 = math.min(size - 1, px + r >> 2), j0 = math.max(0, pz - r + 3 >> 2), j1 = math.min(size - 1, pz + r >> 2);
-            float* surface = lattice + slot * size * size;
-            for (int j = j0; j <= j1; j++)
-            for (int i = i0; i <= i1; i++){
-                int dx = i * 4 - px, dz = j * 4 - pz;
-                if (dx * dx + dz * dz <= r * r && surface[j * size + i] < height) return true;
-            }
-
-            return false;
+        internal static bool Shore(ref DensityChunkBuffers b, int surfaceSlot, int waterLevel, int x, int z, float rim, float width, float inland, float continentalness,
+            float wobble){
+            if (continentalness >= inland) return false;
+            float distance = ShoreDistance(b.Wet, b.Lattice + surfaceSlot * DensityLayout.LatticeSize * DensityLayout.LatticeSize, waterLevel, x, z, out float low);
+            if (distance >= ShoreReach) return false;
+            float w = math.lerp(rim, width, low * math.saturate((inland - continentalness) / ShoreFade));
+            return distance < w + wobble * math.clamp(w / width, 0.3f, 1f);
         }
 
         /// <summary>
-        ///     The reach of <see cref="LowGround" />, the distance of the shore's <c>near_water</c>: the lattice holds it for
+        ///     How far the water is, in blocks, from the wet probes of <see cref="NearWater" /> within <see cref="ShoreReach" />:
+        ///     each weighs (1 − r² / 16²)², and the sum is read as the distance from a long straight shore with the same sum. A
+        ///     probe at the reach weighs nothing, so the edge of a strip runs smoothly between the probes. A pond weighs little
+        ///     and so seems further away than it is. <paramref name="low" /> is the share of that weight where
+        ///     preliminary_surface (<paramref name="surface" />, a padded lattice plane) comes down to the water: 0 a block above
+        ///     the water level, 1 at it.
+        /// </summary>
+        internal static float ShoreDistance(byte* wet, float* surface, int waterLevel, int x, int z, out float low){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding, size = DensityLayout.LatticeSize, r = ShoreReach;
+            int px = x + pad, pz = z + pad;
+            int x0 = math.max(0, px - r), x1 = math.min(span - 1, px + r), z0 = math.max(0, pz - r), z1 = math.min(span - 1, pz + r);
+            float all = 0f, reached = 0f;
+            for (int qz = (z0 + 3) & ~3; qz <= z1; qz += 4)
+            for (int qx = (x0 + 3) & ~3; qx <= x1; qx += 4){
+                int dx = qx - px, dz = qz - pz, d2 = dx * dx + dz * dz;
+                if (d2 >= r * r || wet[qz * span + qx] == 0) continue;
+                float near = 1f - d2 * (1f / (r * r)), weight = near * near;
+                all += weight;
+                reached += weight * math.saturate(waterLevel + 1f - surface[(qz >> 2) * size + (qx >> 2)]);
+            }
+
+            low = all > 0f ? reached / all : 0f;
+            return all > 0f ? r * (1f - math.sqrt(math.sqrt(all / StraightShore))) : r;
+        }
+
+        /// <summary>
+        ///     The reach of <see cref="ShoreDistance" />, as far as <see cref="NearWater" /> looks: the padding holds it for
         ///     every column of the flora ring, so no chunk border shows.
         /// </summary>
-        internal const int LowGroundReach = 16;
+        internal const int ShoreReach = 16;
+
+        /// <summary>The probes' weight at a long straight shore: half of π · 16² / 3, one probe per 16 columns.</summary>
+        private const float StraightShore = math.PI * ShoreReach * ShoreReach / 96f;
+
+        /// <summary>The continentalness over which a wide strip narrows to its rim, so a beach does not end in a straight cut.</summary>
+        internal const float ShoreFade = 0.012f;
 
         /// <summary>
         ///     Whether a column of the other kind (wet for a dry column, dry for a wet one) lies within <paramref name="r" />
