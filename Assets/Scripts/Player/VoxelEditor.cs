@@ -87,7 +87,7 @@ namespace Player{
             BreakCrumbs crumbs = VoxelWorldRenderer.Instance ? VoxelWorldRenderer.Instance.Crumbs : null;
             crumbs?.Note(writes, _camera.transform.position);
             if (VoxelWorld.Instance.SetVoxels(writes) == 0) return false;
-            crumbs?.Throw();
+            crumbs?.Throw(_break.Acted);
             if (!_break.Acted) _breaksPlants = plant;
             return true;
         }

@@ -204,10 +204,16 @@ namespace Engine.Tests.PlayMode{
             yield return Click();
             Assert.AreEqual(0, _world.GetVoxel(_stage), "the plant lost its hold");
             Assert.AreEqual(BreakCrumbs.PerBlock + flower, Crumbs.Flying, "crumbs of the block and of the plant on it");
+
+            Crumbs.Clear();
+            Set(0, 0, 0, "FlowersRed");
+            Crumbs.Note(new List<(int3, ushort)>{ (_stage, 0) }, _stage);
+            Crumbs.Throw(true);
+            Assert.That(Crumbs.Flying, NUnit.Framework.Is.InRange(4, flower - 1), "fewer of a plant too while the button is held on");
         }
 
         [UnityTest]
-        public IEnumerator HeldButton_ThrowsCrumbsForEveryBlock_AndStopsWithIt(){
+        public IEnumerator HeldButton_ThrowsFewerFromTheSecondBlockOn_AndStopsWithIt(){
             Floor(0);
             for (int z = 0; z <= Size; z++) Set(0, 0, z, "Stone");
             Look(new float3(0.5f, 0.5f, -0.8f), new float3(0.5f, 0.5f, 0.5f));
@@ -221,7 +227,12 @@ namespace Engine.Tests.PlayMode{
 
             _rig.Release(PlayerButtonTestState.Attack);
             Assert.AreEqual(0, _world.GetVoxel(_stage + new int3(0, 0, Size)), "all the blocks are broken");
-            Assert.That(most, NUnit.Framework.Is.InRange(2 * BreakCrumbs.PerBlock + 1, 4 * BreakCrumbs.PerBlock), "crumbs of several blocks at once");
+            Assert.AreEqual(BreakCrumbs.PerBlock + Size * BreakCrumbs.PerHeldBlock, most, "the first block in full, the others with fewer");
+            yield return Gone();
+
+            Set(0, 0, 0, "Stone");
+            yield return Click();
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying, "the next click is in full again");
             yield return Gone();
         }
 

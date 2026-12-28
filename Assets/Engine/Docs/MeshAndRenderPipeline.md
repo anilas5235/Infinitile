@@ -2291,9 +2291,10 @@ When the player breaks a block, small cubes in its colours fly out, fall, lie on
 them blocks break as before).
 
 - **A break.** `VoxelEditor` calls `Note` with the edit's writes while the world still holds the old voxels, writes them, and
-  calls `Throw`. The broken block gives 24 crumbs, a smaller voxel fewer, a plant at most 12; plants that lost their hold share
+  calls `Throw`. The broken block gives 24 crumbs (14 from the second block of a held press on), a smaller voxel fewer, a plant at most 12; plants that lost their hold share
   72, spread evenly over them. Each crumb is one 72-byte entry of a ring buffer for 1024. Above 640 the oldest begin to shrink
-  away early, so none vanishes at once when places run out; digging with the button held keeps about 400, a meadow 600.
+  away early, so none vanishes at once when places run out; digging with the button held keeps fewer than 250, a meadow
+  fewer than 400.
 - **Life.** About two seconds, a quarter more or less by chance, a quarter longer in a liquid; the last third of a second it shrinks.
   A crumb without ground within 12 blocks is gone before it has fallen further than that.
 - **Limits.** `Note` is the only way in. An edit of more than 128 broken voxels throws nothing, nor do voxels more than 32
