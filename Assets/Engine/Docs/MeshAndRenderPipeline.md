@@ -23,7 +23,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.37). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.39). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -2390,3 +2390,28 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Tests.** `PlantWindTests` (EditMode): which voxels sway, the rule in numbers, the shader's own functions run by a small compute shader (joints of plants of 1 to 24
   pieces, the largest shift against the bounds, off, far away, in the dark), the counted pieces over a partition border, and every edit of a stem
   against what the points say, and that both partitions change in one frame. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.
+
+# Version 1.39 (Leaves in the Wind)
+
+## Description
+
+Leaf blocks move a little in the wind: every cut-out block (`Voxel.alphaCutout`, 13 kinds), without a mark or a number on the asset. Drawing only, as
+with the plants (1.37); collision, picking and the outline of the targeted voxel stay at the resting shape. Decision DEC-1213, rules AD-421.
+
+- **Movement** (`leaf_sway`, `wind_leaves` in `VoxelWind.hlsl`). Two small swings and the gust of the plants, sideways only, 0.03 blocks at a push of 1, at most
+  0.035. It is worked out from the corner's resting place and the time alone. Faces that meet in a corner rest in the same place, so they go the
+  same way and no slit opens, over partitions and chunks too. Light must not scale it, as it does for the plants: the faces of one corner have different light. So leaves
+  in a dark place move as well. It fades out between 48 and 80 blocks from the camera.
+- **Corners that stand still.** A corner with anything but air and leaves in one of the eight cells round it (wood, ground, water, snow, moss that hangs from the leaves)
+  stays where it is, since the face or the plant there does. `PointBuilder.compute` finds them (`still_corners`: 18 cells per leaf face, all in the prepared box) and
+  writes a bit per corner into `packed.z` bits 8-11, the fog slot, which leaves have no use for. A point stays at 28 bytes.
+- **Edits.** An edit changes the still corners of leaves that touch it only at an edge or a corner. The light rebuilds their partition only if it changes, and a flower
+  changes none, so `ChunkManager.ReMeshLeaves` flags those partitions, only where there are leaves. They may follow some frames later; until then a leaf there is
+  open by at most 0.035 blocks.
+- **Bounds.** Nothing grows: every page box has `PlantOffsetMax` (0.167) at its sides, and the walk through the view has `FrustumMargin`. A corner moves only where
+  all eight cells are see-through, so what it leans over is never behind a wall.
+- **The switch** is the same "Wind" as for the plants. Off, the leaves are drawn at rest; the bits stay in the points and nothing is rebuilt.
+- **Cost.** Not measured yet.
+- **Tests.** `LeafWindTests` (EditMode): the still corners against the eight cells in a random crown of all kinds with wood, ground, water, snow and plants where eight
+  partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, and every edit at a corner, an edge
+  and a side against what the points say. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.

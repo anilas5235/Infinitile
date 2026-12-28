@@ -278,6 +278,7 @@ namespace Engine.Scripts.World{
         private void ConstructEngineComponents(){
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
+            ChunkManager.IsLeaves = DataImporter.Instance.VoxelRegistry.IsLeaves;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 

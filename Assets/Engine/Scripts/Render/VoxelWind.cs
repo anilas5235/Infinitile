@@ -6,10 +6,12 @@ using static Engine.Scripts.Utils.VoxelRenderConstants;
 
 namespace Engine.Scripts.Render{
     /// <summary>
-    ///     The wind that sways plants, and the slow swell under water. Drawing only: the cut-out voxel shader moves the
-    ///     corners of a plant sideways in its vertex stage (VoxelWind.hlsl); collision, picking and the outline of the
-    ///     targeted voxel stay at the resting shape. One rule for every plant: how far its free end goes follows from its
-    ///     height alone, a plant asset only says that it sways (<see cref="VoxelConfig.Data.Voxel.VoxelPlant.sway" />).
+    ///     The wind that sways plants and leaves, and the slow swell under water. Drawing only: the cut-out voxel shader moves
+    ///     the corners of a plant and of leaf blocks sideways in its vertex stage (VoxelWind.hlsl); collision, picking and the
+    ///     outline of the targeted voxel stay at the resting shape. One rule for every plant: how far its free end goes follows
+    ///     from its height alone, a plant asset only says that it sways (<see cref="VoxelConfig.Data.Voxel.VoxelPlant.sway" />).
+    ///     Leaves are every cut-out block (<see cref="VoxelConfig.Data.Voxel.Voxel.alphaCutout" />); a corner of theirs that
+    ///     touches anything but air and leaves stands still, so no slit opens towards wood, ground, water or snow.
     /// </summary>
     public static class VoxelWind{
         /// <summary>How far the tip of a plant one block high goes in air, in blocks.</summary>
@@ -27,7 +29,7 @@ namespace Engine.Scripts.Render{
         /// <summary>The most the free end of a hanging plant goes, in blocks.</summary>
         public const float HangingWay = 0.14f;
 
-        /// <summary>Blocks from the camera at which the movement starts to fade, and from which plants stand still.</summary>
+        /// <summary>Blocks from the camera at which the movement starts to fade, and from which plants and leaves stand still.</summary>
         public const float FadeFrom = 48f, FadeTo = 80f;
 
         /// <summary>
@@ -40,7 +42,7 @@ namespace Engine.Scripts.Render{
         private static readonly double2 WaterPeriods = new(10, 19);
 
         /// <summary>
-        ///     Whether plants sway, the player's choice in the settings menu. Off: they are drawn at their resting shape
+        ///     Whether plants and leaves sway, the player's choice in the settings menu. Off: they are drawn at their resting shape
         ///     and the shader skips the waves.
         /// </summary>
         public static bool On{ get; set; } = true;

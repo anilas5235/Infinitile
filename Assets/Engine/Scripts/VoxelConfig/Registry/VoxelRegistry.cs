@@ -962,6 +962,11 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return SoRegistry.TryGetId(so.layersFull, out ushort full) ? full : (ushort)0;
         }
 
+        /// <summary>Whether an id is a leaf block (<see cref="Voxel.alphaCutout" />), which moves in the wind.</summary>
+        internal bool IsLeaves(ushort id){
+            return _voxelRenderDefRegistry.TryGet(id, out Voxel.VoxelDef def) && def.AlphaCutout;
+        }
+
         /// <summary>The dry form of an id: the id itself unless it is an in-liquid variant.</summary>
         public ushort DryOf(ushort id){
             return _variantTable.IsCreated ? _variantTable.DryOf(id) : id;

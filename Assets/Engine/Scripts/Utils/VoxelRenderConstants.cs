@@ -54,6 +54,13 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         public const float PlantSwayMax = 0.26f;
 
+        /// <summary>
+        ///     Largest shift by the wind, in blocks along x and along z, of a corner of a leaf block
+        ///     (<see cref="Render.VoxelWind" />, <c>LeafWindTests</c>). Every page box has more room than that at its sides
+        ///     (<see cref="PlantOffsetMax" />), so nothing grows by it.
+        /// </summary>
+        public const float LeafSwayMax = 0.035f;
+
         #region Mirrored in Shaders/Urp/VoxelGpuConstants.hlsl (GpuConstantsTests compares them)
 
         /// <summary>

@@ -99,7 +99,8 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
     #ifdef VOXEL_PLANTS
     // The cut-out shader draws plants and leaves, never a liquid
-    corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
+    if (get_cutout(p.packed)) corner += leaf_sway(p.packed, p.position + corner, cornerID, _WorldSpaceCameraPos);
+    else corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
     #else
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;

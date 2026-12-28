@@ -68,6 +68,11 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal VoxelPlantTable Plants{ private get; set; }
 
+        /// <summary>
+        ///     Whether a voxel id is a leaf block, for the edits that change how the leaves around them move in the wind.
+        /// </summary>
+        internal Predicate<ushort> IsLeaves{ private get; set; }
+
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
         private int _version; // grows with every write to any chunk (ChunkViewLinks)
 
@@ -339,7 +344,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Flags the partition of the block for remeshing, and each face neighbour across a partition border the
         ///     block touches, if that neighbour holds voxels (<see cref="ReMeshNeighbour" />). The pieces of a swaying plant
-        ///     above and below know their place in it, so theirs is flagged too (<see cref="ReMeshPlant" />).
+        ///     above and below know their place in it, so theirs is flagged too (<see cref="ReMeshPlant" />), and so are leaves
+        ///     that touch the block only at an edge or a corner (<see cref="ReMeshLeaves" />).
         /// </summary>
         /// <param name="blockPosition">World block position that changed.</param>
         /// <param name="wasAir">Whether it is known to have held air: the partitions beside it can only lose faces.</param>
@@ -383,6 +389,7 @@ namespace Engine.Scripts.World{
                     break;
             }
 
+            ReMeshLeaves(blockPosition, pCoords);
             OnRemeshRequested?.Invoke();
         }
 
@@ -407,6 +414,25 @@ namespace Engine.Scripts.World{
             }
 
             ReMeshTogether(GetPartitionCoords(blockPosition), step > 0 ? 2 : 3, true, true);
+        }
+
+        /// <summary>
+        ///     Flags the partitions that touch an edited block only at an edge or a corner, if they have leaves there: a corner of
+        ///     a leaf block stands still or moves in the wind by what lies in the eight cells round it. They are not drawn from
+        ///     the same frame on: until they follow, the leaves there are open by at most
+        ///     <see cref="VoxelRenderConstants.LeafSwayMax" />.
+        /// </summary>
+        private void ReMeshLeaves(int3 blockPosition, int3 edited){
+            int3 local = blockPosition - edited * PartitionSize;
+            int3 over = math.select(math.select(int3.zero, -1, local == 0), 1, local == PartitionSize - 1);
+            if (IsLeaves == null || math.csum(math.abs(over)) < 2) return;
+            for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+            for (int z = -1; z <= 1; z++){
+                int3 beside = blockPosition + new int3(x, y, z), partition = GetPartitionCoords(beside);
+                if (math.csum(math.abs(partition - edited)) < 2) continue; // flagged as a face neighbour
+                if (!_reMeshPartitions.Contains(partition) && TryGetVoxel(beside, out ushort id) && IsLeaves(id)) _reMeshPartitions.Add(partition);
+            }
         }
 
         /// <summary>

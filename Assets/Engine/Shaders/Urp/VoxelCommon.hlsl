@@ -16,6 +16,7 @@ struct PointData
     // w: green (4 corners × u4) | blue (4 corners × u4)
     // A point of a plant that sways is no liquid and has no fog. It carries its wind there (set_plant_wind): in place of
     // volumeFog the pieces to its hold (u3) and to its free end (u3), in place of liquidTop and liquidStep its kind (u2).
+    // A cut-out point (leaves) carries there which corners of its quad stand still in the wind (u4, set_still_corners).
     // Corner order inside each 16-bit channel: up-left, up-right, down-right, down-left (UV space).
     uint4 packed;
 };
@@ -200,6 +201,18 @@ bool get_cutout(in uint4 packed)
 void set_cutout(inout uint4 packed, in bool cutout)
 {
     packed.z = (packed.z & ~(1u << 14)) | ((cutout ? 1u : 0u) << 14); // bit 14
+}
+
+// Cut-out points (leaves): whether corner position0c of the quad stands still in the wind.
+bool is_still_corner(in uint4 packed, uint c)
+{
+    return (packed.z >> (8u + c) & 1u) != 0u;
+}
+
+// corners: bit c for the quad's position0c
+void set_still_corners(inout uint4 packed, in uint corners)
+{
+    packed.z = (packed.z & 0xFFFFF0FF) | (corners & 0xFu) << 8; // bits 8-11
 }
 
 // The top layer of a liquid: its top corners sit LIQUID_SURFACE_DROP below the block's top.
