@@ -16,6 +16,7 @@ namespace Engine.Scripts.Render{
         private readonly Material[] _passes; // the one material, as the list RenderBuffer.Draw takes
         private readonly Dictionary<int3, AllocInfo> _partitionAllocations = new();
         private readonly List<RenderBuffer> _renderBuffers = new();
+        private readonly float _sway;
         private bool _isDisposed;
 
         /// <summary>
@@ -23,7 +24,9 @@ namespace Engine.Scripts.Render{
         /// </summary>
         /// <param name="mat">The material to use for rendering.</param>
         /// <param name="initialBuffers">The initial number of buffers to create. Defaults to 1.</param>
-        public RenderBufferManager(Material mat, int initialBuffers = 1){
+        /// <param name="sway">How far the shader moves the layer's corners along x and z (<see cref="PageBounds.FromPartition" />).</param>
+        public RenderBufferManager(Material mat, int initialBuffers = 1, float sway = 0f){
+            _sway = sway;
             _material = mat;
             _layerName = mat != null ? mat.name : "<no material>";
             _passes = new[]{ mat };
@@ -110,7 +113,7 @@ namespace Engine.Scripts.Render{
             int numPages = (int)math.ceil(pointCount / (float)PointsPerPage);
 
             if (hasAlloc) Release(allocInfo, partitionPos);
-            AllocInfo allocation = AllocPages(pointCount, numPages, PageBounds.FromPartition(partitionPos), faceCounts);
+            AllocInfo allocation = AllocPages(pointCount, numPages, PageBounds.FromPartition(partitionPos, _sway), faceCounts);
             _partitionAllocations[partitionPos] = allocation;
             return allocation;
         }

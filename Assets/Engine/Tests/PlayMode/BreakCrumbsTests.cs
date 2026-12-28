@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Reflection;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
+using Engine.Scripts.Settings;
 using Engine.Scripts.Shots;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
@@ -347,6 +348,59 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        public IEnumerator WallOfADryTunnel_ThrowsItsCrumbsThroughTheAir_WhateverLiesBehind(){
+            (string liquid, int3 at, int3 broken)[] cases = {
+                ("Water", new int3(0, 0, 1), int3.zero), ("Water", new int3(1, 0, 0), int3.zero), ("Water", new int3(0, -1, 0), int3.zero),
+                ("Lava", new int3(0, 0, 1), int3.zero), ("Water", new int3(0, 2, -1), new int3(0, 1, -1)) // the last in its ceiling
+            };
+            foreach ((string liquid, int3 at, int3 broken) in cases){
+                Crumbs.Clear();
+                Fill("Stone");
+                for (int z = -Size; z < 0; z++) Set(0, 0, z, null);
+                Set(at.x, at.y, at.z, liquid);
+                if (broken.y > 0) Look(new float3(0.5f, 0.4f, -2.4f), new float3(0.5f, 1.1f, -0.5f));
+                else Look(new float3(0.5f, 0.5f, -2f), new float3(0.5f, 0.5f, 0.5f));
+                yield return Click();
+                Assert.AreEqual(0, _world.GetVoxel(_stage + broken), "the block is broken");
+                Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
+                for (int i = 0; i < Crumbs.Flying; i++) Assert.AreEqual(0f, Crumbs.At(i, out _).InLiquid, $"{liquid} at {at}: it falls into the tunnel");
+            }
+
+            yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator BlockUnderWater_BesideAHoleDugBefore_StillSinks(){
+            Fill("Water");
+            Floor(0, "Sand");
+            Set(0, 0, 0, "Stone");
+            Set(1, 0, 0, null);
+            yield return Click();
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
+            for (int i = 0; i < Crumbs.Flying; i++) Assert.AreEqual(1f, Crumbs.At(i, out _).InLiquid, "it knows that it is under water");
+            yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator FailedStart_LeavesNothingBehind(){
+            RendererSettings settings = new(){ crumbShader = Shader.Find("Hidden/Engine/BreakCrumbs") };
+            Assert.IsNotNull(settings.crumbShader);
+            int before = CrumbMaterials();
+            Assert.Catch(() => _ = new BreakCrumbs(settings, _world), "there is nothing to give the colours");
+            yield return null; // Unity destroys at the end of a frame
+            Assert.AreEqual(before, CrumbMaterials(), "its material is gone again, and with it the buffers");
+
+            yield break;
+
+            int CrumbMaterials(){
+                int count = 0;
+                foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+                    if (material.shader == settings.crumbShader) count++;
+                return count;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator WithoutGroundInReach_TheyAreGoneBeforeTheyFallThroughAny(){
             Set(0, 0, 0, "Stone");
             yield return Click();
@@ -663,16 +717,20 @@ namespace Engine.Tests.PlayMode{
             Floor(-3, "Sand");
             // At the pace of the held button, so as many crumbs lie around as in the game
             const float pace = 0.15f;
-            const int height = 24, rounds = 60;
+            const int rounds = 60;
+            string[] cactus = new string[24];
+            Array.Fill(cactus, "Cactus");
             TestContext.WriteLine($"Burst {(BurstCompiler.IsEnabled ? "on" : "off")}, its safety checks {(BurstCompiler.Options.EnableBurstSafetyChecks ? "on" : "off")}, job debugger {(JobsUtility.JobDebuggerEnabled ? "on" : "off")}");
             TestContext.WriteLine("Medians add up with EditCostReport's; the sum of two p95 is an upper bound.");
-            foreach ((string name, int cells) in new[]{ ("Stone", 1), ("Cactus", height) }){
+            foreach (string[] stack in new[]{ new[]{ "Stone" }, new[]{ "Grass", "FlowersRed" }, new[]{ "Grass", "ReedsTall", "ReedsTallTop" }, cactus }){
+                int cells = stack.Length;
+                string name = cells < 4 ? string.Join(" + ", stack) : stack[0];
                 List<(int3, ushort)> writes = new();
                 for (int y = 0; y < cells; y++) writes.Add((_stage + new int3(0, y - 3, 0), 0));
                 float[] note = new float[rounds], thrown = new float[rounds];
                 int most = 0;
                 for (int i = 0; i < rounds; i++){
-                    for (int y = 0; y < cells; y++) Set(0, y - 3, 0, name);
+                    for (int y = 0; y < cells; y++) Set(0, y - 3, 0, stack[y]);
                     yield return Frames(pace);
                     long start = Stopwatch.GetTimestamp();
                     Crumbs.Note(writes, (float3)_stage);

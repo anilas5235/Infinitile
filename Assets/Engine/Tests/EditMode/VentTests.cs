@@ -477,7 +477,8 @@ namespace Engine.Tests.EditMode{
                         bare++;
                         if (free.Heightmap[c] < Sea - 1 && free.Voxels[c * H + free.Heightmap[c] + 1] != cfg.WaterVoxel) grown++;
                         for (int y = on.Heightmap[c] + 1; y < Sea; y++)
-                            if (System.Array.IndexOf(own, on.Voxels[c * H + y]) < 0)
+                            // The sea's ice lies on the surface, it does not grow on the rise.
+                            if (!(y == Sea - 1 && on.Voxels[c * H + y] == cfg.IceVoxel) && System.Array.IndexOf(own, on.Voxels[c * H + y]) < 0)
                                 Assert.Fail($"{At(seed, f)}: {_ids.VoxelOf(on.Voxels[c * H + y])} grows on the rise at {d} ({VentShapes.Locate(f, d.x, d.y, out _, out _):0.00} of its extent), y {y}, ground {on.Heightmap[c]}");
                     }
                 }

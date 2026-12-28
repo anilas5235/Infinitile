@@ -190,8 +190,8 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Items of work for the frame's budget: every <see cref="DequeueSlice" /> entries taken from the queue,
         ///     every claim in the pool and the request. A dispatch the budget cut keeps its partitions and continues
         ///     where it stopped: a cut dequeue loop goes on filling the same batch in the next frame, with that frame's
-        ///     focus. After a cut a partition without a voxel that left the draw window or got a voxel in the meantime is
-        ///     skipped. A partition with voxels that was reclaimed, or whose neighbourhood lost a chunk, before the
+        ///     focus. After a cut a partition that left the draw window is skipped, and so is one without a voxel that got
+        ///     one in the meantime. A partition with voxels that was reclaimed, or whose neighbourhood lost a chunk, before the
         ///     request is left to a later scan.
         /// </summary>
         /// <param name="focus">The current focus position.</param>
@@ -230,6 +230,9 @@ namespace Engine.Scripts.Jobs.Core{
                 }
 
                 for (; _nextClaim < _claims.Count; _nextClaim++){
+                    // After a cut the focus may have jumped away: the pool has given up the old place already
+                    // (ChunkPool.LeftBehind), so a chunk claimed there now would stay drawn for good
+                    if (_dispatchCut && !IsInDrawWindow(_claims[_nextClaim], focus)) continue;
                     if (!budget.Next()) return CutDispatch();
 
                     _partitionBuilder.Claim(_claims[_nextClaim]);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Utils;
 using Unity.Mathematics;
@@ -48,6 +49,7 @@ namespace Engine.Scripts.Render{
 
         private readonly int2[] _owners;
         private readonly bool[] _owned;
+        private readonly HashSet<int2> _displaced; // loaded chunks whose slot another chunk has taken
         private readonly Color32[] _pixels = new Color32[ChunkTexels * ChunkTexels * BiomeTintPalette.LayerCount];
         private readonly CaveWaterTint _caves;
         private Texture2D _staging;
@@ -69,6 +71,7 @@ namespace Engine.Scripts.Render{
             SizeChunks = SizeChunksAt(drawDistance);
             _owners = new int2[SizeChunks * SizeChunks];
             _owned = new bool[SizeChunks * SizeChunks];
+            _displaced = new HashSet<int2>(SizeChunks * SizeChunks); // sized up front: a flight must not allocate
             _caves = new CaveWaterTint(SizeChunks * SizeChunks);
 
             Texture = new RenderTexture(new RenderTextureDescriptor(SizeTexels, SizeTexels,
@@ -112,6 +115,7 @@ namespace Engine.Scripts.Render{
         public bool Ensure(int2 chunk, in ChunkVoxelData data, BiomeTintPalette palette){
             if (palette.Version != _paletteVersion){
                 Array.Clear(_owned, 0, _owned.Length);
+                _displaced.Clear();
                 _paletteVersion = palette.Version;
             }
 
@@ -124,6 +128,23 @@ namespace Engine.Scripts.Render{
         public void Forget(int2 chunk){
             int slot = SlotIndex(chunk);
             if (_owners[slot].Equals(chunk)) _owned[slot] = false;
+            else _displaced.Remove(chunk);
+        }
+
+        /// <summary>
+        ///     Finds a chunk within <paramref name="ring" /> chunks of <paramref name="centre" /> whose colours another
+        ///     chunk replaced while it was still loaded: it must be written again before it is seen (DEC-1221). A ring
+        ///     of the draw distance plus one never holds both of them.
+        /// </summary>
+        public bool TryGetDisplaced(int2 centre, int ring, out int2 chunk){
+            foreach (int2 candidate in _displaced){
+                if (math.cmax(math.abs(candidate - centre)) > ring) continue;
+                chunk = candidate;
+                return true;
+            }
+
+            chunk = default;
+            return false;
         }
 
         /// <summary>Sets the tint texture array with its scale and the cave layer as the shader globals.</summary>
@@ -171,6 +192,8 @@ namespace Engine.Scripts.Render{
             }
 
             int slot = SlotIndex(chunk);
+            if (_owned[slot] && !_owners[slot].Equals(chunk)) _displaced.Add(_owners[slot]);
+            _displaced.Remove(chunk);
             _caves.Write(slot, data);
             _owners[slot] = chunk;
             _owned[slot] = true;

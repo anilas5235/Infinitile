@@ -47,6 +47,13 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         public const float PlantOffsetDownMax = 0.2f;
 
+        /// <summary>
+        ///     Largest shift by the wind, in blocks along x and along z, of a corner of a plant that sways
+        ///     (<see cref="Render.VoxelWind" />; the shader's waves stay below it, <c>PlantWindTests</c>). The page bounds of the
+        ///     plants grow by it.
+        /// </summary>
+        public const float PlantSwayMax = 0.26f;
+
         #region Mirrored in Shaders/Urp/VoxelGpuConstants.hlsl (GpuConstantsTests compares them)
 
         /// <summary>
@@ -127,6 +134,27 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         internal const int RandomRotationBit = 4;
 
+        /// <summary>
+        ///     How a plant moves in the wind (<see cref="Render.PlantWindKind" />): the lowest two bits of the GPU voxel
+        ///     definition's wind word, and two bits of a plant's points.
+        /// </summary>
+        internal const int WindNone = 0, WindStanding = 1, WindInWater = 2, WindHanging = 3;
+
+        /// <summary>
+        ///     First bit of the blocks between a plant's cell and its free end that the definition alone knows (3 bits): a plant
+        ///     of one voxel drawn two blocks high has one.
+        /// </summary>
+        internal const int WindExtraShift = 2;
+
+        /// <summary>First bit of the number that the pieces of a stacked plant share; 0 = a plant of one voxel.</summary>
+        internal const int WindStackShift = 5;
+
+        /// <summary>
+        ///     Pieces of a stacked plant counted to its hold and to its free end, at most (3 bits each in a point). An edit
+        ///     changes the points of the pieces up to this far away.
+        /// </summary>
+        internal const int WindPiecesMax = 7;
+
         /// <summary>Glow bits of a quad's flags word (<see cref="QuadFlags.GlowMask" />).</summary>
         internal const int QuadGlowMask = (int)QuadFlags.GlowMask;
 
@@ -182,6 +210,12 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelFogCurveNameID = Shader.PropertyToID("_VoxelFogCurve");
         public static readonly int VoxelSunDirectionNameID = Shader.PropertyToID("_VoxelSunDirection");
         public static readonly int VoxelFaceShadeStrengthNameID = Shader.PropertyToID("_VoxelFaceShadeStrength");
+
+        // Wind (VoxelWind, VoxelWind.hlsl)
+        public static readonly int VoxelWindNameID = Shader.PropertyToID("_VoxelWind");
+        public static readonly int VoxelWindRuleNameID = Shader.PropertyToID("_VoxelWindRule");
+        public static readonly int VoxelWindPhaseNameID = Shader.PropertyToID("_VoxelWindPhase");
+        public static readonly int VoxelWindWaterPhaseNameID = Shader.PropertyToID("_VoxelWindWaterPhase");
 
         // Caustics on faces under water (VoxelCaustics, VoxelShaderCommon.hlsl)
         public static readonly int VoxelCausticsTexNameID = Shader.PropertyToID("_VoxelCausticsTex");

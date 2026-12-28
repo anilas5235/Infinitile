@@ -88,7 +88,34 @@ namespace Engine.Scripts.World{
         }
 
         internal void RaiseChunkLightChanged(Chunk chunk){
-            ChunkLightChanged?.Invoke(chunk);
+            try{
+                ChunkLightChanged?.Invoke(chunk);
+            }
+            catch (Exception e){
+                // The light step may run inside the unload of another chunk, so nothing is unloaded here
+                _lostLights.Add((chunk.Position, e.ToString()));
+                return;
+            }
+
+            _chunkScheduler?.Worked(chunk.Position);
+        }
+
+        private readonly List<(int2 chunk, string why)> _lostLights = new(); // chunks whose light did not reach the renderer
+
+        /// <summary>
+        ///     A chunk whose light could not be handed on is made anew like one whose voxels could not: nobody would send that
+        ///     light again, and nothing around it could be drawn. Edits in it are lost.
+        /// </summary>
+        private void RemakeChunksWithLostLight(){
+            // By index: an unload may finish the running light step, and that may add more
+            for (int i = 0; i < _lostLights.Count; i++){
+                (int2 chunk, string why) = _lostLights[i];
+                if (!ChunkManager.IsChunkLoaded(chunk)) continue;
+                _chunkScheduler.Failed(chunk, why);
+                ChunkManager.UnloadChunk(chunk);
+            }
+
+            _lostLights.Clear();
         }
 
         internal void RaiseChunkEvicted(int2 chunkPos){
@@ -134,7 +161,7 @@ namespace Engine.Scripts.World{
         /// <param name="position">World voxel position.</param>
         /// <returns>Voxel ID at the given position.</returns>
         public ushort GetVoxel(int3 position){
-            return ChunkManager.GetVoxel(position);
+            return ChunkManager?.GetVoxel(position) ?? 0;
         }
 
         /// <summary>
@@ -145,7 +172,7 @@ namespace Engine.Scripts.World{
         /// <param name="remesh">If true, the affected chunks will be re-meshed.</param>
         /// <returns><c>true</c> if the voxel could be set; otherwise, <c>false</c>.</returns>
         public bool SetVoxel(ushort voxelId, Vector3Int position, bool remesh = true){
-            return ChunkManager.SetVoxel(voxelId, position.Int3(), remesh);
+            return ChunkManager != null && ChunkManager.SetVoxel(voxelId, position.Int3(), remesh);
         }
 
         /// <summary>
@@ -203,7 +230,7 @@ namespace Engine.Scripts.World{
         /// <summary>True once the chunk column holding the world voxel position has its data generated.</summary>
         /// <param name="position">World voxel position; only x and z are used.</param>
         public bool IsChunkLoaded(int3 position){
-            return ChunkManager.IsChunkLoaded(VoxelConstants.WorldToChunkPos(position));
+            return ChunkManager != null && ChunkManager.IsChunkLoaded(VoxelConstants.WorldToChunkPos(position));
         }
 
         /// <summary>
@@ -225,11 +252,35 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Whether the chunk at <paramref name="position" /> failed too often and is not there. A body in it stands still, as it
+        ///     moves only through loaded voxels.
+        /// </summary>
+        public bool IsLeftOut(int3 position){
+            return _chunkScheduler != null && _chunkScheduler.GaveUp(WorldToChunkPos(position)) && !IsChunkLoaded(position);
+        }
+
+        /// <summary>
+        ///     Whether the ground at <paramref name="position" /> will not come: the generation of its chunk, or of one up to
+        ///     two away, failed too often. A chunk is lit once the eight around it are loaded, and meshed once those are lit.
+        /// </summary>
+        public bool CouldNotLoad(int3 position){
+            if (_chunkScheduler == null) return false;
+            int2 chunk = WorldToChunkPos(position);
+            for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                if (_chunkScheduler.GaveUp(chunk + new int2(x, z)))
+                    return true;
+
+            return false;
+        }
+
+        /// <summary>
         ///     Constructs all engine components (chunk manager, pool and schedulers)
         ///     via the <see cref="VoxelEngineProvider" />.
         /// </summary>
         private void ConstructEngineComponents(){
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
+            ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 
@@ -481,7 +532,8 @@ namespace Engine.Scripts.World{
         ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
         ///     The settings asset is not written: the distance is held as an override until the world is destroyed.
         ///     When the graphics card cannot hold the distance (<see cref="CanDrawAt" />), the running world is left alone; when
-        ///     the building fails for another reason, the world is built again at the old distance.
+        ///     the building fails for another reason, the world is built again at the old distance; when that fails too, there
+        ///     is no world any more (<see cref="WorldFailure" />).
         /// </summary>
         /// <param name="drawDistance">
         ///     Chunks in each direction, <see cref="MinDrawDistance" /> to <see cref="MaxDrawDistance" />.
@@ -501,18 +553,32 @@ namespace Engine.Scripts.World{
                 return false;
             }
 
-            _scheduler.CompleteRunning();
-            TearDown();
             bool changed = true;
             try{
+                _scheduler.CompleteRunning();
+                TearDown();
                 BuildAt(drawDistance);
             }
             catch (Exception e){
                 VoxelEngineLogger.Error<VoxelWorld>(
                     $"The world could not be built at draw distance {drawDistance}, it is built at {previous} again: {e}");
                 changed = false;
-                TearDown(); // what was made before the error
-                BuildAt(previous);
+                try{
+                    TearDown(); // what was made before the error, or is left of the old world
+                    BuildAt(previous);
+                }
+                catch (Exception again){
+                    WorldFailure.Report<VoxelWorld>(again);
+                    gameObject.SetActive(false);
+                    try{
+                        TearDown(); // last, as it may be what fails
+                    }
+                    catch (Exception left){
+                        VoxelEngineLogger.Error<VoxelWorld>($"A part of the old world could not be released: {left}");
+                    }
+
+                    return false;
+                }
             }
 
             if (changed) RequestedDrawDistance = drawDistance;
@@ -546,6 +612,7 @@ namespace Engine.Scripts.World{
             _scheduler = null;
             _chunkScheduler = null;
             _lightScheduler = null;
+            _lostLights.Clear();
             _chunkPool?.ReclaimAll();
             ChunkManager?.UnloadAll();
             DisposePool();
@@ -757,6 +824,17 @@ namespace Engine.Scripts.World{
             base.Awake();
             if (Instance != this) return; // a duplicate; base.Awake destroys it
 
+            Focus = UnsetFocus;
+            try{
+                StartWorld();
+            }
+            catch (Exception e){
+                WorldFailure.Report<VoxelWorld>(e);
+                TearDown();
+            }
+        }
+
+        private void StartWorld(){
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
@@ -768,8 +846,6 @@ namespace Engine.Scripts.World{
             settings.Chunk.DrawDistanceOverride = distance == settings.Chunk.DrawDistance ? 0 : distance;
             JobWorkers.LeaveFree(settings.Scheduler.freeWorkerThreads);
             ConstructEngineComponents();
-
-            Focus = UnsetFocus;
         }
 
         private void OnEnable(){
@@ -791,7 +867,9 @@ namespace Engine.Scripts.World{
         }
 
         private void Update(){
-            _scheduler?.ScheduleUpdate(Focus);
+            if (_scheduler == null) return;
+            if (_lostLights.Count > 0) RemakeChunksWithLostLight();
+            _scheduler.ScheduleUpdate(Focus);
         }
 
         /// <summary>
