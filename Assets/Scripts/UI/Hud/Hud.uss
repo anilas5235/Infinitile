@@ -1019,6 +1019,56 @@
     font-size: 30px;
 }
 
+/* No world, and a long wait for it */
+
+.failed {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    background-color: rgb(16, 19, 27);
+    color: rgb(244, 241, 234);
+    display: none;
+}
+
+.failed__main {
+    margin-left: 180px;
+    margin-right: 180px;
+    align-items: flex-start;
+}
+
+.failed__title {
+    padding: 0;
+    margin: 0 0 14px 0;
+    font-size: 48px;
+}
+
+.failed__reason {
+    padding: 0;
+    margin: 0 0 40px 0;
+    max-width: 1100px;
+    max-height: 220px;
+    overflow: hidden;
+    font-size: 22px;
+    white-space: normal;
+    color: rgb(172, 178, 190);
+}
+
+.waiting {
+    position: absolute;
+    top: 30%;
+    align-self: center;
+    padding: 12px 26px 12px 26px;
+    margin: 0;
+    border-radius: 12px;
+    background-color: rgba(22, 26, 36, 0.85);
+    color: rgb(244, 241, 234);
+    font-size: 26px;
+    display: none;
+}
+
 /* Settings page */
 
 /* Left-anchored like the main page; the right edge keeps 40px off the screen edge on narrow screens

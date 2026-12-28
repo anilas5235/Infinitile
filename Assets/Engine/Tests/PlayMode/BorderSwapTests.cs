@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
@@ -191,15 +192,44 @@ namespace Engine.Tests.PlayMode{
 
                 Assert.Less(Drawn(beside), version, "the build failed");
                 released.SetValue(handler, false); // before the next try is read back
-                float deadline = Time.realtimeSinceStartup + 20f;
-                while (Drawn(beside) < version){
-                    Assert.Less(Time.realtimeSinceStartup, deadline, "the failed one is built again");
+                for (int frame = 0; Drawn(beside) < version; frame++){
+                    Assert.Less(frame, 30, "the failed one is built again at once, as one looks through the world until then");
                     yield return null;
                 }
             }
             finally{
                 released?.SetValue(handler, false);
                 LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
+        /// <summary>One that only joins the build of its partner cannot be started: it has used up one try, and the second is at once.</summary>
+        [UnityTest]
+        [Timeout(240000)]
+        public IEnumerator FailedStart_CountsOnce_AndIsTriedAtOnce(){
+            int3 corner = Corner(), cell = corner + new int3(2, 0, 2), own = PartitionOf(cell), beside = own - new int3(0, 1, 0);
+            Set(Box(corner - 4, 8, "Stone"));
+            yield return Quiet();
+            int tries = 0;
+            VoxelWorldRenderer.Instance.FailsBuild = partition => partition.Equals(beside) && tries++ == 0;
+            try{
+                LogAssert.Expect(LogType.Error, new Regex($"Partition {beside.x}, {beside.y}, {beside.z} could not be built, it is tried again"));
+                int version = SetOne(cell, 0);
+                for (int frame = 0; tries == 0; frame++){
+                    Assert.Less(frame, 600, "the partner is built too");
+                    yield return null;
+                }
+
+                for (int frame = 0; Drawn(beside) < version || Drawn(own) < version; frame++){
+                    Assert.Less(frame, 30, "both are drawn soon");
+                    yield return null;
+                }
+
+                yield return Quiet();
+                Assert.AreEqual(2, tries);
+            }
+            finally{
+                VoxelWorldRenderer.Instance.FailsBuild = null;
             }
         }
 

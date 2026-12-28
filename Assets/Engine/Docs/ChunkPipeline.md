@@ -61,6 +61,24 @@ destroyed.
   and `DrawDistanceChanged` comes with the old distance, since the edits are gone. The game saves the player's choice only
   after a true.
 
+### When something fails
+
+- **There is no world.** An error while the packages load, the world or its renderer is made, or both ways of a changed draw
+  distance fail, goes to `WorldFailure`: the log gets the whole error, `Reason` its message. The importer (or
+  `ChangeDrawDistance`) switches the world's object off, so nothing works on with half a world. The HUD shows a page over
+  everything with the reason and Quit (`HudController.Status.cs`). The next start of the scene forgets it.
+- **A chunk fails.** Its job gave no result, or handing its voxels or its light to the renderer threw. It leaves the store and is generated
+  again a second later, three times in all, with one error in the log for the first failure and one when it is given up. Then
+  `ChunkScheduler.GaveUp` keeps it out of the queue until the focus has been a load distance away. The count ends when the
+  chunk's light has arrived. The chunks beside it get no light, and those two away no mesh.
+- **A partition's build fails** (an error, or a failed read-back): the same three tries and two lines, in `VoxelWorldRenderer.BuildFailed`.
+  Of partitions that are drawn together (`ChunkManager.SwapSides`) the second try is at once: the others are drawn without the
+  failed one, and one looks through the world there until it comes.
+- **A stage throws.** The error reaches Unity's log, and the next frame belongs to the stage after it.
+- **The player waits.** After 4 s without ground the HUD says that the world is loading, or at once that the place could not
+  be loaded (`VoxelWorld.CouldNotLoad`). A player who is not held reads that too when the chunk under its feet was given up
+  (`VoxelWorld.IsLeftOut`), since it cannot move there.
+
 ## Scheduling
 
 Each stage has a `JobStateHandler` with a priority queue (nearest to the focus first) and one batch in

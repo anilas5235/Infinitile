@@ -279,7 +279,13 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetDefaults(); // lit without a DayNightCycle, which overrides these per frame
             if (_settings.Renderer.skyMaterial) RenderSettings.skybox = _settings.Renderer.skyMaterial;
             UpdateSkyGlobals();
-            CreateResources();
+            try{
+                CreateResources();
+            }
+            catch (Exception e){
+                WorldFailure.Report<VoxelWorldRenderer>(e);
+                ReleaseResources();
+            }
         }
 
         /// <summary>
@@ -516,6 +522,8 @@ namespace Engine.Scripts.Render{
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
             _requestedPartitions.Clear();
+            _failedBuilds.Clear();
+            _retries.Clear();
 
             _voxelLists.Clear();
             _lightLists.Clear();
@@ -740,6 +748,7 @@ namespace Engine.Scripts.Render{
             if (_pointBuilderHandlers == null || _pointBuilderHandlers.Length == 0) return;
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildDispatch.Auto();
+            if (_retries.Count > 0) RetryFailedBuilds();
             int free = _maxInFlight - InFlightBuildCount;
             int left = _pendingBuilds.Count; // of those that were queued before now
             while (left > 0 && free > 0){
@@ -828,17 +837,19 @@ namespace Engine.Scripts.Render{
             EnsureBiomeTint(PartitionToChunkPos(partition));
 
             PointBuilderHandler handler = _pointBuilderHandlers[slot];
+            _requestedPartitions.Add(partition);
             try{
+                if (FailsBuild != null && FailsBuild(partition)) throw new InvalidOperationException("this error belongs to a test");
                 handler.BuildPoints(request, _intervalStore);
             }
             catch (Exception e){
-                VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {partition}: {e}");
+                _pendingBuildSet.Remove(partition); // one that only joined: its own turn would be a second failure
                 world.ChunkManager?.ForgetSwap(partition);
+                BuildFailed(partition, e.ToString(), swap);
                 return false;
             }
 
             _pendingBuildSet.Remove(partition);
-            _requestedPartitions.Add(partition);
             world.ChunkManager?.BuildStarted(partition);
             _inFlightBuilds[slot] = new InFlightBuild(partition, handler, world.ChunkManager?.BuildVersion(PartitionToChunkPos(partition)) ?? -1, _lastGroup, swap);
             StageClock.Add(StageCount.BuildsStarted, 1);
@@ -866,6 +877,40 @@ namespace Engine.Scripts.Render{
         }
 
         private int _biomeTintVersion = int.MinValue;
+
+        /// <summary>Tests only: the build of a partition this is true for fails.</summary>
+        internal Predicate<int3> FailsBuild;
+
+        internal const int MaxBuildTries = 3;
+        private const float RetrySeconds = 1f; // between two tries, so that a short disturbance does not use them all up
+        private readonly List<(int3 partition, float at)> _retries = new();
+        private readonly Dictionary<int3, int> _failedBuilds = new(); // how often each partition's build has failed
+
+        /// <summary>
+        ///     Builds the partition again, a few times: an error that passes leaves no hole, and one that stays does not keep
+        ///     the build slots busy. One line in the log for the first failure, and one when the partition is left out.
+        /// </summary>
+        /// <param name="partition">The partition.</param>
+        /// <param name="why">The error.</param>
+        /// <param name="swap">The others of its group are drawn, so one looks through the world until it is there: the second try is at once.</param>
+        private void BuildFailed(int3 partition, string why, bool swap){
+            _failedBuilds.TryGetValue(partition, out int tries);
+            _failedBuilds[partition] = ++tries;
+            string name = $"Partition {partition.x}, {partition.y}, {partition.z}";
+            if (tries == 1) VoxelEngineLogger.Error<VoxelWorldRenderer>($"{name} could not be built, it is tried again: {why}");
+            if (tries == MaxBuildTries) VoxelEngineLogger.Error<VoxelWorldRenderer>($"{name} is left out after {MaxBuildTries} tries: {why}");
+            if (swap && tries == 1) EnqueuePartitionBuild(partition);
+            else if (tries < MaxBuildTries) _retries.Add((partition, Time.unscaledTime + RetrySeconds));
+        }
+
+        private void RetryFailedBuilds(){
+            for (int i = _retries.Count - 1; i >= 0; i--){
+                (int3 partition, float at) = _retries[i];
+                if (Time.unscaledTime < at) continue;
+                _retries.RemoveAt(i);
+                if (_requestedPartitions.Contains(partition)) EnqueuePartitionBuild(partition); // else released meanwhile
+            }
+        }
 
         private bool IsBuildInFlight(int3 partition){
             for (int i = 0; i < _inFlightBuilds.Length; i++){
@@ -915,7 +960,7 @@ namespace Engine.Scripts.Render{
                     // Zero counts from a failed read-back would release the partition's pages for good: keep its
                     // geometry and build it again.
                     if (!built){
-                        EnqueuePartitionBuild(build.Partition);
+                        BuildFailed(build.Partition, "the point counts could not be read back", build.Swap);
                         continue;
                     }
 
@@ -931,9 +976,10 @@ namespace Engine.Scripts.Render{
                     }
 
                     updatedPartitions = true;
+                    if (_failedBuilds.Count > 0) _failedBuilds.Remove(build.Partition);
                 }
                 catch (Exception e){
-                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {build.Partition}: {e}");
+                    BuildFailed(build.Partition, e.ToString(), build.Swap);
                 }
             }
 
@@ -1003,6 +1049,7 @@ namespace Engine.Scripts.Render{
 
             _requestedPartitions.Remove(partition);
             _pendingBuildSet.Remove(partition);
+            if (_failedBuilds.Count > 0) _failedBuilds.Remove(partition);
             // The result of a build that still runs is from before the release: a newer request replaces it
             for (int i = 0; i < _maxInFlight; i++)
                 if (_inFlightBuilds[i].Active && _inFlightBuilds[i].Partition.Equals(partition)) _inFlightBuilds[i] = _inFlightBuilds[i].Alone();
