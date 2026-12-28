@@ -319,6 +319,16 @@ namespace Engine.Scripts.WorldGen.Surface{
         public string IceWobble;
 
         /// <summary>
+        ///     The ice of the sea and its coast (§8.3): where the continentalness is at most <see cref="SeaIceCoast" /> the
+        ///     water freezes below this with the ice wobble scaled by <see cref="SeaIceWobble" />, whatever the biome, so no
+        ///     ice edge follows a biome border; up to <see cref="SeaIceInland" /> both go over to
+        ///     <see cref="IceTemperature" /> and the plain wobble. NaN (the default): the sea freezes like the lakes.
+        /// </summary>
+        public float SeaIceTemperature = float.NaN;
+
+        public float SeaIceWobble = 1f, SeaIceCoast = -0.15f, SeaIceInland = -0.03f;
+
+        /// <summary>
         ///     The snow depth: a snow layer cover gets one more layer every this much the column is colder than
         ///     the snow limit (with the wobble). 0: always one layer.
         /// </summary>
@@ -648,6 +658,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "snowWobble": Climate.SnowWobble = Text(p, source, file); break;
                     case "iceTemperature": Climate.IceTemperature = Number(p, source, file); break;
                     case "iceWobble": Climate.IceWobble = Text(p, source, file); break;
+                    case "seaIceTemperature": Climate.SeaIceTemperature = Number(p, source, file); break;
+                    case "seaIceWobble": Climate.SeaIceWobble = Number(p, source, file); break;
+                    case "seaIceCoast": Climate.SeaIceCoast = Number(p, source, file); break;
+                    case "seaIceInland": Climate.SeaIceInland = Number(p, source, file); break;
                     case "snowLayerStep": Climate.SnowLayerStep = Number(p, source, file); break;
                     case "iceSnow": Climate.IceSnow = Number(p, source, file); break;
                     case "iceSnowMaxLayers": Climate.IceSnowMaxLayers = (int)Number(p, source, file); break;
