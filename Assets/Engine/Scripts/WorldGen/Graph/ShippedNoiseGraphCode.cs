@@ -15,7 +15,7 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x3AB39395350032CEUL;
+        public ulong CodeHash => 0x6EB74BBD5F91F90FUL;
         public GraphTableSizes Sizes => new(1570, 19, 268, 50, 82, 1760, 9);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -1294,15 +1294,15 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3D70F0F1u), seed, 0x0F9BF184u) * math.asfloat(0x3E6C4EC6u);
                     r24 = n;
                 }
-                r25 = GraphKernels.Smoothstep(r12, math.asfloat(0xBE6147AEu), math.asfloat(0x40F62763u));
-                r26 = GraphKernels.Smoothstep(r12, math.asfloat(0x3E91EB85u), math.asfloat(0x41000000u));
+                r25 = GraphKernels.Smoothstep(r12, math.asfloat(0xBE6147AEu), math.asfloat(0x40CE739Du));
+                r26 = GraphKernels.Smoothstep(r12, math.asfloat(0x3E8624DDu), math.asfloat(0x40D8375Au));
                 r27 = math.asfloat(0x3F800000u) - r26;
                 r26 = r25 * r27;
-                r25 = GraphKernels.Smoothstep(r20, math.asfloat(0x3E19999Au), math.asfloat(0x40ED097Cu));
+                r25 = GraphKernels.Smoothstep(r20, math.asfloat(0x3E19999Au), math.asfloat(0x40CE739Du));
                 r27 = r26 * r25;
-                r25 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x409C18F9u));
+                r25 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x40882B93u));
                 r26 = r27 * r25;
-                r25 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41C7FFFEu));
+                r25 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41A00001u));
                 r27 = r26 * r25;
                 r25 = r13 * r27;
                 r13 = GraphKernels.Smoothstep(r24, math.asfloat(0xBDCCCCCDu), math.asfloat(0xBFD55556u));
@@ -2518,15 +2518,15 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3D70F0F1u), seed, 0x0F9BF184u) * math.asfloat(0x3E6C4EC6u);
                     r14 = n;
                 }
-                r15 = GraphKernels.Smoothstep(r5, math.asfloat(0xBE6147AEu), math.asfloat(0x40F62763u));
-                r17 = GraphKernels.Smoothstep(r5, math.asfloat(0x3E91EB85u), math.asfloat(0x41000000u));
+                r15 = GraphKernels.Smoothstep(r5, math.asfloat(0xBE6147AEu), math.asfloat(0x40CE739Du));
+                r17 = GraphKernels.Smoothstep(r5, math.asfloat(0x3E8624DDu), math.asfloat(0x40D8375Au));
                 r19 = math.asfloat(0x3F800000u) - r17;
                 r17 = r15 * r19;
-                r15 = GraphKernels.Smoothstep(r11, math.asfloat(0x3E19999Au), math.asfloat(0x40ED097Cu));
+                r15 = GraphKernels.Smoothstep(r11, math.asfloat(0x3E19999Au), math.asfloat(0x40CE739Du));
                 r19 = r17 * r15;
-                r15 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x409C18F9u));
+                r15 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x40882B93u));
                 r17 = r19 * r15;
-                r15 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41C7FFFEu));
+                r15 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41A00001u));
                 r9 = r17 * r15;
                 r15 = r12 * r9;
                 r9 = GraphKernels.Smoothstep(r14, math.asfloat(0xBDCCCCCDu), math.asfloat(0xBFD55556u));
@@ -3236,15 +3236,15 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3D70F0F1u), seed, 0x0F9BF184u) * math.asfloat(0x3E6C4EC6u);
                     r24 = n;
                 }
-                r25 = GraphKernels.Smoothstep(r12, math.asfloat(0xBE6147AEu), math.asfloat(0x40F62763u));
-                r26 = GraphKernels.Smoothstep(r12, math.asfloat(0x3E91EB85u), math.asfloat(0x41000000u));
+                r25 = GraphKernels.Smoothstep(r12, math.asfloat(0xBE6147AEu), math.asfloat(0x40CE739Du));
+                r26 = GraphKernels.Smoothstep(r12, math.asfloat(0x3E8624DDu), math.asfloat(0x40D8375Au));
                 r27 = math.asfloat(0x3F800000u) - r26;
                 r26 = r25 * r27;
-                r25 = GraphKernels.Smoothstep(r20, math.asfloat(0x3E19999Au), math.asfloat(0x40ED097Cu));
+                r25 = GraphKernels.Smoothstep(r20, math.asfloat(0x3E19999Au), math.asfloat(0x40CE739Du));
                 r27 = r26 * r25;
-                r25 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x409C18F9u));
+                r25 = GraphKernels.Smoothstep(r10, math.asfloat(0x3DCCCCCDu), math.asfloat(0x40882B93u));
                 r26 = r27 * r25;
-                r25 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41C7FFFEu));
+                r25 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41A00001u));
                 r27 = r26 * r25;
                 r25 = r13 * r27;
                 r13 = GraphKernels.Smoothstep(r24, math.asfloat(0xBDCCCCCDu), math.asfloat(0xBFD55556u));
@@ -4230,15 +4230,15 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3D70F0F1u), seed, 0x0F9BF184u) * math.asfloat(0x3E6C4EC6u);
                     r42 = n;
                 }
-                r43 = GraphKernels.Smoothstep(r35, math.asfloat(0xBE6147AEu), math.asfloat(0x40F62763u));
-                r45 = GraphKernels.Smoothstep(r35, math.asfloat(0x3E91EB85u), math.asfloat(0x41000000u));
+                r43 = GraphKernels.Smoothstep(r35, math.asfloat(0xBE6147AEu), math.asfloat(0x40CE739Du));
+                r45 = GraphKernels.Smoothstep(r35, math.asfloat(0x3E8624DDu), math.asfloat(0x40D8375Au));
                 r48 = math.asfloat(0x3F800000u) - r45;
                 r45 = r43 * r48;
-                r43 = GraphKernels.Smoothstep(r38, math.asfloat(0x3E19999Au), math.asfloat(0x40ED097Cu));
+                r43 = GraphKernels.Smoothstep(r38, math.asfloat(0x3E19999Au), math.asfloat(0x40CE739Du));
                 r48 = r45 * r43;
-                r43 = GraphKernels.Smoothstep(r11, math.asfloat(0x3DCCCCCDu), math.asfloat(0x409C18F9u));
+                r43 = GraphKernels.Smoothstep(r11, math.asfloat(0x3DCCCCCDu), math.asfloat(0x40882B93u));
                 r45 = r48 * r43;
-                r43 = GraphKernels.Smoothstep(r10, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41C7FFFEu));
+                r43 = GraphKernels.Smoothstep(r10, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41A00001u));
                 r48 = r45 * r43;
                 r43 = r26 * r48;
                 r26 = GraphKernels.Smoothstep(r42, math.asfloat(0xBDCCCCCDu), math.asfloat(0xBFD55556u));
@@ -4675,7 +4675,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r16 = r15 * r47;
                 r15 = r14 * r16;
                 r14 = r13 + r15;
-                r13 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41C7FFFEu));
+                r13 = GraphKernels.Smoothstep(r9, math.asfloat(0xBE4CCCCDu), math.asfloat(0x41A00001u));
                 r9 = r45 * r13;
                 r13 = r18 * r9;
                 r9 = r13 * math.asfloat(0x3F7851ECu);
