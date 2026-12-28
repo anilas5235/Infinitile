@@ -38,6 +38,76 @@ namespace Engine.Tests.EditMode{
             lights.Dispose();
         }
 
+        /// <summary>
+        ///     Groups of a chunk's voxels edited at once, as a falling plant is: columns, boxes and scattered cells, some cells twice, at
+        ///     the chunk's corners too, equal a full recomputation.
+        /// </summary>
+        [Test]
+        public void GroupEdits_EqualFullRecompute([Values(3, 4)] int seed){
+            using LightTestWorld world = new(2, RandomTerrain(seed));
+            List<int2> lit = Lit();
+            NativeParallelHashMap<int2, ChunkLightData> lights = world.LightChunks(lit);
+            System.Random random = new(seed);
+            for (int i = 1; i <= 24; i++){
+                int3 corner = new(random.Next(0, 4) * 9, random.Next(95, 150), random.Next(0, 4) * 9);
+                int3 size = (i % 3) switch{ 0 => new int3(1, 24, 1), 1 => new int3(5, 2, 5), _ => new int3(32, 20, 32) };
+                List<(int3, ushort)> edits = new();
+                ushort id = EditPalette[random.Next(0, EditPalette.Length)];
+                for (int n = 0; n < 40; n++){
+                    int3 cell = i % 3 == 2 ? new int3(random.Next(0, 32), corner.y + random.Next(0, 20), random.Next(0, 32)) :
+                        corner + new int3(n / size.y % size.x, n % size.y, n / size.y / size.x % size.z);
+                    edits.Add((math.min(cell, new int3(31, 511, 31)), i % 3 == 2 ? EditPalette[random.Next(0, EditPalette.Length)] : id));
+                }
+
+                world.EditAndRelight(edits, lights).Dispose();
+                if (i % 4 == 0) AssertFull(world, lit, lights, $"after {i} groups");
+            }
+
+            Release(lit, lights);
+        }
+
+        /// <summary>
+        ///     Edits at the top of the highest occupied partition, above it, and in the world's top layer: the layers the edit fills
+        ///     (DEC-232) grow with the voxels it places.
+        /// </summary>
+        [Test]
+        public void EditsAtTheLimit_EqualFullRecompute(){
+            const int top = 4 * PartitionHeight - 1;
+            using LightTestWorld world = new(2, p => p.y <= 100 || p is{ x: 40, z: 5 } && p.y <= top ? Stone : Air);
+            List<int2> lit = Lit();
+            NativeParallelHashMap<int2, ChunkLightData> lights = world.LightChunks(lit);
+            (int3, ushort)[] steps ={
+                (new int3(31, top, 5), BlueCrystal), (new int3(31, top, 5), Air), (new int3(30, top + 1, 5), RedLamp), (new int3(30, top + 1, 5), Air),
+                (new int3(0, ChunkHeight - 1, 31), Leaves), (new int3(0, ChunkHeight - 2, 31), Lava), (new int3(0, ChunkHeight - 1, 31), Air),
+                (new int3(0, ChunkHeight - 2, 31), Air), (new int3(12, 0, 12), RedLamp), (new int3(12, 101, 12), Lava)
+            };
+            foreach ((int3 cell, ushort id) in steps){
+                world.EditAndRelight(cell, id, lights).Dispose();
+                AssertFull(world, lit, lights, $"{id} at {cell}");
+            }
+
+            Release(lit, lights);
+        }
+
+        private static List<int2> Lit(){
+            List<int2> lit = new();
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                lit.Add(new int2(x, z));
+            return lit;
+        }
+
+        private static void AssertFull(LightTestWorld world, List<int2> lit, NativeParallelHashMap<int2, ChunkLightData> lights, string label){
+            NativeParallelHashMap<int2, ChunkLightData> full = world.LightChunks(lit);
+            foreach (int2 c in lit) AssertEqual(full[c], lights[c], $"{label}, chunk {c}");
+            Release(lit, full);
+        }
+
+        private static void Release(List<int2> lit, NativeParallelHashMap<int2, ChunkLightData> lights){
+            foreach (int2 c in lit) lights[c].Dispose();
+            lights.Dispose();
+        }
+
         [Test]
         public void Edit_PlacingBlockOverSkyColumn_DarkensColumnAndFlagsPartitions(){
             using LightTestWorld world = new(2, p => p.y <= 100 ? Stone : Air);

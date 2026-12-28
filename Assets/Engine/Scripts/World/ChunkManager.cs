@@ -44,8 +44,13 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal Action LightJobReading;
 
-        /// <summary>Raised after a voxel changed, with its world position and previous id.</summary>
-        internal Action<int3, ushort> VoxelEdited;
+        /// <summary>
+        ///     Raised after voxels of one chunk changed, with the chunk's position and each voxel's world position and previous id. The
+        ///     list is reused: read it at once.
+        /// </summary>
+        internal Action<int2, List<(int3 position, ushort old)>> VoxelsEdited;
+
+        private readonly List<(int3 position, ushort old)> _edits = new();
 
         /// <summary>Raised when a lit chunk lost its light and must be lit again.</summary>
         internal Action OnLightInvalidated;
@@ -492,7 +497,7 @@ namespace Engine.Scripts.World{
             CompleteReadersOf(chunkPos);
             ushort oldVoxel = chunk.VoxelData.GetVoxel(blockPos);
             bool result = chunk.VoxelData.SetVoxel(blockPos, voxelId);
-            if (result) VoxelEdited?.Invoke(position, oldVoxel); // light follows every edit
+            if (result) RaiseEdited(chunkPos, position, oldVoxel); // light follows every edit
             if (remesh && result){
                 ReMeshPartitions(position);
                 OnChunkChange?.Invoke(chunk);
@@ -502,7 +507,13 @@ namespace Engine.Scripts.World{
             return result;
         }
 
-        /// <summary>Edits up to this many voxels one by one, with the incremental light edit; more relight their chunks.</summary>
+        private void RaiseEdited(int2 chunkPos, int3 position, ushort oldVoxel){
+            _edits.Clear();
+            _edits.Add((position, oldVoxel));
+            VoxelsEdited?.Invoke(chunkPos, _edits);
+        }
+
+        /// <summary>Edits up to this many voxels light their surroundings at once, on the main thread; more leave it to the light job.</summary>
         internal const int BulkEditLightThreshold = 64;
 
         /// <summary>
@@ -519,8 +530,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Sets many voxels, e.g. a console fill. Up to <see cref="BulkEditLightThreshold" /> go through
-        ///     <see cref="SetVoxel" /> (incremental light per voxel); a bigger edit writes the voxels, flags their
+        ///     Sets many voxels, e.g. a falling plant or a console fill. Up to <see cref="BulkEditLightThreshold" /> are written
+        ///     chunk by chunk, with one incremental light edit and one upload per edited chunk; a bigger edit writes the voxels, flags their
         ///     partitions for remeshing and invalidates the light of the edited chunks and their neighbours, so the
         ///     light job lights them again once instead of one light edit per voxel. Cells in chunks that are not
         ///     loaded, or with Y outside the chunk, are skipped.
@@ -529,9 +540,13 @@ namespace Engine.Scripts.World{
         internal int SetVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
             int set = 0;
             if (writes.Count <= BulkEditLightThreshold){
-                foreach ((int3 position, ushort id) in writes)
-                    if (TryGetVoxel(position, out _) && SetVoxel(id, position))
-                        set++;
+                _groupChunks.Clear();
+                foreach ((int3 position, ushort _) in writes){
+                    int2 chunkPos = GetChunkCoords(position);
+                    if (!_groupChunks.Contains(chunkPos)) _groupChunks.Add(chunkPos);
+                }
+
+                foreach (int2 chunkPos in _groupChunks) set += SetGroup(chunkPos, writes);
                 return set;
             }
 
@@ -557,6 +572,30 @@ namespace Engine.Scripts.World{
             }
 
             return set;
+        }
+
+        private readonly List<int2> _groupChunks = new(); // of the current SetVoxels call; reused
+
+        /// <summary>
+        ///     Sets the voxels of <paramref name="writes" /> that lie in one chunk. The light of the chunk is exact again before the
+        ///     next chunk of the group is written.
+        /// </summary>
+        private int SetGroup(int2 chunkPos, IReadOnlyList<(int3 position, ushort id)> writes){
+            if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return 0;
+            CompleteReadersOf(chunkPos);
+            _edits.Clear();
+            foreach ((int3 position, ushort id) in writes){
+                int3 blockPos = GetLocalVoxelCoords(position);
+                if (blockPos.y < 0 || blockPos.y >= ChunkHeight || math.any(GetChunkCoords(position) != chunkPos)) continue;
+                ushort old = chunk.VoxelData.GetVoxel(blockPos);
+                if (chunk.VoxelData.SetVoxel(blockPos, id)) _edits.Add((position, old));
+            }
+
+            if (_edits.Count == 0) return 0;
+            VoxelsEdited?.Invoke(chunkPos, _edits);
+            foreach ((int3 position, ushort _) in _edits) ReMeshPartitions(position);
+            OnChunkChange?.Invoke(chunk);
+            return _edits.Count;
         }
 
         /// <summary>Chunks written by the current <see cref="WriteColumns" /> call; reused.</summary>
