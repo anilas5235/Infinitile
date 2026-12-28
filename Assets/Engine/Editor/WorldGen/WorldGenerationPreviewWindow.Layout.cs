@@ -31,14 +31,6 @@ namespace Engine.Editor.WorldGen{
         private Vector2 _layoutScroll;
         private string _layoutTable;
 
-        private void DrawLayoutToggle(){
-            bool on = EditorGUILayout.ToggleLeft("Layout", _layoutView, GUILayout.Width(65f));
-            if (on != _layoutView){
-                _layoutView = on;
-                if (on) _graphView = false;
-            }
-        }
-
         private void DisposeLayout(){
             if (_layoutData.IsCreated) _layoutData.Dispose();
             _layoutData = default;

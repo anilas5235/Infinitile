@@ -160,9 +160,10 @@ namespace Engine.Scripts.Commands{
                 return CommandResult.Fail($"<chunks> must be {range}, not {chunks}.");
             if (chunks == control.DrawDistance) return CommandResult.Ok($"Draw distance is {chunks} chunks already.");
             if (!control.CanDrawAt(chunks)) return CommandResult.Fail($"The graphics card cannot hold draw distance {chunks}.");
-            if (!control.SetDrawDistance(chunks)) return CommandResult.Fail("The world could not be built again.");
-            context.Console?.StopEdit();
+            bool changed = control.SetDrawDistance(chunks);
+            context.Console?.StopEdit(); // a change that failed has built the world again too, at the old distance
             context.Console?.Undo.Clear(); // the player holds itself until the ground is back
+            if (!changed) return CommandResult.Fail($"Draw distance {chunks} did not work. It is {control.DrawDistance} again.");
             return CommandResult.Ok($"Draw distance {chunks} chunks.");
         }
     }
