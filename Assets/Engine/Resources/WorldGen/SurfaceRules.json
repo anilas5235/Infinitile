@@ -327,8 +327,18 @@
                 { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_leaves_autumn", "if": { "all": [{ "biome": "AutumnForest" }, { "noise_threshold": { "name": "patch_mix", "min": 0.49 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_coarse", "if": { "all": [{ "biome": "Savanna" }, { "noise_threshold": { "name": "patch_mix", "min": 0.55 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@coarse_dirt" } },
-                { "name": "ground_mud", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "ground_mix", "min": 0.4 } }] }, "then": { "block": "@mud" } },
-                { "name": "ground_peat", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "ground_mix", "max": -0.45 } }] }, "then": { "block": "@peat" } }
+                {
+                  "name": "ground_swamp",
+                  "if": { "all": [{ "biome": "Swamp" }, { "top_above_water": [0, 6] }] },
+                  "then": {
+                    "sequence": [
+                      { "name": "ground_mud", "if": { "all": [{ "top_above_water": [0, 4] }, { "noise_threshold": { "name": "ground_mix", "min": 0.4 } }] }, "then": { "block": "@mud" } },
+                      { "name": "ground_mud_rim", "if": { "noise_threshold": { "name": "ground_mix", "min": 0.6 } }, "then": { "block": "@mud" } },
+                      { "name": "ground_peat", "if": { "all": [{ "top_above_water": [0, 4] }, { "noise_threshold": { "name": "ground_mix", "max": -0.45 } }] }, "then": { "block": "@peat" } },
+                      { "name": "ground_peat_rim", "if": { "noise_threshold": { "name": "ground_mix", "max": -0.65 } }, "then": { "block": "@peat" } }
+                    ]
+                  }
+                }
               ]
             }
           },
