@@ -664,7 +664,7 @@ namespace Engine.Tests.PlayMode{
             yield return PlayModeFixtures.ReloadWorldWithDrawDistance(originalDrawDistance); // later tests expect the suite's world
             Assert.IsNull(failure, failure);
 
-            LogTiming("culling on", on);
+            LogTiming($"culling on, partitions out of reach {(renderer.CullUnreachable ? "left out" : "drawn")}", on);
             LogTiming("culling off", off);
             Debug.Log($"solid buffer 0 at the fixed viewpoint (draw distance {TimingDrawDistance}, {TimingCameraCount} cameras): {visibleOn} pages with culling on, {visibleOff} with culling off, {totalPages} solid pages in total");
             Assert.AreEqual(allocated, visibleOff);

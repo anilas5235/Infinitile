@@ -272,7 +272,7 @@ namespace Engine.Tests.PlayMode{
         ///     A world that has not built anything yet, at <paramref name="drawDistance" /> or, for 0, at the shipped
         ///     draw distance.
         /// </summary>
-        private static IEnumerator LoadFreshWorld(int frameRate, int drawDistance){
+        internal static IEnumerator LoadFreshWorld(int frameRate, int drawDistance){
             int draw = drawDistance > 0 ? drawDistance : PlayModeFixtures.ShippedDrawDistance;
             bool fresh = VoxelWorld.Instance == null || VoxelWorld.Instance.Settings.Chunk.DrawDistance != draw;
             yield return PlayModeFixtures.LoadGameScene(drawDistance: draw);

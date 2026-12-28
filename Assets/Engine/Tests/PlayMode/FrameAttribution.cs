@@ -178,6 +178,7 @@ namespace Engine.Tests.PlayMode{
                 Unity(0, "ScriptableRenderContext.Submit", "URP submit (all cameras)"),
                 Voxel(0, "voxel draw (all cameras)", VoxelProfilerMarkers.RenderDraw),
                 Voxel(1, "voxel culling (all cameras)", VoxelProfilerMarkers.RenderCulling),
+                Voxel(1, "walk of the view (game camera)", VoxelProfilerMarkers.RenderWalk),
                 Unity(0, "Gfx.WaitForPresentOnGfxThread", "wait for the present (GPU / vsync)"),
                 Unity(0, "Gfx.WaitForRenderThread", "wait for the render thread"),
                 Unity(0, "Semaphore.WaitForSignal", "main thread blocked on a signal"),

@@ -16,6 +16,7 @@ namespace Engine.Tests.PlayMode{
     ///     floor from just under the surface, a river from above, and dry land as a control. The world loads around
     ///     each view (the world's focus follows the report's cameras), and the game camera is off while measuring.
     ///     Prints only; a timing run, so it needs one focused Editor.
+    ///     The report's cameras are not the game's, so both sides draw the partitions out of reach too (AD-402).
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]

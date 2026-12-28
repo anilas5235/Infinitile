@@ -607,8 +607,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(112, buffer.stride, "GPUVoxelDef stride");
-            const int words = 28, baseIdWord = 25;
+            Assert.AreEqual(116, buffer.stride, "GPUVoxelDef stride");
+            const int words = 29, baseIdWord = 25;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");

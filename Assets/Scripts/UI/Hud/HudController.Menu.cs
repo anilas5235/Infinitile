@@ -11,8 +11,8 @@ using Object = UnityEngine.Object;
 namespace UI{
     /// <summary>
     ///     The Esc menu: a main page (Continue, Settings, Quit, the version in the corner) and the settings with two pages,
-    ///     Graphics (draw distance with Apply and the GPU store it needs, VSync, frame rate; video: textures and
-    ///     anti-aliasing, applied at once) and Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
+    ///     Graphics (draw distance with Apply and the GPU store it needs, VSync, frame rate; video: textures,
+    ///     anti-aliasing and wind, applied at once) and Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
     ///     cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
     ///     Controls page and from the settings to the main page, and closes the menu from there.
     /// </summary>
@@ -45,7 +45,7 @@ namespace UI{
         private Texture2D _dimTexture;
         private Label _menuVersion;
         private VisualElement _menu, _menuMain, _menuSettings, _drawTileRow, _rateTileRow, _textureTileRow, _aaTileRow;
-        private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _settingsBack;
+        private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _menuWind, _settingsBack;
         private Label _menuStoreEstimate;
         private bool _menuOpen, _settingsPageOpen;
         private int _pickedDraw;
@@ -66,6 +66,7 @@ namespace UI{
             _settingsBack = Root.Q<Button>("settings-back");
             _menuApply = Root.Q<Button>("menu-apply");
             _menuVSync = Root.Q<Button>("menu-vsync");
+            _menuWind = Root.Q<Button>("menu-wind");
             _menuStoreEstimate = Root.Q<Label>("menu-store-estimate");
             _drawTileRow = Root.Q("menu-draw-distance");
             _rateTileRow = Root.Q("menu-frame-rate");
@@ -103,6 +104,7 @@ namespace UI{
             _settingsBack.clicked += OpenMainPage;
             _menuApply.clicked += ApplyMenuDrawDistance;
             _menuVSync.clicked += ToggleVSync;
+            _menuWind.clicked += ToggleWind;
             _menu.style.display = DisplayStyle.None;
         }
 
@@ -116,6 +118,7 @@ namespace UI{
             _settingsBack.clicked -= OpenMainPage;
             _menuApply.clicked -= ApplyMenuDrawDistance;
             _menuVSync.clicked -= ToggleVSync;
+            _menuWind.clicked -= ToggleWind;
             if (_dimTexture) Object.Destroy(_dimTexture);
         }
 
@@ -364,8 +367,13 @@ namespace UI{
             RefreshVideoSettings();
         }
 
+        private void ToggleWind(){
+            GameSettings.ChangeWind(!VoxelWind.On);
+            RefreshVideoSettings();
+        }
+
         /// <summary>
-        ///     Lights the texture mode and the anti-aliasing the game draws with now; the texture tiles are off until
+        ///     Lights the texture mode, the anti-aliasing and the wind the game draws with now; the texture tiles are off until
         ///     the world has loaded.
         /// </summary>
         private void RefreshVideoSettings(){
@@ -377,6 +385,8 @@ namespace UI{
             GameSettings.AntiAliasing aa = GameSettings.CurrentAntiAliasing(Camera.main);
             for (int i = 0; i < _aaTiles.Count; i++)
                 _aaTiles[i].EnableInClassList("t--on", GameSettings.AntiAliasingModes[i].Mode == aa);
+
+            _menuWind.EnableInClassList("switch--on", VoxelWind.On);
         }
 
         /// <summary>Leaves Play mode in the Editor; quits the player otherwise.</summary>

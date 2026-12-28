@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Engine.Scripts.Jobs.Core;
 using NUnit.Framework;
@@ -560,6 +561,24 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, last.Calls);
 
             CollectionAssert.AreEqual(new[]{ 1, 2, 0, 1, 2 }, Frames(ring, 5), "then the stage after it is next");
+        }
+
+        /// <summary>Always throws; the ring has to give the next frame to somebody else.</summary>
+        private sealed class BrokenStage : IPipelineStage{
+            public StageTurn Update(PriorityUtil.Focus focus, FrameBudget budget){
+                throw new InvalidOperationException("broken");
+            }
+        }
+
+        [Test]
+        public void AStageThatThrows_HasHadItsTurn_AndTheOthersGoOn(){
+            ScriptedStage a = new(StageTurn.Done), b = new(StageTurn.Done);
+            StageRing ring = new(new IPipelineStage[]{ a, new BrokenStage(), b });
+            for (int round = 0; round < 3; round++){
+                Assert.AreEqual(0, ring.Turn(Origin, FrameBudget.Unlimited));
+                Assert.Throws<InvalidOperationException>(() => ring.Turn(Origin, FrameBudget.Unlimited), "the error is not hidden");
+                Assert.AreEqual(2, ring.Turn(Origin, FrameBudget.Unlimited));
+            }
         }
 
         [Test]

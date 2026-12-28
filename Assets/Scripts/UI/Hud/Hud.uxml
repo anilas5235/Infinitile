@@ -282,6 +282,12 @@
                 <ui:VisualElement name="menu-texture-filter" class="tiles" />
                 <ui:Label text="Anti-aliasing" class="card__label" />
                 <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
+                <ui:VisualElement class="switch-line">
+                    <ui:Label text="Wind" class="card__label card__label--inline" />
+                    <ui:Button name="menu-wind" class="switch">
+                        <ui:VisualElement class="switch__knob" />
+                    </ui:Button>
+                </ui:VisualElement>
                 </ui:VisualElement>
                 </ui:VisualElement>
                 </ui:VisualElement>
@@ -310,6 +316,21 @@
 
             <!-- Over the whole menu while a key is picked, so a click picks the button and presses nothing -->
             <ui:VisualElement name="key-catcher" class="key-catcher" />
+        </ui:VisualElement>
+
+        <!-- The player waits longer than usual for the ground -->
+        <ui:Label name="waiting" class="waiting lil" picking-mode="Ignore" />
+
+        <!-- Over everything: there is no world -->
+        <ui:VisualElement name="failed" class="failed lil">
+            <ui:VisualElement class="failed__main">
+                <ui:Label text="The world could not be built" class="failed__title" />
+                <ui:Label name="failed-reason" class="failed__reason" />
+                <ui:Button name="failed-quit" class="big big--dark">
+                    <ui:VisualElement name="failed-quit-icon" class="big__well" />
+                    <ui:Label text="Quit" class="big__text" />
+                </ui:Button>
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

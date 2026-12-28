@@ -51,6 +51,17 @@
 // Random rotation flag in VoxelDef.RandomOffset, above the two offset-mode bits (RandomRotationBit)
 #define RANDOM_ROTATION_BIT 4
 
+// Wind word of a voxel (VoxelDef.Wind): how the plant moves in the lowest two bits (WindStanding...), then the blocks to its
+// free end that its shape adds (WindExtraShift, 3 bits), then the number the pieces of a stacked plant share
+// (WindStackShift). A point carries the kind and up to WIND_PIECES_MAX pieces each way (WindPiecesMax).
+#define WIND_NONE 0
+#define WIND_STANDING 1
+#define WIND_IN_WATER 2
+#define WIND_HANGING 3
+#define WIND_EXTRA_SHIFT 2
+#define WIND_STACK_SHIFT 5
+#define WIND_PIECES_MAX 7
+
 // Flags word of a quad (QuadData.flags): glow, least block light, no ambient occlusion, inset (QuadGlowMask,
 // QuadEmissionShift, QuadFlagNoAo, QuadFlagInset)
 #define QUAD_GLOW_MASK 255
