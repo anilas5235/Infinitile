@@ -252,7 +252,7 @@ def player_of(folder, passes, samples, with_goal, dry):
         places[row] = {"at": [eye["x"], eye["y"], eye["z"], flight["x"], flight["y"], flight["z"], flight["yaw"]], "flight_share": round(flight["share"], 2), "parts": parts,
                        "worst_yaw": [s["parts"][0]["worst_yaw"] for s in stops], "load_seconds": [round(s["load_seconds"], 2) for s in stops],
                        "store_pages": [s["store_pages"] for s in stops], "points": [s["points"] for s in stops], "buffers": [s["buffers"] for s in stops]}
-    return {"window": tours[0][0]["window"], "draw": tours[0][0]["draw"], "player_workers": tours[0][0]["workers"],
+    return {"window": tours[0][0]["window"], "draw": tours[0][0]["draw"], "player_workers": tours[0][0]["workers"], "cull_unreachable": tours[0][0]["cull_unreachable"],
             "goal": {phase: {key: [g[phase][key] for g in goals] for key in goals[0][phase]} for phase in goals[0]}, "places": places}
 
 
@@ -407,7 +407,7 @@ class Judged:
 def comparable(run, old):
     """What is not the same in two runs, so that their difference is not the code's alone: (what, then and now)."""
     pairs = [(what, old.get(key), run.get(key)) for key, what in (("unity", "Unity"), ("seed", "seed"), ("workers", "worker threads"))]
-    pairs += [(f"{what} of the game", old[key], run[key]) for key, what in (("window", "window"), ("draw", "draw distance"), ("player_workers", "worker threads")) if key in run and key in old]
+    pairs += [(f"{what} of the game", old[key], run[key]) for key, what in (("window", "window"), ("draw", "draw distance"), ("player_workers", "worker threads"), ("cull_unreachable", "leaving out what is out of reach")) if key in run and key in old]
     pairs += [(what, old["machine"].get(key), run["machine"].get(key)) for key, what in (("cpu", "processor"), ("gpu", "graphics card"), ("graphics_api", "graphics API"))]
     return [(what, f"{then} in the last run, {now} in this one") for what, then, now in pairs if then != now]
 

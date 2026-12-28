@@ -76,7 +76,7 @@ git fetch && git switch --detach origin/master      # in a clean worktree of its
 python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
 ```
 
-- Run it in the background. It takes one slot and about 30 min for the tests, 4 min for the benchmarks and 7 min for the window part.
+- Run it in the background. It takes one slot and about 36 min for the tests, 4 min for the benchmarks and 7 min for the window part.
 - **The benchmarks and the window part with the gates are timing** and come last. The script then writes `timing` on its
   line, so nobody new starts, and waits up to 60 min until no other line is taken and no other Unity runs; it prints for
   whom it waits. Sessions that hold a line may finish. What found no place stands in the log line as "not started", and

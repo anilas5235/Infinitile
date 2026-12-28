@@ -156,6 +156,7 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             _result.workers = JobsUtility.JobWorkerCount;
+            _result.cull_unreachable = VoxelWorldRenderer.Instance.CullUnreachable;
             _result.window = $"{Screen.width} x {Screen.height}, {Screen.fullScreenMode}";
             foreach (PerfTourPlace place in places){
                 _deadline = Time.realtimeSinceStartup + 2f * LoadTimeoutSeconds + TurnSeconds + AboveSeconds + FlightSeconds + SlackSeconds;

@@ -39,7 +39,14 @@ namespace Engine.Tests.PlayMode{
         ///     counts when no drawing with the walk shows what one without it does; a few of them are still such faces.
         /// </summary>
         private sealed class Comparison : IDisposable{
-            private const int Draws = 8, FewPixels = 8;
+            private const int Draws = 8;
+
+            /// <summary>
+            ///     One such face changes about ten pixels, for the smoothing of the edges spreads it. What is solid or liquid is
+            ///     proven by the distances; the colours alone see glass, which writes none.
+            /// </summary>
+            private const int FewPixels = 40;
+
             private readonly RenderTexture _target = new(PictureWidth, PictureHeight, 24);
             private readonly Texture2D _picture = new(PictureWidth, PictureHeight, TextureFormat.RGB24, false);
             private readonly RenderTexture _depth = new(PictureWidth, PictureHeight, 32, RenderTextureFormat.Depth),
@@ -48,7 +55,8 @@ namespace Engine.Tests.PlayMode{
             private readonly byte[][] _off = new byte[Draws][], _on = new byte[Draws][];
             private readonly string _name;
             internal readonly List<string> Wrong = new();
-            internal int Frames, Pending, Walked, Redrawn, MostRestless, Loose;
+            internal int Frames, Pending, Walked, Redrawn, MostRestless, Loose, LeftOutDrawn, Outside;
+            internal long LeftOutPixels;
             internal double Reached;
             private double _sky;
 
@@ -142,7 +150,54 @@ namespace Engine.Tests.PlayMode{
                 }
 
                 _sky += sky / (double)off.Length;
+                CompareWithTheLeftOut(camera, what, off);
                 if (uneven > 0) Add(camera, $"{what}: {uneven} distances differ, the first {off[first]:F3} without, {on[first]:F3} with the walk", first);
+            }
+
+            /// <summary>
+            ///     Draws only what the walk leaves out: at every pixel it must lie behind the picture. Where the distances of the
+            ///     pictures are equal, this is the rest of the proof: a face left out never was one of two at the front.
+            /// </summary>
+            private void CompareWithTheLeftOut(Camera camera, string what, float[] whole){
+                // the last picture was drawn with the walk of this view
+                ReachedPartitions reached = PlayModeFixtures.GetPrivateField<ReachedPartitions>(VoxelWorldRenderer.Instance, "_reached");
+                if (reached.Bits == null) return;
+                uint[] kept = new uint[reached.Bits.count];
+                reached.Bits.GetData(kept);
+                float[] leftOut = DistancesOf(camera, reached, kept, kept.Select(k => ~k & 0xFFFF).ToArray());
+                float[] outside = null;
+                int seen = 0, first = -1;
+                for (int p = 0; p < whole.Length; p++){
+                    if (leftOut[p] >= 0.99f * camera.farClipPlane) continue;
+                    LeftOutPixels++;
+                    if (leftOut[p] > whole[p]) continue;
+                    // chunks outside the square of the walk, such as those of the place before, are always drawn
+                    outside ??= DistancesOf(camera, reached, kept, new uint[kept.Length]);
+                    if (outside[p].Equals(leftOut[p])){
+                        Outside++;
+                        continue;
+                    }
+
+                    seen++;
+                    if (first < 0) first = p;
+                }
+
+                LeftOutDrawn++;
+                if (seen > 0) Add(camera, $"{what}: {seen} pixels show what is left out, the first at {leftOut[first]:F3}, the picture at {whole[first]:F3}", first);
+            }
+
+            /// <summary>The distances of a frame that keeps other partitions than the walk found.</summary>
+            private float[] DistancesOf(Camera camera, ReachedPartitions reached, uint[] kept, uint[] others){
+                VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+                renderer.FreezeCulling = true; // no walk writes over them
+                reached.Bits.SetData(others);
+                try{
+                    return Distances(camera, true);
+                }
+                finally{
+                    reached.Bits.SetData(kept);
+                    renderer.FreezeCulling = false;
+                }
             }
 
             private void CompareColours(Camera camera, string what){
@@ -188,7 +243,7 @@ namespace Engine.Tests.PlayMode{
             public override string ToString() =>
                 $"{_name}: {Frames} frames compared ({Pending} with pages to upload), {_sky / Frames:P0} of them sky; {Walked} with the walk, it reaches " +
                 $"{(Walked > 0 ? Reached / Walked : 1):P1} of the partitions; {Redrawn} frames drawn again, at most {MostRestless} pixels of one change by " +
-                $"themselves, {Loose} more at equal distances; {Wrong.Count} differ" + string.Concat(Wrong.Take(20).Select(w => "\n  " + w));
+                $"themselves, {Loose} more at equal distances; what is left out drawn alone in {LeftOutDrawn}, {(LeftOutDrawn > 0 ? LeftOutPixels / LeftOutDrawn : 0)} pixels each, {Outside} of all from outside the walk; {Wrong.Count} differ" + string.Concat(Wrong.Take(20).Select(w => "\n  " + w));
         }
 
         [UnityTearDown]

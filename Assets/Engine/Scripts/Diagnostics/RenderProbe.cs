@@ -412,7 +412,7 @@ namespace Engine.Scripts.Diagnostics{
                                                 "{2:N0}, the straight walk {3:N0}, in a wider frustum {4:N0}, in all " +
                                                 "directions {5:N0}{6}", count.Partitions, count.InView,
                 count.PlainReached, count.StraightReached, count.WideReached, count.PartitionReached, count.NoView ? "; the eye is in rock or below the world, all count as reached" : ""));
-            _text.AppendLine("| layer | pages | page fill | points | drawn today: points (pages) | of these the plain walk " +
+            _text.AppendLine("| layer | pages | page fill | points | in the frustum: points (pages) | of these the plain walk " +
                              "leaves out | the straight walk leaves out | in a wider frustum | in all directions |");
             _text.AppendLine("|---|---|---|---|---|---|---|---|---|");
             string[] names ={ "solid", "transparent", "foliage", "cut-out" };

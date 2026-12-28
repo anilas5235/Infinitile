@@ -354,7 +354,7 @@ namespace Engine.Tests.PlayMode{
 
             Assert.IsNotNull(view);
             Assert.IsTrue(CommandConsole.Active.Context.Get<ICommandMovement>().TrySetMode("spectator"));
-            StringBuilder text = new($"draw distance {world.DrawDistance}; per place and layer: points drawn today; left out by the straight walk " +
+            StringBuilder text = new($"draw distance {world.DrawDistance}; per place and layer: points in the frustum; left out by the straight walk " +
                                      "in the frustum, by the one in a wider frustum, by the one in all directions\n");
             foreach (ProbePose pose in poses){
                 view.SetView(pose.Eye, pose.Yaw, pose.Pitch);
