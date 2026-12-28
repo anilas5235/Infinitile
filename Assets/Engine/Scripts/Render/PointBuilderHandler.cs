@@ -277,7 +277,6 @@ namespace Engine.Scripts.Render{
             }
 
             if (failed){
-                VoxelEngineLogger.Error<PointBuilderHandler>("Error reading back point counts: the GPU read-back failed");
                 Array.Clear(_pointCounts, 0, _pointCounts.Length);
                 return false;
             }

@@ -317,5 +317,20 @@
             <!-- Over the whole menu while a key is picked, so a click picks the button and presses nothing -->
             <ui:VisualElement name="key-catcher" class="key-catcher" />
         </ui:VisualElement>
+
+        <!-- The player waits longer than usual for the ground -->
+        <ui:Label name="waiting" class="waiting lil" picking-mode="Ignore" />
+
+        <!-- Over everything: there is no world -->
+        <ui:VisualElement name="failed" class="failed lil">
+            <ui:VisualElement class="failed__main">
+                <ui:Label text="The world could not be built" class="failed__title" />
+                <ui:Label name="failed-reason" class="failed__reason" />
+                <ui:Button name="failed-quit" class="big big--dark">
+                    <ui:VisualElement name="failed-quit-icon" class="big__well" />
+                    <ui:Label text="Quit" class="big__text" />
+                </ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

@@ -58,6 +58,7 @@ namespace UI{
         private void OnEnable(){
             Root = GetComponent<UIDocument>().rootVisualElement.Q("hud");
             if (Root == null) return;
+            BindStatus();
             if (!voxelEditor) voxelEditor = FindFirstObjectByType<VoxelEditor>();
             _look = FindFirstObjectByType<LookController>();
             _movement = FindFirstObjectByType<PlayerControllerManager>();
@@ -94,6 +95,7 @@ namespace UI{
 
         private void OnDisable(){
             if (voxelEditor) voxelEditor.OnVoxelIdChanged -= OnVoxelIdChanged;
+            UnbindStatus();
             UnbindConsole();
             UnbindInventory();
             UnbindMenu();
@@ -106,7 +108,7 @@ namespace UI{
         }
 
         private void Update(){
-            if (Root == null) return;
+            if (Root == null || ShowFailure()) return;
             _frameTimeSum += Time.unscaledDeltaTime;
             _frames++;
 
@@ -123,6 +125,7 @@ namespace UI{
                 RefreshPerformance();
             }
 
+            RefreshWaiting();
             if (_menuOpen) RefreshStoreEstimate();
             _frameTimeSum = 0f;
             _frames = 0;

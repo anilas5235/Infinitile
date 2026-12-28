@@ -58,7 +58,7 @@ namespace Engine.Tests.PlayMode{
         /// </summary>
         public static IEnumerator LoadGameScene(float timeoutSeconds = 60f, int drawDistance = BaselineDrawDistance){
             AutomatedRun.Active = true; // the player's saved draw distance and frame cap stay out of the tests
-            if (VoxelWorld.Instance == null){
+            if (VoxelWorld.Instance == null || !VoxelWorld.Instance.isActiveAndEnabled){ // off: a test made it fail
                 SetAssetDrawDistance(drawDistance);
                 AsyncOperation load = SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
                 Assert.IsNotNull(load, $"scene '{SceneName}' is not in the build settings");
