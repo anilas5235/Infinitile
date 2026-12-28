@@ -60,6 +60,9 @@ namespace Engine.Scripts.World.Collision{
         /// <summary>The body was deep enough in the liquid to swim in its last step.</summary>
         public bool Swims;
 
+        /// <summary>The body's speed as of its last step, in blocks per second; sideways as it would go without a wall.</summary>
+        public readonly float3 Speed => new(_sideways.x, VerticalSpeed, _sideways.y);
+
         // Sideways speed, kept for the glide in a liquid; and the height a bank may have while the body climbs it
         private float2 _sideways;
         private float _bankLimit;

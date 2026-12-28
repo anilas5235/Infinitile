@@ -23,10 +23,22 @@ namespace Engine.Scripts.World.Collision{
         }
 
         /// <summary>
+        ///     Whether the player sprints ahead. Lying it goes on as long as forward is held, also when the sprint key is let
+        ///     go; once it has ended, only the sprint key starts it again.
+        /// </summary>
+        /// <param name="before">It did so in the frame before.</param>
+        /// <param name="now">The stance the body has.</param>
+        /// <param name="sprints">The sprint key is held, or switched on.</param>
+        /// <param name="switches">A press switches sprinting on and off: then a second press ends it.</param>
+        public static bool Ahead(bool before, BodyStance now, bool sprints, bool switches, bool forward){
+            return forward && (sprints || before && !switches && now == BodyStance.Lying);
+        }
+
+        /// <summary>
         ///     The stance a body wants. It lies down only in water its eye is in, never on land, however it sprints. Lying it
         ///     goes on until it no longer swims ahead; whether it can get up then is up to <see cref="Change{T}" />.
         /// </summary>
-        /// <param name="ahead">It sprints forward.</param>
+        /// <param name="ahead">It sprints forward (<see cref="Ahead" />).</param>
         /// <param name="eye">Height of the eye over the feet in the stance it has now.</param>
         public static BodyStance Wanted(in BodyWalk walk, BodyStance now, bool sneaks, bool ahead, float eye){
             if (ahead && walk.Swims && walk.Liquid.Speed >= 1f && (now == BodyStance.Lying || walk.Liquid.Surface > eye))
@@ -35,34 +47,33 @@ namespace Engine.Scripts.World.Collision{
         }
 
         /// <summary>
-        ///     Goes from one stance to another as far as there is room: to the wanted one, else to the next lower one, else it
-        ///     stays. Lying down and getting up keep the top of the body where it is, so in water the eye hardly moves; on
-        ///     the ground getting up starts from the feet.
+        ///     Goes from one stance to another as far as there is room above the feet, which stay where they are: to the
+        ///     wanted one, else to the next lower one, else it stays. A body is never moved down to make room. Only at the
+        ///     surface, once it has room, a lying body lets its legs down to where it rests upright, or it would stand out
+        ///     of the water and fall back.
         /// </summary>
-        /// <returns>The stance the body has now; <paramref name="feet" /> are moved to where it stands in it.</returns>
+        /// <returns>The stance the body has now; at the surface <paramref name="feet" /> are lower afterwards.</returns>
         public readonly BodyStance Change<T>(ref T world, in CollisionShapes shapes, ref float3 feet, BodyStance now, BodyStance wanted)
             where T : struct, IVoxelSource{
-            if (wanted == now) return now;
-            if (wanted > now){
-                if (wanted == BodyStance.Lying) feet.y += Of(now).Height - Lying;
-                return wanted;
-            }
-
+            if (wanted >= now) return wanted;
             for (BodyStance stance = wanted; stance < now; stance++){
-                float3 place = feet;
-                if (now == BodyStance.Lying){
-                    BodyMoveResult down = VoxelBoxMover.Move(ref world, shapes, feet, new float3(0f, Lying - Of(stance).Height, 0f),
-                        Of(now), false, false);
-                    if (down.Waiting) return now;
-                    place = down.Feet;
-                }
-
-                if (!VoxelBoxMover.IsFree(ref world, shapes, place, Of(stance))) continue;
-                feet = place;
+                if (!VoxelBoxMover.IsFree(ref world, shapes, feet, Of(stance))) continue;
+                if (now == BodyStance.Lying) feet = LegsDown(ref world, shapes, feet, Of(stance));
                 return stance;
             }
 
             return now;
+        }
+
+        // Where the feet of a body are that lay and now is upright: as deep as it rests, or as far as the ground lets them
+        private readonly float3 LegsDown<T>(ref T world, in CollisionShapes shapes, float3 feet, in BodyBox upright)
+            where T : struct, IVoxelSource{
+            BodyBox lying = Of(BodyStance.Lying);
+            BodyLiquid liquid = VoxelBoxMover.LiquidAt(ref world, shapes, feet, Lying, Standing);
+            float down = BodyWalk.RestDepth(upright) - liquid.Surface;
+            if (liquid.Depth < BodyWalk.SwimDepth(lying) || !(down > 0f)) return feet;
+            BodyMoveResult move = VoxelBoxMover.Move(ref world, shapes, feet, new float3(0f, -down, 0f), lying, false, false);
+            return move.Waiting ? feet : move.Feet;
         }
 
         /// <summary>

@@ -12,9 +12,8 @@ namespace Player{
     ///     whether it stands on something and whether it swims, and makes the moves the walk and the fly controller ask for.
     /// </summary>
     public class PlayerBody : MonoBehaviour{
-        // The picture catches up with a step in about a tenth of a second. It lags no further than one step, and after
-        // lying down or getting up no further than between the two heights of the eye
-        private const float EaseTime = 0.04f, MaxLag = 0.6f, MaxStanceLag = 1.3f;
+        // The picture catches up with a step in about a tenth of a second. It lags no further than one step
+        private const float EaseTime = 0.04f, MaxLag = 0.6f;
 
         /// <summary>Half the width of the box in blocks.</summary>
         [Tooltip("Half the width of the box in blocks")]
@@ -55,7 +54,8 @@ namespace Player{
         private bool _feetKnown;
 
         private BodyWalk _walk;
-        private float _lag; // height the eye still has to catch up
+        private EyeGlide _eye; // the eye over the feet, on its way between two stances
+        private float _lag; // height the eye still has to catch up after a step
 
         /// <summary>The size of the box.</summary>
         public BodyBox Box => Sizes.Of(Stance);
@@ -100,7 +100,7 @@ namespace Player{
 
         /// <summary>
         ///     Makes the body low for sneaking, or lets it stand up again, which waits until there is room above it. The eye
-        ///     follows in about a tenth of a second.
+        ///     glides after it.
         /// </summary>
         /// <returns><see cref="Sneaking" /></returns>
         internal bool Sneak(bool sneak){
@@ -109,8 +109,8 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Takes the stance for what the player asks for (<see cref="BodySizes.Wanted" />), as far as there is room. The
-        ///     eye follows in about a tenth of a second; lying down in water leaves it nearly where it is.
+        ///     Takes the stance for what the player asks for (<see cref="BodySizes.Wanted" />), as far as there is room above
+        ///     the feet. The eye glides after it (<see cref="EyeGlide" />).
         /// </summary>
         /// <param name="ahead">Sprints forward: under water it lies down for it.</param>
         internal BodyStance Hold(bool sneak, bool ahead){
@@ -159,12 +159,13 @@ namespace Player{
             SetStance(stance, feet.y - before.y);
         }
 
-        // The eye goes on from where it was, though the feet were raised
+        // The eye goes on from where it was, also when the feet were moved
         private void SetStance(BodyStance stance, float raised){
-            float before = EyeOver(Stance);
+            bool lies = Stance == BodyStance.Lying || stance == BodyStance.Lying;
             Stance = stance;
-            _lag = math.clamp(_lag + before - EyeOver(stance) - raised, -MaxStanceLag, MaxStanceLag);
-            ApplyLag();
+            _eye.Raise(raised);
+            _eye.To(EyeOver(stance), lies ? EyeGlide.LyingTime : EyeGlide.SneakingTime);
+            ApplyEye();
         }
 
         // Height of the eye over the feet; the camera's place in the scene is the one of a standing player
@@ -208,9 +209,9 @@ namespace Player{
         private void Take(in BodyMoveResult move){
             if (move.Waiting) return;
             SetFeet(move.Feet);
-            float most = math.max(MaxLag, math.abs(_lag));
-            _lag = math.clamp(_lag - move.Stepped, -most, most);
-            if (move.Stepped != 0f) ApplyLag();
+            if (move.Stepped == 0f) return;
+            _lag = math.clamp(_lag - move.Stepped, -MaxLag, MaxLag);
+            ApplyEye();
         }
 
         private void SetFeet(float3 feet){
@@ -239,7 +240,8 @@ namespace Player{
         public void Rest(){
             _walk = default;
             _lag = 0f;
-            ApplyLag();
+            _eye.Set(EyeOver(Stance));
+            ApplyEye();
         }
 
         /// <summary>
@@ -274,17 +276,18 @@ namespace Player{
         }
 
         private void LateUpdate(){
-            if (_lag == 0f) return;
+            if (_lag == 0f && !_eye.Moving) return;
             _lag *= Mathf.Exp(-Time.deltaTime / EaseTime);
             if (Mathf.Abs(_lag) < 0.002f) _lag = 0f;
-            // Going down, the eye stays behind above the head: not through a ceiling
-            if (_lag > 0f && VoxelWorld.Instance){
+            _eye.Advance(Time.deltaTime);
+            if (VoxelWorld.Instance){
                 WorldVoxelSource world = new(VoxelWorld.Instance);
-                BodyMoveResult up = VoxelBoxMover.Move(ref world, Shapes, Feet, new float3(0f, _lag, 0f), Box, false, false);
-                _lag = math.clamp(up.Feet.y - Feet.y, 0f, _lag);
+                _eye.KeepClear(ref world, Shapes, Feet, _walk.Speed, Box, _walk.Swims);
+                // Going down a step, the eye stays behind above the head: not through a ceiling
+                if (_lag > 0f) _lag = math.max(0f, EyeGlide.Under(ref world, Shapes, Feet, _eye.Height + _lag, Box) - _eye.Height);
             }
 
-            ApplyLag();
+            ApplyEye();
         }
 
         private bool FindCamera(){
@@ -292,15 +295,16 @@ namespace Player{
             _camera = GetComponentInChildren<Camera>(true);
             if (!_camera) return false;
             _cameraRest = _camera.transform.localPosition.y;
+            _eye.Set(EyeOver(Stance));
             return true;
         }
 
-        private void ApplyLag(){
+        private void ApplyEye(){
             if (!FindCamera()) return;
             Transform eye = _camera.transform;
             if (!eye.IsChildOf(transform)) return; // a measuring flight takes the camera away
             Vector3 local = eye.localPosition;
-            eye.localPosition = new Vector3(local.x, EyeOver(Stance) - feetToPosition + _lag, local.z);
+            eye.localPosition = new Vector3(local.x, _eye.Height - feetToPosition + _lag, local.z);
         }
     }
 }

@@ -60,6 +60,7 @@ namespace Engine.Tests.PlayMode{
             _rig?.Dispose();
             _rig = null;
             SwitchSneak(false);
+            SwitchSprint(false);
             if (!_world) yield break;
             if (_walking) _walking.enabled = true;
             LetKeysGo();
@@ -283,7 +284,8 @@ namespace Engine.Tests.PlayMode{
 
             // Lets frames pass until something holds; the eye may move no faster than the body, or than it catches up. What it
             // catches up is done at the end of a frame, so the length of the one before counts as well
-            IEnumerator Until(Func<bool> done, float seconds, string what, float fastest = 15f){
+            IEnumerator Until(Func<bool> done, float seconds, string what){
+                const float fastest = 15f;
                 float end = Time.time + seconds, eye = _camera.transform.position.y, before = Time.deltaTime;
                 while (!done()){
                     Assert.Less(Time.time, end, $"{what}; feet at {Feet}");
@@ -314,15 +316,83 @@ namespace Engine.Tests.PlayMode{
             yield return new WaitForSeconds(0.3f);
             Assert.IsTrue(_body.Lies);
             sprint.SetValue(_walking, false);
-            yield return Until(() => !_body.Lies, 1f, "it gets up without the key");
-            // On the ground the eye goes up by 1.3 in about a tenth of a second
-            float upright = Time.time + 0.3f;
-            yield return Until(() => Time.time > upright, 1f, "the eye follows", 40f);
+            move.SetValue(_walking, Vector2.zero);
+            yield return Until(() => !_body.Lies, 1f, "it gets up without the keys");
+            float upright = Time.time + 0.4f;
+            yield return Until(() => Time.time > upright, 1f, "the eye follows");
+            move.SetValue(_walking, new Vector2(0f, 1f));
 
             up.SetValue(_walking, true);
             yield return Until(() => _body.Grounded && Feet.y > 2.99f, 5f, "it climbs out");
             Assert.AreEqual(3f, Feet.y, 2e-3f, "onto the bank");
             Assert.IsFalse(_body.Swims || _body.Sneaking);
+        }
+
+        /// <summary>
+        ///     Lying down and getting up again with the keys: the feet stay where they are, the eye glides to its place in a
+        ///     quarter of a second, and under a ceiling the player lies on until it has sunk far enough.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LyingDown_TheFeetStay_AndTheEyeGlides(){
+            const float lyingEye = 0.4f, fastest = 8f;
+            for (int y = 0; y < 4; y++) Fill(y, "Water");
+            FieldInfo up = Key("_jumpInput"), sprint = Key("_sprintInput"), move = Key("_moveInput");
+            float OverFeet() => _camera.transform.position.y - _body.Feet.y;
+
+            // Follows the eye to its place: always towards it, never faster than the glide. The camera of a frame is seen in
+            // the next one, so the length of the one before counts
+            IEnumerator Glides(float to, string what){
+                float eye = OverFeet(), way = math.sign(to - eye), before = Time.deltaTime, since = Time.time;
+                while (math.abs(OverFeet() - to) > 1e-3f){
+                    Assert.Less(Time.time - since, 0.25f + before + Time.deltaTime + 1e-3f, $"{what}: there in a quarter of a second");
+                    yield return null;
+                    float now = OverFeet();
+                    Assert.GreaterOrEqual(way * (now - eye), -1e-3f, $"{what}: from {eye} to {now}, the wrong way");
+                    Assert.Less(way * (now - eye), fastest * before + 5e-3f, $"{what}: from {eye} to {now} in {before} s");
+                    (eye, before) = (now, Time.deltaTime);
+                }
+            }
+
+            Submit("look 0 0"); // to +z
+            Teleport(new float3(0.5f, 1.5f, -3.5f));
+            yield return Released();
+            sprint.SetValue(_walking, true);
+            move.SetValue(_walking, new Vector2(0f, 1f));
+            float feet = Feet.y;
+            yield return Until(() => _body.Lies, 1f, "it lies down");
+            Assert.AreEqual(feet, Feet.y, 0.6f * (Time.deltaTime + 0.05f), "on the same feet");
+            yield return Glides(lyingEye, "down");
+            sprint.SetValue(_walking, false);
+            move.SetValue(_walking, Vector2.zero);
+            feet = Feet.y;
+            yield return Until(() => !_body.Lies, 1f, "it gets up");
+            Assert.AreEqual(feet, Feet.y, 0.6f * (Time.deltaTime + 0.05f), "on the same feet again");
+            yield return Glides(Eye, "up");
+
+            // Stone two blocks over the ground: right under it there is no room to get up, on the ground there is
+            Fill(2, "Stone");
+            Teleport(new float3(0.5f, 0f, -3.5f));
+            yield return Released();
+            up.SetValue(_walking, true);
+            sprint.SetValue(_walking, true);
+            move.SetValue(_walking, new Vector2(0f, 1f));
+            Submit("look 0 -60");
+            yield return Until(() => _body.Lies && Feet.y > 1.3f, 2f, "it lies under the ceiling");
+            sprint.SetValue(_walking, false);
+            move.SetValue(_walking, Vector2.zero);
+            float until = Time.time + 0.5f;
+            while (Time.time < until){
+                yield return null;
+                Assert.IsTrue(_body.Lies && Feet.y > 1.3f, $"it lies on without the key and is not pushed down, feet at {Feet}");
+            }
+
+            up.SetValue(_walking, false);
+            while (_body.Lies){
+                yield return null;
+                Assert.Less(Time.time - until, 4f, "it sinks and gets up");
+            }
+
+            Assert.That(Feet.y, Is.InRange(0.3f, 0.51f), "as soon as there is room to sneak");
         }
 
         private IEnumerator Until(Func<bool> done, float seconds, string what){
@@ -333,17 +403,86 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        private static void SwitchSneak(bool switches){
+        private static void SwitchSneak(bool switches) => Switch("SwitchSneak", switches);
+
+        private static void SwitchSprint(bool switches) => Switch("SwitchSprint", switches);
+
+        private static void Switch(string setting, bool switches){
             Type settings = Type.GetType("Player.ControlSettings, Assembly-CSharp");
             Assert.IsNotNull(settings, "ControlSettings in the game assembly");
-            settings.GetProperty("SwitchSneak")!.SetValue(null, switches);
+            settings.GetProperty(setting)!.SetValue(null, switches);
         }
 
-        /// <summary>Hands the sneak button of the test's own device to the scene's player.</summary>
-        private sealed class SneakButton : MonoBehaviour{
+        /// <summary>Hands the sneak and the sprint button of the test's own device to the scene's player.</summary>
+        private sealed class Buttons : MonoBehaviour{
             public MonoBehaviour Walking;
 
             public void OnCrouch(InputValue value) => Walking.GetType().GetMethod("OnCrouch")!.Invoke(Walking, new object[]{ value });
+
+            public void OnSprint(InputValue value) => Walking.GetType().GetMethod("OnSprint")!.Invoke(Walking, new object[]{ value });
+        }
+
+        /// <summary>
+        ///     The sprint button begins swimming lying down, and holding forward goes on with it. Where a press switches
+        ///     sprinting, a second one ends it. On land running ends with the button.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SwimmingAhead_LastsAsLongAsForwardIsHeld(){
+            _rig = new PlayerButtonRig(rig => rig.Input.gameObject.AddComponent<Buttons>().Walking = _walking);
+            FieldInfo sprints = Key("_sprintInput"), move = Key("_moveInput");
+            Vector2 forward = new(0f, 1f);
+            for (int y = 0; y < 4; y++) Fill(y, "Water");
+            for (int x = -Half; x <= Half; x++)
+            for (int y = 0; y < 4; y++)
+                Set(x, y, Half, "Stone");
+            Submit("look 0 0"); // to +z
+
+            IEnumerator Begin(float y){
+                move.SetValue(_walking, Vector2.zero);
+                Teleport(new float3(0.5f, y, -3.5f));
+                yield return Released();
+                move.SetValue(_walking, forward);
+            }
+
+            yield return Begin(1.5f);
+            _rig.Press(PlayerButtonTestState.Sprint);
+            yield return Until(() => _body.Lies, 1f, "sprint and forward");
+            yield return new WaitForSeconds(0.3f);
+            _rig.Release(PlayerButtonTestState.Sprint);
+            yield return null;
+            Assert.IsFalse((bool)sprints.GetValue(_walking), "the button is up");
+            float from = Feet.z, since = Time.time;
+            yield return new WaitForSeconds(0.35f);
+            Assert.IsTrue(_body.Lies, "it lies on");
+            Assert.Greater((Feet.z - from) / (Time.time - since), 5f, "as fast as before");
+            move.SetValue(_walking, Vector2.zero);
+            yield return Until(() => !_body.Lies, 1f, "it gets up without forward");
+            move.SetValue(_walking, forward);
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsFalse(_body.Lies, "forward alone does not begin it");
+
+            SwitchSprint(true);
+            yield return Begin(1.5f);
+            _rig.Press(PlayerButtonTestState.Sprint);
+            _rig.Release(PlayerButtonTestState.Sprint);
+            yield return Until(() => _body.Lies, 1f, "a press switches it on");
+            yield return new WaitForSeconds(0.2f);
+            Assert.IsTrue(_body.Lies);
+            _rig.Press(PlayerButtonTestState.Sprint);
+            _rig.Release(PlayerButtonTestState.Sprint);
+            yield return Until(() => !_body.Lies, 0.5f, "the second press ends it, forward held");
+
+            SwitchSprint(false);
+            for (int y = 0; y < 4; y++) Fill(y, null);
+            yield return Begin(0f);
+            _rig.Press(PlayerButtonTestState.Sprint);
+            yield return new WaitForSeconds(0.2f);
+            _rig.Release(PlayerButtonTestState.Sprint);
+            yield return null;
+            (from, since) = (Feet.z, Time.time);
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(6f, (Feet.z - from) / (Time.time - since), 0.1f, "on land it walks without the button");
+            Assert.IsFalse(_body.Sneaking);
         }
 
         /// <summary>
@@ -354,7 +493,7 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator SwitchedSneaking_EndsInWater_WhereTheButtonIsHeld(){
             SwitchSneak(true);
             FieldInfo sneaks = Key("_sneakInput"), up = Key("_jumpInput");
-            _rig = new PlayerButtonRig(rig => rig.Input.gameObject.AddComponent<SneakButton>().Walking = _walking);
+            _rig = new PlayerButtonRig(rig => rig.Input.gameObject.AddComponent<Buttons>().Walking = _walking);
             _rig.Press(PlayerButtonTestState.Crouch);
             _rig.Release(PlayerButtonTestState.Crouch);
             yield return Until(() => _body.Sneaking, 1f, "a press switches sneaking on");
