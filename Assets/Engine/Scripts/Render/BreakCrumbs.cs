@@ -110,10 +110,12 @@ namespace Engine.Scripts.Render{
             public int Crumbs; // how many it threw
         }
 
-        // What a break has found out about a column of the world: nothing solid from From down to above Ground
+        // What a break has found out about a column of the world: nothing solid from From down to above Ground, and there
+        // GroundId, or 0 when nobody has looked
         private struct Column{
             public int2 At;
             public int Break, From, Ground;
+            public ushort GroundId;
         }
 
         // Way of a crumb in a liquid as a share of its speed: 1.1 / 3 in the shader, the limit of its drag
@@ -141,6 +143,7 @@ namespace Engine.Scripts.Render{
         private readonly List<Broken> _broken = new(), _sources = new();
         private readonly Column[] _columns = new Column[256];
         private int _break;
+        private CollisionShapes _shapes; // the registry's, for the break at work
         private Material _material;
         private NativeArray<Crumb> _crumbs;
         private GraphicsBuffer _buffer, _colours;
@@ -260,6 +263,7 @@ namespace Engine.Scripts.Render{
         public void Throw(bool heldOn = false){
             if (_broken.Count == 0) return;
             _break++;
+            _shapes = Registry.CollisionShapes;
             DropOld();
             if (_count == 0){
                 _epoch = Time.timeAsDouble;
@@ -315,7 +319,7 @@ namespace Engine.Scripts.Render{
             for (int i = 0; i < 6; i++){
                 int3 next = cell + Around[i];
                 bool known = _world.TryGetVoxel(next, out ushort neighbour);
-                _open[i] = known && IsOpen(registry.CollisionShapes, neighbour);
+                _open[i] = known && IsOpen(_shapes, neighbour);
                 bool liquid = known && (defs[neighbour].Liquid || defs[neighbour].InLiquid != 0);
                 wet |= liquid;
                 if (i == 2) dryAbove = _open[2] && !liquid;
@@ -374,7 +378,7 @@ namespace Engine.Scripts.Render{
                 if (!_open[4] && at.y > high.y || !_open[5] && at.y < low.y) wall |= Keep(ref crumb, 2, low.y, high.y);
                 at = crumb.LandsAt;
                 int2 column = (int2)math.floor(at);
-                if (math.any(column != cell.xz) && Top(new int3(column.x, cell.y, column.y), at) > crumb.Position.y - half){
+                if (math.any(column != cell.xz) && SolidUnder(column, cell.y, out ushort beside) == cell.y && Top(beside, new int3(column.x, cell.y, column.y), at) > crumb.Position.y - half){
                     // The other side of an edge or of a wall that stands further out
                     if (column.x != cell.x) wall |= Keep(ref crumb, 0, low.x, high.x);
                     if (column.y != cell.z) wall |= Keep(ref crumb, 2, low.y, high.y);
@@ -448,8 +452,8 @@ namespace Engine.Scripts.Render{
         /// <summary>The highest ground under a point, from the cell at <paramref name="y" /> downwards.</summary>
         private float FloorUnder(float2 at, int y){
             int2 column = (int2)math.floor(at);
-            for (int cell = SolidUnder(column, y); cell >= y - Depth; cell = SolidUnder(column, cell - 1)){
-                float top = Top(new int3(column.x, cell, column.y), at);
+            for (int cell = SolidUnder(column, y, out ushort id); cell >= y - Depth; cell = SolidUnder(column, cell - 1, out id)){
+                float top = Top(id, new int3(column.x, cell, column.y), at);
                 if (top > NoFloor) return top;
             }
 
@@ -458,31 +462,35 @@ namespace Engine.Scripts.Render{
 
         // The highest cell with something solid in it from y downwards, or one below y - Depth. The crumbs of a break ask for
         // the same few columns again and again, so what one found out serves the others.
-        private int SolidUnder(int2 column, int y){
+        private int SolidUnder(int2 column, int y, out ushort id){
             ref Column known = ref _columns[column.x & 15 | (column.y & 15) << 4];
             if (known.Break != _break || math.any(known.At != column)) known = new Column{ At = column, Break = _break, From = y, Ground = y };
-            CollisionShapes shapes = Registry.CollisionShapes;
+            id = 0;
             int cell = y;
             while (cell >= y - Depth){
                 if (cell <= known.From && cell > known.Ground) cell = known.Ground;
-                else if (_world.TryGetVoxel(new int3(column.x, cell, column.y), out ushort id) && shapes.RangeOf(id).y > 0) break;
+                else if (cell == known.Ground && known.GroundId != 0){
+                    id = known.GroundId;
+                    known.From = math.max(y, known.From);
+                    return cell;
+                }
+                else if (_world.TryGetVoxel(new int3(column.x, cell, column.y), out id) && _shapes.RangeOf(id).y > 0) break;
                 else cell--;
             }
 
             known.From = y > known.Ground ? math.max(y, known.From) : y;
             known.Ground = cell;
+            known.GroundId = cell >= y - Depth ? id : (ushort)0;
             return cell;
         }
 
-        /// <summary>Height of what is solid in a cell under a point of it; <see cref="NoFloor" /> for nothing.</summary>
-        private float Top(int3 cell, float2 at){
-            if (!_world.TryGetVoxel(cell, out ushort id)) return NoFloor;
-            CollisionShapes shapes = Registry.CollisionShapes;
-            int2 range = shapes.RangeOf(id);
+        /// <summary>Height of what is solid of a voxel in a cell under a point of it; <see cref="NoFloor" /> for nothing.</summary>
+        private float Top(ushort id, int3 cell, float2 at){
+            int2 range = _shapes.RangeOf(id);
             float top = NoFloor;
             float2 inside = at - (float2)cell.xz;
             for (int i = range.x; i < range.x + range.y; i++){
-                CollisionBox box = shapes.Box(i);
+                CollisionBox box = _shapes.Box(i);
                 if (math.all(inside >= box.Min.xz) && math.all(inside <= box.Max.xz)) top = math.max(top, cell.y + box.Max.y);
             }
 
@@ -491,14 +499,21 @@ namespace Engine.Scripts.Render{
 
         /// <summary>Crumbs whose ground was broken fall on, those that lie there and those still in the air.</summary>
         private void DropRested(){
-            float now = Now;
+            float now = Now, lowest = float.MaxValue, highest = float.MinValue;
+            foreach (Broken broken in _broken){
+                lowest = math.min(lowest, broken.Cell.y);
+                highest = math.max(highest, broken.Cell.y + 1f);
+            }
+
             bool changed = false;
             for (int i = 0; i < _count; i++){
                 int slot = (_first + i) % Capacity;
                 Crumb crumb = _crumbs[slot];
+                float under = crumb.Floor - 0.01f;
+                if (under < lowest || under >= highest) continue; // the most by far
                 float2 at = crumb.LandsAt;
-                if (crumb.Floor <= NoFloor || !LiesOnBroken(new float3(at.x, crumb.Floor - 0.01f, at.y))) continue;
-                if (crumb.InLiquid > 0f) crumb.Floor = FloorUnder(at, (int)math.floor(crumb.Floor - 0.01f));
+                if (!LiesOnBroken(new float3(at.x, under, at.y))) continue;
+                if (crumb.InLiquid > 0f) crumb.Floor = FloorUnder(at, (int)math.floor(under));
                 else FallOn(ref crumb, at, now);
                 _crumbs[slot] = crumb;
                 changed = true;
