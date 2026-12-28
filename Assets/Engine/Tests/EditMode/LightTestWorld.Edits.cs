@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Light;
 using Unity.Collections;
@@ -13,8 +14,19 @@ namespace Engine.Tests.EditMode{
         ///     incrementally. Returns the changed-partition flags (caller disposes).
         /// </summary>
         internal NativeArray<byte> EditAndRelight(int3 world, ushort id, NativeParallelHashMap<int2, ChunkLightData> lights){
-            int2 center = ChunkOf(world);
-            ushort old = Set(world, id);
+            return EditAndRelight(new[]{ (world, id) }, lights);
+        }
+
+        /// <summary>The same for several voxels of one chunk, written first and lit in one job.</summary>
+        internal NativeArray<byte> EditAndRelight(IReadOnlyList<(int3 world, ushort id)> edits, NativeParallelHashMap<int2, ChunkLightData> lights){
+            int2 center = ChunkOf(edits[0].world);
+            NativeArray<int3> positions = new(edits.Count, Allocator.TempJob);
+            NativeArray<ushort> old = new(edits.Count, Allocator.TempJob);
+            for (int i = 0; i < edits.Count; i++){
+                positions[i] = edits[i].world;
+                old[i] = Set(edits[i].world, edits[i].id);
+            }
+
             NativeArray<ChunkVoxelData> voxels = new(LightEditJob.ChunkCount, Allocator.TempJob);
             NativeArray<ChunkLightData> light = new(LightEditJob.ChunkCount, Allocator.TempJob);
             NativeArray<byte> changed = new(LightEditJob.ChunkCount * PartitionsPerChunk, Allocator.TempJob);
@@ -32,8 +44,8 @@ namespace Engine.Tests.EditMode{
                 Voxels = voxels,
                 Lights = light,
                 CenterChunk = center,
-                Position = world,
-                OldVoxel = old,
+                Positions = positions,
+                OldVoxels = old,
                 ChangedPartitions = changed
             }.Run();
 
@@ -43,6 +55,8 @@ namespace Engine.Tests.EditMode{
                 lights[center + offset] = light[LightEditJob.ChunkIndex(offset)];
             }
 
+            positions.Dispose();
+            old.Dispose();
             voxels.Dispose();
             light.Dispose();
             return changed;

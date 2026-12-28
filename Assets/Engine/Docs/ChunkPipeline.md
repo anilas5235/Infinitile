@@ -309,8 +309,10 @@ chunk the batch read applies the rest first).
 - **The light job reads voxel data.** `ChunkManager.GetLightJobChunks` records the chunks the running batch
   reads. Before `SetVoxel` or `UnloadChunk` writes one of them, `ChunkManager.LightJobReading` makes the light
   scheduler complete *and apply* the batch. Applying only assigns light data, so it cannot re-enter an unload.
-- **Edits.** `SetVoxel` raises `ChunkManager.VoxelEdited`; `LightScheduler` runs `LightEditJob`
-  synchronously (`Run()`) on the 3 x 3 chunks around the edit (removal BFS, then re-propagation; box edit +-16).
+- **Edits.** `SetVoxel` raises `ChunkManager.VoxelsEdited`; `LightScheduler` runs `LightEditJob`
+  synchronously (`Run()`) on the 3 x 3 chunks around the edited one (removal BFS, then re-propagation; box edits +-16, up to
+  the light job's height limit). `SetVoxels` with at most `BulkEditLightThreshold` voxels, a falling plant for example, writes
+  chunk by chunk: one event, one light edit and one voxel upload per edited chunk (AD-427). More go to the light job.
   Partitions whose light changed, or that touch a changed voxel, are flagged for remeshing. If one of the 3 x 3
   chunks is not lit yet, the lit ones are invalidated instead and re-lit by the light job.
 - **Unloading invalidates neighbours.** A lit neighbour's light may hold edits of the unloaded chunk that a reload
