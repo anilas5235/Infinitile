@@ -14,10 +14,9 @@ using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
-using Is = UnityEngine.TestTools.Constraints.Is;
 using Object = UnityEngine.Object;
 using static Engine.Scripts.Utils.VoxelConstants;
 
@@ -321,8 +320,30 @@ namespace Engine.Tests.EditMode{
             BiomeTintPalette palette = Palette(1);
             map.Ensure(new int2(0, 0), _data, palette); // warm-up
             int x = 1;
-            Assert.That(() => { map.Ensure(new int2(x++, 0), _data, palette); }, Is.Not.AllocatingGCMemory(),
-                "the renderer writes chunks during flight (AllocationTests)");
+            int[] counts = new int[6];
+            for (int i = 0; i < counts.Length; i++) counts[i] = AllocationsOf(() => map.Ensure(new int2(x++, 0), _data, palette));
+            Assert.IsTrue(counts.All(c => c == 0),
+                $"the renderer writes chunks during flight (AllocationTests); allocations of six writes in a row: {string.Join(", ", counts)}");
+            object kept = null;
+            Assert.AreEqual(1, AllocationsOf(() => kept = new int[4]), "the count sees an allocation");
+            Assert.IsNotNull(kept);
+        }
+
+        /// <summary>The managed allocations of <paramref name="action" /> on this thread, counted as Is.AllocatingGCMemory does.</summary>
+        private static int AllocationsOf(Action action){
+            Recorder recorder = Recorder.Get("GC.Alloc");
+            recorder.enabled = false;
+            recorder.FilterToCurrentThread();
+            recorder.enabled = true;
+            try{
+                action();
+            }
+            finally{
+                recorder.enabled = false;
+                recorder.CollectFromAllThreads();
+            }
+
+            return recorder.sampleBlockCount;
         }
 
         private static Color32[] ReadSlice(RenderTexture texture, int slice){
