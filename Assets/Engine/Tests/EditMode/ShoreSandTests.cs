@@ -15,7 +15,7 @@ namespace Engine.Tests.EditMode{
     public unsafe class ShoreSandTests{
         private const int Pad = DensityLayout.BiomePadding, Span = DensityLayout.BiomeSpan, Lattice = DensityLayout.LatticeSize, Size = DensityLayout.ChunkSize;
         private const int WaterLevel = 127;
-        private const float Rim = 3.2f, Width = 12f;
+        private const float Rim = 3f, Width = 14f;
 
         /// <summary>The distance and the share of low ground of every column 16 blocks around the chunk at <paramref name="origin" />.</summary>
         private static (float distance, float low)[,] Distances(Func<int2, bool> water, Func<int2, float> ground, int2 origin){
@@ -33,13 +33,13 @@ namespace Engine.Tests.EditMode{
             fixed (float* s = surface)
                 for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++)
-                    o[x, z] = (SurfacePass.ShoreDistance(w, s, WaterLevel, x - ring, z - ring, out float low), low);
+                    o[x, z] = (SurfacePass.ShoreDistance(w, x - ring, z - ring), SurfacePass.ShoreLowGround(w, s, WaterLevel, x - ring, z - ring));
             return o;
         }
 
         /// <summary>Along a straight shore the edge of a strip of any width stays on one line: no tooth where a probe lies.</summary>
         [Test]
-        public void AStraightShore_HasAStraightEdge([Values(0, 1, 2, 3)] int shift){
+        public void AStraightShore_HasAStraightEdge([Values(0, 1)] int shift){
             (float distance, float low)[,] d = Distances(p => p.x < shift, _ => WaterLevel, 0);
             for (int x = 16 + shift; x < 48; x++){
                 float min = float.MaxValue, max = float.MinValue;
@@ -78,8 +78,8 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [TestCase(3f, 0f, 0f, 0.5f)]
         [TestCase(7f, 0f, 1f, 3.5f)]
-        [TestCase(30f, 0f, 3f, 5f)]
-        [TestCase(30f, 1f, 11f, 14f)]
+        [TestCase(30f, 0f, 2f, 5f)]
+        [TestCase(30f, 1f, 12f, 16f)]
         public void TheWaterSetsTheWidth(float radius, float low, float from, float to){
             float sum = 0f;
             for (int shift = 0; shift < 4; shift++){

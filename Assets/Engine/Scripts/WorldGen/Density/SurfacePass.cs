@@ -839,43 +839,75 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Whether chunk column (x, z) lies in the strip of beach sand along the water (DEC-1224): its
         ///     <see cref="ShoreDistance" /> is below a width between <paramref name="rim" /> and <paramref name="width" />. The
-        ///     width follows how much of the water lies where the smooth ground reaches it, and falls to the rim over
-        ///     <see cref="ShoreFade" /> below continentalness <paramref name="inland" />. <paramref name="wobble" /> moves the
-        ///     edge, less at a narrow strip.
+        ///     width follows <see cref="ShoreLowGround" /> and falls to the rim over <see cref="ShoreFade" /> below continentalness
+        ///     <paramref name="inland" />. <paramref name="wobble" /> moves the edge, less at a narrow strip.
         /// </summary>
         internal static bool Shore(ref DensityChunkBuffers b, int surfaceSlot, int waterLevel, int x, int z, float rim, float width, float inland, float continentalness,
             float wobble){
             if (continentalness >= inland) return false;
-            float distance = ShoreDistance(b.Wet, b.Lattice + surfaceSlot * DensityLayout.LatticeSize * DensityLayout.LatticeSize, waterLevel, x, z, out float low);
+            float distance = ShoreDistance(b.Wet, x, z);
             if (distance >= ShoreReach) return false;
-            float w = math.lerp(rim, width, low * math.saturate((inland - continentalness) / ShoreFade));
-            return distance < w + wobble * math.clamp(w / width, 0.3f, 1f);
+            float widest = math.lerp(rim, width, math.saturate((inland - continentalness) / ShoreFade));
+            if (distance < Edge(rim)) return true;
+            if (distance >= Edge(widest)) return false;
+            float low = ShoreLowGround(b.Wet, b.Lattice + surfaceSlot * DensityLayout.LatticeSize * DensityLayout.LatticeSize, waterLevel, x, z);
+            return distance < Edge(math.lerp(rim, widest, low));
+
+            float Edge(float w){
+                return w + wobble * math.clamp(w / width, 0.3f, 1f);
+            }
         }
 
         /// <summary>
-        ///     How far the water is, in blocks, from the wet probes of <see cref="NearWater" /> within <see cref="ShoreReach" />:
+        ///     How far the water is, in blocks, from the wet columns within <see cref="ShoreReach" />, read at every second one:
         ///     each weighs (1 − r² / 16²)², and the sum is read as the distance from a long straight shore with the same sum. A
-        ///     probe at the reach weighs nothing, so the edge of a strip runs smoothly between the probes. A pond weighs little
-        ///     and so seems further away than it is. <paramref name="low" /> is the share of that weight where
-        ///     preliminary_surface (<paramref name="surface" />, a padded lattice plane) comes down to the water: 0 a block above
-        ///     the water level, 1 at it.
+        ///     column at the reach weighs nothing, so the edge of a strip runs smoothly. A pond weighs little and so seems further
+        ///     away than it is.
         /// </summary>
-        internal static float ShoreDistance(byte* wet, float* surface, int waterLevel, int x, int z, out float low){
-            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding, size = DensityLayout.LatticeSize, r = ShoreReach;
-            int px = x + pad, pz = z + pad;
-            int x0 = math.max(0, px - r), x1 = math.min(span - 1, px + r), z0 = math.max(0, pz - r), z1 = math.min(span - 1, pz + r);
+        internal static float ShoreDistance(byte* wet, int x, int z){
+            ShoreWindow(x, z, out int px, out int pz, out int4 w);
+            float all = 0f;
+            for (int qz = w.z; qz <= w.w; qz += 2)
+            for (int qx = w.x; qx <= w.y; qx += 2)
+                if (wet[qz * DensityLayout.BiomeSpan + qx] != 0)
+                    all += ShoreWeight(qx - px, qz - pz);
+            return all > 0f ? ShoreReach * (1f - math.sqrt(math.sqrt(all / StraightShore))) : ShoreReach;
+        }
+
+        /// <summary>
+        ///     How far the smooth ground reaches the water of <see cref="ShoreDistance" />, 0 to 1: the share of the weight where
+        ///     preliminary_surface (<paramref name="surface" />, a padded lattice plane) comes down to the water (0 a block above
+        ///     the water level, 1 at it), and half of the weight is all of it.
+        /// </summary>
+        internal static float ShoreLowGround(byte* wet, float* surface, int waterLevel, int x, int z){
+            const int size = DensityLayout.LatticeSize;
+            ShoreWindow(x, z, out int px, out int pz, out int4 w);
             float all = 0f, reached = 0f;
-            for (int qz = (z0 + 3) & ~3; qz <= z1; qz += 4)
-            for (int qx = (x0 + 3) & ~3; qx <= x1; qx += 4){
-                int dx = qx - px, dz = qz - pz, d2 = dx * dx + dz * dz;
-                if (d2 >= r * r || wet[qz * span + qx] == 0) continue;
-                float near = 1f - d2 * (1f / (r * r)), weight = near * near;
+            for (int qz = w.z; qz <= w.w; qz += 2)
+            for (int qx = w.x; qx <= w.y; qx += 2){
+                if (wet[qz * DensityLayout.BiomeSpan + qx] == 0) continue;
+                // Every second column lies on a lattice corner or halfway between two.
+                float* corner = surface + (qz >> 2) * size + (qx >> 2);
+                int right = qx >> 1 & 1, up = (qz >> 1 & 1) * size;
+                float ground = 0.25f * (corner[0] + corner[right] + corner[up] + corner[up + right]), weight = ShoreWeight(qx - px, qz - pz);
                 all += weight;
-                reached += weight * math.saturate(waterLevel + 1f - surface[(qz >> 2) * size + (qx >> 2)]);
+                reached += weight * math.saturate(waterLevel + 1f - ground);
             }
 
-            low = all > 0f ? reached / all : 0f;
-            return all > 0f ? r * (1f - math.sqrt(math.sqrt(all / StraightShore))) : r;
+            return all > 0f ? math.saturate(2f * reached / all) : 0f;
+        }
+
+        /// <summary>The padded place of chunk column (x, z), and the even padded columns within <see cref="ShoreReach" /> of it: x from, x to, z from, z to.</summary>
+        private static void ShoreWindow(int x, int z, out int px, out int pz, out int4 window){
+            px = x + DensityLayout.BiomePadding;
+            pz = z + DensityLayout.BiomePadding;
+            window = new int4(math.max(0, px - ShoreReach + 1 & ~1), math.min(DensityLayout.BiomeSpan - 1, px + ShoreReach), math.max(0, pz - ShoreReach + 1 & ~1),
+                math.min(DensityLayout.BiomeSpan - 1, pz + ShoreReach));
+        }
+
+        private static float ShoreWeight(int dx, int dz){
+            float near = math.max(0f, 1f - (dx * dx + dz * dz) * (1f / (ShoreReach * ShoreReach)));
+            return near * near;
         }
 
         /// <summary>
@@ -884,11 +916,11 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         internal const int ShoreReach = 16;
 
-        /// <summary>The probes' weight at a long straight shore: half of π · 16² / 3, one probe per 16 columns.</summary>
-        private const float StraightShore = math.PI * ShoreReach * ShoreReach / 96f;
+        /// <summary>The weight at a long straight shore: half of π · 16² / 3, one column in four read.</summary>
+        private const float StraightShore = math.PI * ShoreReach * ShoreReach / 24f;
 
         /// <summary>The continentalness over which a wide strip narrows to its rim, so a beach does not end in a straight cut.</summary>
-        internal const float ShoreFade = 0.012f;
+        internal const float ShoreFade = 0.008f;
 
         /// <summary>
         ///     Whether a column of the other kind (wet for a dry column, dry for a wet one) lies within <paramref name="r" />
