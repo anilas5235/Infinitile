@@ -137,8 +137,9 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(ChunkScheduler.MaxTries, tries);
                 Assert.IsFalse(world.ChunkManager.IsChunkLoaded(lost));
                 Assert.AreEqual(loaded - 1, world.ChunkManager.ChunkCount(), "all the others are there");
-                Assert.IsTrue(world.CouldNotLoad(BlockIn(lost + new int2(1, 1))), "a neighbour gets no light either");
-                Assert.IsFalse(world.CouldNotLoad(BlockIn(lost + new int2(2, 0))));
+                Assert.IsTrue(world.CouldNotLoad(BlockIn(lost + new int2(1, 1))), "a neighbour gets no light");
+                Assert.IsTrue(world.CouldNotLoad(BlockIn(lost + new int2(2, 0))), "so the next one gets no mesh");
+                Assert.IsFalse(world.CouldNotLoad(BlockIn(lost + new int2(3, 0))));
             }
             finally{
                 jobs.LosesResult = null;
@@ -174,16 +175,52 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        [Test]
-        public void APartitionWhoseBuildFails_IsTriedThreeTimes_WithOneLine(){
+        /// <summary>Light that does not reach the renderer is sent by nobody again: the chunk is made anew.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator AChunkWhoseLightCannotBeHandedOn_IsMadeAnew(){
+            VoxelWorld world = VoxelWorld.Instance;
+            int2 position = world.Focus.Pos.xz + new int2(1, -2);
+            int errors = 0, unloads = 0;
+            void FailOnce(Engine.Scripts.Data.Chunk chunk){
+                if (!chunk.Position.Equals(position) || errors++ > 0) return;
+                throw new InvalidOperationException("no memory (this error belongs to the test)");
+            }
+
+            void Count(int2 chunk) => unloads += chunk.Equals(position) ? 1 : 0;
+            world.ChunkLightChanged += FailOnce;
+            world.ChunkManager.OnChunkUnloaded += Count;
+            try{
+                LogAssert.Expect(LogType.Error, new Regex($"Chunk {position.x}, {position.y} could not be generated"));
+                Assert.IsTrue(world.ChunkManager.UnloadChunk(position));
+                yield return WaitFor(() => errors >= 2 && world.Scheduler.Idle, "the chunk was not lit a second time");
+                Assert.AreEqual(2, unloads, "by the test, and after the error");
+                Assert.IsTrue(world.ChunkManager.TryGetChunk(position, out Engine.Scripts.Data.Chunk made) && made.LightReady);
+            }
+            finally{
+                world.ChunkLightChanged -= FailOnce;
+                world.ChunkManager.OnChunkUnloaded -= Count;
+            }
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator APartitionWhoseBuildFails_IsTriedThreeTimes_WithOneLine(){
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             int3 partition = new(5000, 3, 5000); // nobody else asks for it
             LogAssert.Expect(LogType.Error, new Regex("Partition 5000, 3, 5000 could not be built"));
-            var pending = PlayModeFixtures.GetPrivateField<System.Collections.Generic.HashSet<int3>>(renderer, "_pendingBuildSet");
+            var retries = PlayModeFixtures.GetPrivateField<System.Collections.Generic.List<(int3, float)>>(renderer, "_retries");
             var failed = PlayModeFixtures.GetPrivateMethod(typeof(VoxelWorldRenderer), "BuildFailed");
             for (int i = 1; i <= 4; i++){
                 failed.Invoke(renderer, new object[]{ partition, "this error belongs to the test" });
-                Assert.AreEqual(i < 3, pending.Remove(partition), "waits for another try after {0}", i);
+                Assert.AreEqual(i < 3 ? 1 : 0, retries.Count, "waits for another try after {0}", i);
+                if (i == 1){
+                    yield return Seconds(0.3f);
+                    Assert.AreEqual(1, retries.Count, "not at once");
+                }
+
+                yield return Seconds(1.2f);
+                Assert.AreEqual(0, retries.Count, "it had its turn");
             }
 
             PlayModeFixtures.GetPrivateField<System.Collections.Generic.Dictionary<int3, int>>(renderer, "_failedBuilds").Clear();

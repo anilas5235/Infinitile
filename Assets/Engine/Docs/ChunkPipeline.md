@@ -67,10 +67,10 @@ destroyed.
   distance fail, goes to `WorldFailure`: the log gets the whole error, `Reason` its message. The importer (or
   `ChangeDrawDistance`) switches the world's object off, so nothing works on with half a world. The HUD shows a page over
   everything with the reason and Quit (`HudController.Status.cs`). The next start of the scene forgets it.
-- **A chunk fails.** Its job gave no result, or handing it to the renderer threw. It leaves the store and is generated
+- **A chunk fails.** Its job gave no result, or handing its voxels or its light to the renderer threw. It leaves the store and is generated
   again, three times in all, with one error in the log. Then `ChunkScheduler.GaveUp` keeps it out of the queue until the
-  focus has been a load distance away. The chunks beside it get no light and no mesh.
-- **A partition's build fails** (an error, or a failed read-back): the same three tries in `VoxelWorldRenderer.BuildFailed`.
+  focus has been a load distance away. The chunks beside it get no light, and those two away no mesh.
+- **A partition's build fails** (an error, or a failed read-back): the same three tries, a second apart, in `VoxelWorldRenderer.BuildFailed`.
 - **A stage throws.** The error reaches Unity's log, and the next frame belongs to the stage after it.
 - **The player waits.** After 4 s without ground the HUD says that the world is loading, or at once that the place could not
   be loaded (`VoxelWorld.CouldNotLoad`).

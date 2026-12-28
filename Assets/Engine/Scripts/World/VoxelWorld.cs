@@ -84,7 +84,29 @@ namespace Engine.Scripts.World{
         }
 
         internal void RaiseChunkLightChanged(Chunk chunk){
-            ChunkLightChanged?.Invoke(chunk);
+            try{
+                ChunkLightChanged?.Invoke(chunk);
+            }
+            catch (Exception e){
+                // The light step may run inside the unload of another chunk, so nothing is unloaded here
+                _lostLights.Add((chunk.Position, e.ToString()));
+            }
+        }
+
+        private readonly List<(int2 chunk, string why)> _lostLights = new(); // chunks whose light did not reach the renderer
+
+        /// <summary>
+        ///     A chunk whose light could not be handed on is made anew like one whose voxels could not: nobody would send that
+        ///     light again, and nothing around it could be drawn. Edits in it are lost.
+        /// </summary>
+        private void RemakeChunksWithLostLight(){
+            foreach ((int2 chunk, string why) in _lostLights){
+                if (!ChunkManager.IsChunkLoaded(chunk)) continue;
+                _chunkScheduler.Failed(chunk, why);
+                ChunkManager.UnloadChunk(chunk);
+            }
+
+            _lostLights.Clear();
         }
 
         internal void RaiseChunkEvicted(int2 chunkPos){
@@ -218,14 +240,14 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Whether the ground at <paramref name="position" /> will not come: the generation of its chunk, or of one beside
-        ///     it, failed too often. Without all nine there is no light and no mesh.
+        ///     Whether the ground at <paramref name="position" /> will not come: the generation of its chunk, or of one up to
+        ///     two away, failed too often. A chunk is lit once the eight around it are loaded, and meshed once those are lit.
         /// </summary>
         public bool CouldNotLoad(int3 position){
             if (_chunkScheduler == null) return false;
             int2 chunk = WorldToChunkPos(position);
-            for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
+            for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
                 if (_chunkScheduler.GaveUp(chunk + new int2(x, z)))
                     return true;
 
@@ -544,6 +566,7 @@ namespace Engine.Scripts.World{
             _scheduler = null;
             _chunkScheduler = null;
             _lightScheduler = null;
+            _lostLights.Clear();
             _chunkPool?.ReclaimAll();
             ChunkManager?.UnloadAll();
             DisposePool();
@@ -759,7 +782,9 @@ namespace Engine.Scripts.World{
         }
 
         private void Update(){
-            _scheduler?.ScheduleUpdate(Focus);
+            if (_scheduler == null) return;
+            if (_lostLights.Count > 0) RemakeChunksWithLostLight();
+            _scheduler.ScheduleUpdate(Focus);
         }
 
         /// <summary>

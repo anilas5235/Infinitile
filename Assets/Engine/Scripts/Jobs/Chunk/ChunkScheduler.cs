@@ -300,7 +300,6 @@ namespace Engine.Scripts.Jobs.Chunk{
                     _results.Remove(position); // the store owns the chunk data from here on
                     try{
                         if (_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) _world.RaiseChunkDataReady(chunk);
-                        if (_failures.Count > 0) _failures.Remove(position);
                     }
                     catch (Exception e){
                         // In the store, but not with everybody who needs it: out again, so that it is made anew
@@ -331,8 +330,11 @@ namespace Engine.Scripts.Jobs.Chunk{
             return _failures.Count > 0 && _failures.TryGetValue(position, out int tries) && tries >= MaxTries;
         }
 
-        /// <summary>One line in the log for each chunk, however often it fails.</summary>
-        private void Failed(int2 position, string why){
+        /// <summary>
+        ///     Counts a failure, with one line in the log for each chunk. A chunk that works after all keeps its count, as its
+        ///     light may fail later (<see cref="VoxelWorld.RaiseChunkLightChanged" />).
+        /// </summary>
+        internal void Failed(int2 position, string why){
             _failures.TryGetValue(position, out int tries);
             _failures[position] = tries + 1;
             if (tries == 0)

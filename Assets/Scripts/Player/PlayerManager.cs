@@ -72,6 +72,7 @@ namespace Player{
         /// </summary>
         public void HoldUntilGrounded(){
             DisablePlayer();
+            _heldSince = Time.unscaledTime; // also for one held already: this wait is a new one
             _holding = true;
         }
 
@@ -122,7 +123,19 @@ namespace Player{
         public float HeldFor => _playerEnabled ? 0f : Time.unscaledTime - _heldSince;
 
         /// <summary>The ground the held player waits for failed to load and will not come.</summary>
-        public bool GroundFailed => !_playerEnabled && _world && _world.CouldNotLoad(transform.position.Int3());
+        public bool GroundFailed{
+            get{
+                if (_playerEnabled || !_world) return false;
+                Vector3 feet = _body.Feet;
+                float reach = _body.halfWidth - VoxelBoxMover.Tolerance; // all the columns TryStand waits for
+                for (int corner = 0; corner < 4; corner++)
+                    if (_world.CouldNotLoad(new int3((int)math.floor(feet.x + ((corner & 1) == 0 ? -reach : reach)), 0,
+                            (int)math.floor(feet.z + ((corner & 2) == 0 ? -reach : reach)))))
+                        return true;
+
+                return false;
+            }
+        }
 
         public void DisablePlayer(){
             if (!_playerEnabled) return;

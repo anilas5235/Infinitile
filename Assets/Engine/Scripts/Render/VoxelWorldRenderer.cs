@@ -520,6 +520,7 @@ namespace Engine.Scripts.Render{
             _pendingBuildSet.Clear();
             _requestedPartitions.Clear();
             _failedBuilds.Clear();
+            _retries.Clear();
 
             _voxelLists.Clear();
             _lightLists.Clear();
@@ -742,6 +743,7 @@ namespace Engine.Scripts.Render{
             if (_pointBuilderHandlers == null || _pointBuilderHandlers.Length == 0) return;
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildDispatch.Auto();
+            if (_retries.Count > 0) RetryFailedBuilds();
             for (int i = 0; i < _maxInFlight; i++){
                 if (_inFlightBuilds[i].Active) continue;
                 if (!TryDequeuePendingBuild(out int3 partition)) break;
@@ -797,6 +799,8 @@ namespace Engine.Scripts.Render{
         private int _biomeTintVersion = int.MinValue;
 
         private const int MaxBuildTries = 3;
+        private const float RetrySeconds = 1f; // between two tries, so that a short disturbance does not use them all up
+        private readonly List<(int3 partition, float at)> _retries = new();
         private readonly Dictionary<int3, int> _failedBuilds = new(); // how often each partition's build has failed
 
         /// <summary>
@@ -809,7 +813,16 @@ namespace Engine.Scripts.Render{
             if (tries == 1)
                 VoxelEngineLogger.Error<VoxelWorldRenderer>(
                     $"Partition {partition.x}, {partition.y}, {partition.z} could not be built, it is tried {MaxBuildTries} times: {why}");
-            if (tries < MaxBuildTries) EnqueuePartitionBuild(partition);
+            if (tries < MaxBuildTries) _retries.Add((partition, Time.unscaledTime + RetrySeconds));
+        }
+
+        private void RetryFailedBuilds(){
+            for (int i = _retries.Count - 1; i >= 0; i--){
+                (int3 partition, float at) = _retries[i];
+                if (Time.unscaledTime < at) continue;
+                _retries.RemoveAt(i);
+                if (_requestedPartitions.Contains(partition)) EnqueuePartitionBuild(partition); // else released meanwhile
+            }
         }
 
         private bool TryDequeuePendingBuild(out int3 partition){
