@@ -40,13 +40,9 @@ namespace Engine.Tests.EditMode{
             ids = DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
                 HashSet<ushort> trunks = new();
-                for (int i = 0; i < cfg.TreeVariants.Length; i++){
-                    trunks.Add(cfg.TreeVariants[i].TrunkVoxel);
-                    trunks.Add(cfg.TreeVariants[i].TrunkVoxelX);
-                    trunks.Add(cfg.TreeVariants[i].TrunkVoxelZ);
-                }
-
-                trunks.Remove(0);
+                foreach (ushort id in cfg.Templates.PaletteIds)
+                    if (id != 0 && ids.Name(id).Contains("Log"))
+                        trunks.Add(id);
                 int biomes = cfg.BiomeCount;
                 long[] columns = new long[biomes], trees = new long[biomes], multi = new long[biomes], plants = new long[biomes];
                 List<string>[] spots = Enumerable.Range(0, biomes).Select(_ => new List<string>()).ToArray();
