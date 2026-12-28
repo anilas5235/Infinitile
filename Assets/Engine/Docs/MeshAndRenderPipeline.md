@@ -2381,7 +2381,7 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
   water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
   plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
-  It fades out between 48 and 80 blocks from the camera.
+  It fades out between 48 and 80 blocks from the camera. `VoxelWind.PlantsFrom` changes the 80 while the game runs; the fade takes the last 40 %.
 - **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
   joint is off by up to 0.017 blocks. At one light, all joints fit.
 - **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay
@@ -2470,4 +2470,5 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
 - **Cost.** Not measured yet.
 - **Tests.** `LeafWindTests` (EditMode): the still corners against the eight cells in a random crown of all kinds with wood, ground, water, snow and plants where eight
   partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, every edit at a corner, an edge
-  and a side against what the points say, and that the outline of a leaf block takes the way of its corners. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.
+  and a side against what the points say, and that the outline of a leaf block takes the way of its corners. Far leaves: which faces are marked as inner, that a partition turns far
+  as a whole and nothing on its border moves by then, and the fade without a step. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.
