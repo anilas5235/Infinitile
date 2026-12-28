@@ -134,8 +134,9 @@ PlayMode tests carry the same category (`PlayModeTestTiers.Body`). Check with `p
 
 ## The commands behind it
 
-`--run` starts `Unity.exe -batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and stops
-a run that stands still. **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
+`--run` starts Unity with `-batchmode -runTests` once for the plain tests, once for the slow ones, once for PlayMode, and stops
+a run that stands still. A run of your own (one fixture, a picture script) starts through `Docs/Tools/quiet_unity.py`, never with
+`Unity.exe -batchmode`: that takes the focus from the owner (`unity-cli`, "Without a window"). **Never put explicit tests (slow, window, gate) into one run with a `!` in the category filter:**
 Unity then skips every one of them without a word, and the run is green. Its results are in `Logs/select_tests/`. This is the quickest way: no window, no pipeline, no polling.
 Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Editor open on it.
 
@@ -279,7 +280,7 @@ A coverage run needs a worktree **with no Editor open on it** and takes hours, s
 command-line flags only, never Editor prefs and never eval files:
 
 ```
-"C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Unity.exe" -batchmode -projectPath "<wt>" -runTests
+python Docs/Tools/quiet_unity.py -projectPath "<wt>" -runTests
   -testPlatform EditMode|PlayMode -testResults "<out>.xml" -logFile "<out>.log"
   -debugCodeOptimization --burst-disable-compilation -enableCodeCoverage -coverageResultsPath "<wt>\CodeCoverage"
   -coverageOptions "generateHtmlReport;generateAdditionalMetrics;dontClear;assemblyFilters:+Assembly-CSharp,+Engine.Editor,+Engine.Runtime"

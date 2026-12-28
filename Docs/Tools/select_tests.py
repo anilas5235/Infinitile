@@ -28,11 +28,12 @@ import subprocess
 import sys
 import time
 
+import quiet_unity
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RULES = os.path.join(HERE, "test_areas.json")
 TESTS = "Assets/Engine/Tests/EditMode/"
-UNITY = r"C:\Program Files\Unity\Hub\Editor\{0}\Editor\Unity.exe"
 
 
 
@@ -296,15 +297,23 @@ def minutes(s):
     return seconds / 60
 
 
-def unity_exe():
-    with open(os.path.join(ROOT, "ProjectSettings", "ProjectVersion.txt"), encoding="utf-8") as file:
-        return UNITY.format(re.search(r"m_EditorVersion: (\S+)", file.read()).group(1))
-
-
 def command(run, folder):
     name, platform, assembly, category, window = run
-    return [unity_exe(), *([] if window else ["-batchmode"]), "-projectPath", ROOT, "-runTests", "-testPlatform", platform, "-assemblyNames", assembly,
+    return [quiet_unity.unity_exe(), *([] if window else ["-batchmode"]), "-projectPath", ROOT, "-runTests", "-testPlatform", platform, "-assemblyNames", assembly,
             "-testCategory", category, "-testResults", os.path.join(folder, name + ".xml"), "-logFile", os.path.join(folder, name + ".log")]
+
+
+def shown_command(args):
+    """The command as one line for the shell. One without a window goes through quiet_unity.py, so that it cannot take the focus."""
+    if "-batchmode" in args:
+        args = ["python", os.path.join(HERE, "quiet_unity.py"), *(a for a in args[1:] if a != "-batchmode")]
+    return " ".join(a if re.fullmatch(r"[\w.-]+", a) else f'"{a}"' for a in args)
+
+
+def start_unity(args):
+    if "-batchmode" in args:
+        return quiet_unity.QuietProcess(args)
+    return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def open_editor_commands(s):
@@ -355,7 +364,7 @@ def report(s, folder, again=False):
         print(f"Changed, but its benchmarks, gates or reports are not run here; run the changed ones yourself: {', '.join(changed)}")
     print("\nWithout a window (--run does this, one after the other; needs an Editor slot):")
     for run in unity_runs(s):
-        print("  " + " ".join(a if re.fullmatch(r"[\w.-]+", a) else f'"{a}"' for a in command(run, folder)) + ("   <- opens a window: ask the coordinator first" if run[4] else ""))
+        print("  " + shown_command(command(run, folder)) + ("   <- opens a window: ask the coordinator first" if run[4] else ""))
     print("\nOr in an Editor that is already open on this worktree (poll `unity cmd test status` between them):")
     for line in open_editor_commands(s):
         print("  " + line)
@@ -385,7 +394,7 @@ def run_unity(args, minutes, stall=240):
         if os.path.exists(old):
             os.remove(old)
     start = moved = looked = time.monotonic()
-    process, cpu, size = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), 0.0, 0
+    process, cpu, size = start_unity(args), 0.0, 0
     problem = None
     try:
         while process.poll() is None and problem is None:

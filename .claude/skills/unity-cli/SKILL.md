@@ -23,6 +23,8 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
 - **`unity pipeline upgrade`**: it changes the package. Never run it unless the owner asks for it.
 - **Unknown or guessed command names while a test runs.** An unknown command logs an Editor error, and every
   Editor error fails the test that is running ("Unhandled log message").
+- **`Unity.exe -batchmode` by hand**: it takes the focus from whoever sits at the PC. Start it with `quiet_unity.py`
+  ("Without a window" below).
 - **Printing the head of `Editor.log`.** It holds an access token. When you quote the log, filter out lines with
   `token`, `bearer` or `authorization` (`grep -viE 'token|bearer|authorization'`). Never print the licence or CLI
   auth output either.
@@ -41,6 +43,22 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
   `unity cmd --obsolete-command-names` lists the old-to-new mapping. Look a name up there before you use it in a
   script. Never guess.
 - From PowerShell, `unity cmd eval -- '…'` loses the inner double quotes. Run evals from the Bash tool.
+
+## Without a window
+
+```bash
+python Docs/Tools/quiet_unity.py --minutes 5 -runTests -testPlatform PlayMode -testFilter "MyTests" \
+  -testResults "$(pwd -W)/Logs/my.xml" -logFile "$(pwd -W)/Logs/my.log"
+```
+
+With `-batchmode` Unity opens a hidden console window, and that window becomes the foreground window for 2 to 4 s: the owner
+loses the keyboard in the middle of a game. `quiet_unity.py` starts Unity on a desktop of its own beside the one on the screen,
+and no window there can get the focus. Import workers and compilers it starts are on it too. `select_tests.py --run` does the same by itself.
+
+- All arguments but `--minutes` go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
+  and gives back Unity's exit code, 124 after `--minutes`. The shell's `timeout` around it works as well: Unity ends with the script.
+- From another script: `quiet_unity.QuietProcess(args)`, used like `subprocess.Popen`.
+- An Editor slot and the memory rule count as for any other start (`editor-queue-timing`).
 
 ## Open, close, restart
 
