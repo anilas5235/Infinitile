@@ -488,9 +488,10 @@ namespace Engine.Scripts.WorldGen.Flora{
                 }
 
                 if (leaf == 0) continue;
+                bool onLog = Solid(t, classes, x, y + 1, z) || BumpHolders.Any(h => Solid(t, classes, x + h.x, y + h.y, z + h.z));
                 _noise.Add(new TemplateNoiseCell{
                     Offset = offset, Palette = palette[leaf - 1], Class = classes[leaf - 1], Kind = kind, Holder = holder,
-                    HolderOuter = outerLeaves[t.Index(x + holder.x, y + holder.y, z + holder.z)] ? (byte)1 : (byte)0
+                    HolderOuter = !onLog && outerLeaves[t.Index(x + holder.x, y + holder.y, z + holder.z)] ? (byte)1 : (byte)0
                 });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
                 d.Top = math.max(d.Top, offset.y);

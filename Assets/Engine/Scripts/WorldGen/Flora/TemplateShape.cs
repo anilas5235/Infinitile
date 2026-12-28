@@ -83,7 +83,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         public byte Class;
         public byte Kind;
 
-        /// <summary>From the cell to the leaf its own leaf holds on to, and 1 when that leaf may be a hole: then no leaf comes here.</summary>
+        /// <summary>From the cell to the leaf its own leaf holds on to, and 1 when that leaf may be a hole and no log is beside the cell: then no leaf comes here.</summary>
         public int3 Holder;
 
         public byte HolderOuter;

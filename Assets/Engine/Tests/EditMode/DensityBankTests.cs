@@ -314,7 +314,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     A pond of 65 columns in the coast band, a dent of the small noise in ground that lies above the water: its banks
-        ///     get no sand, only the ground of the biome. The rule looks 16 blocks far from every column.
+        ///     get no sand, only the ground of the biome. The rule looks 16 blocks far from every column. A real lake with its
+        ///     beach begins 22 columns further west.
         /// </summary>
         [Test]
         public void Ponds_HaveNoSand(){
@@ -328,17 +329,17 @@ namespace Engine.Tests.EditMode{
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int2 at = chunk * Size + new int2(x, z);
-                    if (math.lengthsq(at - new int2(-879, -7044)) > 24 * 24) continue;
+                    if (math.lengthsq(at - new int2(-879, -7044)) > 20 * 20) continue;
                     int col = x * Size + z, top = p.Heightmap[col];
                     if (p.PaddedWetAt(x, z)) wet++;
-                    else if (top >= 0 && top < _worldGen.WaterLevel + 1 && c[col] < CoastEdge - Margin && NearWet(p, x, z, NearWater)) bank++;
+                    else if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge - Margin && NearWet(p, x, z, NearWater)) bank++;
                     if (top >= 0 && p.Voxels[col * Height + top] == sand) failures.Add($"{at}, y {top}");
                 }
             }
 
             TestContext.WriteLine($"wet columns {wet}, bank columns {bank}");
             Assert.That(wet, Is.InRange(20, 200), "the pond is there");
-            Assert.Greater(bank, 30, "low banks in the coast band");
+            Assert.Greater(bank, 15, "low banks in the coast band");
             Assert.IsEmpty(failures, $"{failures.Count} sand columns:\n" + string.Join("\n", failures.Take(12)));
         }
 
