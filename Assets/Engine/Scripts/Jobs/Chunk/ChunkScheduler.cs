@@ -157,7 +157,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         private static SurfaceRules CompileSurfaceRules(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph,
             VoxelConfig.Registry.VoxelRegistry registry){
-            Func<string, int> blockByName = registry == null ? null : name => name.Length <= FixedString32Bytes.UTF8MaxLengthInBytes && registry.TryGetId(new FixedString32Bytes(name), out ushort id) ? id : -1;
+            Func<string, int> blockByName = registry == null ? null :
+                name => VoxelConfig.Registry.VoxelNames.TryMake(name, out FixedString32Bytes full) && registry.TryGetId(full, out ushort id) ? id : -1;
             using SurfaceRuleCompileResult result = SurfaceRuleCompiler.CompileShipped(BiomeLayout.FromBiomeSet(settings.Biomes), worldGen.Layout.Defs.ToArray(), graph,
                 blockByName, Allocator.Persistent);
             if (!result.Succeeded) throw new InvalidOperationException("The surface rules have errors:\n" + result.ErrorText());
