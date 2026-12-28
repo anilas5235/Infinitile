@@ -234,7 +234,9 @@ chunk the batch read applies the rest first).
   them (waiting for the last present, the physics step, the canvases, the renderers, the cameras' rendering, handing
   the frame over), the time and calls of every marker in `VoxelProfilerMarkers` (the parts of the focus update, the
   stages, evictions, job starts, uploads, page tables, culling), the builds started and finished, points copied, bytes
-  uploaded, the scheduler's stage and queues, garbage collections, the GPU, main and render thread times, and when the
+  uploaded, the scheduler's stage and queues, how many partitions the view comes to and how many came to them and left
+  them since the row before (AD-402), the system's clock at the row's start (to lay a recording of Windows beside the
+  rows), garbage collections, the GPU, main and render thread times, and when the
   GPU got its first work, the frame was presented and the GPU was done. The markers are `StageMarker`s: profiler
   markers that also add to the `StageClock` while a trace runs, because a release player records no profiler marker.
   Without a trace each costs one test of a static field. The rows go into arrays made before the run, and the file is

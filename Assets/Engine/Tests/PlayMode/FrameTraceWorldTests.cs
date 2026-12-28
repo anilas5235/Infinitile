@@ -128,6 +128,15 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(Sum("n BuildsStarted"), 0f);
             Assert.Greater(Sum("n PointsCopied"), 0f);
             Assert.Greater(Sum("n BytesUploaded"), 0f);
+            if (VoxelWorldRenderer.Instance.CullUnreachable){
+                Assert.Greater(Sum("reached"), 0f, "partitions the view comes to");
+                Assert.Greater(Sum("reached_came") + Sum("reached_went"), 0f, "the set changes on a flight");
+            }
+
+            int clock = Array.IndexOf(rows[0], "clock"), seconds = Array.IndexOf(rows[0], "seconds");
+            double ticks = long.Parse(rows[^1][clock]) - long.Parse(rows[1][clock]);
+            Assert.AreEqual(double.Parse(rows[^1][seconds], CultureInfo.InvariantCulture),
+                ticks / System.Diagnostics.Stopwatch.Frequency, 0.0002, "the clock runs with the seconds");
         }
 
         /// <summary>Row by row the trace's time is the frame time Unity reports for the same frame.</summary>

@@ -11,6 +11,7 @@ using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -127,6 +128,18 @@ namespace Engine.Scripts.Render{
             reached = _reached.Bits != null ? _viewWalk.Reached : 0;
             all = _reached.Width * _reached.Width * PartitionsPerChunk;
             return _reached.Bits != null;
+        }
+
+        /// <summary>
+        ///     The same as bits, one uint per chunk column of a square of <paramref name="width" /> from <paramref name="origin" />,
+        ///     as in <see cref="ReachedPartitions" />. Only for reading at once: the next walk writes over them.
+        /// </summary>
+        internal bool TryGetReachedBits(out NativeArray<uint>.ReadOnly bits, out int2 origin, out int width){
+            bool any = _reached.Bits != null;
+            bits = any ? _viewWalk.Drawn : default;
+            origin = _reached.Origin;
+            width = _reached.Width;
+            return any;
         }
 
         /// <summary>
