@@ -47,7 +47,7 @@ namespace Engine.Tests.EditMode{
                     Biome biome = AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(guid));
                     if (!biome || biome.FloraRules == null) continue;
                     foreach (FloraRule rule in biome.FloraRules)
-                        if (rule != null && (rule.SpeciesTree || rule.SpeciesStructure || rule.TemplateSet)){
+                        if (rule != null && rule.TemplateSet){
                             _wired.Add((rule, rule.TemplateSet, rule.TemplateSwaps));
                             rule.TemplateSet = _set;
                             rule.TemplateSwaps = null;
@@ -170,16 +170,6 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 FloraRuleDef d = _worldGen.FloraRules[i];
                 flora.UnionWith(new[]{ d.Voxel, d.TallVoxel, d.TallWetVoxel, d.TallTopVoxel });
-            }
-
-            for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
-            for (int i = 0; i < _worldGen.TreeVariants.Length; i++){
-                TreeVariantDef v = _worldGen.TreeVariants[i];
-                flora.Add(v.TrunkVoxel);
-                flora.Add(v.TrunkVoxelX);
-                flora.Add(v.TrunkVoxelZ);
-                flora.Add(v.LeafVoxel);
-                flora.Add(v.AltLeafVoxel);
             }
 
             for (int i = 0; i < _worldGen.Templates.PaletteIds.Length; i++) flora.Add(_worldGen.Templates.PaletteIds[i]);
