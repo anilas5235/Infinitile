@@ -434,6 +434,7 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(under, Feet.y, 0.02f, "under the lily pad");
             Teleport(new float3(0.5f, 0f, -1.5f));
             yield return Released();
+            yield return Until(() => Feet.y > 1.45f, 3f, "it rises beside the lily pad");
             move.SetValue(_walking, new Vector2(0f, 1f));
             yield return Until(() => _body.Grounded && Feet.y > 3f, 5f, "it gets out onto the lily pad");
             Assert.AreEqual(pad, Feet.y, 2e-3f);
