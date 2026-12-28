@@ -547,7 +547,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Two probes that overlap by half a chunk build an island alike, voxel for voxel, across all four borders and the
         ///     diagonal: the shield's crater with its lake, the coasts of a shield and a forested island on both sides, and the
-        ///     guyot's top and edge. Off are the floor pools, the cave dressing and the ores, which look only inside the chunk. The
+        ///     guyot's top and edge. Off are the floor pools, the cave dressing and the ores, which look only inside the chunk, and the
+        ///     limit of the buried layers, which knows the ground beyond a chunk's side only roughly (AD-415). The
         ///     terrain is compared everywhere, the voxels from two columns inside: the steep rules' footprint shrinks at a chunk's edge (AD-34).
         /// </summary>
         [Test]
@@ -559,6 +560,15 @@ namespace Engine.Tests.EditMode{
             cfg.Caves.Dressing = false;
             using NativeArray<OreRuleDef> noOres = new(0, Allocator.Persistent);
             cfg.Caves.Ores = noOres;
+            using NativeArray<StrataRuleDef> layers = new(cfg.Strata.Rules, Allocator.Persistent);
+            NativeArray<StrataRuleDef> rules = layers;
+            for (int i = 0; i < rules.Length; i++){
+                StrataRuleDef rule = rules[i];
+                rule.Buried = false;
+                rules[i] = rule;
+            }
+
+            cfg.Strata.Rules = layers;
             List<string> differ = new();
             float2 along = (float2)f.Dir * f.ShapeRadius, across = new float2(-f.Dir.y, f.Dir.x) * f.ShapeRadius;
             List<(string, float2)> places = new(){ ("middle", 0f), ("edge along the chain", along), ("edge across", across), ("edge across, far side", -across) };

@@ -166,7 +166,10 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>A cell equals the placement function at its centre from the point program's weights and the reference noise.</summary>
+        /// <summary>
+        ///     A cell equals the placement function at its centre from the point program's weights and the reference noise; ice
+        ///     only below the lowest preliminary_surface around it (<see cref="CaveBiomes.IceSlopeReach" />).
+        /// </summary>
         [Test]
         public void Cells_AreThePlacementAtTheirCentre([Values(0, 1, 2, 3)] int rich){
             int2 origin = Rich[rich].origin;
@@ -178,10 +181,14 @@ namespace Engine.Tests.EditMode{
             for (int z = 0; z < CaveBiomes.CellsXZ; z++){
                 int2 at = origin + new int2(x, z) * CaveBiomes.Cell + CaveBiomes.Cell / 2;
                 float[] v = GraphEvaluator.SamplePoints(_graph, _config.Seed, new[]{ at }, outputs, out _);
+                const int reach = CaveBiomes.IceSlopeReach, side = 2 * reach + 1;
+                int2[] around = Enumerable.Range(0, side * side).Select(i => at + 4 * (new int2(i % side, i / side) - reach)).ToArray();
+                float low = GraphEvaluator.SamplePoints(_graph, _config.Seed, around, new[]{ GraphOutputs.PreliminarySurface }, out _).Min();
                 for (int y = 0; y < CaveBiomes.CellsY; y++){
                     float centre = y * CaveBiomes.Cell + CaveBiomes.Cell / 2;
                     float patch = CaveCarver.SystemGate.Of(_terrain.Graph, _terrain.CaveBiomes.PatchEntry, _config.Seed).Noise(new float3(at.x, centre, at.y));
                     CaveBiome expected = CaveBiomes.At(new float4(v[0], v[1], v[2], v[3]), v[4], centre, patch);
+                    if (expected == CaveBiome.Ice && centre > low - CaveBiomes.IceMin) expected = CaveBiome.Stone;
                     Assert.AreEqual((byte)expected, own.CaveBiomeCells[CaveBiomes.PaddedIndex(x, y, z)], $"cell {x} {y} {z}");
                     if (expected == Rich[rich].biome) seen++;
                 }
