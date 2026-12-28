@@ -331,8 +331,12 @@ namespace Engine.Tests.EditMode{
                     int2 at = chunk * Size + new int2(x, z);
                     if (math.lengthsq(at - new int2(-879, -7044)) > 20 * 20) continue;
                     int col = x * Size + z, top = p.Heightmap[col];
-                    if (p.PaddedWetAt(x, z)) wet++;
-                    else if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge && NearWet(p, x, z, NearWater)) bank++;
+                    if (p.PaddedWetAt(x, z)){
+                        wet++;
+                        continue; // its floor may be sand
+                    }
+
+                    if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge && NearWet(p, x, z, NearWater)) bank++;
                     if (top >= 0 && p.Voxels[col * Height + top] == sand) failures.Add($"{at}, y {top}");
                 }
             }
