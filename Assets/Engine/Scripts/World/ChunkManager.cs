@@ -343,28 +343,28 @@ namespace Engine.Scripts.World{
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Left);
+                    ReMeshTogether(pCoords, 1);
                     break;
                 case MaxXPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Right);
+                    ReMeshTogether(pCoords, 0);
                     break;
             }
 
             switch (localPos.z % PartitionDepth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Backward);
+                    ReMeshTogether(pCoords, 5);
                     break;
                 case MaxZPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Forward);
+                    ReMeshTogether(pCoords, 4);
                     break;
             }
 
             switch (localPos.y % PartitionHeight){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Down);
+                    ReMeshTogether(pCoords, 3);
                     break;
                 case MaxYPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Up);
+                    ReMeshTogether(pCoords, 2);
                     break;
             }
 
@@ -375,11 +375,51 @@ namespace Engine.Scripts.World{
         ///     Flags a partition that borders an edited block. One without a voxel is left alone: the edit changes
         ///     none of its faces, because it has none.
         /// </summary>
-        private void ReMeshNeighbour(int3 partition){
-            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
+        /// <returns>True when it was flagged.</returns>
+        private bool ReMeshNeighbour(int3 partition){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return false;
             _reMeshPartitions.Add(partition);
             chunk.ViewLinks.WriteNextTo(partition.y, _version);
             ViewLinksChanged?.Invoke(partition.xz);
+            return true;
+        }
+
+        /// <summary>
+        ///     Flags the partition over <paramref name="side" /> of the edited one, and notes that the two change together: with
+        ///     only one of the new meshes drawn, the face between them is missing (DEC-1249).
+        /// </summary>
+        private void ReMeshTogether(int3 edited, int side){
+            int3 beside = edited + SwapDirections[side];
+            if (!ReMeshNeighbour(beside) || !_chunks.TryGetValue(edited.xz, out Chunk chunk)) return;
+            chunk.SwapSides[edited.y] |= (byte)(1 << side);
+            _chunks[beside.xz].SwapSides[beside.y] |= (byte)(1 << (side ^ 1));
+        }
+
+        /// <summary>The way to the partition over each side, in the order of <c>FaceDirections</c>; the opposite of side s is s ^ 1.</summary>
+        internal static readonly int3[] SwapDirections ={ Int3Right, Int3Left, Int3Up, Int3Down, Int3Forward, Int3Backward };
+
+        /// <summary>
+        ///     The sides of a partition, a bit each in the order of <see cref="SwapDirections" />, over which an edit changed it and
+        ///     the partition there since they were last built: their new meshes have to be drawn from the same frame on.
+        /// </summary>
+        internal int SwapSides(int3 partition){
+            return _chunks.TryGetValue(partition.xz, out Chunk chunk) ? chunk.SwapSides[partition.y] : 0;
+        }
+
+        /// <summary>
+        ///     The renderer starts the build of a partition from the voxels as they are now, together with those it changes with.
+        ///     A remesh flag from an edit it has seen is consumed, so the partition is not built twice.
+        /// </summary>
+        internal void BuildStarted(int3 partition){
+            _reMeshPartitions.Remove(partition);
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk)) return;
+            for (int sides = chunk.SwapSides[partition.y]; sides != 0; sides &= sides - 1){
+                int side = math.tzcnt(sides);
+                int3 beside = partition + SwapDirections[side];
+                if (_chunks.TryGetValue(beside.xz, out Chunk next)) next.SwapSides[beside.y] &= (byte)~(1 << (side ^ 1));
+            }
+
+            chunk.SwapSides[partition.y] = 0;
         }
 
         /// <summary>The renderer has the chunk's voxels as they are now.</summary>

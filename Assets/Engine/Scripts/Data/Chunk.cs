@@ -22,6 +22,12 @@ namespace Engine.Scripts.Data{
         internal readonly ChunkViewLinks ViewLinks = new();
 
         /// <summary>
+        ///     Per partition the sides, a bit each in the order of <c>FaceDirections</c>, over which an edit changed the faces of both
+        ///     partitions since they were last built; the chunk manager keeps it (<c>ChunkManager.SwapSides</c>).
+        /// </summary>
+        internal readonly byte[] SwapSides = new byte[PartitionsPerChunk];
+
+        /// <summary>
         ///     True once <see cref="LightData" /> holds the result of a light job (or later incremental
         ///     updates). Meshing waits until the chunk and its 8 neighbours are lit.
         /// </summary>
@@ -60,6 +66,7 @@ namespace Engine.Scripts.Data{
             LightData = new ChunkLightData(128);
             LightReady = false;
             WasLit = false;
+            Array.Clear(SwapSides, 0, SwapSides.Length);
         }
 
         public void Dispose(){
