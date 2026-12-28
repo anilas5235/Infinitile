@@ -1,5 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using Engine.Scripts.Commands;
@@ -14,6 +16,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using Is = UnityEngine.TestTools.Constraints.Is;
+using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
@@ -579,6 +582,37 @@ namespace Engine.Tests.PlayMode{
                 Crumbs.Throw();
             }, Is.Not.AllocatingGCMemory(), "a break");
             yield return Gone();
+        }
+
+        [UnityTest, Explicit(PlayModeTestTiers.ReportReason), Category(PlayModeTestTiers.Report)]
+        public IEnumerator CostOfABreak_Report(){
+            Floor(-3, "Sand");
+            const int height = 24, rounds = 60;
+            foreach ((string name, int cells) in new[]{ ("Stone", 1), ("Cactus", height) }){
+                List<(int3, ushort)> writes = new();
+                for (int y = 0; y < cells; y++) writes.Add((_stage + new int3(0, y - 3, 0), 0));
+                float[] note = new float[rounds], thrown = new float[rounds];
+                for (int i = 0; i < rounds; i++){
+                    for (int y = 0; y < cells; y++) Set(0, y - 3, 0, name);
+                    yield return null;
+                    long start = Stopwatch.GetTimestamp();
+                    Crumbs.Note(writes, (float3)_stage);
+                    note[i] = Milliseconds(start);
+                    _world.SetVoxels(writes);
+                    start = Stopwatch.GetTimestamp();
+                    Crumbs.Throw();
+                    thrown[i] = Milliseconds(start);
+                    yield return null;
+                }
+
+                Array.Sort(note);
+                Array.Sort(thrown);
+                TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms"));
+            }
+
+            yield return Gone();
+
+            static float Milliseconds(long start) => (Stopwatch.GetTimestamp() - start) * 1000f / Stopwatch.Frequency;
         }
     }
 }
