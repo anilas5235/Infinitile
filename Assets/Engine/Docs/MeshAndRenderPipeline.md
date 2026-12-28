@@ -23,7 +23,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.37). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -2350,3 +2350,43 @@ same gap when the partition beside it came first.
   same with three build slots, with an edge and a corner. Six partitions tied together by five edits, 40 edits at the borders of
   the same partitions, one every 1, 3 or 9 frames, a build of a group that fails, a chunk unloaded under one, and no managed memory for the
   start and the end of a group.
+
+# Version 1.37 (Plants in the Wind)
+
+## Description
+
+Flat plants sway in the wind and, under water, in a slow swell. Drawing only: the vertex stage of the cut-out shader moves the
+corners of a plant sideways. Collision, picking and the outline of the targeted voxel stay at the resting shape.
+
+- **One rule** (`VoxelWind`, `VoxelWind.hlsl`, DEC-1210). How far the free end goes follows from the plant's height h alone:
+  `way / (1 + fall * (min(h, 8) - 1))`, 0.25 and 0.15 in air, 0.2 and 0.07 under water, at most 0.14 for a hanging plant. A place in between goes
+  that times s^1.5 on a standing plant and sqrt(s) on one under water or hanging, s being its distance to the hold over the height.
+  No plant has numbers of its own; a new one only gets a mark.
+- **The mark.** `VoxelPlant.sway`: `None`, `Yes`, or `Stiff` for wood (the dead bush moves like the lower half of a plant twice as high). The rest is
+  read from the asset: `support` says standing or hanging, the water variant says swell. Models, vines, moss on walls, lily pads,
+  petals, cactus and the torch have no mark and stand still; so do the hanging roots, which are wood (DEC-1212).
+- **Pieces of a stacked plant** (AD-419). Two neighbouring pieces must work out the same place for the corners they share, so every
+  piece needs its distance to the hold and to the free end. `PointBuilder.compute` counts them (`plant_pieces`), 7 at most each way; beyond the
+  prepared box it reads on in the chunk's own interval list. Both distances stop at 7 in the shader too, on both sides of a joint alike.
+- **Where it is kept.** In bits of the point that a plant does not use: `packed.z` bits 8-10 pieces to the hold, 11-13 to the free end
+  (the fog slot of a liquid), the kind in `packed.z` bit 15 and `packed.x` bit 30 (liquid top and step). A point stays at 28 bytes. The voxel definition
+  on the GPU got one more word, `Wind`: the kind, the extra blocks of a plant drawn higher than its cell, and a number shared by the pieces of one plant.
+- **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
+  water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
+  plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
+  It fades out between 48 and 80 blocks from the camera.
+- **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
+  joint is off by up to 0.017 blocks. At one light, all joints fit.
+- **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay
+  exact. `VoxelViewTable` counts a swaying voxel as reaching out of its cell on all four sides, and `ViewWalkKernel.FrustumMargin` covers the
+  random offset and the sway together.
+- **Edits.** A break changes the counts of pieces up to 7 blocks away, also over the border of a partition. `ChunkManager` then flags the partition above or
+  below as well, but only when the same plant goes on into it (AD-420). The two change in one frame, as at a border (1.36), but in no order
+  (`SwapAfter` stays empty): whichever comes first, no face is missing, only the joint is off by up to some hundredths of a block.
+- **The switch.** Settings, Video, "Wind" (`settings.wind`, on as shipped, DEC-1211). Off, `_VoxelWind.x` is 0 and the shader leaves out the waves.
+  Nothing is rebuilt when it changes.
+- **Cost.** None that shows: on against off in one player build at six places (view from above, meadow, savanna, reeds, reef, kelp; draw distance 12,
+  RX 6900 XT, 2026-12-28), at most 0.01 ms of GPU time per frame, median and p95, with up to 0.02 ms between two rows of the same kind.
+- **Tests.** `PlantWindTests` (EditMode): which voxels sway, the rule in numbers, the shader's own functions run by a small compute shader (joints of plants of 1 to 24
+  pieces, the largest shift against the bounds, off, far away, in the dark), the counted pieces over a partition border, and every edit of a stem
+  against what the points say, and that both partitions change in one frame. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.

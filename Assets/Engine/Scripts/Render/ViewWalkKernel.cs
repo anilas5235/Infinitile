@@ -51,7 +51,7 @@ namespace Engine.Scripts.Render{
         ///     Blocks the partitions are grown by for the frustum test, so the rounding of large positions never drops one
         ///     the view still touches.
         /// </summary>
-        private const float FrustumMargin = 0.5f;
+        internal const float FrustumMargin = 0.5f;
 
         /// <summary>Where the rows of a chunk stay while the window moves: every chunk of a window has its own place.</summary>
         internal static int Slot(int2 chunk, int width){

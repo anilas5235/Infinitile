@@ -6,11 +6,13 @@ using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.Utils.Logger;
+using Engine.Scripts.VoxelConfig.Registry;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.Extensions.VectorConstants;
 using static Engine.Scripts.Utils.VoxelConstants;
+using static Engine.Scripts.Utils.VoxelRenderConstants;
 using static Engine.Scripts.Utils.VoxelUtils;
 
 namespace Engine.Scripts.World{
@@ -60,6 +62,11 @@ namespace Engine.Scripts.World{
         ///     (<see cref="ViewLinksOf(int3)" />); those of the four chunks beside it hang on it too.
         /// </summary>
         internal Action<int2> ViewLinksChanged;
+
+        /// <summary>
+        ///     Which voxels are pieces of a stacked plant that sways (<see cref="VoxelPlantTable.SwayStackOf" />); null: none.
+        /// </summary>
+        internal VoxelPlantTable Plants{ private get; set; }
 
         private NativeParallelHashMap<int2, ChunkVoxelData> _lightJobMap;
         private int _version; // grows with every write to any chunk (ChunkViewLinks)
@@ -331,7 +338,8 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Flags the partition of the block for remeshing, and each face neighbour across a partition border the
-        ///     block touches, if that neighbour holds voxels (<see cref="ReMeshNeighbour" />).
+        ///     block touches, if that neighbour holds voxels (<see cref="ReMeshNeighbour" />). The pieces of a swaying plant
+        ///     above and below know their place in it, so theirs is flagged too (<see cref="ReMeshPlant" />).
         /// </summary>
         /// <param name="blockPosition">World block position that changed.</param>
         /// <param name="wasAir">Whether it is known to have held air: the partitions beside it can only lose faces.</param>
@@ -340,7 +348,12 @@ namespace Engine.Scripts.World{
             int3 pCoords = GetPartitionCoords(blockPosition);
             _reMeshPartitions.Add(pCoords);
             _version++;
-            if (_chunks.TryGetValue(pCoords.xz, out Chunk chunk)) chunk.ViewLinks.Write(pCoords.y, _version);
+            if (_chunks.TryGetValue(pCoords.xz, out Chunk chunk)){
+                chunk.ViewLinks.Write(pCoords.y, _version);
+                ReMeshPlant(chunk, blockPosition, -1);
+                ReMeshPlant(chunk, blockPosition, 1);
+            }
+
             ViewLinksChanged?.Invoke(pCoords.xz);
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
@@ -371,6 +384,29 @@ namespace Engine.Scripts.World{
             }
 
             OnRemeshRequested?.Invoke();
+        }
+
+        /// <summary>
+        ///     Flags the partition below (<paramref name="step" /> −1) or above (1) an edited block when a swaying stacked plant
+        ///     goes on from the block into it, at most <see cref="WindPiecesMax" /> blocks away: how far a piece sways follows
+        ///     from the pieces around it, so without this the plant would open at the partition border. The two are drawn from the
+        ///     same frame on (<see cref="ReMeshTogether" />), but in no order: no face is missing whichever comes first.
+        /// </summary>
+        private void ReMeshPlant(Chunk chunk, int3 blockPosition, int step){
+            int inPartition = blockPosition.y % PartitionHeight;
+            int toBorder = step < 0 ? inPartition : PartitionHeight - 1 - inPartition; // blocks between it and the border
+            if (Plants == null || toBorder >= WindPiecesMax) return;
+            int3 local = GetLocalVoxelCoords(blockPosition);
+            int stack = 0;
+            for (int i = 0; i <= toBorder; i++){
+                local.y += step;
+                if (local.y < 0 || local.y >= ChunkHeight) return;
+                int next = Plants.SwayStackOf(chunk.VoxelData.GetVoxel(local));
+                if (next == 0 || (i > 0 && next != stack)) return;
+                stack = next;
+            }
+
+            ReMeshTogether(GetPartitionCoords(blockPosition), step > 0 ? 2 : 3, true, true);
         }
 
         /// <summary>
@@ -752,11 +788,12 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     After <see cref="WriteColumns" />: flags the partitions of the box and those that touch it for remeshing
-        ///     (those with voxels), and invalidates the light of its chunks and their neighbours, as
+        ///     (those with voxels; above and below also those a swaying plant can reach from it, see <see cref="ReMeshPlant" />), and invalidates the light of its chunks and their neighbours, as
         ///     <see cref="SetVoxels" /> does for a bulk edit.
         /// </summary>
         internal void RefreshVoxels(int3 min, int3 max){
-            int3 low = GetPartitionCoords(min - 1), high = GetPartitionCoords(max + 1);
+            int3 margin = new(1, WindPiecesMax, 1);
+            int3 low = GetPartitionCoords(min - margin), high = GetPartitionCoords(max + margin);
             low.y = math.max(low.y, 0);
             high.y = math.min(high.y, PartitionsPerChunk - 1);
             _version++;

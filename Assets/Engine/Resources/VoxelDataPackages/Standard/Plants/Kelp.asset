@@ -21,3 +21,4 @@ MonoBehaviour:
   tip: {fileID: 11400000, guid: cb54e4a5cc754f3d88d81a50c957506c, type: 2}
   neck: {fileID: 0}
   root: {fileID: 0}
+  sway: 1

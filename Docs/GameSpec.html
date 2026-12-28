@@ -228,7 +228,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-31">GAME-31</a></td><td>Breaking animation with crack stages</td><td>Feel</td><td>normal</td><td><span class="nw">GAME-01</span>, <span class="nw">GAME-02</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-32">GAME-32</a></td><td>Block placement preview</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-33">GAME-33</a></td><td>Torch placement sound and particles</td><td>Feel</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
-<tr><td><a href="#GAME-34">GAME-34</a></td><td>Wind sway for grass and leaves</td><td>Feel</td><td>normal</td><td>— (leaf fix done, DEC-118)</td><td>later</td></tr>
+<tr><td><a href="#GAME-34">GAME-34</a></td><td>Wind sway for grass and leaves</td><td>Feel</td><td>normal</td><td>— (leaf fix done, DEC-118)</td><td>in work</td></tr>
 <tr><td><a href="#GAME-35">GAME-35</a></td><td>Inventory slot hover animation (optional)</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-36">GAME-36</a></td><td>Texture variants for blocks</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-37">GAME-37</a></td><td>Sky that fits the game</td><td>Feel</td><td>normal</td><td>—</td><td>done (PR #149)</td></tr>
@@ -896,12 +896,12 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-34">
-<h3><span class="id">GAME-34</span>Wind sway for grass and leaves <span class="st">LATER</span></h3>
+<h3><span class="id">GAME-34</span>Wind sway for grass and leaves <span class="st">IN WORK</span></h3>
 <dl class="f">
 <dt>What</dt><dd>Grass, flowers, leaves and similar blocks move in the wind through the shader (vertex animation). Only the wind part moved here; the leaf flat look, the clipping and the transparency check stay in the focus (§9). <i>Done 2026-11-18: DEC-118, PR #77.</i></dd>
 <dt>Origin</dt><dd><q>add to TODO: fix leave rendering (flat, clipping) + transparency handle?, moving grass, leaves,.. with shaders.</q> — owner, 2026-11-17. Split by the owner the same day: the third part (moving grass and leaves) is this item.</dd>
 <dt>Depends on</dt><dd>The leaf rendering fix (same material and shader path; do it after). <i>Done 2026-11-18: cut-out leaves (DEC-118, PR #77), so nothing blocks this item any more.</i></dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>Which blocks sway (grass and flowers only, or leaves too).</li><li>Strength; one global wind or per biome; a setting to turn it off.</li></ul></dd>
+<dt>Open picks</dt><dd><ul class="tight"><li>Which blocks sway (grass and flowers only, or leaves too).</li><li>Strength; one global wind or per biome; a setting to turn it off.</li></ul><i>Picked 2026-12-28:</i> flat plants and leaves; one wind for the whole world; how far a plant goes follows from its height alone (DEC-1210); a switch in the video settings, on as shipped (DEC-1211). Built: the plants and the switch (<code>MeshAndRenderPipeline.md</code>, Version 1.36). Next: the leaves, gently.</dd>
 <dt>Cost</dt><dd>GPU only: a few instructions per vertex on the Foliage layer, no CPU work. The sway must stay inside the culling bounds and must not bring back the leaf/water flicker fixed earlier (v1 spec §17, archived). Check the GPU time in the goal run at draw 12 over a forest.</dd>
 </dl>
 </div>
