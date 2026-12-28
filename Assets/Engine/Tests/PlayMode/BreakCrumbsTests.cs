@@ -519,18 +519,33 @@ namespace Engine.Tests.PlayMode{
                 Set(x, y, z, "Stone");
             for (int x = -Size; x <= Size; x++) Set(x, 0, -1, "StoneSlab");
             Look(new float3(0.5f, 1f, -1.8f), new float3(0.5f, 0.75f, 0.5f));
-            yield return Click();
-            Assert.AreEqual(0, _world.GetVoxel(_stage), "the block in the wall is broken");
-            int onSlab = 0;
-            for (int i = 0; i < Crumbs.Flying; i++){
-                float3 at = LandsAt(Crumbs.At(i, out _));
-                Assert.Less(at.z, 1f, $"crumb {i} is not in the wall behind: {at}");
-                if (at.z >= 0f) Assert.That(at.x, NUnit.Framework.Is.InRange(0f, 1f), $"crumb {i} is not in the wall beside: {at}");
-                bool slab = at.z < 0f && at.z >= -1f;
-                Assert.AreEqual(slab ? 0.5f : 0f, at.y, 1e-3f, $"crumb {i} at {at}");
-                if (slab) onSlab++;
+            // Only a few of a block's crumbs start high and far enough in front, so several blocks
+            int onSlab = 0, inside = 0, along = 0;
+            string each = "";
+            for (int block = 0; block < 6; block++){
+                Crumbs.Clear();
+                Set(0, 0, 0, "Stone");
+                yield return Frames(0.05f);
+                yield return Click();
+                Assert.AreEqual(0, _world.GetVoxel(_stage), "the block in the wall is broken");
+                Assert.Greater(Crumbs.Flying, 0);
+                for (int i = 0; i < Crumbs.Flying; i++){
+                    float3 at = LandsAt(Crumbs.At(i, out _));
+                    Assert.Less(at.z, 1f, $"crumb {i} is not in the wall behind: {at}");
+                    if (at.z >= 0f) Assert.That(at.x, NUnit.Framework.Is.InRange(0f, 1f), $"crumb {i} is not in the wall beside: {at}");
+                    bool slab = at.z < 0f && at.z >= -1f;
+                    Assert.AreEqual(slab ? 0.5f : 0f, at.y, 1e-3f, $"crumb {i} at {at}");
+                    if (slab) onSlab++;
+                    if (at.z < 0f) continue;
+                    inside++;
+                    if (math.cmin(new float3(at.x, 1f - at.x, 1f - at.z)) < 0.07f) along++;
+                }
+
+                each += $" {onSlab}";
             }
 
+            TestContext.WriteLine($"on the half blocks, added up:{each}; along the walls {along} of {inside}");
+            Assert.Less(along, inside / 2, "they do not lie in a row along the walls");
             Assert.Greater(onSlab, 0, "some fly out onto the half blocks");
             yield return Gone();
         }
@@ -624,6 +639,8 @@ namespace Engine.Tests.PlayMode{
         [UnityTest, Explicit(PlayModeTestTiers.ReportReason), Category(PlayModeTestTiers.Report)]
         public IEnumerator CostOfABreak_Report(){
             Floor(-3, "Sand");
+            // At the pace of the held button, so as many crumbs lie around as in the game
+            const float pace = 0.15f;
             const int height = 24, rounds = 60;
             TestContext.WriteLine($"Burst {(BurstCompiler.IsEnabled ? "on" : "off")}, its safety checks {(BurstCompiler.Options.EnableBurstSafetyChecks ? "on" : "off")}, job debugger {(JobsUtility.JobDebuggerEnabled ? "on" : "off")}");
             TestContext.WriteLine("Medians add up with EditCostReport's; the sum of two p95 is an upper bound.");
@@ -631,9 +648,10 @@ namespace Engine.Tests.PlayMode{
                 List<(int3, ushort)> writes = new();
                 for (int y = 0; y < cells; y++) writes.Add((_stage + new int3(0, y - 3, 0), 0));
                 float[] note = new float[rounds], thrown = new float[rounds];
+                int most = 0;
                 for (int i = 0; i < rounds; i++){
                     for (int y = 0; y < cells; y++) Set(0, y - 3, 0, name);
-                    yield return null;
+                    yield return Frames(pace);
                     long start = Stopwatch.GetTimestamp();
                     Crumbs.Note(writes, (float3)_stage);
                     note[i] = Milliseconds(start);
@@ -642,11 +660,12 @@ namespace Engine.Tests.PlayMode{
                     Crumbs.Throw();
                     thrown[i] = Milliseconds(start);
                     yield return null;
+                    most = math.max(most, Crumbs.Flying);
                 }
 
                 Array.Sort(note);
                 Array.Sort(thrown);
-                TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms, max {note[^1]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms, max {thrown[^1]:F3} ms"));
+                TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms, max {note[^1]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms, max {thrown[^1]:F3} ms; at most {most} crumbs"));
             }
 
             yield return Gone();

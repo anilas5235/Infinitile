@@ -29,8 +29,11 @@ namespace Engine.Scripts.Render{
         /// </summary>
         public const int Capacity = 1024;
 
-        /// <summary>Places the ring keeps free: what two breaks throw at most, so the oldest have the time to shrink away.</summary>
-        internal const int Reserve = 2 * (PerBlock + PerRest);
+        /// <summary>
+        ///     Places the ring keeps free: what four breaks throw at most. The oldest need the time of three held breaks to shrink
+        ///     away (<see cref="Shrink" />), and the newest break needs its own places.
+        /// </summary>
+        internal const int Reserve = 4 * (PerBlock + PerRest);
 
         /// <summary>Crumbs of a whole block; smaller voxels give fewer, plants at most half.</summary>
         public const int PerBlock = 24;
@@ -63,6 +66,9 @@ namespace Engine.Scripts.Render{
 
         // Blocks per second a crumb is thrown at most to get over an edge
         private const float FastestThrow = 4f;
+
+        // How much of its way beyond a wall a crumb comes back
+        private const float BackFromWall = 0.5f;
 
         // How far down a crumb looks for ground; without any it is gone before it has fallen further
         private const int Depth = 12;
@@ -417,12 +423,15 @@ namespace Engine.Scripts.Render{
             return true;
         }
 
-        // Slows a crumb down along one axis so that it comes down between low and high; false when it already does
+        // Slows a crumb down along one axis so that it comes down between low and high; false when it already does. As if it
+        // came back from there a little, the further the faster it was, or all of them would lie in a row along the wall.
         private static bool Keep(ref Crumb crumb, int axis, float low, float high){
             float time = crumb.InLiquid > 0f ? LiquidReach : math.max(crumb.Land, 0.1f), from = crumb.Position[axis];
-            float before = crumb.Velocity[axis], after = math.clamp(before, (low - from) / time, (high - from) / time);
-            crumb.Velocity[axis] = after;
-            return math.abs(after - before) > 0.001f;
+            float at = from + crumb.Velocity[axis] * time, over = math.max(at - high, low - at);
+            if (over <= 0.001f * time) return false;
+            float back = math.min(BackFromWall * over, high - low);
+            crumb.Velocity[axis] = ((at > high ? high - back : low + back) - from) / time;
+            return true;
         }
 
         /// <summary>Seconds until something thrown up at a speed is <paramref name="height" /> below where it started.</summary>
