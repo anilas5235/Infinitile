@@ -116,7 +116,8 @@ namespace Engine.Tests.PlayMode{
             Expect(!PlayerEnabled, "held", "at once");
             yield return Released();
             for (int i = 0; i < 40; i++){
-                Expect(Feet.y < 2.65f, "released", "it stays in the water");
+                float eye = Camera.transform.position.y - Middle.y;
+                Expect(Feet.y < 2.65f && eye < 3.4f, "released", $"it stays in the water, its eye just above, not at {eye:F2}");
                 yield return Next();
             }
 
