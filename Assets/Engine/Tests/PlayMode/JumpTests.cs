@@ -46,12 +46,16 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTearDown]
         public IEnumerator TearDown(){
-            if (_player) _player.position = _start;
+            // The next test finds the player where it stood, with the world around it
+            if (_player && _player.position != _start){
+                _player.position = _start;
+                yield return WaitUntilBuilt();
+            }
+
             foreach (Behaviour behaviour in _paused)
                 if (behaviour)
                     behaviour.enabled = true;
             _paused.Clear();
-            yield return null;
         }
 
         [UnityTest]
