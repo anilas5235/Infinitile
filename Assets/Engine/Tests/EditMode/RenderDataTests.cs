@@ -67,6 +67,25 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0f, settings.Renderer.foliageMaterial.GetFloat("_VoxelPass"));
         }
 
+        /// <summary>The draws of the voxels lie round the camera, so URP puts the liquids last in their queue.</summary>
+        [Test]
+        public void TheOutline_IsDrawnAfterTheLiquids(){
+            VoxelEngineSettings settings =
+                AssetDatabase.LoadAssetAtPath<VoxelEngineSettings>("Assets/EngineSettings/VoxelEngineSettings.asset");
+            Assert.IsNotNull(settings, "shipped engine settings missing");
+            Shader outline = Shader.Find("Hidden/Engine/TargetOutline");
+            Assert.IsNotNull(outline);
+            Assert.Greater(outline.renderQueue, settings.Renderer.transparentMaterial.renderQueue);
+        }
+
+        [Test]
+        public void ABufferTheGraphicsCardDidNotGive_IsAnError(){
+            GraphicsBuffer buffer = new(GraphicsBuffer.Target.Structured, 4, 4);
+            Assert.AreSame(buffer, GpuBytes.Made(buffer, "test"));
+            buffer.Dispose(); // no longer valid, as one the driver refused
+            Assert.Throws<InvalidOperationException>(() => GpuBytes.Made(buffer, "test"));
+        }
+
         [Test]
         public void TransparentMaterial_HasGlassPassForTheGlassFeature(){
             VoxelEngineSettings settings =

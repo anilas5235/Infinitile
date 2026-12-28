@@ -75,10 +75,16 @@ namespace Engine.Scripts.Render{
             int vSize = Marshal.SizeOf<Vertex>();
             // counter buffers; the shader skips writes at or beyond MaxPointsPerPartition
             const Target pointTarget = Target.Structured | Target.Counter;
-            SolidPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
-            TransparentPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
-            FoliagePointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
-            CutoutPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
+            try{
+                SolidPointsOut = Render.GpuBytes.Made(new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize), "build slots");
+                TransparentPointsOut = Render.GpuBytes.Made(new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize), "build slots");
+                FoliagePointsOut = Render.GpuBytes.Made(new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize), "build slots");
+                CutoutPointsOut = Render.GpuBytes.Made(new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize), "build slots");
+            }
+            catch{
+                Dispose();
+                throw;
+            }
 
             _metadata = new GraphicsBuffer(Target.Structured, 1, Marshal.SizeOf<PartitionMetadata>());
             _readBackCountBuffer = new GraphicsBuffer(Target.Raw, ReadBackCounts, sizeof(uint));

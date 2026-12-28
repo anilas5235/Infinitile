@@ -219,6 +219,10 @@ namespace Engine.Scripts.Commands{
         public int MinDrawDistance => VoxelWorld.MinDrawDistance;
         public int MaxDrawDistance => VoxelWorld.MaxDrawDistance;
 
+        public bool CanDrawAt(int chunks){
+            return VoxelWorld.CanDrawAt(chunks);
+        }
+
         public bool SetDrawDistance(int chunks){
             VoxelWorld world = VoxelWorld.Instance;
             return world && world.ChangeDrawDistance(chunks);
