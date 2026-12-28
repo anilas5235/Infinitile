@@ -64,7 +64,9 @@ namespace Engine.Scripts.WorldGen.Biomes{
     ///     the corner program on the two layers around the wetness y, the lookup and the dry-column rule, and optionally the top
     ///     terrain voxel from the corner program inside the column's Δ window (§5.4). On a point of the 4-block lattice
     ///     (x and z multiples of 4) every value equals the chunk's, which reads that point's lattice values without
-    ///     interpolation; elsewhere the point is evaluated exactly where a chunk interpolates.
+    ///     interpolation; elsewhere the point is evaluated exactly where a chunk interpolates. Rock that hangs in the air is the
+    ///     exception (<see cref="Engine.Scripts.WorldGen.Density.LooseRock" />): a single point cannot tell it from the ground, so
+    ///     Top and Wet still count it, although the chunk has air there.
     /// </summary>
     public static class BiomeColumnSampler{
         /// <summary>Points per job index: two lanes each for the wetness layers.</summary>

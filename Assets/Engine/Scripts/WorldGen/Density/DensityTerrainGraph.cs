@@ -489,6 +489,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Terrain voxels.</summary>
         public long SolidVoxels;
 
+        /// <summary>
+        ///     The search for rock without a way to the ground (<see cref="LooseRock" />): rock points in doubt, corners computed for
+        ///     it outside the chunk, lattices of other chunks, and grid points dropped. In no other count.
+        /// </summary>
+        public long LooseSearches, LooseCorners, LooseLattices, LoosePoints;
+
         public void Add(in DensityWorkCounters o){
             Graph.Add(o.Graph);
             Biomes.Add(o.Biomes);
@@ -504,11 +510,16 @@ namespace Engine.Scripts.WorldGen.Density{
             BlocksMixed += o.BlocksMixed;
             InterpolatedVoxels += o.InterpolatedVoxels;
             SolidVoxels += o.SolidVoxels;
+            LooseSearches += o.LooseSearches;
+            LooseCorners += o.LooseCorners;
+            LooseLattices += o.LooseLattices;
+            LoosePoints += o.LoosePoints;
         }
 
         public override string ToString(){
             return $"{Chunks} chunks: corner columns {CornerColumns}, corners {Corners}, blocks by range {BlocksByRange} / by sign {BlocksBySign} / mixed {BlocksMixed}, " +
-                   $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
+                   $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; " +
+                   $"{(LooseSearches > 0 ? $"loose rock: searches {LooseSearches}, corners {LooseCorners}, lattices {LooseLattices}, points dropped {LoosePoints}; " : "")}{(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
                    $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}{(Springs.Parts > 0 ? Springs + "; " : "")}graph: {Graph}";
         }
     }

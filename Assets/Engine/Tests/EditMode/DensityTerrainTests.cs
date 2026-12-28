@@ -77,23 +77,69 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The probe's terrain against the full lattice: every corner of the chunk computed and every voxel
-        ///     interpolated (the region job's voxel output of terrain_density), terrain where it is above 0.
+        ///     interpolated (the region job's voxel output of terrain_density), terrain where it is above 0. Where the probe dropped
+        ///     rock that hangs in the air, exactly the cells round such rock must be air (<see cref="LooseByBruteForce" />).
         /// </summary>
-        private void AssertEqualsFullLattice(CompiledNoiseGraph graph, uint seed, int2 origin, string label){
+        /// <returns>The loose grid points of the chunk and around it.</returns>
+        private int AssertEqualsFullLattice(CompiledNoiseGraph graph, uint seed, int2 origin, string label){
             _config.WorldGen.Seed = seed;
             using DensityProbeResult probe = DensityProbe.Run(graph, _config.WorldGen, origin, DensityChunk.PassTerrain, true);
             using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, seed, origin, new int2(Size, Size), true, false, true);
             int output = graph.Output(GraphOutputs.TerrainDensity).VoxelOutput;
+            HashSet<int3> loose = probe.Counters.LoosePoints > 0 ? LooseByBruteForce(graph, seed, origin) : null;
+            if (loose != null) Assert.IsNotEmpty(loose, $"{label}: {probe.Counters.LoosePoints} points dropped, none hangs in the air");
+            int h = graph.Tables.MarkerCellHeights[graph.Output(GraphOutputs.TerrainDensity).Marker];
             for (int x = 0; x < Size; x++)
             for (int z = 0; z < Size; z++)
             for (int y = 0; y < Height; y++){
                 float d = full.Voxels[((output * Size + z) * Size + x) * Height + y];
-                bool expected = d > 0f;
+                bool expected = d > 0f && (loose == null || !TouchesLoose(loose, new int3(x >> 2, y / h, z >> 2)));
                 if (probe.IsSolid(x, y, z) != expected)
                     Assert.Fail($"{label}: voxel ({origin.x + x}, {y}, {origin.y + z}) is {(expected ? "air" : "terrain")}, the full lattice gives density {d:R}.");
             }
 
             _config.WorldGen.Seed = DensityFixture.Seed;
+            return loose?.Count ?? 0;
+        }
+
+        private static bool TouchesLoose(HashSet<int3> loose, int3 cell){
+            for (int k = 0; k < 8; k++)
+                if (loose.Contains(cell + new int3(k & 1, k >> 1 & 1, k >> 2))) return true;
+            return false;
+        }
+
+        /// <summary>
+        ///     The grid points (x, layer, z; from <paramref name="origin" />) of the full lattice that no chain of rock points in common
+        ///     cells joins to the lowest layer or to the side of an area 64 blocks wider all round, in groups of at most 250.
+        /// </summary>
+        private static HashSet<int3> LooseByBruteForce(CompiledNoiseGraph graph, uint seed, int2 origin){
+            const int margin = 64, side = Size + 2 * margin, points = side / 4;
+            using GraphRegionResult wide = GraphEvaluator.EvaluateRegion(graph, seed, origin - margin, new int2(side, side), true, false, true);
+            GraphOutputInfo density = graph.Output(GraphOutputs.TerrainDensity);
+            int h = graph.Tables.MarkerCellHeights[density.Marker];
+            HashSet<int3> rock = new();
+            for (int x = 0; x < points; x++)
+            for (int z = 0; z < points; z++)
+            for (int j = 0; j < Height / h; j++)
+                if (wide.Voxels[((density.VoxelOutput * side + 4 * z) * side + 4 * x) * Height + j * h] > 0f) rock.Add(new int3(x, j, z));
+            HashSet<int3> loose = new();
+            foreach (int3 first in rock.ToArray()){
+                if (!rock.Remove(first)) continue;
+                List<int3> group = new(){ first };
+                bool stands = false;
+                for (int i = 0; i < group.Count; i++){
+                    int3 p = group[i];
+                    stands |= p.y == 0 || math.any(p.xz == 0) || math.any(p.xz == points - 1);
+                    for (int k = 0; k < 27; k++){
+                        int3 q = p + new int3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1);
+                        if (rock.Remove(q)) group.Add(q);
+                    }
+                }
+
+                if (!stands && group.Count <= 250) loose.UnionWith(group.Select(p => p - new int3(margin / 4, 0, margin / 4)));
+            }
+
+            return loose;
         }
 
         #region Graph
@@ -141,6 +187,17 @@ namespace Engine.Tests.EditMode{
         public void FixtureChunks_EqualFullLattice([Values(1337u, 7u)] uint seed){
             foreach (int2 chunk in SomeFixtureChunks())
                 AssertEqualsFullLattice(_fixture, seed, chunk * Size, $"fixture chunk {chunk}, seed {seed}");
+        }
+
+        /// <summary>Chunks of the shipped world with a piece in the air: exactly the piece is missing.</summary>
+        [TestCase(1337u, 2176, -3680)]
+        [TestCase(4711u, -11048, -10720)]
+        public void ChunkWithAPieceInTheAir_EqualsFullLatticeWithoutIt(uint seed, int x, int z){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            int2 origin = new int2((int)math.floor(x / (float)Size), (int)math.floor(z / (float)Size)) * Size;
+            Assert.Greater(AssertEqualsFullLattice(graph, seed, origin, $"chunk at {origin}, seed {seed}"), 0, "loose points");
         }
 
         /// <summary>
