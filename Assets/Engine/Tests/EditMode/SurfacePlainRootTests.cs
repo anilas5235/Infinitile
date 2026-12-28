@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using Engine.Editor.WorldGen;
-using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
@@ -361,44 +359,6 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{caves} chunks with sea cave voxels ({rooms}), {plain} of them on the plain roots, {floors} exposed floors");
             Assert.GreaterOrEqual(plain, DensityFixture.SeaCaves.Length, "sea cave chunks on the plain roots");
             Assert.Greater(floors, 0, "floors the cut exposed");
-        }
-
-        /// <summary>The tests the surface pass walks per chunk column, without and with the plain roots, on the benchmark chunks.</summary>
-        [Test]
-        [Explicit(TestTiers.ReportReason)]
-        [Category(TestTiers.Report)]
-        public void RuleNodes_Report(){
-            StringBuilder sb = new("rule tests per column (surface pass, game config)\n");
-            sb.Append($"{"class",-14}{"without",10}{"with",10}{"saved",8}{"full voxels",13}{"featured chunks",17}\n");
-            double sumBefore = 0, sumAfter = 0;
-
-            void Row(string name, IReadOnlyList<int2> chunks, bool mean){
-                SurfaceWorkCounters before = default, after = default;
-                int featured = 0;
-                foreach (int2 chunk in chunks){
-                    using DensityProbeResult a = DensityProbe.Run(_graph, Unfolded(), chunk * DensityLayout.ChunkSize);
-                    using DensityProbeResult b = DensityProbe.Run(_graph, _game, chunk * DensityLayout.ChunkSize);
-                    before.Add(a.Counters.Surface);
-                    after.Add(b.Counters.Surface);
-                    if (a.Counters.Surface.Nodes == b.Counters.Surface.Nodes) featured++;
-                }
-
-                double columns = chunks.Count * DensityLayout.Columns, was = before.Nodes / columns, now = after.Nodes / columns;
-                if (mean){
-                    sumBefore += was;
-                    sumAfter += now;
-                }
-
-                sb.Append($"{name,-14}{was,10:F1}{now,10:F1}{1 - now / was,8:P0}{after.FullVoxels / columns,13:F2}{featured,11} of {chunks.Count}\n");
-            }
-
-            foreach (DensityChunkClass c in DensityFixture.Classes) Row(c.ToString(), DensityFixture.Chunks(c), true);
-            int n = DensityFixture.Classes.Length;
-            sb.Append($"{"mean",-14}{sumBefore / n,10:F1}{sumAfter / n,10:F1}{1 - sumAfter / sumBefore,8:P0}\n");
-            Row("features", FeatureChunks().ToList(), false);
-            int walks = _game.SurfaceRules.Nodes.Length;
-            sb.Append($"{walks} nodes in all graphs\n");
-            TestContext.WriteLine(sb.ToString());
         }
 
         #endregion
