@@ -93,7 +93,7 @@ namespace UI{
             }
         }
 
-        /// <summary>The jump action; pressing its key twice starts flying.</summary>
+        /// <summary>The jump action; pressing its key twice starts flying and ends it.</summary>
         public static KeyEntry Jump{
             get{
                 Ensure();

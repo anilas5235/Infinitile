@@ -333,7 +333,9 @@ namespace Engine.Tests.PlayMode{
                 math.sincos(math.radians(yaw), out float x, out float z);
                 Body.Sneak(false); // set down where it is low, it gets up as soon as there is room, as the player does
                 _watch.Resized(Body.Box);
-                Body.Walk(new Vector2(x, z) * speed, jump, time);
+                float2 way = speed > 0f ? new float2(x, z) : float2.zero;
+                SwimSpeeds swims = new(){ Upright = 3f, Lying = 5.5f, Vertical = 3f, Sinking = 0.5f };
+                Body.WalkOrSwim(way * speed, jump, time, swims.For(false, default, way, jump, false));
                 WorldVoxelSource voxels = new(VoxelWorld.Instance);
                 Fault ??= _watch.See(ref voxels, Body.Feet, false, time);
             }

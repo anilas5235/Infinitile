@@ -32,10 +32,14 @@ namespace Engine.Scripts.World.Collision{
             _speed = _time = _duration = 0f;
         }
 
-        /// <summary>The feet were moved by <paramref name="up" /> and the eye was not: it goes on from where it is.</summary>
+        /// <summary>
+        ///     The feet were moved by <paramref name="up" /> and the eye was not: it goes on from where it is, as fast as
+        ///     before. Its place over the new feet comes with the next <see cref="To" />.
+        /// </summary>
         public void Raise(float up){
             Height -= up;
             _from -= up;
+            _to -= up;
         }
 
         /// <summary>Glides to a height, from where the eye is and as fast as it moves now.</summary>

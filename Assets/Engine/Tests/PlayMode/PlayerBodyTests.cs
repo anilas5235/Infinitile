@@ -59,6 +59,7 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator TearDown(){
             _rig?.Dispose();
             _rig = null;
+            Time.captureDeltaTime = 0f;
             SwitchSneak(false);
             SwitchSprint(false);
             if (!_world) yield break;
@@ -429,6 +430,7 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator SwimmingAhead_LastsAsLongAsForwardIsHeld(){
             _rig = new PlayerButtonRig(rig => rig.Input.gameObject.AddComponent<Buttons>().Walking = _walking);
+            Time.captureDeltaTime = 1f / 60f; // in a long frame it would be at the wall
             FieldInfo sprints = Key("_sprintInput"), move = Key("_moveInput");
             Vector2 forward = new(0f, 1f);
             for (int y = 0; y < 4; y++) Fill(y, "Water");

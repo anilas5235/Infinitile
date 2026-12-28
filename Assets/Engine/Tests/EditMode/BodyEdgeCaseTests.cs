@@ -134,7 +134,7 @@ namespace Engine.Tests.EditMode{
             }
 
             private BodyMoveResult Swim(Keys keys, float2 ahead, float3 feet, float time){
-                _ahead = BodySizes.Ahead(_ahead, Stance, keys.Ahead, Switches, keys.Speed > 0f);
+                _ahead = BodySizes.Ahead(_ahead, Stance, keys.Ahead, Switches, keys.Speed > 0f ? 1f : 0f);
                 Take(BodySizes.Wanted(Body, Stance, keys.Down, _ahead, EyeOver(Stance)), ref feet);
                 Watch.Resized(Box);
                 bool moves = keys.Speed > 0f;

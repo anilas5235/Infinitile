@@ -31,6 +31,7 @@ namespace Engine.Tests.PlayMode{
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
         public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
         public void Walk(Vector2 speed, bool jump, float time, bool holdEdges = false) => Call("Walk", speed, jump, 1.25f, -25f, time, holdEdges);
+        public void WalkOrSwim(Vector2 speed, bool jump, float time, BodySwim swim) => Call("WalkOrSwim", speed, jump, 1.25f, -25f, time, false, swim);
         public bool Sneak(bool sneak) => (bool)Call("Sneak", sneak);
 
         private object Get(string property){

@@ -210,6 +210,62 @@ namespace Engine.Tests.EditMode{
             Assert.Less(top, rest + 0.1f, "it does not leap out");
         }
 
+        /// <summary>A body that is set down again after it lay at the surface is upright there, not on the water.</summary>
+        [Test]
+        public void Fit_AtTheSurface_LetsTheLegsDown(){
+            _world.Fill(new int3(-4, Floor - 8, -2), new int3(2, Floor - 1, 2), Water);
+            float3 lying = new(-2f, Floor - 0.4f, 0.5f), feet = lying;
+            Assert.AreEqual(BodyStance.Standing, Sizes.Fit(ref _world.World, _world.Shapes, ref feet, BodyStance.Lying));
+            Assert.AreEqual(Floor - 1.5f, feet.y, 1e-3f, "as deep as it rests");
+            feet = lying;
+            Sizes.Fit(ref _world.World, _world.Shapes, ref feet, BodyStance.Standing);
+            Assert.AreEqual(lying, feet, "one that stood stays where it was set");
+            feet = lying = new float3(-8f, Floor + 3f, 0.5f);
+            Assert.AreEqual(BodyStance.Standing, Sizes.Fit(ref _world.World, _world.Shapes, ref feet, BodyStance.Lying));
+            Assert.AreEqual(lying, feet, "in the air as well");
+        }
+
+        /// <summary>On a stick: small moves up and down while it points sideways change nothing, lying or upright.</summary>
+        [Test]
+        public void Ahead_OnAStickThatIsNotStill(){
+            bool ahead = false;
+            BodyStance stance = BodyStance.Standing;
+
+            void Push(float forward, bool sprints, bool expected){
+                ahead = BodySizes.Ahead(ahead, stance, sprints, false, forward);
+                stance = ahead ? BodyStance.Lying : BodyStance.Standing;
+                Assert.AreEqual(expected, ahead, $"forward {forward}, sprint {sprints}");
+            }
+
+            foreach (float forward in new[]{ 0.1f, -0.1f, 0.2f, 0f, 0.45f, 0.1f }) Push(forward, true, false);
+            Push(0.7f, true, true);
+            foreach (float forward in new[]{ 0.45f, 0.55f, 0.3f, 0.5f }) Push(forward, false, true);
+            Push(0.2f, true, false);
+            Push(0.4f, true, false);
+        }
+
+        /// <summary>Where the voxels end that are loaded, it stops as at a wall, in the water and at the surface, and goes on once they are there.</summary>
+        [Test]
+        public void SwimmingWhereNothingIsLoaded_ItStops([Values(BodyStance.Standing, BodyStance.Lying)] BodyStance stance, [Values] bool climbs){
+            _world.Fill(new int3(-8, Floor - 8, -2), new int3(20, Floor - 1, 2), Water);
+            _world.World.LoadedTo = 3;
+            BodyBox body = Sizes.Of(stance);
+            float deep = climbs ? Floor - 0.1f - BodyWalk.RestDepth(body) : Floor - 5f;
+            _feet = new float3(-2f, deep, 0.5f);
+            _walk = default;
+            BodySwim swim = new(){ Speed = new float3(5f, 0f, 0f), Climbs = climbs };
+            for (int i = 0; i < 180; i++){
+                Swim(1f / 60f, swim, body);
+                Assert.AreEqual(deep, _feet.y, 0.02f, $"at its depth, {_feet}");
+                Assert.Less(_feet.x, 2.72f, "in front of it");
+            }
+
+            Assert.Greater(_feet.x, 2.6f, "close to it");
+            _world.World.LoadedTo = int.MaxValue;
+            for (int i = 0; i < 60; i++) Swim(1f / 60f, swim, body);
+            Assert.Greater(_feet.x, 5f, "it goes on");
+        }
+
         /// <summary>The liquid counts in the column under the middle, up to its drawn surface or the block that closes it.</summary>
         [Test]
         public void Liquid_DepthAndSurface(){

@@ -79,7 +79,7 @@ a slab that stands in water counts as water (AD-411).
   through gaps 1 high. At the surface one lies 0.3 deep until one looks more than 20 degrees down. It goes on at
   that speed as long as forward is held, also when sprint is let go, and ends without forward, once there is room to stand. Forward
   alone does not begin it again. Where a press switches sprinting (DEC-1178), a second press ends it. The rule is
-  `BodySizes.Ahead`. On land running ends with the sprint key.
+  `BodySizes.Ahead`; on a stick forward begins half way and ends at a quarter. On land running ends with the sprint key.
 - **From one to the other** (DEC-1186) the feet stay where they are. The eye goes 1.3 down to lie and 1.3 up to stand, in 0.25 s, with a
   soft start and a soft end; changed on the way, it turns round softly. Getting up needs the room above the feet. Under a
   ceiling one lies on, also with free water below, and gets up by itself once there is room. One who lies at the surface and gets
@@ -95,6 +95,11 @@ a slab that stands in water counts as water (AD-411).
 - In water `Crouch` counts only while it is held, also when sneaking is toggled, and getting into the water ends toggled sneaking.
 - Jump pressed twice starts flying in water too; flying is not slowed there.
 
+**Flying on and off** (DEC-1248): two taps of jump start it and two more end it, in the air, in water and in a low gap. The player
+then falls, swims or stays low, as after `G`. To end it the presses must be at most 0.35 s apart and each at most 0.2 s long
+(`DoubleTap`), so holding jump or tapping it now and then to rise goes on flying. To start it, pauses up to 0.75 s are enough. A
+spectator is not affected.
+
 The speed nears the wanted one along an exact exponential (AD-412), so one swims equally far at every frame rate, and it goes on
 without a jump when the stance changes. At the start of the world over water the player begins at the surface.
 
@@ -106,8 +111,8 @@ without a jump when the stance changes. At the start of the world over water the
   down it is never in what hangs above the low box: where a passage is close ahead it hurries, and a ceiling pushes it down.
 - A teleport and the start of the world look for the ground under the whole box, on the voxel data. The player is held until
   that ground is built. Ground further below than the draw distance is not built from up there, so the player is not held for
-  it (`VoxelWorld.IsInDrawWindow`): it falls onto the voxels. At the start of the world it is set onto the ground first and
-  then held until that is built.
+  it (`VoxelWorld.IsInDrawWindow`): it falls onto the voxels. At the start of the world it is set onto the ground first, or
+  to the surface where a liquid over it is deep enough to swim, and then held until the ground is built.
 - A body that was set somewhere, or was a spectator, takes the highest stance it has room for at its feet before its first move
   (`PlayerBody.Fit`): in a passage 1 high it crawls on and is not moved out above the rock.
 - A block is not placed into the player. One that reaches at most 0.15 over the feet is, and lifts the player: a snow layer,

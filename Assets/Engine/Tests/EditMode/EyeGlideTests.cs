@@ -87,5 +87,22 @@ namespace Engine.Tests.EditMode{
 
             Assert.AreEqual(Upright, eye.Height);
         }
+
+        /// <summary>The feet go down under an eye that is still on its way down: seen from outside it turns round without a jerk.</summary>
+        [Test]
+        public void Raise_OnTheWay_KeepsItsSpeed([Values(0.05f, 0.125f, 0.2f)] float after, [Values(-1.1f, -0.4f)] float feet){
+            EyeGlide eye = After(after, Upright, Lying);
+            float height = eye.Height, speed = (After(after + Fine, Upright, Lying).Height - height) / Fine;
+            eye.Raise(feet);
+            eye.To(Upright, EyeGlide.LyingTime);
+            while (eye.Moving){
+                eye.Advance(Fine);
+                float now = (eye.Height + feet - height) / Fine;
+                Assert.Less(math.abs(now - speed), 0.35f, $"change of the speed at {eye.Height}");
+                (height, speed) = (eye.Height + feet, now);
+            }
+
+            Assert.AreEqual(Upright, eye.Height);
+        }
     }
 }

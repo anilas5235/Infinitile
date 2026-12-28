@@ -140,8 +140,11 @@ namespace Player{
             }
 
             _placedAnew = false;
-            BodyStance stance = Sizes.Fit(ref world, Shapes, feet);
-            if (stance != Stance) SetStance(stance, 0f);
+            float before = feet.y;
+            BodyStance stance = Sizes.Fit(ref world, Shapes, ref feet, Stance);
+            if (stance == Stance) return;
+            if (feet.y != before) SetFeet(feet);
+            SetStance(stance, feet.y - before);
         }
 
         private void Change(BodyStance wanted){

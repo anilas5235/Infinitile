@@ -22,6 +22,10 @@ namespace Engine.Scripts.World.Collision{
             }, StepHeight);
         }
 
+        // On a stick: forward begins half way and ends at a quarter, so a hand that is not quite still while it moves
+        // sideways does not turn the body over and over
+        private const float ForwardBegins = 0.5f, ForwardEnds = 0.25f;
+
         /// <summary>
         ///     Whether the player sprints ahead. Lying it goes on as long as forward is held, also when the sprint key is let
         ///     go; once it has ended, only the sprint key starts it again.
@@ -30,8 +34,9 @@ namespace Engine.Scripts.World.Collision{
         /// <param name="now">The stance the body has.</param>
         /// <param name="sprints">The sprint key is held, or switched on.</param>
         /// <param name="switches">A press switches sprinting on and off: then a second press ends it.</param>
-        public static bool Ahead(bool before, BodyStance now, bool sprints, bool switches, bool forward){
-            return forward && (sprints || before && !switches && now == BodyStance.Lying);
+        /// <param name="forward">How far forward is pressed: 1 for a key, less on a stick.</param>
+        public static bool Ahead(bool before, BodyStance now, bool sprints, bool switches, float forward){
+            return forward > (before ? ForwardEnds : ForwardBegins) && (sprints || before && !switches && now == BodyStance.Lying);
         }
 
         /// <summary>
@@ -78,12 +83,15 @@ namespace Engine.Scripts.World.Collision{
 
         /// <summary>
         ///     The highest stance a body has room for at <paramref name="feet" />; standing where there is none, so that
-        ///     free room is looked for in full size.
+        ///     free room is looked for in full size. One that lay at the surface lets its legs down, as in <see cref="Change{T}" />.
         /// </summary>
-        public readonly BodyStance Fit<T>(ref T world, in CollisionShapes shapes, float3 feet) where T : struct, IVoxelSource{
-            for (BodyStance stance = BodyStance.Standing; stance <= BodyStance.Lying; stance++)
-                if (VoxelBoxMover.IsFree(ref world, shapes, feet, Of(stance)))
-                    return stance;
+        public readonly BodyStance Fit<T>(ref T world, in CollisionShapes shapes, ref float3 feet, BodyStance now) where T : struct, IVoxelSource{
+            for (BodyStance stance = BodyStance.Standing; stance <= BodyStance.Lying; stance++){
+                if (!VoxelBoxMover.IsFree(ref world, shapes, feet, Of(stance))) continue;
+                if (now == BodyStance.Lying && stance != now) feet = LegsDown(ref world, shapes, feet, Of(stance));
+                return stance;
+            }
+
             return BodyStance.Standing;
         }
     }

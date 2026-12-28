@@ -76,7 +76,7 @@ namespace Player{
             // Down is held, never switched: someone who gets into the water does not go on sinking
             if (swims && !_swam && ControlSettings.SwitchSneak) _sneakInput = false;
             _swam = swims;
-            bool ahead = _ahead = BodySizes.Ahead(_ahead, _body.Stance, _sprintInput, ControlSettings.SwitchSprint, _moveInput.y > 0f);
+            bool ahead = _ahead = BodySizes.Ahead(_ahead, _body.Stance, _sprintInput, ControlSettings.SwitchSprint, _moveInput.y);
             // Without room to stand up the body stays low and slow, but only the key holds it back at an edge
             BodyStance stance = _body.Hold(_sneakInput, ahead);
             float speedModifier = _sprintInput ? 1.5f : 1.0f;
