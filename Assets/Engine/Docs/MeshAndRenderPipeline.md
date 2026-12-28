@@ -2454,7 +2454,8 @@ shader in `RendererSettings.smokeShader`, without it nothing smokes).
   and turned alike, so none spins as the eye passes over it. From above they are darker, for the dark ground lies behind them.
   The glow of the mouth fades with the height above it, square by square, whatever puff a square is on. The puffs are opaque and write depth, so the underwater fog covers
   them right.
-- **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation.
+- **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation. The marker `Voxel.Render.SmokeSearch`
+  times the search, only in frames that search; the render probe draws every place with and without the smoke (`smoke off`, `smoke on`).
 
 `ChimneySmokeTests` (EditMode) covers the search, `VentTests` that every chimney of a field smokes, `ChimneySmokeTests` (PlayMode)
 edits, the limits, regenerating, the picture and allocations.

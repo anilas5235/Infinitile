@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Engine.Scripts.Data;
+using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.World;
 using Unity.Burst;
@@ -134,7 +135,9 @@ namespace Engine.Scripts.Render{
 
         /// <summary>Searches some of the waiting chunks and takes the plumes nearest to <paramref name="eye" />.</summary>
         public void Update(float3 eye){
-            for (int i = 0; i < ChunksPerFrame && _waiting.Count > 0; i++) Search(_waiting.Dequeue());
+            if (_waiting.Count > 0)
+                using (VoxelProfilerMarkers.SmokeSearch.Auto())
+                    for (int i = 0; i < ChunksPerFrame && _waiting.Count > 0; i++) Search(_waiting.Dequeue());
             Choose(eye);
         }
 

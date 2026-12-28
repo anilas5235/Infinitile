@@ -85,6 +85,7 @@ namespace Engine.Scripts.Diagnostics{
             internal bool NoClouds;
             internal bool? CullUnreachable; // null: as shipped
             internal bool Wind = true;
+            internal bool Smoke = true;
             internal float RenderScale = 1f;
             internal bool Shot;
         }
@@ -303,6 +304,10 @@ namespace Engine.Scripts.Diagnostics{
                 V("wind on", shot: true),
                 V("wind on, again"),
                 V("wind off, again", v => v.Wind = false),
+                V("smoke off", v => v.Smoke = false),
+                V("smoke on", shot: true),
+                V("smoke on, again"),
+                V("smoke off, again", v => v.Smoke = false),
                 V("base (drift check)")
             };
             if (_only != null) variants.RemoveAll(v => !v.Name.Contains(_only, StringComparison.OrdinalIgnoreCase));
@@ -520,6 +525,7 @@ namespace Engine.Scripts.Diagnostics{
                 renderer.DrawClouds = !variant.NoClouds;
                 renderer.CullUnreachable = variant.CullUnreachable ?? shippedCull;
                 VoxelWind.On = variant.Wind;
+                renderer.DrawSmoke = variant.Smoke;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
@@ -582,6 +588,7 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             renderer.DrawClouds = true;
+            renderer.DrawSmoke = true;
             renderer.CullUnreachable = shippedCull;
             if (urp) urp.renderScale = shippedScale;
             if (!FrameTimingManager.IsFeatureEnabled())
