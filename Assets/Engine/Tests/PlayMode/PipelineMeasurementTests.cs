@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Settings;
+using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.World;
 using NUnit.Framework;
@@ -444,6 +446,66 @@ namespace Engine.Tests.PlayMode{
                 yield return PipelineThroughputTests.FreshSceneAfterFlight();
                 yield return PipelineThroughputTests.FlyThroughBuildingWorld(capped,
                     new PipelineThroughputTests.PipelineRun(), variant, PlayModeFixtures.ShippedDrawDistance);
+            }
+        }
+
+        /// <summary>The runs of <see cref="AJump_IsCompared" />: true lets the chunks of the old place stay; A B B A.</summary>
+        private static readonly bool[] JumpOrder ={ true, false, false, true };
+
+        /// <summary>Chunks of the jump of <see cref="AJump_IsCompared" />: nothing of the old place is in reach.</summary>
+        private const int JumpChunks = 100;
+
+        /// <summary>
+        ///     Seconds before and after the jump of <see cref="AJump_IsCompared" /> that are reported on their own: the
+        ///     focus check comes within the first half second, and the old place goes right after it.
+        /// </summary>
+        private const float JumpSeconds = 1.5f;
+
+        [UnityTest]
+        [Order(16)]
+        [Timeout(1200000)]
+        public IEnumerator AJump_IsCompared(){
+            // DEC-1220: one jump out of a built world at the shipped draw distance, uncapped, with the chunks of the old
+            // place left to the pool (as before) and evicted at once. A stretch of standing frames before the jump
+            // shows what the machine does by itself.
+            yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
+            for (int i = 0; i < JumpOrder.Length; i++){
+                bool keep = JumpOrder[i];
+                string label = $"jump, old place {(keep ? "stays" : "goes")}, part {i + 1}";
+                yield return PipelineThroughputTests.LoadFreshWorld(0, PlayModeFixtures.ShippedDrawDistance);
+                VoxelWorld world = VoxelWorld.Instance;
+                if (keep) // out of reach is nothing then
+                    typeof(ChunkPool).GetField("_reach", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .SetValue(world.Pool, int.MaxValue);
+                yield return AllocationTests.WaitForFocusColumn(world, 60f, true);
+                Transform body = PipelineThroughputTests.FlightBody(PlayModeFixtures.GetPrivateField<Transform>(world, "focus"));
+                yield return PipelineThroughputTests.WaitForBuiltWorld();
+
+                using PipelineProbe probe = new(world, true);
+                while (probe.Seconds < JumpSeconds){
+                    yield return null;
+                    probe.Sample();
+                }
+
+                int jump = probe.Frames, activeBefore = probe.ActivePartitions;
+                body.position += new Vector3(JumpChunks * VoxelConstants.ChunkWidth, 0f, 0f);
+                probe.RestartCompletion();
+                float start = probe.Seconds;
+                int first = 0;
+                while (first == 0 || !probe.Built){
+                    if (probe.Seconds - start > 60f) Assert.Fail("world not built 60 s after the jump");
+                    yield return null;
+                    probe.Sample();
+                    if (first == 0 && probe.Seconds - start >= JumpSeconds) first = probe.Frames;
+                }
+
+                Debug.Log($"[PipelineProbe] {label}: {activeBefore} partitions active before, {probe.ActivePartitions} " +
+                          $"after; built again in {probe.Frames - jump} frames\n" +
+                          probe.FrameTimes($"{label}, standing before", 0, jump) +
+                          probe.FrameTimes($"{label}, first {JumpSeconds} s", jump, first) +
+                          probe.FrameTimes($"{label}, until built", jump, probe.Frames) +
+                          probe.ItemTimes($"{label}, until built", jump, probe.Frames) +
+                          probe.OverBudget($"{label}, until built", jump, probe.Frames));
             }
         }
 

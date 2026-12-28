@@ -192,14 +192,15 @@ namespace Engine.Scripts.Jobs.Core{
 
         /// <summary>
         ///     Runs the pending parts of the focus update while the budget allows, then after a jump the evictions of
-        ///     the old place, one item each (<see cref="ChunkPool.EvictLeftBehind" />). Returns false when the budget
-        ///     ran out before the last one.
+        ///     the old place, one item each (<see cref="ChunkPool.EvictLeftBehind" />). Under a frame budget an eviction
+        ///     never waits for a job that still reads the chunk: the frame ends there, as in the collect of the data
+        ///     stage. Returns false when the budget ran out, or such a job runs, before the last one.
         /// </summary>
         private bool RunFocusParts(){
             bool finished = true;
             using (VoxelProfilerMarkers.FocusUpdate.Auto()){
                 while (FocusPending){
-                    if (!Budget.Next()){
+                    if (ReaderOfNextLeftBehindRuns() || !Budget.Next()){
                         finished = false;
                         break;
                     }
@@ -212,6 +213,11 @@ namespace Engine.Scripts.Jobs.Core{
             Budget.EndItem();
             if (Budget.TimeItems) LongestFocusItemMs = Budget.LongestItemMs;
             return finished;
+        }
+
+        private bool ReaderOfNextLeftBehindRuns(){
+            return Budget.Limited && _focusPart == FocusParts && _chunkScheduler.EvictionReadersRunning != null &&
+                   _chunkScheduler.EvictionReadersRunning(_chunkPool.NextLeftBehind);
         }
 
         private void FocusPart(int part, PriorityUtil.Focus focus){

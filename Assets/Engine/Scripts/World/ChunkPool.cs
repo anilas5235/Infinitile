@@ -68,7 +68,8 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Chunks the focus moves at most between two focus checks in a flight, three times the fastest one. A
-        ///     longer way is a jump.
+        ///     longer way is a jump. With a check every 0.5 s a flight of more than about 260 to 320 blocks per second
+        ///     counts as one too, by where in a chunk it starts.
         /// </summary>
         internal const int MaxFlightChunks = 4;
 
@@ -88,6 +89,9 @@ namespace Engine.Scripts.World{
             ReclaimChunk(_chunkQueue.DequeueColumn());
             LeftBehind = FarthestIsOutOfReach();
         }
+
+        /// <summary>The chunk <see cref="EvictLeftBehind" /> takes next; only valid while <see cref="LeftBehind" />.</summary>
+        internal int2 NextLeftBehind => _chunkQueue.FirstColumn;
 
         private bool FarthestIsOutOfReach(){
             return _chunkQueue.Count > 0 && cmax(abs(_chunkQueue.FirstColumn - _focus.Pos.xz)) > _reach;
