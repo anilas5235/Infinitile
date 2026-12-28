@@ -486,12 +486,13 @@ only unpacked and interpolated, so day and night never re-propagate anything.
   distance is the draw distance + 3, so the outermost drawn chunks can be lit. A partition is meshed only when its
   chunk and the 8 neighbours are lit. Unloading a chunk invalidates the lit neighbours that read it.
 - **Edits.** `SetVoxel` runs `LightEditJob` synchronously, after any job that reads those chunks has
-  completed. Per channel it uses the two-queue method in a box of edit ± 16:
-  - a removal BFS clears the light that may have come through the edited voxel;
-  - light is then re-propagated from the border, the edited voxel's neighbours and the cleared voxels' own sources.
+  completed. All voxels an edit changes in one chunk go through one job (AD-427). Per channel it uses the two-queue method in a
+  box of the edits ± 16, up to the height limit of the light job:
+  - a removal BFS clears the light that may have come through the edited voxels;
+  - light is then re-propagated from the border, the edited voxels' neighbours and the cleared voxels' own sources.
 
   Partitions whose light changed are remeshed. The result equals a full recomputation (tested over 500 random
-  edits).
+  edits, and for groups).
 - **GPU light.** The renderer uploads each chunk's light intervals into the shared interval store, like the
   voxel data (two lists per chunk, see Version 1.5). `PointBuilder.compute` decompresses the voxel ids (`BuildPrep`), then
   ORs the light into the upper 16 bits of the same uint (`BuildPrepLight`). A neighbour lookup therefore fetches
@@ -576,6 +577,7 @@ created at start-up. A list longer than the pool's default length (8 intervals p
 runtime, and with it a managed allocation. Every pooled buffer was as large as that default, whatever its chunk
 needed.
 
+- **Staging.** A Burst job writes a list in the store's format before the upload (AD-428).
 - **Store.** `ChunkIntervalStore` holds every list in one structured `uint2` buffer of 512-element pages (4 KB).
   A list is the header (interval count, last end) followed by its (value, exclusive end) nodes, as before.
 - **Pages.** `IntervalPages` hands out the pages; a list's pages need not be adjacent.

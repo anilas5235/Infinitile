@@ -144,7 +144,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     validator errors (with ε and the parameter range from the graph), and the blend kernel must fit in the
         ///     biome padding. Throws with every error.
         /// </summary>
-        private static void CheckLayout(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph){
+        internal static void CheckLayout(WorldGenSettings settings, in WorldGenConfig worldGen, CompiledNoiseGraph graph){
             if (!worldGen.Layout.HasBoxes || settings == null) return;
             string countError = BiomeCountError(settings.Biomes.Count);
             if (countError != null) throw new InvalidOperationException(countError);

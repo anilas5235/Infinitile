@@ -267,8 +267,22 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        private static ushort[] Decompress(in ChunkLightData light){
+            ushort[] all = new ushort[VoxelsPerChunk];
+            int start = 0;
+            for (int n = 0; n < light.Data.CompressedLength; n++){
+                int end = light.Data.NodeAt(n).Count;
+                Array.Fill(all, light.Data.NodeAt(n).Value, start, end - start);
+                start = end;
+            }
+
+            return all;
+        }
+
         internal static void AssertEqual(in ChunkLightData expected, in ChunkLightData actual, string label){
             Assert.AreEqual(VoxelsPerChunk, actual.Data.Length, $"{label}: length");
+            if (Decompress(expected).AsSpan().SequenceEqual(Decompress(actual))) return;
+            // Name the first difference
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++)
             for (int y = 0; y < ChunkHeight; y++){
