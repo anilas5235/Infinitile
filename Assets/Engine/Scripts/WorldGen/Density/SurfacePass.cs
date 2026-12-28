@@ -849,7 +849,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     Whether chunk column (x, z) lies in the strip of beach sand along the water (DEC-1224): its
         ///     <see cref="ShoreDistance" /> is below a width between <paramref name="rim" /> and <paramref name="width" />. The
         ///     width follows <see cref="ShoreLowGround" /> and falls to the rim over <see cref="ShoreFade" /> below continentalness
-        ///     <paramref name="inland" />. <paramref name="wobble" /> moves the edge, less at a narrow strip.
+        ///     <paramref name="inland" />. <paramref name="wobble" /> moves the edge of a full beach, and a narrow rim hardly at all.
         /// </summary>
         internal static bool Shore(ref DensityChunkBuffers b, int surfaceSlot, int waterLevel, int x, int z, float rim, float width, float inland, float continentalness,
             float wobble){
@@ -863,7 +863,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return distance < Edge(math.lerp(rim, widest, low));
 
             float Edge(float w){
-                return w + wobble * math.clamp(w / width, 0.3f, 1f);
+                return w + wobble * (w * w) / (width * width);
             }
         }
 
