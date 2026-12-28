@@ -4,8 +4,8 @@
 param([Parameter(Mandatory=$true)][string]$Project, [string]$Mark)
 
 $ErrorActionPreference = 'Stop'
-# An Editor starts further Unity.exe for its imports: those are not Editors.
-$editors = @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | Where-Object { $_.CommandLine -notmatch 'AssetImportWorker' })
+# An Editor starts further Unity.exe for its imports, and the unity command keeps one for its sign-in: those are not Editors.
+$editors = @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" | Where-Object { $_.CommandLine -notmatch 'AssetImportWorker|--internal-auth-broker' })
 $path = [regex]::Escape($Project.Replace('/', '\').TrimEnd('\'))
 $here = @($editors | Where-Object { "$($_.CommandLine)".Replace('/', '\') -match "-projectpath\s+`"?$path\\?(`"|\s|$)" }).Count -gt 0
 $lock = Join-Path $Project 'Temp\UnityLockfile'
