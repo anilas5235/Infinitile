@@ -68,7 +68,7 @@
             float4 positionSS : TEXCOORD3;
             float2 shade : TEXCOORD4; // face shade seen from the front, from the back
             nointerpolation float3 normal : TEXCOORD5; // the quad's normal, for the liquid's world-space pattern
-            float4 caveWater : TEXCOORD7; // the cave biomes' water colour (cave_water_tint), a = its share
+            float3 waterColor : TEXCOORD7; // the biome's water colour (biome_water_color) under the cave biomes' (cave_water_tint)
         };
 
         // ── Vertex shader with expansion ─────────────────────────────
@@ -76,9 +76,9 @@
         // so it wins against a face in its own plane (leaves); at most half the distance to the camera
         static const float LIQUID_DEPTH_PULL = 1.0f / 128.0f;
 
-        // volume_pass: draw the voxels with a volume slot (liquids), else the plain blended ones (glass); cave_water: also
-        // read the cave water's colour (the colour passes only, not the depth pass)
-        Varyings vert_filtered(const uint vertexID, const bool volume_pass, const bool cave_water)
+        // volume_pass: draw the voxels with a volume slot (liquids), else the plain blended ones (glass); water_color: also
+        // read the water's colour (the colour passes only, not the depth pass)
+        Varyings vert_filtered(const uint vertexID, const bool volume_pass, const bool water_color)
         {
             VoxelVertexData v = fetch_vertex_data(vertexID);
 
@@ -104,8 +104,11 @@
             o.normal = v.normal;
             // the cave colour fades out where sky light reaches the water, as the biome fog fades in: open water beside a
             // steep bank keeps the surface's colour
-            if (cave_water)
-                o.caveWater = cave_water_tint(o.positionWS) * (1.0f - biome_fog_exposure(face_sky_light(v.packed, v.faceUv)));
+            if (water_color)
+            {
+                const float4 cave = cave_water_tint(o.positionWS) * (1.0f - biome_fog_exposure(face_sky_light(v.packed, v.faceUv)));
+                o.waterColor = biome_water_color(o.positionWS) * (1.0f - cave.a) + cave.rgb;
+            }
             return o;
         }
 
@@ -380,8 +383,7 @@
                         strength *= lerp(1.0f, (0.35f + 1.1f * patch) * lerp(1.0f, 0.4f, far), _VoxelLiquidWaves.z);
                     }
                     const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
-                    const float3 water = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f - IN.caveWater.a) + IN.caveWater.rgb;
-                    albedo = water * (1.0f + (k - 1.0f) * strength);
+                    albedo = IN.waterColor * (1.0f + (k - 1.0f) * strength);
                 }
                 else
                     albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;
