@@ -464,16 +464,19 @@ namespace Engine.Tests.EditMode{
                     .Any(m => m.Severity == LayoutSeverity.Error), $"near_water {bad}");
         }
 
-        /// <summary>water_edge takes 1 … 4 columns, wide_water is a word of its own; both compile into column tests.</summary>
+        /// <summary>water_edge takes 1 … 4 columns, wide_water stands alone or takes its number of probes, low_ground a height; all compile into column tests.</summary>
         [Test]
         public void WaterEdgeAndWideWater_Parse(){
-            SurfaceRuleSet set = WithDefault("{ 'name': 'a', 'if': { 'all': [{ 'water_edge': 2 }, 'wide_water'] }, 'then': { 'block': '@top' } }");
+            SurfaceRuleSet set = WithDefault("{ 'name': 'a', 'if': { 'all': [{ 'water_edge': 2 }, 'wide_water', { 'wide_water': 6 }, { 'low_ground': 1 }] }, 'then': { 'block': '@top' } }");
             Assert.IsFalse(set.Messages.Any(m => m.Severity == LayoutSeverity.Error), string.Join("\n", set.Messages));
             using (SurfaceRuleCompileResult r = Compile(set))
                 Assert.IsTrue(r.Succeeded, Errors(r));
             foreach (string bad in new[]{ "0", "5", "'x'" })
                 Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { 'water_edge': " + bad + " }, 'then': { 'block': '@top' } }").Messages
                     .Any(m => m.Severity == LayoutSeverity.Error), $"water_edge {bad}");
+            foreach (string bad in new[]{ "'wide_water': 0", "'wide_water': 65", "'low_ground': 'x'", "'low_ground': 17" })
+                Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { " + bad + " }, 'then': { 'block': '@top' } }").Messages
+                    .Any(m => m.Severity == LayoutSeverity.Error), bad);
         }
 
         [Test]

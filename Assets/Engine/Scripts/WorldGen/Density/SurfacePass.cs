@@ -561,6 +561,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.WideWater:
                     value = WideWater(ref b, col.X, col.Z, FloraPass.WideWaterReach, (int)d.A);
                     break;
+                case ColumnFlagKind.LowGround:
+                    value = LowGround(b.Lattice, rules.PreliminarySurfaceSlot, col.X, col.Z, worldGen.WaterLevel + d.A);
+                    break;
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
@@ -829,6 +832,31 @@ namespace Engine.Scripts.WorldGen.Density{
 
             return false;
         }
+
+        /// <summary>
+        ///     Whether preliminary_surface lies below <paramref name="height" /> at a lattice point within
+        ///     <see cref="LowGroundReach" /> blocks (Euclidean) of chunk column (x, z).
+        /// </summary>
+        internal static bool LowGround(float* lattice, int slot, int x, int z, float height){
+            const int size = DensityLayout.LatticeSize, r = LowGroundReach;
+            if (slot < 0) return false;
+            int px = x + DensityLayout.Padding, pz = z + DensityLayout.Padding;
+            int i0 = math.max(0, px - r + 3 >> 2), i1 = math.min(size - 1, px + r >> 2), j0 = math.max(0, pz - r + 3 >> 2), j1 = math.min(size - 1, pz + r >> 2);
+            float* surface = lattice + slot * size * size;
+            for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++){
+                int dx = i * 4 - px, dz = j * 4 - pz;
+                if (dx * dx + dz * dz <= r * r && surface[j * size + i] < height) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     The reach of <see cref="LowGround" />, the distance of the shore's <c>near_water</c>: the lattice holds it for
+        ///     every column of the flora ring, so no chunk border shows.
+        /// </summary>
+        internal const int LowGroundReach = 16;
 
         /// <summary>
         ///     Whether a column of the other kind (wet for a dry column, dry for a wet one) lies within <paramref name="r" />

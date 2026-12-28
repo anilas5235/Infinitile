@@ -303,6 +303,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag,
                             Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = wide.Probes > 0 ? wide.Probes : Density.FloraPass.WideWaterProbes }), 0, t, f,
                             rule);
+                    case LowGroundCondition low:
+                        if (LatticeSlot(GraphOutputs.PreliminarySurface) < 0)
+                            Error(rule, $"low_ground needs the graph's lattice output \"{GraphOutputs.PreliminarySurface}\".", "output");
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.LowGround, A = low.Height }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);

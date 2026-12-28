@@ -564,12 +564,14 @@ namespace Engine.Tests.EditMode{
                 full.Hole = full.Bump = full.Hang = full.AltLeafChance = 0f;
                 TemplateSetDef holed = full;
                 holed.Hole = 1f;
+                if (set.BumpChance > 0f) holed.Bump = 1f; // no leaf is added to a hole either
+                if (set.HangChance > 0f) holed.Hang = 1f;
                 for (int i = 0; i < templates.Count; i++)
-                for (int band = 0; band <= (templates[i].HasBand ? math.max(full.BandMax, 0) : 0); band++){
+                for (int band = templates[i].HasBand ? math.min(full.BandMin, 0) : 0; band <= (templates[i].HasBand ? math.max(full.BandMax, 0) : 0); band++){
                     TemplatePick pick = new(){ Template = i, Band = band };
                     Dictionary<int3, byte> before = Classes(pick, full, cfg), after = Classes(pick, holed, cfg);
                     crowns++;
-                    holes += before.Count - after.Count;
+                    holes += before.Keys.Count(c => !after.ContainsKey(c));
                     string at = $"{templates[i].Name}, band {band}: ";
                     foreach (int3 cell in LooseLeaves(after)) loose.Add(at + cell);
                     foreach ((int3 cell, byte cls) in after){

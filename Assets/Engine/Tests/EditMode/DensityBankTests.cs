@@ -312,6 +312,36 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
         }
 
+        /// <summary>
+        ///     A pond of 65 columns in the coast band, a dent of the small noise in ground that lies above the water: its banks
+        ///     get no sand, only the ground of the biome. The rule looks 16 blocks far from every column.
+        /// </summary>
+        [Test]
+        public void Ponds_HaveNoSand(){
+            int sand = _ids.ByName("std:Sand"), wet = 0, bank = 0;
+            List<string> failures = new();
+            for (int cx = -29; cx <= -26; cx++)
+            for (int cz = -222; cz <= -219; cz++){
+                int2 chunk = new(cx, cz);
+                DensityProbeResult p = Probe(chunk);
+                float[] c = Continentalness(chunk);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int2 at = chunk * Size + new int2(x, z);
+                    if (math.lengthsq(at - new int2(-879, -7044)) > 24 * 24) continue;
+                    int col = x * Size + z, top = p.Heightmap[col];
+                    if (p.PaddedWetAt(x, z)) wet++;
+                    else if (top >= 0 && top < _worldGen.WaterLevel + 1 && c[col] < CoastEdge - Margin && NearWet(p, x, z, NearWater)) bank++;
+                    if (top >= 0 && p.Voxels[col * Height + top] == sand) failures.Add($"{at}, y {top}");
+                }
+            }
+
+            TestContext.WriteLine($"wet columns {wet}, bank columns {bank}");
+            Assert.That(wet, Is.InRange(20, 200), "the pond is there");
+            Assert.Greater(bank, 30, "low banks in the coast band");
+            Assert.IsEmpty(failures, $"{failures.Count} sand columns:\n" + string.Join("\n", failures.Take(12)));
+        }
+
         /// <summary>A desert lake, a wide river, a narrow river and a small lake: the 4 × 4 chunks around each.</summary>
         private static readonly int2[] DesertWaters ={ new(-5504, 32), new(-2112, -2944), new(-5152, -160), new(-2364, 4044) };
 

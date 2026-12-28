@@ -475,19 +475,23 @@ namespace Engine.Scripts.WorldGen.Flora{
                 if (t.CellAt(x, y, z) != 0) continue;
                 int3 offset = new(x - t.AnchorX, y - t.Ground, z - t.AnchorZ);
                 if (math.max(math.abs(offset.x), math.abs(offset.z)) > PlantTemplate.MaxExtent) continue;
+                int3 holder = new(0, 1, 0);
                 int leaf = Leaf(t, classes, x, y + 1, z);
                 byte kind = TemplateNoiseCell.Hang;
                 if (leaf == 0 || set.HangChance <= 0f){
                     kind = TemplateNoiseCell.Bump;
-                    leaf = set.BumpChance <= 0f ? 0 : Leaf(t, classes, x, y - 1, z);
-                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x - 1, y, z);
-                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x + 1, y, z);
-                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x, y, z - 1);
-                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x, y, z + 1);
+                    leaf = 0;
+                    for (int i = 0; i < BumpHolders.Length && leaf == 0 && set.BumpChance > 0f; i++){
+                        holder = BumpHolders[i];
+                        leaf = Leaf(t, classes, x + holder.x, y + holder.y, z + holder.z);
+                    }
                 }
 
                 if (leaf == 0) continue;
-                _noise.Add(new TemplateNoiseCell{ Offset = offset, Palette = palette[leaf - 1], Class = classes[leaf - 1], Kind = kind });
+                _noise.Add(new TemplateNoiseCell{
+                    Offset = offset, Palette = palette[leaf - 1], Class = classes[leaf - 1], Kind = kind, Holder = holder,
+                    HolderOuter = outerLeaves[t.Index(x + holder.x, y + holder.y, z + holder.z)] ? (byte)1 : (byte)0
+                });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
                 d.Top = math.max(d.Top, offset.y);
             }
@@ -618,6 +622,9 @@ namespace Engine.Scripts.WorldGen.Flora{
             .Where(d => math.any(d != 0)).OrderBy(d => math.csum(math.abs(d))).ToArray();
 
         private const int FaceNeighbours = 6;
+
+        /// <summary>Where a bump looks for the leaf it holds on to: below, then beside.</summary>
+        private static readonly int3[] BumpHolders ={ new(0, -1, 0), new(-1, 0, 0), new(1, 0, 0), new(0, 0, -1), new(0, 0, 1) };
 
         private static bool Solid(PlantTemplate t, byte[] classes, int x, int y, int z){
             int c = t.CellAt(x, y, z);

@@ -183,8 +183,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
     /// <summary>
     ///     wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>);
-    ///     <c>{"wide_water": 3}</c> asks for a number of wet probes of its own within the same 16 blocks (1 … 64), so a small
-    ///     one leaves out only puddles.
+    ///     <c>{"wide_water": 6}</c> asks for a number of wet probes of its own within the same 16 blocks (1 … 64).
     /// </summary>
     public sealed class WideWaterCondition : RuleCondition{
         /// <summary>The wet probes asked for; 0 takes the flora's number.</summary>
@@ -192,6 +191,19 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         public override RuleCondition Clone(){
             return (WideWaterCondition)MemberwiseClone();
+        }
+    }
+
+    /// <summary>
+    ///     low_ground(h): somewhere within 16 blocks the smooth terrain (preliminary_surface) lies less than
+    ///     <see cref="Height" /> blocks above the water level. True on the shores of the sea, lakes and rivers; false round a
+    ///     pond that is only a dent of the small noise.
+    /// </summary>
+    public sealed class LowGroundCondition : RuleCondition{
+        public float Height;
+
+        public override RuleCondition Clone(){
+            return (LowGroundCondition)MemberwiseClone();
         }
     }
 
@@ -979,6 +991,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "near_water": {
                         // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
+                        break;
+                    }
+                    case "low_ground": {
+                        if (v is double height && height >= -16 && height <= 16) return new LowGroundCondition{ Height = (float)height };
                         break;
                     }
                     case "wide_water": {

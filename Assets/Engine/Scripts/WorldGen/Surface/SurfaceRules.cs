@@ -115,6 +115,9 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>At least A wet probes within the flora's wide-water reach.</summary>
         public const byte WideWater = 9;
+
+        /// <summary>preliminary_surface lies below the water level + A at a lattice point within 16 blocks.</summary>
+        public const byte LowGround = 10;
     }
 
     public struct ColumnFlagDef{
