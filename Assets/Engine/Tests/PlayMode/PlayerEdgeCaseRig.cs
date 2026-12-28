@@ -169,6 +169,7 @@ namespace Engine.Tests.PlayMode{
             // A spectator goes through blocks
             bool held = !PlayerEnabled;
             if (held || Body.Solid){
+                Watch.Resized(Body.Box);
                 if (Watch.See(ref voxels, Body.Feet, held, now - _seen) is{ } fault) Fault("player", fault);
             }
             else Watch.Placed(Body.Feet);
@@ -330,6 +331,8 @@ namespace Engine.Tests.PlayMode{
 
             public void Walk(float yaw, float speed, bool jump, float time){
                 math.sincos(math.radians(yaw), out float x, out float z);
+                Body.Sneak(false); // set down where it is low, it gets up as soon as there is room, as the player does
+                _watch.Resized(Body.Box);
                 Body.Walk(new Vector2(x, z) * speed, jump, time);
                 WorldVoxelSource voxels = new(VoxelWorld.Instance);
                 Fault ??= _watch.See(ref voxels, Body.Feet, false, time);

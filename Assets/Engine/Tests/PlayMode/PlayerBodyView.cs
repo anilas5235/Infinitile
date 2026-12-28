@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Engine.Scripts.World.Collision;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -25,6 +26,7 @@ namespace Engine.Tests.PlayMode{
         public bool Swims => (bool)Get("Swims");
         public bool Lies => Get("Stance").ToString() == "Lying";
         public Vector3 Feet => (Vector3)Get("Feet");
+        public BodyBox Box => (BodyBox)Get("Box");
 
         public void MoveTo(Vector3 position) => Call("MoveTo", position);
         public void MoveFeetTo(Vector3 feet) => Call("MoveFeetTo", feet);
