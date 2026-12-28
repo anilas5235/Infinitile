@@ -122,7 +122,7 @@ namespace Engine.Tests.EditMode{
             try{
                 cfg.Seed = DensityFixture.Seed;
                 ids = DensityFixture.UseShippedSurface(ref cfg, graph);
-                int water = ids.ByName("std:Water"), kelp = ids.ByName("std:Kelp"), kelpTop = ids.ByName("std:KelpTop");
+                int water = ids.ByName("std:Water"), ice = ids.ByName("std:Ice"), kelp = ids.ByName("std:Kelp"), kelpTop = ids.ByName("std:KelpTop");
                 int waterLevel = cfg.WaterLevel;
                 Dictionary<string, int> counts = new();
                 List<string> failures = new();
@@ -148,7 +148,8 @@ namespace Engine.Tests.EditMode{
                         bool onStack = below == kelp && (id == kelp || id == kelpTop);
                         if (!onStack && (!under || under.onlyInLiquid || below == water)) failures.Add($"{where} stands on {ids.Name(below)}");
                         if (id == kelp && above != kelp && above != kelpTop) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
-                        if (id == kelpTop && (above != water || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
+                        // In a frozen sea the ice takes the place of the surface water.
+                        if (id == kelpTop && (above != water && !(above == ice && y == waterLevel - 2) || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
                         if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
                         if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");
@@ -413,6 +414,52 @@ namespace Engine.Tests.EditMode{
                 Assert.That(fIce / (float)fOpen, Is.InRange(0.65f, 0.85f), "about three quarters of the frozen ocean's water is ice");
                 (int dOpen, int dIce) = cover["DeepFrozenOcean"];
                 if (dOpen >= 200) Assert.That(dIce / (float)dOpen, Is.InRange(0.65f, 0.9f), "the deep frozen ocean freezes as much or a little more");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The sea ice does not stop at a biome border: where a frozen ocean meets a cold ocean or the open water of a coast,
+        ///     neighbouring columns on the two sides are nearly always both ice or both water. The climate block and the frozen
+        ///     oceans say the same about the ice.
+        /// </summary>
+        [Test]
+        public void SeaIce_CrossesTheBordersOfTheFrozenOceans(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                int[] frozen ={ layout.IdOf("FrozenOcean"), layout.IdOf("DeepFrozenOcean") };
+                foreach (int id in frozen){
+                    Assert.AreEqual(cfg.SurfaceRules.SeaIceTemperature, cfg.Layout.Defs[id].seaIceTemperature, 1e-6f, "sea ice temperature");
+                    Assert.AreEqual(cfg.SurfaceRules.SeaIceWobble, cfg.Layout.Defs[id].SeaIceWobble, 1e-6f, "sea ice wobble");
+                }
+
+                int ice = ids.ByName("std:Ice"), surface = cfg.WaterLevel - 1, sides = 0, cut = 0;
+                // The border of a frozen and a cold ocean, and a frozen bay with a coast.
+                int2[] open = (from x in Enumerable.Range(571, 6) from z in Enumerable.Range(-699, 6) select new int2(x, z)).ToArray();
+                int2[] bay = (from x in Enumerable.Range(-161, 5) from z in Enumerable.Range(160, 5) select new int2(x, z)).ToArray();
+                foreach (DensityProbeResult p in Probes.Each(graph, cfg, open.Concat(bay).Select(c => c * Size).ToArray())){
+                    bool Water(int c) => p.Heightmap[c] < surface;
+                    bool Ice(int c) => p.Voxels[c * Height + surface] == ice;
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++)
+                        foreach (int2 d in new[]{ new int2(1, 0), new int2(0, 1) }){
+                            if (x + d.x >= Size || z + d.y >= Size) continue;
+                            int c = x * Size + z, o = (x + d.x) * Size + z + d.y;
+                            if (!Water(c) || !Water(o) || frozen.Contains(p.Surface[c]) == frozen.Contains(p.Surface[o])) continue;
+                            sides++;
+                            if (Ice(c) != Ice(o)) cut++;
+                        }
+                }
+
+                TestContext.WriteLine($"{sides} water sides on a border of a frozen ocean, {cut} with ice on one side only");
+                Assert.Greater(sides, 200, "the sample holds borders");
+                Assert.Less(cut, 0.25f * sides, "the ice edge follows the biome border");
             }
             finally{
                 cfg.Dispose();
