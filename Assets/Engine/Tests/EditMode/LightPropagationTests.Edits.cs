@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Light;
+using Engine.Scripts.Utils.Extensions;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -40,7 +43,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Groups of a chunk's voxels edited at once, as a falling plant is: columns, boxes and scattered cells, some cells twice, at
-        ///     the chunk's corners too, equal a full recomputation.
+        ///     the chunk's corners too, equal a full recomputation, and every partition that shows a changed light is flagged.
         /// </summary>
         [Test]
         public void GroupEdits_EqualFullRecompute([Values(3, 4)] int seed){
@@ -59,7 +62,9 @@ namespace Engine.Tests.EditMode{
                     edits.Add((math.min(cell, new int3(31, 511, 31)), i % 3 == 2 ? EditPalette[random.Next(0, EditPalette.Length)] : id));
                 }
 
-                world.EditAndRelight(edits, lights).Dispose();
+                ushort[][] before = i % 4 == 0 ? lit.Select(c => Decompress(lights[c])).ToArray() : null;
+                using NativeArray<byte> flags = world.EditAndRelight(edits, lights);
+                if (before != null) CollectionAssert.AreEqual(Flags(lit, before, lights), flags.ToArray(), $"the flags of group {i}");
                 if (i % 4 == 0) AssertFull(world, lit, lights, $"after {i} groups");
             }
 
@@ -87,6 +92,41 @@ namespace Engine.Tests.EditMode{
             }
 
             Release(lit, lights);
+        }
+
+        /// <summary>The flags of the 3 × 3 chunks: every partition with a voxel that changed its light or touches one that did.</summary>
+        private static byte[] Flags(List<int2> lit, ushort[][] before, NativeParallelHashMap<int2, ChunkLightData> lights){
+            byte[] flags = new byte[LightEditJob.ChunkCount * PartitionsPerChunk];
+            for (int k = 0; k < lit.Count; k++){
+                ushort[] after = Decompress(lights[lit[k]]);
+                for (int x = 0; x < ChunkWidth; x++)
+                for (int z = 0; z < ChunkDepth; z++)
+                for (int y = 0; y < ChunkHeight; y++){
+                    int i = ChunkSize.Flatten(new int3(x, y, z));
+                    if (before[k][i] == after[i]) continue;
+                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dy = -1; dy <= 1; dy++){
+                        int3 at = new(lit[k].x * ChunkWidth + x + dx, y + dy, lit[k].y * ChunkDepth + z + dz);
+                        int2 chunk = LightTestWorld.ChunkOf(at);
+                        if (at.y is >= 0 and < ChunkHeight && math.all(math.abs(chunk) <= 1)) flags[LightEditJob.ChunkIndex(chunk) * PartitionsPerChunk + at.y / PartitionHeight] = 1;
+                    }
+                }
+            }
+
+            return flags;
+        }
+
+        private static ushort[] Decompress(in ChunkLightData light){
+            ushort[] all = new ushort[VoxelsPerChunk];
+            int start = 0;
+            for (int n = 0; n < light.Data.CompressedLength; n++){
+                int end = light.Data.NodeAt(n).Count;
+                Array.Fill(all, light.Data.NodeAt(n).Value, start, end - start);
+                start = end;
+            }
+
+            return all;
         }
 
         private static List<int2> Lit(){
