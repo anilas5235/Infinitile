@@ -342,7 +342,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>How often a chunk is generated when it fails, before it is left out.</summary>
         internal const int MaxTries = 3;
 
-        private readonly Dictionary<int2, int> _failures = new(); // how often each chunk has failed
+        private const float RetrySeconds = 1f; // between two tries, so that a short disturbance does not use them all up
+
+        private readonly Dictionary<int2, (int tries, float next)> _failures = new(); // how often, and when it may be tried again
+        private float _nextTry = float.PositiveInfinity; // the first of them that is due
 
         /// <summary>Tests only: a chunk this is true for gives no result, as if its job had failed.</summary>
         internal Predicate<int2> LosesResult;
@@ -353,19 +356,46 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     world around them from loading.
         /// </summary>
         internal bool GaveUp(int2 position){
-            return _failures.Count > 0 && _failures.TryGetValue(position, out int tries) && tries >= MaxTries;
+            return _failures.Count > 0 && _failures.TryGetValue(position, out (int tries, float next) failed) && failed.tries >= MaxTries;
+        }
+
+        /// <summary>Whether the chunk may be generated now: it has not failed, or its next try is due.</summary>
+        internal bool MayTry(int2 position){
+            return _failures.Count == 0 || !_failures.TryGetValue(position, out (int tries, float next) failed) ||
+                   (failed.tries < MaxTries && UnityEngine.Time.unscaledTime >= failed.next);
+        }
+
+        /// <summary>A chunk that failed waits for its next try.</summary>
+        internal bool TryWaits => _nextTry < float.PositiveInfinity;
+
+        /// <summary>True once when the next try of a chunk is due: the data stage has to look for work again then.</summary>
+        internal bool TakeDueTry(){
+            float now = UnityEngine.Time.unscaledTime;
+            if (now < _nextTry) return false;
+            _nextTry = float.PositiveInfinity;
+            foreach ((int tries, float next) in _failures.Values)
+                if (tries < MaxTries && next > now) _nextTry = math.min(_nextTry, next);
+            return true;
         }
 
         /// <summary>
-        ///     Counts a failure, with one line in the log for each chunk. A chunk that works after all keeps its count, as its
-        ///     light may fail later (<see cref="VoxelWorld.RaiseChunkLightChanged" />).
+        ///     Counts a failure: one line in the log for the first, and one when the chunk is given up. The count ends when the
+        ///     chunk's light has arrived (<see cref="Worked" />), not with its voxels, as the light may fail after them.
         /// </summary>
         internal void Failed(int2 position, string why){
-            _failures.TryGetValue(position, out int tries);
-            _failures[position] = tries + 1;
-            if (tries == 0)
-                VoxelEngineLogger.Error<ChunkScheduler>(
-                    $"Chunk {position.x}, {position.y} could not be generated; after {MaxTries} tries it is left out: {why}");
+            _failures.TryGetValue(position, out (int tries, float next) failed);
+            float next = UnityEngine.Time.unscaledTime + RetrySeconds;
+            _failures[position] = (++failed.tries, next);
+            if (failed.tries < MaxTries) _nextTry = math.min(_nextTry, next);
+            if (failed.tries == 1)
+                VoxelEngineLogger.Error<ChunkScheduler>($"Chunk {position.x}, {position.y} failed, it is tried again: {why}");
+            if (failed.tries == MaxTries)
+                VoxelEngineLogger.Error<ChunkScheduler>($"Chunk {position.x}, {position.y} is left out after {MaxTries} tries: {why}");
+        }
+
+        /// <summary>The chunk is there with its light: failures before that count no more.</summary>
+        internal void Worked(int2 position){
+            if (_failures.Count > 0) _failures.Remove(position);
         }
 
         /// <summary>Gives chunks further than <paramref name="distance" /> from the focus a new chance when it comes back.</summary>

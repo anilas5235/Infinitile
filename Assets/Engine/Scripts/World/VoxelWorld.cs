@@ -91,7 +91,10 @@ namespace Engine.Scripts.World{
             catch (Exception e){
                 // The light step may run inside the unload of another chunk, so nothing is unloaded here
                 _lostLights.Add((chunk.Position, e.ToString()));
+                return;
             }
+
+            _chunkScheduler?.Worked(chunk.Position);
         }
 
         private readonly List<(int2 chunk, string why)> _lostLights = new(); // chunks whose light did not reach the renderer
@@ -101,7 +104,9 @@ namespace Engine.Scripts.World{
         ///     light again, and nothing around it could be drawn. Edits in it are lost.
         /// </summary>
         private void RemakeChunksWithLostLight(){
-            foreach ((int2 chunk, string why) in _lostLights){
+            // By index: an unload may finish the running light step, and that may add more
+            for (int i = 0; i < _lostLights.Count; i++){
+                (int2 chunk, string why) = _lostLights[i];
                 if (!ChunkManager.IsChunkLoaded(chunk)) continue;
                 _chunkScheduler.Failed(chunk, why);
                 ChunkManager.UnloadChunk(chunk);
@@ -241,6 +246,14 @@ namespace Engine.Scripts.World{
         /// <param name="pos">Partition position.</param>
         public bool IsInDrawWindow(int3 pos){
             return focus && settings.Chunk.InDrawWindow(pos, WorldToPartitionPos(focus.position.Int3()));
+        }
+
+        /// <summary>
+        ///     Whether the chunk at <paramref name="position" /> failed too often and is not there. A body in it stands still, as it
+        ///     moves only through loaded voxels.
+        /// </summary>
+        public bool IsLeftOut(int3 position){
+            return _chunkScheduler != null && _chunkScheduler.GaveUp(WorldToChunkPos(position)) && !IsChunkLoaded(position);
         }
 
         /// <summary>
@@ -517,24 +530,30 @@ namespace Engine.Scripts.World{
                 return false;
             }
 
-            _scheduler.CompleteRunning();
-            TearDown();
             bool changed = true;
             try{
+                _scheduler.CompleteRunning();
+                TearDown();
                 BuildAt(drawDistance);
             }
             catch (Exception e){
                 VoxelEngineLogger.Error<VoxelWorld>(
                     $"The world could not be built at draw distance {drawDistance}, it is built at {previous} again: {e}");
                 changed = false;
-                TearDown(); // what was made before the error
                 try{
+                    TearDown(); // what was made before the error, or is left of the old world
                     BuildAt(previous);
                 }
                 catch (Exception again){
                     WorldFailure.Report<VoxelWorld>(again);
-                    TearDown();
                     gameObject.SetActive(false);
+                    try{
+                        TearDown(); // last, as it may be what fails
+                    }
+                    catch (Exception left){
+                        VoxelEngineLogger.Error<VoxelWorld>($"A part of the old world could not be released: {left}");
+                    }
+
                     return false;
                 }
             }

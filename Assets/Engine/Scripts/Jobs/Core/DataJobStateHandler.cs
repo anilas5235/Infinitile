@@ -114,9 +114,9 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Determines if a chunk should be scheduled for data generation.
         /// </summary>
         /// <param name="position">The chunk position to check.</param>
-        /// <returns>True if chunk is not loaded, not already queued and has not failed too often.</returns>
+        /// <returns>True if chunk is not loaded, not already queued and may be tried after a failure.</returns>
         private bool ShouldScheduleForGenerating(int2 position){
-            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position) && !_chunkScheduler.GaveUp(position);
+            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position) && _chunkScheduler.MayTry(position);
         }
 
         /// <summary>

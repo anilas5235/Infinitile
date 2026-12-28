@@ -47,7 +47,7 @@ namespace UI{
         /// <summary>The line for a long hold: still loading, or that the place will not load.</summary>
         private void RefreshWaiting(){
             bool held = PlayerHeld();
-            bool failed = held && _playerManager.GroundFailed;
+            bool failed = _playerManager && _playerManager.GroundFailed;
             bool show = !_menuOpen && !_invOpen && (failed || (held && _playerManager.HeldFor > LongHold));
             if (show) _waiting.text = failed ? "This place could not be loaded" : "Loading the world";
             Show(_waiting, show);

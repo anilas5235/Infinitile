@@ -764,6 +764,7 @@ namespace Engine.Scripts.Render{
 
                 PointBuilderHandler handler = _pointBuilderHandlers[i];
                 try{
+                    if (FailsBuild != null && FailsBuild(partition)) throw new InvalidOperationException("this error belongs to a test");
                     handler.BuildPoints(request, _intervalStore);
                 }
                 catch (Exception e){
@@ -798,21 +799,24 @@ namespace Engine.Scripts.Render{
 
         private int _biomeTintVersion = int.MinValue;
 
-        private const int MaxBuildTries = 3;
+        /// <summary>Tests only: the build of a partition this is true for fails.</summary>
+        internal Predicate<int3> FailsBuild;
+
+        internal const int MaxBuildTries = 3;
         private const float RetrySeconds = 1f; // between two tries, so that a short disturbance does not use them all up
         private readonly List<(int3 partition, float at)> _retries = new();
         private readonly Dictionary<int3, int> _failedBuilds = new(); // how often each partition's build has failed
 
         /// <summary>
         ///     Builds the partition again, a few times: an error that passes leaves no hole, and one that stays does not keep
-        ///     the build slots busy. One line in the log for each partition.
+        ///     the build slots busy. One line in the log for the first failure, and one when the partition is left out.
         /// </summary>
         private void BuildFailed(int3 partition, string why){
             _failedBuilds.TryGetValue(partition, out int tries);
             _failedBuilds[partition] = ++tries;
-            if (tries == 1)
-                VoxelEngineLogger.Error<VoxelWorldRenderer>(
-                    $"Partition {partition.x}, {partition.y}, {partition.z} could not be built, it is tried {MaxBuildTries} times: {why}");
+            string name = $"Partition {partition.x}, {partition.y}, {partition.z}";
+            if (tries == 1) VoxelEngineLogger.Error<VoxelWorldRenderer>($"{name} could not be built, it is tried again: {why}");
+            if (tries == MaxBuildTries) VoxelEngineLogger.Error<VoxelWorldRenderer>($"{name} is left out after {MaxBuildTries} tries: {why}");
             if (tries < MaxBuildTries) _retries.Add((partition, Time.unscaledTime + RetrySeconds));
         }
 
