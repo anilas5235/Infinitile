@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     Key names on other keyboards: French, Russian, Turkish and American. The layouts are written down here, the font
-    ///     is the one the game writes with.
+    ///     Key names on other keyboards. The layouts are written down here as the files of Windows have them, the font is the
+    ///     one the game writes with.
     /// </summary>
     [Category(TestAreas.UI)]
     public class KeyLabelsTests{
@@ -34,13 +34,19 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(_font, "the game's font");
         }
 
-        /// <summary>A keyboard whose keys type these characters, in the order of the keys above; an extra key is OEM1.</summary>
-        private KeyLabels Keyboard(string letters, string digits, string signs, string extra){
+        /// <summary>
+        ///     A keyboard whose keys type these characters, in the order of the keys above; an extra key is OEM1. A key with a
+        ///     word has "?" there. Two keys never have the same name, whatever the layout.
+        /// </summary>
+        private KeyLabels Keyboard(string letters, string digits, string signs, string extra, params (string Key, string Word)[] words){
             Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase){ { "f1", "F1" }, { "OEM2", "OEM2" } };
             if (extra != null) names["OEM1"] = extra;
             foreach ((string key, char typed) in TypingKeys.Zip(letters + digits + signs, (key, typed) => (key, typed)))
                 names[key] = typed.ToString();
-            return new KeyLabels(key => names.GetValueOrDefault(key), c => KeyLabels.FontHas(_font, c));
+            foreach ((string key, string word) in words) names[key] = word;
+            KeyLabels keys = new(key => names.GetValueOrDefault(key), c => KeyLabels.FontHas(_font, c));
+            CollectionAssert.AllItemsAreUnique(TypingKeys.Select(keys.Name));
+            return keys;
         }
 
         [Test]
@@ -71,6 +77,53 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("Ü Ö Ç", string.Join(" ", new[]{ "rightBracket", "comma", "period" }.Select(keys.Name)));
             Assert.AreEqual(";", keys.Name("semicolon"), "the font has no Ş");
             Assert.AreEqual("[", keys.Name("leftBracket"), "the font has no Ğ");
+            Assert.AreEqual("I", keys.Name("i"), "the i without a dot");
+            Assert.AreEqual("'", keys.Name("quote"), "the i with a dot would be an I as well");
+        }
+
+        [Test]
+        public void LettersTheFontLacks_AreEnglish_WhateverSignIsOnQ(){
+            KeyLabels greek = Keyboard(";ςερτυθιοπασδφγηξκλζχψωβνμ", Digits, "`-=[]?'\\,./", "<", ("semicolon", "TONOS"));
+            KeyLabels hebrew = Keyboard("/'קראטוןםפשדגכעיחלךזסבהנמצ", Digits, ";-=][ף,\\תץ.", "\\");
+            foreach (KeyLabels keys in new[]{ greek, hebrew })
+                CollectionAssert.AreEqual((Letters.ToUpperInvariant() + Digits + Signs).Select(c => c.ToString()), TypingKeys.Select(keys.Name));
+        }
+
+        /// <summary>An English name taken for one key can be what the next key types: "'", then "-", then "/".</summary>
+        [Test]
+        public void SameNames_GiveWayUntilEachIsThereOnce(){
+            KeyLabels slovenian = Keyboard("qwertzuiopasdfghjklyxcvbnm", Digits, "?'+šđčćž,.-", "<", ("backquote", "CEDILLA"));
+            Assert.AreEqual("Z Y ' - /", string.Join(" ", new[]{ "y", "z", "quote", "minus", "slash" }.Select(slovenian.Name)));
+            KeyLabels hungarian = Keyboard("qwertzuiopasdfghjklyxcvbnm", "123456789ö", "0üóőúéáű,.-", "í");
+            Assert.AreEqual("0 `", hungarian.Name("0") + " " + hungarian.Name("backquote"), "it types a 0 beside the 1");
+        }
+
+        [Test]
+        public void WordsOfWindows_BecomeTheirSign(){
+            KeyLabels spanish = Keyboard(Letters, Digits, "º'¡?+ñ?ç,.-", "<", ("leftBracket", "GRAVE"), ("quote", "AGUDO"));
+            Assert.AreEqual("` ´ Ñ", string.Join(" ", new[]{ "leftBracket", "quote", "semicolon" }.Select(spanish.Name)));
+            KeyLabels swedish = Keyboard(Letters, Digits, "§+?å?öä',.-", "<", ("equals", "AKUT"), ("rightBracket", "OMLJUD"));
+            Assert.AreEqual("´ ¨ Å", string.Join(" ", new[]{ "equals", "rightBracket", "leftBracket" }.Select(swedish.Name)));
+            KeyLabels portuguese = Keyboard(Letters, Digits, "'-=?[ç?],.;", "\\", ("leftBracket", "AGUDO"), ("quote", "TIL"));
+            Assert.AreEqual("´ ~ Ç", string.Join(" ", new[]{ "leftBracket", "quote", "semicolon" }.Select(portuguese.Name)));
+
+            KeyLabels words = new(key => key switch{
+                "backquote" => "Accent circonflexe", "minus" => "CIRCUNFLEXO", "equals" => "DIERERIS", "quote" => "ACUTE/CEDILLA",
+                "slash" => "SINGLE LOW-9 QUOTATION MARK", "f1" => "F1", _ => key
+            }, _ => true);
+            Assert.AreEqual('^', words.Character("backquote"));
+            Assert.AreEqual('^', words.Character("minus"));
+            Assert.AreEqual("¨ ' / F1", string.Join(" ", new[]{ "equals", "quote", "slash", "f1" }.Select(words.Name)), "an unknown word does not fit on a key");
+        }
+
+        [Test]
+        public void Names_AreAskedForAgain_AfterARefresh(){
+            string y = "y";
+            KeyLabels keys = new(key => key == "y" ? y : key.Length == 1 ? key : null, _ => true);
+            Assert.AreEqual("Y", keys.Name("y"));
+            y = "ü";
+            keys.Refresh();
+            Assert.AreEqual("Ü", keys.Name("y"));
         }
 
         [Test]

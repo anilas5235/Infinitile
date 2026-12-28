@@ -38,6 +38,8 @@ tell the session that waits; also check that its Unity is gone (`Get-Process Uni
 
 The edge cases of the player's body (area `Body`, about half a minute more) run only when a rule names them: for the mover, the
 collision shapes, the voxel queries and edits, and the player's own scripts. Nothing else picks them, not even `All`.
+The same holds for the area `UI`, about 15 s: the key table, the key names and the Controls page in the running game, for
+changes to the menus, the controls, the input asset, the game scene and the interface's font.
 
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
 rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.

@@ -96,7 +96,8 @@ class Select(unittest.TestCase):
     def test_the_page_of_the_controls_runs_for_the_menus_and_the_keys_only(self):
         play = lambda s: next((run[3] for run in st.unity_runs(s) if run[0] == "PlayMode"), "!^AreaUI$")
         for path in (UI, S + "Controls/KeyTable.cs", "Assets/InputSystem_Actions.inputactions", "Assets/Scripts/Player/LookController.cs",
-                     "Assets/Scripts/Player/ControlSettings.cs", "Assets/Engine/Tests/PlayMode/ControlsPageTests.cs"):
+                     "Assets/Scripts/Player/ControlSettings.cs", "Assets/Engine/Tests/PlayMode/ControlsPageTests.cs",
+                     "Assets/Scenes/SampleScene.unity", "Assets/Art/Fonts/LilitaOne-Regular.ttf"):
             self.assertIn("UI", picked(path).parts, path)
             self.assertNotIn("AreaUI", play(picked(path)), path)
         for path in (TILE, CAVES, RENDER, SHARED, DOC, S + "World/ChunkManager.cs", "Assets/Scripts/Player/PlayerBody.cs"):

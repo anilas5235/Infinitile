@@ -7,6 +7,7 @@ using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace UI{
@@ -19,7 +20,7 @@ namespace UI{
         private BlockInventory _blocks = new();
         private bool _blocksDirty, _blocksLoaded;
         private VisualElement _hotbar;
-        private int _selected;
+        private int _selected, _pressedSlot = -1;
         private Label _voxelName;
 
         private void BuildHotbar(){
@@ -40,6 +41,19 @@ namespace UI{
             _blocks.Changed += OnBlocksChanged;
             _blocksLoaded = false;
             LoadBlocks();
+        }
+
+        /// <summary>
+        ///     Remembers the slot when its key goes down: a key that is pressed and let go of within one frame is no longer
+        ///     the action's control when the frame asks.
+        /// </summary>
+        private void OnSlotKey(InputAction.CallbackContext context){
+            _pressedSlot = KeyBindings.SlotOf(context.action, context.control);
+        }
+
+        /// <summary>The slot whose key went down in this frame, or -1.</summary>
+        private int PressedSlot(){
+            return Pressed(_hotbarSlot) ? _pressedSlot : -1;
         }
 
         /// <summary>The player's keys in the corners of the slots.</summary>

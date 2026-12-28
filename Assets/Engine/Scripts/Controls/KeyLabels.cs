@@ -15,15 +15,21 @@ namespace Engine.Scripts.Controls{
             { "semicolon", ";" }, { "quote", "'" }, { "backslash", "\\" }, { "comma", "," }, { "period", "." }, { "slash", "/" }
         };
 
-        /// <summary>Keys that type nothing by themselves on some layouts; Windows calls them by a word.</summary>
+        /// <summary>
+        ///     Keys that type nothing by themselves on some layouts. Windows calls them by a word, in the language of the
+        ///     layout and as its files spell it; a part of the word is enough. The first one is the key ' of US-International.
+        /// </summary>
         private static readonly (string Word, string Sign)[] Accents ={
-            ("zirkumflex", "^"), ("circumflex", "^"), ("circonflexe", "^"), ("akut", "´"), ("acute", "´"), ("aigu", "´"),
-            ("gravis", "`"), ("grave", "`"), ("tilde", "~"), ("trema", "¨"), ("tréma", "¨"), ("diaeresis", "¨"),
-            ("umlaut", "¨")
+            ("acute/cedilla", "'"),
+            ("acute", "´"), ("aigu", "´"), ("akut", "´"), ("akuut", "´"), ("agudo", "´"), ("čárka", "´"),
+            ("grav", "`"), ("ircumfl", "^"), ("ircunfl", "^"), ("irconfl", "^"), ("irkumfl", "^"), ("til", "~"), ("tylda", "~"),
+            ("trema", "¨"), ("treema", "¨"), ("tréma", "¨"), ("umlaut", "¨"), ("omljud", "¨"), ("tødler", "¨"),
+            ("diaeresis", "¨"), ("diereris", "¨")
         };
 
         private readonly Func<char, bool> _canDraw;
         private readonly Func<string, string> _layoutName;
+        private Dictionary<string, string> _names;
 
         /// <param name="layoutName">The name the player's layout gives a key; null when it is not known.</param>
         /// <param name="canDraw">The font that shows the names has the character.</param>
@@ -32,15 +38,42 @@ namespace Engine.Scripts.Controls{
             _canDraw = canDraw;
         }
 
-        /// <summary>
-        ///     The name to show. A layout whose letters the font does not have (Russian) has English names on all these keys:
-        ///     with only some, two keys could have the same one.
-        /// </summary>
+        /// <summary>The layout or the font is another one: the names are asked for again.</summary>
+        public void Refresh(){
+            _names = null;
+        }
+
+        /// <summary>The name to show.</summary>
         public string Name(string key){
             if (IsDigit(key)) return key;
-            string english = English(key);
-            if (english != null && Drawn("q") == null) return english;
-            return Drawn(key) ?? english ?? key.ToUpperInvariant();
+            _names ??= Names();
+            return _names.TryGetValue(key, out string name) ? name : Drawn(key) ?? key.ToUpperInvariant();
+        }
+
+        /// <summary>
+        ///     The names of the letters and signs, each only once. A layout whose letters the font does not have (Russian,
+        ///     Greek) has English names on all of them. Else a key has its English name when the font cannot draw its own, or
+        ///     when another key has the same one: the Turkish i without and with a dot are both "I".
+        /// </summary>
+        private Dictionary<string, string> Names(){
+            Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+            bool letters = Drawn("a") != null;
+            foreach (string key in TypingKeys) names[key] = letters && Drawn(key) is{ } drawn ? drawn : English(key);
+
+            // An English name can be the one another key has from the layout, so again until nothing changes
+            for (bool changed = true; changed;){
+                changed = false;
+                Dictionary<string, int> uses = new();
+                foreach (string name in names.Values) uses[name] = uses.GetValueOrDefault(name) + 1;
+                foreach (string key in TypingKeys){
+                    string name = names[key], english = English(key);
+                    if (name == english || uses[name] == 1 && !IsDigit(name)) continue;
+                    names[key] = english;
+                    changed = true;
+                }
+            }
+
+            return names;
         }
 
         /// <summary>The character the key really types without Shift, in upper case; '\0' when it types none.</summary>
@@ -72,6 +105,14 @@ namespace Engine.Scripts.Controls{
                    FontEngine.TryGetGlyphIndex(character, out uint glyph) && glyph != 0;
         }
 
+        private static readonly string[] TypingKeys = AllTypingKeys();
+
+        private static string[] AllTypingKeys(){
+            List<string> keys = new(EnglishSigns.Keys);
+            for (char letter = 'a'; letter <= 'z'; letter++) keys.Add(letter.ToString());
+            return keys.ToArray();
+        }
+
         private static bool IsDigit(string key){
             return key.Length == 1 && key[0] is >= '0' and <= '9';
         }
@@ -82,12 +123,15 @@ namespace Engine.Scripts.Controls{
             return key.Length == 1 ? key.ToUpperInvariant() : null;
         }
 
+        /// <summary>The key's name on the player's layout, a letter in upper case; null when Windows has none or an unknown word.</summary>
         private string OnLayout(string key){
             string name = _layoutName(key);
             if (string.IsNullOrWhiteSpace(name)) return null;
+            if (name == "ı") return "I";
             foreach ((string word, string sign) in Accents)
                 if (name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return sign;
-            return name.Length == 1 ? name.ToUpperInvariant() : name;
+            if (name.Length == 1) return name.ToUpperInvariant();
+            return English(key) == null ? name : null;
         }
 
         /// <summary>The layout's name when the font has all of it, else null.</summary>

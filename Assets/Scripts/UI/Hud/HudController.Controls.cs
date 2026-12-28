@@ -60,7 +60,6 @@ namespace UI{
             _controlsOverview = Root.Q<Button>("controls-overview");
             AddGlyph("controls-reset-icon", GlyphKind.Reset, Paper);
             AddGlyph("controls-overview-icon", GlyphKind.Keyboard, Paper);
-            KeyNames.Font = displayFont;
 
             _keyViews.Clear();
             _controlsList.Clear();
@@ -523,6 +522,7 @@ namespace UI{
 
         /// <summary>The keys that stand outside the menu: on the hotbar and in the hints.</summary>
         private void ShowKeyNames(){
+            KeyNames.Refresh();
             RefreshSlotKeys();
             BuildHints();
             RefreshHints();

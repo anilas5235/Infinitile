@@ -129,6 +129,17 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
+        /// <summary>In a slow frame a key can be down and up again before the game looks.</summary>
+        [UnityTest]
+        public IEnumerator SlotKey_DownAndUpWithinOneFrame_PicksItsSlot(){
+            yield return Tap(_keyboard.digit1Key);
+            Assert.IsTrue(SlotOn(0));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Digit5));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return Frames(2);
+            Assert.IsTrue(SlotOn(4));
+        }
+
         [UnityTest]
         public IEnumerator Esc_ChangesNothing_AndTheMenuStays(){
             yield return OpenPage();
@@ -279,6 +290,27 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(20f, turns[0].y, 0.1f, "240 counts down");
             Assert.AreEqual(turns[0].x, turns[1].x, 0.1f, "as far to the side at 240 frames a second as at 30");
             Assert.AreEqual(turns[0].y, turns[1].y, 0.1f, "as far down");
+        }
+
+        /// <summary>The hotbar and the hints are written before the page is opened for the first time.</summary>
+        [UnityTest]
+        public IEnumerator LettersTheFontLacks_AreEnglish_FromTheStart(){
+            yield return OpenPage();
+            yield return Pick(Caps("Slot 4")[0], _keyboard.qKey);
+            yield return ClosePage();
+            const string letters = "qwertyuiopasdfghjklzxcvbnm", russian = "йцукенгшщзфывапролдячсмить";
+            for (int i = 0; i < letters.Length; i++){
+                KeyControl key = _keyboard.TryGetChildControl<KeyControl>(letters[i].ToString());
+                _ = key.displayName; // asks the system once, after that the name stays
+                typeof(InputControl).GetProperty("displayName")!.GetSetMethod(true).Invoke(key, new object[]{ russian[i].ToString() });
+            }
+
+            Type.GetType("UI.KeyNames, Assembly-CSharp", true).GetProperty("Font", Statics)!.SetValue(null, null); // as when the game starts
+            _hudController.enabled = false;
+            _hudController.enabled = true;
+            yield return Frames(2);
+            Assert.AreEqual("Q", SlotCorner(3));
+            CollectionAssert.Contains(Texts(_hud, "hint__key"), "E", "the hint of the inventory");
         }
 
         // ── The look of the page ─────────────────────────────────────────────

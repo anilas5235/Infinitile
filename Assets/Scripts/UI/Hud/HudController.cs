@@ -96,6 +96,7 @@ namespace UI{
             UnbindConsole();
             UnbindInventory();
             UnbindMenu();
+            if (_hotbarSlot != null) _hotbarSlot.performed -= OnSlotKey;
             SaveBlocks();
             _blocks.Changed -= OnBlocksChanged;
             if (_cursorFree) SetCursorFree(false);
@@ -133,6 +134,7 @@ namespace UI{
             _menuAction = map?.FindAction("Menu");
             _confirm = map?.FindAction("Confirm");
             _hotbarSlot = map?.FindAction("HotbarSlot");
+            if (_hotbarSlot != null) _hotbarSlot.performed += OnSlotKey;
             _hotbarScroll = map?.FindAction("HotbarScroll");
             _hotbarPrevious = map?.FindAction("HotbarPrevious");
             _hotbarNext = map?.FindAction("HotbarNext");
@@ -184,7 +186,7 @@ namespace UI{
 
             if (_cursorFree) return;
             const int size = BlockInventory.HotbarSize;
-            int slot = KeyBindings.PressedSlot(_hotbarSlot);
+            int slot = PressedSlot();
             if (slot >= 0 && slot < size) SelectSlot(slot);
 
             int step = Pressed(_hotbarNext) ? 1 : Pressed(_hotbarPrevious) ? -1 : 0;
@@ -267,6 +269,7 @@ namespace UI{
         ///     digits and common punctuation, but no arrows.
         /// </summary>
         private void ApplyDisplayFont(){
+            KeyNames.Font = displayFont; // before any key gets its name
             if (!displayFont) return;
             StyleFontDefinition font = new(FontDefinition.FromFont(displayFont));
             Root.Query(className: "lil").ForEach(element => element.style.unityFontDefinition = font);

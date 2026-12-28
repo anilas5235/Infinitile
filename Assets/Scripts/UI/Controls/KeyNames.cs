@@ -44,7 +44,13 @@ namespace UI{
             set{
                 _font = value;
                 Drawable.Clear();
+                Labels.Refresh();
             }
+        }
+
+        /// <summary>The player has another keyboard or layout: the names are asked for again.</summary>
+        public static void Refresh(){
+            Labels.Refresh();
         }
 
         private static bool CanDraw(char character){
@@ -93,9 +99,9 @@ namespace UI{
         public static char Character(string path){
             if (string.IsNullOrEmpty(path) || IsMouse(path)) return '\0';
             if (path == Key("space")) return ' ';
-            string name = Of(path);
-            if (name.StartsWith("Num ", StringComparison.Ordinal)) return name.Length == 5 ? name[4] : '\0';
-            return Named.ContainsKey(path) ? '\0' : Labels.Character(path[(path.IndexOf('/') + 1)..]);
+            string key = path[(path.IndexOf('/') + 1)..];
+            if (key.StartsWith("numpad", StringComparison.OrdinalIgnoreCase)) return Of(path) is{ Length: 5 } name ? name[4] : '\0';
+            return Named.ContainsKey(path) ? '\0' : Labels.Character(key);
         }
 
         /// <summary>The key is held down right now.</summary>

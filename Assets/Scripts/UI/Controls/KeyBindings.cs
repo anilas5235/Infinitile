@@ -107,10 +107,9 @@ namespace UI{
                 if (entry.Row.Id.StartsWith(SlotId, StringComparison.Ordinal)) yield return entry.Row;
         }
 
-        /// <summary>The hotbar slot whose key went down, counted from 0, or -1. Its bindings have the slot's number as their name.</summary>
-        public static int PressedSlot(InputAction slots){
-            if (slots == null || !slots.WasPressedThisFrame()) return -1;
-            int index = slots.GetBindingIndexForControl(slots.activeControl);
+        /// <summary>The hotbar slot of a key, counted from 0, or -1. The bindings have the slot's number as their name.</summary>
+        public static int SlotOf(InputAction slots, InputControl key){
+            int index = slots.GetBindingIndexForControl(key);
             return index >= 0 && int.TryParse(slots.bindings[index].name, out int number) ? number - 1 : -1;
         }
 
