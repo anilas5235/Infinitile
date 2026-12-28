@@ -15,7 +15,6 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -41,9 +40,7 @@ namespace Engine.Tests.PlayMode{
             private const int Draws = 8, FewPixels = 8;
             private readonly RenderTexture _target = new(PictureWidth, PictureHeight, 24);
             private readonly Texture2D _picture = new(PictureWidth, PictureHeight, TextureFormat.RGB24, false);
-            private readonly RenderTexture _depth = new(PictureWidth, PictureHeight, 32, RenderTextureFormat.Depth),
-                _distance = new(PictureWidth, PictureHeight, 0, RenderTextureFormat.RFloat);
-            private readonly Texture2D _distancePicture = new(PictureWidth, PictureHeight, TextureFormat.RFloat, false);
+            private readonly DistancePicture _distances = new(PictureWidth, PictureHeight);
             private readonly byte[][] _off = new byte[Draws][], _on = new byte[Draws][];
             private readonly string _name;
             internal readonly List<string> Wrong = new();
@@ -59,9 +56,7 @@ namespace Engine.Tests.PlayMode{
                 VoxelWorldRenderer.Instance.CullUnreachable = false;
                 Object.Destroy(_target);
                 Object.Destroy(_picture);
-                Object.Destroy(_depth);
-                Object.Destroy(_distance);
-                Object.Destroy(_distancePicture);
+                _distances.Dispose();
             }
 
             private byte[] Draw(Camera camera, bool walk){
@@ -74,28 +69,7 @@ namespace Engine.Tests.PlayMode{
             /// <summary>How far away the frame is at each pixel, in blocks. The pages' order does not change it.</summary>
             private float[] Distances(Camera camera, bool walk){
                 VoxelWorldRenderer.Instance.CullUnreachable = walk;
-                RenderTexture active = RenderTexture.active;
-                float[] distances;
-                // the effects after the scene need a colour target
-                ScriptableRendererFeature[] effects = Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>().Where(f => f.isActive).ToArray();
-                try{
-                    foreach (ScriptableRendererFeature effect in effects) effect.SetActive(false);
-                    camera.targetTexture = _depth;
-                    camera.Render();
-                    Graphics.Blit(_depth, _distance);
-                    RenderTexture.active = _distance;
-                    _distancePicture.ReadPixels(new Rect(0, 0, PictureWidth, PictureHeight), 0, 0, false);
-                    distances = _distancePicture.GetRawTextureData<float>().ToArray();
-                }
-                finally{
-                    foreach (ScriptableRendererFeature effect in effects) effect.SetActive(true);
-                    RenderTexture.active = active;
-                    camera.targetTexture = null;
-                }
-
-                float near = camera.nearClipPlane, far = camera.farClipPlane;
-                for (int i = 0; i < distances.Length; i++) distances[i] = near * far / (near + distances[i] * (far - near)); // 1 is the near plane
-                return distances;
+                return _distances.Of(camera);
             }
 
             private static int At(byte[] picture, int pixel) => picture[3 * pixel] | picture[3 * pixel + 1] << 8 | picture[3 * pixel + 2] << 16;
