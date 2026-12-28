@@ -101,10 +101,17 @@ namespace UI{
             }
         }
 
-        /// <summary>The nine keys of the hotbar slots, "" for a slot without one.</summary>
-        public static IEnumerable<string> SlotKeys(){
+        /// <summary>The keys of the nine hotbar slots.</summary>
+        public static IEnumerable<KeyRow> Slots(){
             foreach (KeyEntry entry in Entries)
-                if (entry.Row.Id.StartsWith(SlotId, StringComparison.Ordinal)) yield return entry.Row[0];
+                if (entry.Row.Id.StartsWith(SlotId, StringComparison.Ordinal)) yield return entry.Row;
+        }
+
+        /// <summary>The hotbar slot whose key went down, counted from 0, or -1. Its bindings have the slot's number as their name.</summary>
+        public static int PressedSlot(InputAction slots){
+            if (slots == null || !slots.WasPressedThisFrame()) return -1;
+            int index = slots.GetBindingIndexForControl(slots.activeControl);
+            return index >= 0 && int.TryParse(slots.bindings[index].name, out int number) ? number - 1 : -1;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -131,9 +138,9 @@ namespace UI{
         }
 
         /// <summary>
-        ///     One entry per action, per direction of a composite, or per binding when an action has many (the hotbar
-        ///     slots). The jump key does start flying as well, and Confirm belongs to the inventory's Enter: neither is an
-        ///     action of its own on the page.
+        ///     One entry per action, or per part of it by the names of the bindings: the directions of a composite, the
+        ///     hotbar slots. The jump key does start flying as well, and Confirm belongs to the inventory's Enter: neither
+        ///     is an action of its own on the page.
         /// </summary>
         private static void AddAction(InputAction action){
             string id = $"{action.actionMap.name}/{action.name}";

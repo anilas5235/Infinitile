@@ -184,10 +184,8 @@ namespace UI{
 
             if (_cursorFree) return;
             const int size = BlockInventory.HotbarSize;
-            if (Pressed(_hotbarSlot)){
-                int index = _hotbarSlot.GetBindingIndexForControl(_hotbarSlot.activeControl);
-                if (index >= 0 && index < size) SelectSlot(index);
-            }
+            int slot = KeyBindings.PressedSlot(_hotbarSlot);
+            if (slot >= 0 && slot < size) SelectSlot(slot);
 
             int step = Pressed(_hotbarNext) ? 1 : Pressed(_hotbarPrevious) ? -1 : 0;
             float scroll = _hotbarScroll != null ? _hotbarScroll.ReadValue<float>() : 0f;

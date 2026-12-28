@@ -4,7 +4,7 @@
   "only_named": ["Body", "UI"],
   "seconds": {
     "about": "measured on 2026-12-27 on a calm PC, for the estimate the script prints: [plain tests, slow tests] of an area",
-    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
+    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
     "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 19]
   },
   "rules": [
@@ -38,8 +38,9 @@
     {"path": "Assets/Scenes/**", "run": ["Engine", "PlayMode", "Window"], "why": "the game scene"},
     {"path": "Assets/EngineSettings/VoxelEngineSettings.asset", "run": ["Engine", "PlayMode"], "why": "engine settings: draw distance, rendering and pacing; its seed is used by no EditMode test"},
     {"path": "Assets/EngineSettings/**", "run": ["WholeWorld"], "why": "world generation settings"},
-    {"path": "Assets/Scripts/UI/**", "run": ["Engine", "PlayMode", "Window"], "why": "the HUD"},
-    {"path": "Assets/Scripts/Player/LookController.cs", "run": ["Player", "Engine", "PlayMode", "Window"], "why": "where the player looks"},
+    {"path": "Assets/Scripts/UI/**", "run": ["UI", "Engine", "PlayMode", "Window"], "why": "the HUD"},
+    {"path": "Assets/Scripts/Player/ControlSettings.cs", "run": ["UI", "Player", "Body", "Engine", "PlayMode", "Window"], "why": "sensitivity, hold or toggle"},
+    {"path": "Assets/Scripts/Player/LookController.cs", "run": ["UI", "Player", "Engine", "PlayMode", "Window"], "why": "where the player looks"},
     {"path": "Assets/Scripts/Player/ButtonCancel.cs", "run": ["Player", "Engine", "PlayMode", "Window"], "why": "the player's buttons"},
     {"path": "Assets/Scripts/Player/**", "run": ["Player", "Body", "Engine", "PlayMode", "Window"], "why": "the player's body, its hold and its edits"},
     {"path": "Assets/Engine/Scripts/Commands/**", "run": ["Engine", "PlayMode"], "why": "console commands"},
@@ -141,6 +142,8 @@
     {"path": "Assets/Engine/Tests/PlayMode/DrawDistanceChangeTests.cs", "run": ["PlayMode", "Window"], "why": "a PlayMode fixture with a window test"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayerButtonRig.cs", "run": ["PlayMode", "Window"], "why": "helper of the player tests"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayModeFixtures.cs", "run": ["PlayMode", "Window"], "why": "helper of every PlayMode test"},
+    {"path": "Assets/Engine/Tests/PlayMode/ControlsPageTests.cs", "run": ["UI", "PlayMode"], "why": "the Controls page in the running game"},
+    {"path": "Assets/Engine/Tests/PlayMode/PlayerEdgeCaseRig.cs", "run": ["UI", "Body", "PlayMode"], "why": "the running world of the player's and the Controls page's tests"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayerEdgeCase*.cs", "run": ["Body", "PlayMode"], "why": "the edge cases of the player's body in the running world"},
     {"path": "Assets/Engine/Tests/PlayMode/**", "run": ["PlayMode"], "why": "PlayMode tests"},
     {"path": "Assets/Engine/Tests/Performance/**", "run": ["Engine"], "why": "benchmarks: run the changed one yourself, the rest runs in the daily run"}

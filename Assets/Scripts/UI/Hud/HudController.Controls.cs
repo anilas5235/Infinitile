@@ -15,13 +15,13 @@ namespace UI{
     ///     the drawn keyboard, is in HudController.Overview.cs.
     /// </summary>
     public partial class HudController{
-        /// <summary>A row of the list, or one of the hotbar slots.</summary>
+        /// <summary>A row of the list.</summary>
         private sealed class KeyView{
             public KeyEntry Entry;
             public VisualElement Element, Swap;
             public Button[] Caps;
             public Button Reset;
-            public Label Other, SlotNumber;
+            public Label Other;
         }
 
         private enum Picking{
@@ -38,7 +38,7 @@ namespace UI{
         private readonly List<KeyView> _keyViews = new();
         private VisualElement _controlsPanel, _keyCatcher;
         private ScrollView _controlsList;
-        private Button _pageGraphics, _pageControls, _controlsReset, _controlsOverview, _slotsReset;
+        private Button _pageGraphics, _pageControls, _controlsReset, _controlsOverview;
         private Button _invertSwitch, _sprintHold, _sprintToggle, _sneakHold, _sneakToggle;
         private SliderInt _sensitivity; // in tenths, so that a step of the keyboard or the gamepad is one
         private Label _sensitivityValue;
@@ -162,9 +162,7 @@ namespace UI{
             if (_controlsList.childCount == 1)
                 foreach (string column in new[]{ "Key", "Second key", "Gamepad" }) head.Add(Text(column, "kr__col kr__head"));
 
-            if (group == KeyGroup.Hotbar) AddSlots(entries);
             foreach (KeyEntry entry in entries){
-                if (group == KeyGroup.Hotbar) break;
                 AddKeyRow(entry);
                 if (entry == KeyBindings.Jump) _startFlyingCap = AddFixedRow("Start flying", entry.Pad.Length > 0 ? "2 x " + entry.Pad : "");
             }
@@ -228,21 +226,6 @@ namespace UI{
 
             AddPad(row, entry.Pad);
             _keyViews.Add(view);
-        }
-
-        /// <summary>The nine hotbar keys in one row; a changed one says which slot it is.</summary>
-        private void AddSlots(List<KeyEntry> entries){
-            VisualElement row = Row($"Slots 1 to {entries.Count}");
-            row.AddToClassList("kr--slots");
-            row.Add(_slotsReset = ResetButton(ResetSlots));
-            VisualElement keys = Box("slots", row);
-            for (int i = 0; i < entries.Count; i++){
-                VisualElement slot = Box("slots__slot", keys);
-                KeyView view = new(){ Entry = entries[i], Element = slot, Caps = new Button[1] };
-                slot.Add(view.Caps[0] = KeyButton(view, 0));
-                slot.Add(view.SlotNumber = Text($"{i + 1}", "slots__number"));
-                _keyViews.Add(view);
-            }
         }
 
         private static void AddPad(VisualElement row, string pad){
@@ -343,7 +326,6 @@ namespace UI{
         // ── Refresh ──────────────────────────────────────────────────────────
 
         private void RefreshControls(){
-            bool slotsChanged = false;
             foreach (KeyView view in _keyViews){
                 KeyRow row = view.Entry.Row;
                 bool swapped = row == _swapA || row == _swapB;
@@ -364,19 +346,12 @@ namespace UI{
                 }
 
                 view.Element.EnableInClassList("kr--pick", _picking != Picking.No && view == _pickView);
-                view.Element.EnableInClassList("kr--swapped", swapped && view.SlotNumber == null);
-                if (view.SlotNumber != null){
-                    slotsChanged |= row.Changed;
-                    Show(view.SlotNumber, row.Changed);
-                    continue;
-                }
-
+                view.Element.EnableInClassList("kr--swapped", swapped);
                 view.Reset.EnableInClassList("kr__reset--on", row.Changed);
                 Show(view.Swap, swapped);
                 if (swapped) view.Other.text = LabelOf(row == _swapA ? _swapB : _swapA);
             }
 
-            _slotsReset?.EnableInClassList("kr__reset--on", slotsChanged);
             _controlsList.EnableInClassList("list--picking", _picking != Picking.No);
             if (_startFlyingCap != null){
                 _startFlyingCap.Clear();
@@ -516,12 +491,6 @@ namespace UI{
 
         private void ResetKeys(KeyView view){
             KeyBindings.Table.Reset(view.Entry.Row);
-            KeysChanged();
-        }
-
-        private void ResetSlots(){
-            foreach (KeyView view in _keyViews)
-                if (view.SlotNumber != null) KeyBindings.Table.Reset(view.Entry.Row);
             KeysChanged();
         }
 

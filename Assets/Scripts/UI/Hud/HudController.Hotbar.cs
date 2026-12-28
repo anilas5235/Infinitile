@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -44,8 +45,8 @@ namespace UI{
         /// <summary>The player's keys in the corners of the slots.</summary>
         private void RefreshSlotKeys(){
             int slot = 0;
-            foreach (string key in KeyBindings.SlotKeys())
-                if (slot < _slots.Count) _slots[slot++].Q<Label>(className: "hs__num").text = KeyNames.Of(key);
+            foreach (KeyRow keys in KeyBindings.Slots())
+                if (slot < _slots.Count) _slots[slot++].Q<Label>(className: "hs__num").text = KeyNames.Of(keys[0]);
         }
 
         /// <summary>A block slot of the hotbar: the voxel's cube icon with its key in the corner.</summary>

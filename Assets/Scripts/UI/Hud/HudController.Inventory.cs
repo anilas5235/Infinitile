@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -325,8 +326,11 @@ namespace UI{
         /// </summary>
         private void OnSearchKeyDown(KeyDownEvent evt){
             if (_hovered == null || IdAt(_hovered) == 0 || DigitsSearch()) return;
-            foreach (string key in KeyBindings.SlotKeys()){
-                if (evt.character == '\0') return;
+            if (evt.character == '\0') return;
+            foreach (KeyRow keys in KeyBindings.Slots())
+            for (int i = 0; i < keys.Slots; i++){
+                string key = keys[i];
+                if (key.Length == 0) continue;
                 // the key itself too: what it types may be another character than its name says
                 if (KeyNames.Character(key) != char.ToUpperInvariant(evt.character) && !KeyNames.IsDown(key)) continue;
                 evt.StopImmediatePropagation();
@@ -483,7 +487,7 @@ namespace UI{
 
         private void HandleInventoryInput(){
             if (Pressed(_confirm) && _tab == TabAll) PutFirstMatch();
-            if (Pressed(_hotbarSlot)) HotbarKeyInInventory(_hotbarSlot.GetBindingIndexForControl(_hotbarSlot.activeControl));
+            HotbarKeyInInventory(KeyBindings.PressedSlot(_hotbarSlot));
             HandlePad();
             if (_invOpen && _focusSearchFrame >= 0 && Time.frameCount >= _focusSearchFrame){
                 _focusSearchFrame = -1;
