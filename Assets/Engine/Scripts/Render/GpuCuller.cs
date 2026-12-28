@@ -31,6 +31,7 @@ namespace Engine.Scripts.Render{
         private readonly Dictionary<Camera, CameraCullState> _cameras = new();
         private readonly List<Camera> _stale = new(); // reused when releasing camera states
         private readonly Plane[] _planeScratch = new Plane[FrustumPlanes.Count];
+        private readonly int[] _reachedWindow = new int[3];
         private readonly Vector4[] _planeUpload = new Vector4[FrustumPlanes.Count];
         private FrustumPlanes _gamePlanes; // last unfrozen game-camera frustum, used by every camera while frozen
         private float3 _gameViewpoint; // and its position and projection, for the facing test while frozen
@@ -38,6 +39,7 @@ namespace Engine.Scripts.Render{
         private Matrix4x4 _gameInverseViewProjection;
         private bool _hasGamePlanes;
         private bool _isDisposed;
+        private readonly GraphicsBuffer _noPartitions = new(Target.Structured, 1, sizeof(uint)); // bound where none are given
 
         /// <param name="pageCullingShader">The <c>PageCulling.compute</c> asset (kernels CullPages and WriteArgs).</param>
         internal GpuCuller(ComputeShader pageCullingShader){
@@ -60,7 +62,7 @@ namespace Engine.Scripts.Render{
         /// <summary>Bytes of the quad indices and the cull lists of every camera.</summary>
         internal long GpuBytes{
             get{
-                long bytes = Render.GpuBytes.Of(QuadIndices);
+                long bytes = Render.GpuBytes.Of(QuadIndices) + Render.GpuBytes.Of(_noPartitions);
                 foreach (KeyValuePair<Camera, CameraCullState> pair in _cameras) bytes += pair.Value.GpuBytes;
                 return bytes;
             }
@@ -71,6 +73,7 @@ namespace Engine.Scripts.Render{
             foreach (KeyValuePair<Camera, CameraCullState> pair in _cameras) pair.Value.Dispose();
             _cameras.Clear();
             QuadIndices.Dispose();
+            _noPartitions.Dispose();
             _isDisposed = true;
         }
 
@@ -173,9 +176,13 @@ namespace Engine.Scripts.Render{
         ///     <paramref name="cullingEnabled" />. Pages without a mask are never skipped for it.
         /// </param>
         /// <param name="facingViewpoint">The camera position the facing is judged from.</param>
+        /// <param name="reached">
+        ///     Skips the pages of the partitions that are not in it; the default skips none. Only for a list drawn from the
+        ///     camera it was made for (not the shadow list), and only with <paramref name="cullingEnabled" />.
+        /// </param>
         internal void Cull(RenderBuffer buffer, CullList list, in FrustumPlanes planes, float3 extrusion,
             bool cullingEnabled, float3 cameraPosition = default, float maxDistance = 0f, bool cullBackFaces = false,
-            float3 facingViewpoint = default){
+            float3 facingViewpoint = default, in ReachedPartitions reached = default){
             using StageMarker.Scope _ = VoxelProfilerMarkers.RenderCulling.Auto();
 
             planes.CopyTo(_planeUpload);
@@ -194,6 +201,11 @@ namespace Engine.Scripts.Render{
             _shader.SetInt(CullBackFacesNameID, cullBackFaces ? 1 : 0);
             _shader.SetVector(FacingViewpointNameID,
                 new Vector4(facingViewpoint.x, facingViewpoint.y, facingViewpoint.z, 0f));
+            _shader.SetBuffer(_cullKernel, ReachedPartitionsNameID, reached.Bits ?? _noPartitions);
+            _reachedWindow[0] = reached.Origin.x;
+            _reachedWindow[1] = reached.Origin.y;
+            _reachedWindow[2] = reached.Width;
+            _shader.SetInts(ReachedWindowNameID, _reachedWindow);
             _shader.Dispatch(_cullKernel, CullGroups, 1, 1);
 
             GraphicsBuffer.CopyCount(list.VisiblePages, list.Args, CullList.VisibleCountOffsetBytes);
@@ -242,6 +254,9 @@ namespace Engine.Scripts.Render{
 
         /// <summary>False for an orthographic view, which has no single viewpoint to judge the facing from.</summary>
         internal bool CanCullBackFaces;
+
+        /// <summary>The partitions this camera's view can come to; the default leaves nothing out.</summary>
+        internal ReachedPartitions Reached;
         internal int LastUsedFrame;
 
         public void Dispose(){

@@ -145,6 +145,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <h3 id="versions">Version log</h3>
 <p class="small">One line per PR, newest first.</p>
 <ul class="vlog">
+  <li><b>v1.10</b> · 2026-12-27 · leaving out what no view reaches — §16.12: built as a walk of the view, off as shipped (AD-402).</li>
   <li><b>v1.9</b> · 2026-12-27 · full performance suite, run script and report — PERF-02: its results go to <code>Docs/Performance/runs/</code> (DEC-1143).</li>
   <li><b>v1.8</b> · 2026-12-25 · PR #250 (hanging roots) — §18.8: the hanging roots are a column of three pieces like the hanging moss (DEC-1106).</li>
   <li><b>v1.7</b> · 2026-12-25 · PR #248 — §18.9 (ROT-36, ROT-37, TST-45): the pace of the break and place buttons (DEC-1111…DEC-1113).</li>
@@ -343,7 +344,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 
 <!-- ============================================================ -->
 <h3 id="s16-12">16.12 Occlusion culling for cave walls <span class="was">was v1 §16.12</span></h3>
-<p class="small">Recorded 2026-10-26 (Phase K, CAV-52). Not scheduled.</p>
+<p class="small">Recorded 2026-10-26 (Phase K, CAV-52). Built 2026-12-27 as a walk through the joined sides of the partitions, off as shipped until it is measured (AD-400&hellip;402, <code>MeshAndRenderPipeline.md</code>, Versions 1.34 and 1.35).</p>
 <ul class="tight">
 <li><b>Observation:</b> around the spawn, the caves raise the solid layer from 233914 to 421520 points (Terrain-first, +80 %) and from 277286 to 468013 (Biome-first, +69 %), with about twice as many solid partitions; water and foliage stay the same. Almost all of the new faces are cave walls below the surface, which the player rarely sees. Frustum culling (CUL-) draws them whenever their page lies in the view.</li>
 <li><b>Idea:</b> skip pages that are fully enclosed from the camera's position: per partition, a connectivity flag between its six faces through air (as in cave-culling flood fills), and a breadth-first walk from the camera's partition each time the camera crosses a partition border; pages of unreached partitions are not drawn. A cheaper first step: draw underground partitions only when the camera is below the surface or within a few partitions of an entrance.</li>

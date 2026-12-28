@@ -22,6 +22,7 @@ coordinator's messages.
   The coordinator hands out the next free one, by message or in the slot order. Read the line again right after you took it:
   two sessions can write at the same moment. A timing run has the word `timing` in its line, any other says `no timing`;
   `select_tests.py --queue` reads both, and with `--line` it writes the line for you (tell the session named NEXT yourself).
+  A line that says `timing, waits until it is alone` has not begun: finish what you run, free your line, start nothing new.
 - When you take a slot, write your session name, your PID, what you do and your estimate on your line. When you
   are done (finished, failed or skipped): close your Editor, check it is gone (`Get-Process Unity`), write your
   result line, free the line or hand it to the session named NEXT, and message that session and the coordinator.
@@ -29,7 +30,8 @@ coordinator's messages.
 - An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
   its slot is over and it is still open.
 - **The daily test run** (`unity-tests`, "The daily run") takes one slot for about 40 min, and the screen for its last part. Book it
-  like any other run; it is not a timing run, so others may run beside it.
+  like any other run. Others may run beside it until its last two parts, the benchmarks and the window part with the gates:
+  those are timing, and the script says so on its line and waits up to 60 min until it is alone.
 - Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
   free the slot, and go on with work that needs no Editor.
 - No Editor slot? Work without one: code, `dotnet build` syntax checks (`unity-cli`), sheets. If you need to try

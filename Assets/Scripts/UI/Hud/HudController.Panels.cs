@@ -317,7 +317,8 @@ namespace UI{
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             if (renderer){
                 renderer.CollectCullingStats = true;
-                renderer.GetCullingStats(_cullingStats);
+                if (renderer.GetCullingStats(_cullingStats) && renderer.GetReachedPartitions(out int reached, out int all))
+                    _cullingStats.Add(new CullingLayerStats{ Layer = "in reach", Buffers = 1, VisiblePages = (uint)reached, AllocatedPages = all });
             }
             else{
                 _cullingStats.Clear();

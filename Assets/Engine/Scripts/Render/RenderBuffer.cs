@@ -138,7 +138,7 @@ namespace Engine.Scripts.Render{
 
             culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled,
                 cam.transform.position, maxDistance, parameters.CullBackFaces && state.CanCullBackFaces,
-                state.FacingViewpoint);
+                state.FacingViewpoint, state.Reached);
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
                 if ((skipMaterials & (1 << i)) == 0)
