@@ -630,7 +630,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("<chunks> must be a whole number, not '2.5'.", LastLine(console));
 
             _world.LargestDrawDistance = 16;
-            console.Submit("setvoxel 0 20 0 std:stone");
+            console.Submit("setvoxel 1 20 0 std:stone");
             Assert.IsFalse(console.Submit("draw 17"));
             Assert.AreEqual("The graphics card cannot hold draw distance 17.", LastLine(console));
             Assert.AreEqual(12, _world.DrawDistance);
