@@ -105,6 +105,9 @@ namespace Engine.Tests.EditMode{
             New("sprinting on dry land", new float3(-4.5f, 0f, 0.5f), _ => Dive(90f, 0f), 1f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.x > 4f, "it does not lie down"));
             New("sprinting through water 1 deep", new float3(-4.5f, -1f, 0.5f), _ => Dive(90f, 0f), 2f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.x is > 1f and < 2.6f, "it wades"))
                 .Fill(new int3(-6, -1, -3), new int3(20, -1, 3), Water);
+            New("sprinting and jumping through water 1 deep", new float3(-4.5f, -1f, 0.5f), _ => Dive(90f, 0f, true), 2f, Ends(l => l.Feet.x is > 1f and < 2.6f && l.Highest > 0.1f, "hopping is no faster than wading"))
+                .Fill(new int3(-6, -1, -3), new int3(20, -1, 3), Water);
+            Pool("sprinting and jumping out of water 1 deep", 1, new float3(0.5f, -1f, 0.5f), _ => Dive(90f, 0f, true), 3f, Ends(l => l.Feet.x > 13f, "it is fast again on land"));
             New("from under water onto a beach", new float3(-4.5f, -3f, 0.5f), _ => Dive(90f, 20f), 4.5f, Ends(l => l.Stance == BodyStance.Standing && l.Feet.x > 9.5f && Near(l.Feet.y, 0f), "it comes out and gets up"))
                 .Fill(new int3(-6, -4, -3), new int3(8, -1, 3), Water).Fill(new int3(0, -4, -3), new int3(8, -4, 3), Stone)
                 .Fill(new int3(3, -3, -3), new int3(8, -3, 3), Stone).Fill(new int3(6, -2, -3), new int3(8, -2, 3), Stone);
@@ -136,7 +139,7 @@ namespace Engine.Tests.EditMode{
                 .Fill(new int3(0, 0, 0), new int3(0, 5, 0), Water);
             New("out of the side of a column of water", new float3(0.5f, 4.5f, 0.5f), _ => Swim(90f), 2f, Ends(l => l.Feet.x > 1.5f && Near(l.Feet.y, 0f), "it falls out"))
                 .Fill(new int3(0, 0, 0), new int3(0, 5, 0), Water);
-            Pool("jumping in water 1 deep", 1, new float3(0.5f, -1f, 0.5f), _ => Swim(0f, true, speed: 0f), 2f, Ends(l => l.Highest < 0.26f && l.Feet.y > -1.01f && !l.Body.Swims, "it jumps as on land"));
+            Pool("jumping in water 1 deep", 1, new float3(0.5f, -1f, 0.5f), _ => Swim(0f, true, speed: 0f), 2f, Ends(l => l.Highest is > 0.2f and < 0.26f && l.Feet.y > -1.01f && !l.Body.Swims, "it jumps as on land"));
             Pool("sneaking at an edge under water", 1, new float3(-0.5f, -1f, 0.5f), _ => Swim(90f, down: true), 2f, Ends(l => l.Feet.x is > 1.2f and < 1.3f && Near(l.Feet.y, -1f) && l.Stance == BodyStance.Sneaking, "it stands at the edge"))
                 .Fill(new int3(1, -4, -3), new int3(3, -1, 3), Water);
             return lanes;

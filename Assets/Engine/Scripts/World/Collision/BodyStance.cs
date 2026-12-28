@@ -64,6 +64,17 @@ namespace Engine.Scripts.World.Collision{
 
             return now;
         }
+
+        /// <summary>
+        ///     The highest stance a body has room for at <paramref name="feet" />; standing where there is none, so that
+        ///     free room is looked for in full size.
+        /// </summary>
+        public readonly BodyStance Fit<T>(ref T world, in CollisionShapes shapes, float3 feet) where T : struct, IVoxelSource{
+            for (BodyStance stance = BodyStance.Standing; stance <= BodyStance.Lying; stance++)
+                if (VoxelBoxMover.IsFree(ref world, shapes, feet, Of(stance)))
+                    return stance;
+            return BodyStance.Standing;
+        }
     }
 
     /// <summary>How fast a body swims, in blocks per second as in water, and what its keys ask for.</summary>

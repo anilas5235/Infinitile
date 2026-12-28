@@ -3,6 +3,7 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Shots;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
 using NUnit.Framework;
@@ -438,6 +439,60 @@ namespace Engine.Tests.PlayMode{
             move.SetValue(_walking, new Vector2(0f, 1f));
             yield return Until(() => _body.Grounded && Feet.y > 3f, 5f, "it gets out onto the lily pad");
             Assert.AreEqual(pad, Feet.y, 2e-3f);
+        }
+
+        /// <summary>
+        ///     A crawling and a sneaking player who becomes a spectator and walks or flies again, and one whose view a shot run
+        ///     puts back, is where it was, as low as it was: not above the rock.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LowRoom_AfterSpectatorAndShots([Values("Lying", "Sneaking")] string stance, [Values("walk", "fly")] string mode){
+            bool lies = stance == "Lying";
+            if (!lies) Fill(0, "StoneSlab");
+            for (int y = lies ? 1 : 2; y <= 3; y++) Fill(y, "Stone");
+            float3 at = new(0.5f, lies ? 0f : 0.5f, 0.5f);
+
+            void Low(string when){
+                Near(at, Feet, when);
+                Assert.IsTrue(_body.Sneaking && _body.Lies == lies, when + ": as low as before");
+            }
+
+            Teleport(at);
+            yield return Released();
+            Low("set into the room");
+            Submit("mode " + mode);
+            yield return null;
+            yield return null;
+            Low("in the mode");
+            Submit("mode spectator");
+            yield return null;
+            yield return null;
+            Assert.IsFalse(_body.Sneaking, "a spectator stands");
+            Submit("mode " + mode);
+            yield return null;
+            yield return null;
+            Low("after the spectator");
+
+            float eye = _camera.transform.position.y - _middle.y;
+            yield return Until(() => {
+                float now = _camera.transform.position.y - _middle.y;
+                bool rests = now == eye;
+                eye = now;
+                return rests && now < at.y + (lies ? 0.41f : 1.41f);
+            }, 2f, "the eye comes down");
+            CommandContext context = CommandConsole.Active.Context;
+            string folder = System.IO.Path.Combine(Application.temporaryCachePath, "PlayerBodyTests-shots");
+            Assert.IsTrue(ShotList.TryParse($@"{{ ""name"": ""low"", ""width"": 64, ""height"": 36, ""spots"": [ {{ ""name"": ""up"", ""shots"": [
+                {{ ""name"": ""one"", ""pos"": [{_middle.x}, {_middle.y + 20}, {_middle.z}], ""yaw"": 0, ""pitch"": 10 }} ] }} ] }}", out ShotList list, out string error), error);
+            Assert.IsTrue(ShotRunner.Start(context, list, folder, "test", out string message), message);
+            yield return null;
+            yield return null;
+            ShotRunner.Stop();
+            if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true);
+            yield return null;
+            yield return Released();
+            yield return null;
+            Low("after the shots");
         }
 
         [UnityTest]

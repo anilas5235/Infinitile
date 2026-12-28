@@ -76,6 +76,7 @@ namespace Player{
         }
 
         private void TryReleaseHold(){
+            if (!Spectating) _body.Fit();
             Vector3 at = _body.Feet;
             if (!TryStand(at, out Vector3 ground)) return;
             // over its ground it falls from where it is; in something it goes to the free room

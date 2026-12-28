@@ -47,6 +47,7 @@ namespace Player{
         private Camera _camera;
         private float _cameraRest;
         private bool _solid;
+        private bool _placedAnew; // set somewhere, or solid again: the stance has to fit there before the next move
 
         // The feet exactly as the mover gave them; the position rounds them. Valid while the position is the one set here
         private float3 _feet;
@@ -79,6 +80,7 @@ namespace Player{
             get => _solid;
             set{
                 if (_solid != value) Rest();
+                _placedAnew |= value && !_solid;
                 _solid = value;
             }
         }
@@ -121,7 +123,28 @@ namespace Player{
             if (Sneaking) SetStance(BodyStance.Standing, 0f);
         }
 
+        /// <summary>
+        ///     A body that was set somewhere, or that was a spectator, takes the highest stance it has room for at its feet,
+        ///     once the voxels there are loaded. Else a crawling one would stand in the rock and be moved out above it.
+        /// </summary>
+        internal void Fit(){
+            if (!_placedAnew || !VoxelWorld.Instance) return;
+            WorldVoxelSource world = new(VoxelWorld.Instance);
+            float3 feet = Feet;
+            for (int corner = 0; corner < 4; corner++){
+                float3 at = feet + new float3((corner & 1) == 0 ? -halfWidth : halfWidth, 0f, (corner & 2) == 0 ? -halfWidth : halfWidth);
+                int3 cell = (int3)math.floor(at);
+                cell.y = math.clamp(cell.y, 0, VoxelConstants.ChunkHeight - 1);
+                if (!world.TryGetVoxel(cell, out _)) return;
+            }
+
+            _placedAnew = false;
+            BodyStance stance = Sizes.Fit(ref world, Shapes, feet);
+            if (stance != Stance) SetStance(stance, 0f);
+        }
+
         private void Change(BodyStance wanted){
+            Fit();
             if (wanted == Stance) return;
             if (!VoxelWorld.Instance){
                 SetStance(wanted, 0f);
@@ -165,6 +188,7 @@ namespace Player{
         /// <param name="swim">What it does in a liquid.</param>
         internal void WalkOrSwim(Vector2 speed, bool jump, float jumpHeight, float gravity, float time, bool holdEdges, in BodySwim swim){
             if (!VoxelWorld.Instance) return;
+            Fit();
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
             Take(_walk.Walk(ref world, shapes, Feet, speed, jump, jumpHeight, gravity, time, Box, holdEdges, swim));
@@ -173,6 +197,7 @@ namespace Player{
         /// <summary>Moves by <paramref name="way" /> as far as the blocks allow, without gravity.</summary>
         internal void Fly(Vector3 way){
             if (!VoxelWorld.Instance) return;
+            Fit();
             WorldVoxelSource world = new(VoxelWorld.Instance);
             CollisionShapes shapes = Shapes;
             BodyMoveResult move = VoxelBoxMover.Move(ref world, shapes, Feet, way, Box, _walk.Grounded, false);
@@ -199,6 +224,7 @@ namespace Player{
         public void MoveTo(Vector3 position){
             transform.position = position;
             _feetKnown = false;
+            _placedAnew = true;
             Rest();
         }
 
@@ -206,6 +232,7 @@ namespace Player{
         public void MoveFeetTo(Vector3 feet){
             Rest();
             SetFeet(feet);
+            _placedAnew = true;
         }
 
         /// <summary>No speed, not on the ground yet, and the eye at its height.</summary>

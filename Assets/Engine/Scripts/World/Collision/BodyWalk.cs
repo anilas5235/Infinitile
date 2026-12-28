@@ -64,6 +64,7 @@ namespace Engine.Scripts.World.Collision{
         private float2 _sideways;
         private float _bankLimit;
         private bool _climbs, _climbed; // now; and since the key went down, so it does not jump on top of the climb
+        private float _wades; // the liquid's speed since it was in one, until it stands out of it: hopping is no way round the drag
 
         /// <summary>
         ///     How deep the feet of a body that rests at the surface are: the head of an upright one is out of the liquid, and
@@ -106,6 +107,8 @@ namespace Engine.Scripts.World.Collision{
             for (int i = 0; i < steps; i++){
                 Liquid = VoxelBoxMover.LiquidAt(ref world, shapes, all.Feet, body.Height, SurfaceReach);
                 Swims = Liquid.Depth >= SwimDepth(body);
+                if (Liquid.Depth > WadeDepth) _wades = Liquid.Speed;
+                else if (Grounded) _wades = 0f;
                 float3 way = default, after = default; // the way of this step and the speed at its end
                 bool climbs = Climb(ref world, shapes, all.Feet, Swims ? swim.Speed.xz : speed, body, swim.Climbs, out float rise);
                 _climbed = swim.Climbs && (_climbed || climbs);
@@ -161,9 +164,9 @@ namespace Engine.Scripts.World.Collision{
         }
 
         private readonly float2 Wade(float2 speed, float limit){
-            if (Liquid.Depth <= WadeDepth || limit <= 0f) return speed;
+            if (_wades <= 0f || limit <= 0f) return speed;
             float length = math.length(speed);
-            limit *= Liquid.Speed;
+            limit *= _wades;
             return length > limit ? speed * (limit / length) : speed;
         }
 
