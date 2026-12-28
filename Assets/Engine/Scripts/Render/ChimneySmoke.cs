@@ -85,9 +85,15 @@ namespace Engine.Scripts.Render{
         public ChimneySmoke(Shader shader, VoxelWorld world){
             _world = world;
             _material = new Material(shader){ hideFlags = HideFlags.HideAndDontSave };
-            _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MostPlumes, Marshal.SizeOf<Plume>());
-            _material.SetBuffer(PlumesId, _buffer);
-            _material.SetFloat(FarthestId, Farthest);
+            try{
+                _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MostPlumes, Marshal.SizeOf<Plume>());
+                _material.SetBuffer(PlumesId, _buffer);
+                _material.SetFloat(FarthestId, Farthest);
+            }
+            catch{
+                Dispose(); // nobody holds it yet
+                throw;
+            }
         }
 
         /// <summary>Plumes drawn now, at most <see cref="MostPlumes" />.</summary>
