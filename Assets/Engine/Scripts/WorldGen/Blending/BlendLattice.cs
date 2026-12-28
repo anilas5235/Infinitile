@@ -148,13 +148,13 @@ namespace Engine.Scripts.WorldGen.Blending{
     /// <summary>
     ///     The lattices a block of columns needs for the configured spatial methods: one unwarped
     ///     lattice of nn(q) for DistanceBlend (material and/or height stage, shared when both use it) and one warped
-    ///     lattice of nn~(q) for the DistortedBoundary height stage. Built per chunk by <c>ChunkJob</c> and per tile by
-    ///     <see cref="WorldGenApi" />; a default instance means "no cache", and the sampler then evaluates every tap
+    ///     lattice of nn~(q) for the DistortedBoundary height stage. Built per chunk by <c>ChunkJob</c>; a
+    ///     default instance means "no cache", and the sampler then evaluates every tap
     ///     itself (the pure path) with the same result. It also remembers the beach water probes
     ///     (<see cref="SurfaceCover.NearWater" />) around the block, which neighbouring columns share.
     /// </summary>
     public struct BlendCache : IDisposable{
-        /// <summary>Most water probes a cache remembers; a larger area (a zoomed-out preview) probes directly.</summary>
+        /// <summary>Most water probes a cache remembers; a larger area probes directly.</summary>
         private const int MaxWaterProbes = 1 << 16;
 
         /// <summary>Most smoothed classification-height nodes a cache holds; a larger area samples them directly.</summary>

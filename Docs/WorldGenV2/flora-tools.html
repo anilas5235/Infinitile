@@ -408,18 +408,16 @@
 <!-- ============================================================ -->
 <h2 id="s13">13 · Tooling &amp; world report</h2>
 <h3 id="s13-1">13.1 Preview window</h3>
-<p>The preview window stays the main tuning tool. It adds:</p>
+<p>The preview window (menu Infinitile, World Generation Preview) stays the main tuning tool. It has the seed, the framed region, the inspectors of the world settings and the biomes, and two tabs:</p>
 <ul class="tight">
-  <li>every named graph output as a map, and the 3D outputs in the cross-section;</li>
-  <li>the hard and the surface-source biome maps;</li>
-  <li>the cross-section with terrain, caves, water, lava and the blocks of the rules (DEC-60);</li>
-  <li>the compare view as before: A is the asset, B the preview overrides;</li>
-  <li>built in V6g G1 and G2 (DEC-305, §16 V6g): top views of the province, the fault field and region, the rock age and the feature list, and a "rock" mode of the cross-section (false colour per rock, soil and air hidden, a legend). They read the same P1g and feature-list functions as the chunk.</li>
+  <li><strong>Graph outputs:</strong> every named graph output as a map or, in 3D, as a vertical slice; top views of the province, the fault region with its traces, and the features (DEC-305); the density cross-section with terrain, water, overhangs and, on a switch, the caves in the colours of their cave biomes (AD-120);</li>
+  <li><strong>Layout:</strong> the biome boxes (§13.2).</li>
 </ul>
+<p>An edited setting, seed or region redraws the views after a moment. The height and biome maps, the cross-section of the final blocks, the comparison of two settings and the height calibration showed the v1 generator and are gone (DEC-1244). For the final blocks, look in the game: <code>locate</code>, <code>goto</code> and the shot lists (§13.6).</p>
 
 <h3 id="s13-2">13.2 Layout tab</h3>
-<p>Shows the biome boxes as a T × F grid for each region of C, E and W (DEC-156), marks neighbour pairs and implausible pairs, and shows the validator's messages live. Edits go to the B overrides first, so A stays as shipped until the owner saves.</p>
-<p><strong>Built in V3:</strong> the “Layout” toggle of the preview's view bar. It is read-only: boxes are edited in the biome assets, and the tab revalidates when an asset changes. B overrides for boxes can follow if the owner wants them. Each cell shows the biome the compiled lookup gives at its centre; a darker cell is filled by the nearest box. Black lines are neighbour pairs, red lines implausible ones. Buttons run the sweep and the world report and show their tables.</p>
+<p>Shows the biome boxes as a T × F grid for each region of C, E and W (DEC-156), marks neighbour pairs and implausible pairs, and shows the validator's messages live.</p>
+<p><strong>Built in V3:</strong> a tab of the preview window. It is read-only: boxes are edited in the biome assets, and the tab revalidates when an asset changes. Each cell shows the biome the compiled lookup gives at its centre; a darker cell is filled by the nearest box. Black lines are neighbour pairs, red lines implausible ones. Buttons run the sweep and the world report and show their tables.</p>
 
 <h3 id="s13-3">13.3 Sweep</h3>
 <p>Runs the candidate layouts, wavelength sets and C curves of §6.7 and shows their table. The owner picks; nothing is picked automatically.</p>
