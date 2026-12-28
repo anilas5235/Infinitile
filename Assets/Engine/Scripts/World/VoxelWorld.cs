@@ -103,6 +103,9 @@ namespace Engine.Scripts.World{
         internal int PendingPartitionBuilds{ get; set; }
 
         /// <summary>
+        /// <summary>What computes the noise graph (<see cref="ChunkScheduler.NoiseSource" />).</summary>
+        internal string NoiseSource => _chunkScheduler?.NoiseSource;
+
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
         ///     stage (data, light, mesh) sleeps and no partition waits for the renderer. Builds the renderer
         ///     has already started (read-back, copy) are not counted; a caller that needs them done waits a few quiet
