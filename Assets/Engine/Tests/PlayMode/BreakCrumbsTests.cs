@@ -179,6 +179,17 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        public IEnumerator FirstBreak_FindsEverythingReady(){
+            yield return null;
+            Assert.IsTrue(Crumbs.IsWarm, "drawn once before the player breaks anything");
+            Assert.AreEqual(0, Crumbs.Flying, "and nothing of it is left");
+            Floor(0);
+            yield return Click();
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
+            yield return Gone();
+        }
+
+        [UnityTest]
         public IEnumerator Plant_ThrowsFewer_AlsoWhenItLosesItsGround(){
             Floor(0, "Grass");
             Set(0, 0, 0, "FlowersRed");
@@ -674,6 +685,7 @@ namespace Engine.Tests.PlayMode{
                     most = math.max(most, Crumbs.Flying);
                 }
 
+                TestContext.WriteLine(FormattableString.Invariant($"{name}, the first of all: note {note[0]:F3} ms, throw {thrown[0]:F3} ms"));
                 Array.Sort(note);
                 Array.Sort(thrown);
                 TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms, max {note[^1]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms, max {thrown[^1]:F3} ms; at most {most} crumbs"));

@@ -164,6 +164,7 @@ namespace Engine.Scripts.Render{
             _colours = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 4 * sizeof(float));
             _material.SetBuffer(CrumbsId, _buffer);
             _material.SetBuffer(ColoursId, _colours);
+            WarmUp();
         }
 
         /// <summary>Crumbs in the air or on the ground, up to <see cref="Capacity" />; 0 draws nothing.</summary>
@@ -200,6 +201,33 @@ namespace Engine.Scripts.Render{
         }
 
         // ── A break ──────────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     Throws crumbs once before there is a world to see, and forgets them: the first time, the code and the colour
+        ///     pass are made ready, which would hold up the frame of the player's first break. <see cref="Draw" /> does the same
+        ///     for the shader.
+        /// </summary>
+        private void WarmUp(){
+            NativeArray<Voxel.VoxelDef> defs = Registry.GetVoxelGenData().VoxelRenderDefs;
+            int id = 1;
+            while (id < defs.Length && (defs[id].Liquid || defs[id].Always.y + defs[id].Up.y == 0)) id++;
+            if (id >= defs.Length) return;
+            Note(new (int3, ushort)[]{ (int3.zero, 0) }, float3.zero);
+            // The second one finds crumbs of the first
+            for (int i = 0; i < 2; i++){
+                _broken.Clear();
+                _sources.Clear();
+                Broken source = new(){ Id = (ushort)id, Light = LightAround(int3.zero, 0) };
+                _broken.Add(source);
+                _sources.Add(source);
+                Throw(i > 0);
+            }
+
+            Clear();
+            _seed = 0;
+            for (int i = 0; i < Capacity; i++) _crumbs[i] = default;
+            Upload(0, Capacity);
+        }
 
         /// <summary>No crumbs any more: the world they flew in is gone, or the player is somewhere else.</summary>
         public void Clear(){
@@ -663,18 +691,32 @@ namespace Engine.Scripts.Render{
 
         // ── Drawing ──────────────────────────────────────────────────────────
 
-        /// <summary>Queues the draw for a camera; does nothing while no crumb flies.</summary>
+        /// <summary>Whether the shader has been made ready by a draw that shows nothing.</summary>
+        internal bool IsWarm{ get; private set; }
+
+        /// <summary>Queues the draw for a camera; does nothing while no crumb flies, but for the first time.</summary>
         public void Draw(Camera cam){
-            if (_count == 0 || !_material) return;
+            if (!_material) return;
+            if (!IsWarm && cam.cameraType == CameraType.Game){
+                IsWarm = true;
+                // One crumb whose life is over, where the camera is sure to see it
+                if (_count == 0) Queue(cam, new Bounds(cam.transform.position, 100f * Vector3.one), 1);
+            }
+
+            if (_count == 0) return;
             DropOld();
             if (_count == 0) return;
+            Queue(cam, _bounds, _count);
+            Draws++;
+        }
+
+        private void Queue(Camera cam, Bounds bounds, int count){
             _material.SetFloat(NowId, Now);
             _material.SetInteger(FirstId, _first);
             RenderParams rp = new(_material){
-                camera = cam, layer = 0, worldBounds = _bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
+                camera = cam, layer = 0, worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
             };
-            Graphics.RenderPrimitives(rp, MeshTopology.Triangles, Vertices, _count);
-            Draws++;
+            Graphics.RenderPrimitives(rp, MeshTopology.Triangles, Vertices, count);
         }
     }
 }

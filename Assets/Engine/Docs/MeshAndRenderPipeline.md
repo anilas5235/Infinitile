@@ -2313,6 +2313,8 @@ them blocks break as before).
   72, spread evenly over them. Each crumb is one 72-byte entry of a ring buffer for 1024. Above 640 the oldest begin to shrink
   away early, so none vanishes at once when places run out; digging with the button held keeps fewer than 250, a meadow
   fewer than 400.
+- **The first one.** Code, colour pass and shader are made ready while the world loads, by a throw that is forgotten and a
+  draw that shows nothing: in the Editor the player's first break would otherwise take 14 ms instead of about 1.
 - **Life.** About two seconds, a quarter more or less by chance, a quarter longer in a liquid; the last third of a second it shrinks.
   A crumb without ground within 12 blocks is gone before it has fallen further than that.
 - **Limits.** `Note` is the only way in. An edit of more than 128 broken voxels throws nothing, nor do voxels more than 32
