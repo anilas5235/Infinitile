@@ -1,7 +1,9 @@
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
-using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Geology;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
 using Unity.Collections;
@@ -575,7 +577,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     value = c < d.C + ShoreEndWobble * d.D;
                     float distance = value ? ShoreDistance(b.WetRows, b.WetCells, col.X, col.Z) : ShoreReach;
                     value = distance < math.min(ShoreReach, d.B + d.D) && Shore(ref b, rules.PreliminarySurfaceSlot, worldGen.WaterLevel, col.X, col.Z, distance,
-                        d.A, d.B, d.C, c, d.D, d.Output >= 0 ? Output(rules, ref col, ref b, d.Output) : 0f);
+                        d.A, d.B, d.C, c, d.D, d.D != 0f ? ShoreNoise(new float2(col.WorldX, col.WorldZ), worldGen.Seed) : 0f);
                     break;
                 }
                 case ColumnFlagKind.StepFoot:
@@ -864,10 +866,11 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     <paramref name="width" /> where the smooth ground reaches the water (<paramref name="low" />, 0 to 1), narrowing to
         ///     the rim over <see cref="ShoreFade" /> below continentalness <paramref name="inland" /> and 0 beyond it.
         ///     <paramref name="noise" /> (−1 to 1) times <paramref name="by" /> blocks makes a full beach narrower and wider and a
-        ///     rim <see cref="ShoreRimWobble" /> of that, and it moves the end of the band, so that neither edge runs straight.
+        ///     rim <see cref="ShoreRimWobble" /> of that. It moves the end of the band the other way, so neither edge runs straight and
+        ///     no piece of sand beyond the end gets both.
         /// </summary>
         internal static float ShoreWidth(float low, float continentalness, float rim, float width, float inland, float by, float noise){
-            float inside = inland - continentalness - ShoreEndWobble * by * noise;
+            float inside = inland - continentalness + ShoreEndWobble * by * noise;
             if (inside <= 0f) return 0f;
             float full = low * math.saturate(inside / ShoreFade);
             return math.lerp(rim, width, full) - by * noise * math.lerp(ShoreRimWobble, 1f, full);
@@ -976,7 +979,15 @@ namespace Engine.Scripts.WorldGen.Density{
         internal const float ShoreEndWobble = 0.001f;
 
         /// <summary>The part of the wobble a narrow rim gets.</summary>
-        internal const float ShoreRimWobble = 0.35f;
+        internal const float ShoreRimWobble = 0.4f;
+
+        /// <summary>
+        ///     The noise that moves the edges of the sand, −1 to 1, about 14 blocks long. The octave of half that length stays
+        ///     small: at full strength it cuts single blocks off the edge.
+        /// </summary>
+        private static float ShoreNoise(float2 p, uint seed){
+            return (SeededSimplex.Noise(p / 14f, seed, HashSalts.ShoreEdge) + 0.25f * SeededSimplex.Noise(p / 7f, seed, HashSalts.ShoreEdgeFine)) / 1.25f;
+        }
 
         /// <summary>
         ///     Whether a column of the other kind (wet for a dry column, dry for a wet one) lies within <paramref name="r" />

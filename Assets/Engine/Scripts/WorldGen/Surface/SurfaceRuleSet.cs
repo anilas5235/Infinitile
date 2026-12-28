@@ -192,12 +192,11 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///     shore: the column lies in the strip of beach sand along the water, up to 16 blocks from it. The strip is
     ///     <see cref="Rim" /> blocks wide where the smooth terrain (preliminary_surface) stays above the water, and widens to
     ///     <see cref="Width" /> where it comes down to it. Little water makes it narrower, so a pond of a few blocks has none.
-    ///     With <see cref="Inland" /> it narrows to the rim towards that continentalness and ends there; <see cref="By" /> ·
-    ///     <see cref="Wobble" /> (a 2D graph output) moves its edge in and out.
+    ///     With <see cref="Inland" /> it narrows to the rim towards that continentalness and ends there; a noise moves
+    ///     its edge up to <see cref="By" /> blocks in and out.
     /// </summary>
     public sealed class ShoreCondition : RuleCondition{
-        public float Rim, Width, Inland = float.PositiveInfinity, By = 1f;
-        public string Wobble;
+        public float Rim, Width, Inland = float.PositiveInfinity, By;
 
         public override RuleCondition Clone(){
             return (ShoreCondition)MemberwiseClone();
@@ -1013,13 +1012,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                             else break;
                         }
 
-                        if (f.TryGetValue("wobble", out object nv)){
-                            if (nv is string wobble) c.Wobble = wobble;
-                            else break;
-                        }
-
                         if (f.TryGetValue("by", out object by)){
-                            if (by is double scale && scale != 0 && c.Wobble != null) c.By = (float)scale;
+                            if (by is double scale && scale >= 0) c.By = (float)scale;
                             else break;
                         }
 

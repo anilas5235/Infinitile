@@ -118,7 +118,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     The strip of beach sand along the water: A blocks wide at water in raised ground, B at a long shore where the
-        ///     smooth ground reaches the water, narrower towards continentalness C; its edge swings by D · output[Output]
+        ///     smooth ground reaches the water, narrower towards continentalness C; a noise moves its edge by up to D
         ///     (<see cref="Density.SurfacePass.Shore" />).
         /// </summary>
         public const byte Shore = 10;
