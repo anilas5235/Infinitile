@@ -135,7 +135,7 @@ Shader "Hidden/Engine/ChimneySmoke"
                 const float3 light = max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
                 o.colour = float3(0.7f, 0.9f, 1.0f) * lerp(0.0015f, 0.006f, own) * lerp(1.0f, 1.4f, age) * light;
                 // From above the dark ground lies behind it, not the bright water, and it would look like a pale cloud
-                o.colour *= lerp(1.0f, FROM_ABOVE, flat_share);
+                if (side > 0.0f) o.colour *= lerp(1.0f, FROM_ABOVE, flat_share);
                 return o;
             }
 

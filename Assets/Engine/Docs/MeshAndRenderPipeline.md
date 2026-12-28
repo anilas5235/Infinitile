@@ -2361,7 +2361,7 @@ shader in `RendererSettings.smokeShader`, without it nothing smokes).
   time, a seed and the puff's number. A puff is a flat square cut out in squares of a sixth of a block, in three plain tones. The
   squares keep their size and place on the puff while it grows, so its outline gains one after the other. It faces the eye's
   place, not the view's direction, upright until seen from more than 45 degrees above or below; from straight there all lie flat
-  and turned alike, so none spins as the eye passes over it, and they are darker, for there the dark ground lies behind them.
+  and turned alike, so none spins as the eye passes over it. From above they are darker, for the dark ground lies behind them.
   The glow of the mouth fades with the height above it, square by square, whatever puff a square is on. The puffs are opaque and write depth, so the underwater fog covers
   them right.
 - **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation.
