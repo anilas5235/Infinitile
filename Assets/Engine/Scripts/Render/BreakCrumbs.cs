@@ -156,15 +156,25 @@ namespace Engine.Scripts.Render{
         /// <param name="world">Tells what is around a broken block.</param>
         public BreakCrumbs(RendererSettings settings, VoxelWorld world){
             _settings = settings;
-            _world = world;
             _pickColours = settings.crumbColours;
+            _world = world;
+            try{
+                Create(settings);
+                WarmUp();
+            }
+            catch{
+                Dispose(); // nobody holds it yet
+                throw;
+            }
+        }
+
+        private void Create(RendererSettings settings){
             _material = new Material(settings.crumbShader){ hideFlags = HideFlags.HideAndDontSave };
             _crumbs = new NativeArray<Crumb>(Capacity, Allocator.Persistent);
             _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, Marshal.SizeOf<Crumb>());
             _colours = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 4 * sizeof(float));
             _material.SetBuffer(CrumbsId, _buffer);
             _material.SetBuffer(ColoursId, _colours);
-            WarmUp();
         }
 
         /// <summary>Crumbs in the air or on the ground, up to <see cref="Capacity" />; 0 draws nothing.</summary>
@@ -343,18 +353,22 @@ namespace Engine.Scripts.Render{
             if (heldOn) count = math.max((int)math.round(count * (float)PerHeldBlock / PerBlock), Fewest);
             count = math.min(count, most);
 
-            bool wet = false, dryAbove = false;
+            bool wet = false, wetAbove = false, dryBelow = false, drySide = false;
             for (int i = 0; i < 6; i++){
                 int3 next = cell + Around[i];
                 bool known = _world.TryGetVoxel(next, out ushort neighbour);
                 _open[i] = known && IsOpen(_shapes, neighbour);
                 bool liquid = known && (defs[neighbour].Liquid || defs[neighbour].InLiquid != 0);
                 wet |= liquid;
-                if (i == 2) dryAbove = _open[2] && !liquid;
+                bool dry = _open[i] && !liquid;
+                if (i == 2) wetAbove = liquid;
+                if (i == 3) dryBelow = dry;
+                drySide |= dry;
             }
 
-            // A block on the shore or over the water has a liquid beside or under it, but breaks in the open air
-            bool inLiquid = broken.ToLiquid || wet && !dryAbove;
+            // A block on the shore, over the water or in the wall of a dry tunnel has a liquid beside it, but breaks in the open
+            // air. Under water the holes the player dug before are dry too, so there the liquid above counts.
+            bool inLiquid = broken.ToLiquid || wetAbove && !dryBelow || wet && !drySide;
 
             Random random = new(++_seed * 7919u + 13u);
             int start = MakeRoom(count);

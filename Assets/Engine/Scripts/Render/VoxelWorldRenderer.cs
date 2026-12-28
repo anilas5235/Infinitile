@@ -352,7 +352,15 @@ namespace Engine.Scripts.Render{
             _biomeTint.SetGlobals();
 
             if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
-            if (rSettings.crumbShader && rSettings.crumbColours) Crumbs = new BreakCrumbs(rSettings, world);
+            if (rSettings.crumbShader && rSettings.crumbColours){
+                try{
+                    Crumbs = new BreakCrumbs(rSettings, world);
+                }
+                catch (Exception e){
+                    // The world does without them
+                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Broken blocks throw no crumbs: {e}");
+                }
+            }
         }
 
         /// <summary>
