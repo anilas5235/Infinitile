@@ -51,7 +51,7 @@ namespace UI{
             ("Player/Move/down", KeyGroup.Move, "Back"),
             ("Player/Move/right", KeyGroup.Move, "Right"),
             (JumpId, KeyGroup.Move, "Jump, fly up"),
-            ("Player/Crouch", KeyGroup.Move, "Sneak, fly down"),
+            ("Player/Crouch", KeyGroup.Move, "Sneak, dive, fly down"),
             ("Player/Sprint", KeyGroup.Move, "Sprint"),
             ("Player/CycleMode", KeyGroup.Move, "Move mode"),
             ("Player/Attack", KeyGroup.Blocks, "Break"),
@@ -93,7 +93,7 @@ namespace UI{
             }
         }
 
-        /// <summary>The jump action; pressing its key twice starts flying.</summary>
+        /// <summary>The jump action; pressing its key twice starts flying and ends it.</summary>
         public static KeyEntry Jump{
             get{
                 Ensure();
