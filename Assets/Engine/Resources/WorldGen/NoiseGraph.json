@@ -3968,12 +3968,12 @@
                 "from": -0.22,
                 "in": "temperature_value",
                 "op": "smoothstep",
-                "to": -0.09
+                "to": -0.065
               },
               "b": {
                 "a": 1,
                 "b": {
-                  "from": 0.285,
+                  "from": 0.262,
                   "in": "temperature_value",
                   "op": "smoothstep",
                   "to": 0.41
@@ -3986,7 +3986,7 @@
               "from": 0.15,
               "in": "humidity_value",
               "op": "smoothstep",
-              "to": 0.285
+              "to": 0.305
             },
             "op": "mul"
           },
@@ -3994,7 +3994,7 @@
             "from": 0.1,
             "in": "erosion_value",
             "op": "smoothstep",
-            "to": 0.305
+            "to": 0.335
           },
           "op": "mul"
         },
@@ -4002,7 +4002,7 @@
           "from": -0.2,
           "in": "continentalness_lifted",
           "op": "smoothstep",
-          "to": -0.16
+          "to": -0.15
         },
         "op": "mul"
       },

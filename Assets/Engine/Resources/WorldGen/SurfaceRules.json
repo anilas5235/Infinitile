@@ -263,7 +263,7 @@
             "if": { "all": [{ "biome": "Swamp" }, { "stone_depth_above": 3 }, "dry", { "top_above_water": [0, 2] }, { "water_edge": 2 }] },
             "then": {
               "sequence": [
-                { "name": "swamp_rim_mud", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": 0.15 } }] }, "then": { "block": "@mud" } },
+                { "name": "swamp_rim_mud", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": 0.25 } }] }, "then": { "block": "@mud" } },
                 { "name": "swamp_rim_moss", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": -0.35 } }] }, "then": { "block": "@moss_block" } },
                 { "name": "swamp_rim_peat", "then": { "block": "@peat" } }
               ]
