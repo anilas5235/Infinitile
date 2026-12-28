@@ -10,6 +10,8 @@ using Engine.Scripts.Shots;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
 using NUnit.Framework;
+using Unity.Burst;
+using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -588,6 +590,8 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator CostOfABreak_Report(){
             Floor(-3, "Sand");
             const int height = 24, rounds = 60;
+            TestContext.WriteLine($"Burst {(BurstCompiler.IsEnabled ? "on" : "off")}, its safety checks {(BurstCompiler.Options.EnableBurstSafetyChecks ? "on" : "off")}, job debugger {(JobsUtility.JobDebuggerEnabled ? "on" : "off")}");
+            TestContext.WriteLine("Medians add up with EditCostReport's; the sum of two p95 is an upper bound.");
             foreach ((string name, int cells) in new[]{ ("Stone", 1), ("Cactus", height) }){
                 List<(int3, ushort)> writes = new();
                 for (int y = 0; y < cells; y++) writes.Add((_stage + new int3(0, y - 3, 0), 0));
@@ -607,7 +611,7 @@ namespace Engine.Tests.PlayMode{
 
                 Array.Sort(note);
                 Array.Sort(thrown);
-                TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms"));
+                TestContext.WriteLine(FormattableString.Invariant($"{name}, {cells} cells: note median {note[rounds / 2]:F3} ms, p95 {note[rounds * 95 / 100]:F3} ms, max {note[^1]:F3} ms; throw median {thrown[rounds / 2]:F3} ms, p95 {thrown[rounds * 95 / 100]:F3} ms, max {thrown[^1]:F3} ms"));
             }
 
             yield return Gone();
