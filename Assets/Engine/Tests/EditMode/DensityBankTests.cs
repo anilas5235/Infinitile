@@ -181,7 +181,7 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             Dictionary<string, int> inland = new(), muddy = new();
             int shore = 0, shoreSand = 0;
-            foreach (int2 chunk in _rivers.Concat(_coasts)){
+            foreach (int2 chunk in _rivers.Concat(_coasts).Concat(SwampChunks)){
                 DensityProbeResult p = Probe(chunk);
                 float[] c = Continentalness(chunk);
                 for (int x = 0; x < Size; x++)
@@ -256,7 +256,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Swamp chunks with water two deep, found once by a scan of the shipped world.</summary>
-        private static readonly int2[] SwampChunks ={ new int2(140, -20), new int2(100, -60) };
+        private static readonly int2[] SwampChunks ={ new int2(62, 33), new int2(16, 87) };
 
         /// <summary>
         ///     Reeds stand on the ground, never on the water: short on land, tall in water at most one deep (two in the Swamp) and

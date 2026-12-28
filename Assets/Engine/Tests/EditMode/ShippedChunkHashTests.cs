@@ -75,12 +75,12 @@ namespace Engine.Tests.EditMode{
         ///     old pins: 0x96DB14F8EB6FF71A, grove 0xB6549BF3583C5370, volcano 0xC9E0441542841ACB, vents 0x69D2BCFF776ACA59,
         ///     highlights 0x66F5BBB79DF984A0, crystals 0x07D138512B8BF7E2, cave rivers 0x2D4C7E213327F9D2,
         ///     sea caves 0xB8BFCE3915E02E5A, tubes 0x3E52D45664FE3C83.
-        ///     Then for the holes in the crowns, which spare the leaves something rests on, and the sand that ponds no longer get
-        ///     (DEC-1222, DEC-1223); only the vents, under the sea, kept theirs. The old pins: 0x8CDF8669386120E5, grove 0x442C5004156F7F80,
-        ///     volcano 0x6158AF2023433E99, highlights 0xF09084F0653CDE58, crystals 0x96ED6EFB1EC68A9E,
-        ///     cave rivers 0xAA2D42001EA1C641, sea caves 0xD57FF9992C2717BB, tubes 0x623FABA8C351180C.
+        ///     Then for the swamp's own climate at the river ends, the sea ice by the sea's limit and the peat, ground ice and ice caves that
+        ///     stay inside the hill (DEC-1189…1191): with the biomes, rules and settings of before and an <see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes.IceSlopeReach" /> of 0
+        ///     every pin held. The old pins: 0x8CDF8669386120E5, volcano 0x6158AF2023433E99, highlights 0xF09084F0653CDE58,
+        ///     crystals 0x96ED6EFB1EC68A9E, tubes 0x623FABA8C351180C; the others kept theirs.
         /// </summary>
-        private const ulong ExpectedVoxels = 0x6785DE64AED13C98UL;
+        private const ulong ExpectedVoxels = 0xC67C744015C1BCC9UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -124,7 +124,7 @@ namespace Engine.Tests.EditMode{
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
         ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals and the geode clusters.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x66975426EC5B8F2EUL;
+        private const ulong ExpectedVolcanoVoxels = 0x7F1FA68995E91835UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
@@ -144,11 +144,11 @@ namespace Engine.Tests.EditMode{
         ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water,
         ///     then for the one leaf above a moss strand in chunk (81, 77) that is no hole any more (AD-106; old pin 0xBA1A6B7B47B4ED53).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x8EBD1BF0BA7194DCUL;
+        private const ulong ExpectedHighlightVoxels = 0x27692D35C60395AAUL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
-        private const ulong ExpectedCrystalVoxels = 0xC962AD37A5B85994UL, ExpectedCaveRiverVoxels = 0x761A6A84D6ED7881UL;
+        private const ulong ExpectedCrystalVoxels = 0xD9C20AC16C8052B0UL, ExpectedCaveRiverVoxels = 0xAA2D42001EA1C641UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;
@@ -156,7 +156,7 @@ namespace Engine.Tests.EditMode{
         private const ulong ExpectedSeaCaveVoxels = 0x53A38B47F19E99A4UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Tubes" />: no other fixture chunk lies on a dressed lava tube.</summary>
-        private const ulong ExpectedTubeVoxels = 0xE0A0F2F0B2695D87UL;
+        private const ulong ExpectedTubeVoxels = 0xA4AA9D260C7FE1F5UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

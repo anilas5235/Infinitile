@@ -63,8 +63,8 @@ namespace Engine.Tests.PlayMode{
             Assert.IsTrue(_world.PipelineIdle, "the world is built");
 
             // LightScheduler's handler came first, so this one sees the uploads the light edit made
-            void AfterLight(int3 position, ushort old) => _uploadInLight += StageClock.Milliseconds(Upload) - _uploadsBefore;
-            _world.ChunkManager.VoxelEdited += AfterLight;
+            void AfterLight(int2 chunk, List<(int3 position, ushort old)> edits) => _uploadInLight += StageClock.Milliseconds(Upload) - _uploadsBefore;
+            _world.ChunkManager.VoxelsEdited += AfterLight;
             _world.ChunkManager.OnChunkChange += AfterVoxelUpload;
             try{
                 int2 chunk = _world.Focus.Pos.xz * new int2(ChunkWidth, ChunkDepth);
@@ -86,7 +86,7 @@ namespace Engine.Tests.PlayMode{
             }
             finally{
                 StageClock.Stop();
-                _world.ChunkManager.VoxelEdited -= AfterLight;
+                _world.ChunkManager.VoxelsEdited -= AfterLight;
                 _world.ChunkManager.OnChunkChange -= AfterVoxelUpload;
             }
 

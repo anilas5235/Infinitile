@@ -253,6 +253,15 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>Rule outputs of the ice, snow and tree line wobbles (−1 none).</summary>
         public int IceWobble, SnowWobble, TreeLineWobble;
 
+        /// <summary>
+        ///     1: the sea and its coast freeze below <see cref="SeaIceTemperature" /> with the ice wobble times
+        ///     <see cref="SeaIceWobble" /> up to the continentalness <see cref="SeaIceCoast" />, and like the lakes from
+        ///     <see cref="SeaIceInland" /> on (<see cref="SurfacePass.IceLimit" />).
+        /// </summary>
+        public byte SeaIce;
+
+        public float SeaIceTemperature, SeaIceWobble, SeaIceCoast, SeaIceInland;
+
         /// <summary>Frozen rivers (DEC-207): the rule output of the river weight (−1: rivers freeze like the sea), its minimum and T limit.</summary>
         public int RiverIce;
 
