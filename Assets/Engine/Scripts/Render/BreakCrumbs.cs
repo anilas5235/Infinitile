@@ -23,8 +23,14 @@ namespace Engine.Scripts.Render{
     ///     the world at the break, and again when the block under it is broken.
     /// </summary>
     public sealed class BreakCrumbs : IDisposable{
-        /// <summary>Crumbs the ring holds; more throw out the oldest.</summary>
-        public const int Capacity = 512;
+        /// <summary>
+        ///     Crumbs the ring holds. Digging with the button held keeps about 400 alive, in a meadow 600; before it is full the
+        ///     oldest shrink away early (<see cref="Reserve" />).
+        /// </summary>
+        public const int Capacity = 1024;
+
+        /// <summary>Places the ring keeps free: what two breaks throw at most, so the oldest have the time to shrink away.</summary>
+        internal const int Reserve = 2 * (PerBlock + PerRest);
 
         /// <summary>Crumbs of a whole block; smaller voxels give fewer, plants at most half.</summary>
         public const int PerBlock = 24;
@@ -46,7 +52,10 @@ namespace Engine.Scripts.Render{
 
         private const int Fewest = 6;
         private const float Size = 0.091f, PlantSize = 0.75f;
-        private const float Life = 0.95f, LifeSpread = 0.25f, WaterLife = 1.5f;
+        private const float Life = 2f, LifeSpread = 0.25f, WaterLife = 1.25f;
+
+        /// <summary>How long a crumb shrinks at its end, in seconds; BreakCrumbs.shader holds the same (SHRINK_SECONDS).</summary>
+        internal const float Shrink = 0.33f;
         private const int Vertices = 36;
 
         /// <summary>Downward pull in blocks per second squared; BreakCrumbs.shader holds the same (CRUMB_GRAVITY).</summary>
@@ -55,10 +64,10 @@ namespace Engine.Scripts.Render{
         // Blocks per second a crumb is thrown at most to get over an edge
         private const float FastestThrow = 4f;
 
-        // How far down a crumb looks for ground: further than it falls in its life
+        // How far down a crumb looks for ground; without any it is gone before it has fallen further
         private const int Depth = 12;
 
-        // Nothing under a crumb: far below, so that it falls until it is gone
+        // Nothing under a crumb: far below, so that it falls on
         private const float NoFloor = -100000f;
 
         /// <summary>One crumb as BreakCrumbs.shader reads it.</summary>
@@ -248,6 +257,7 @@ namespace Engine.Scripts.Render{
             }
 
             DropRested();
+            HurryOldest();
             int start = (_first + _count) % Capacity, all = 0, rest = PerRest;
             for (int i = 0; i < _sources.Count; i++){
                 Broken source = _sources[i];
@@ -377,7 +387,16 @@ namespace Engine.Scripts.Render{
                 if (crumb.InLiquid <= 0f) crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
             }
 
+            EndInTheAir(ref crumb, cell.y);
             crumb.Spin = math.min(crumb.Land, crumb.Life);
+        }
+
+        // A crumb without ground lives no longer than it takes to fall as far as was searched, from a cell downwards: what
+        // lies deeper it would fall through
+        private static void EndInTheAir(ref Crumb crumb, int searchedFrom){
+            if (crumb.Floor > NoFloor || crumb.InLiquid > 0f) return;
+            float fall = Fall(crumb.Position.y - (searchedFrom - Depth), crumb.Velocity.y);
+            crumb.Life = math.min(crumb.Life, crumb.Start - crumb.Birth + fall);
         }
 
         // A crumb that comes down lower beside the broken cell must be over the edge before it is down to the cell's own
@@ -491,18 +510,21 @@ namespace Engine.Scripts.Render{
             float2 here = crumb.Position.xz + crumb.Velocity.xz * flown, cell = math.floor(at);
             // To where it was going, but inside the hole with all of it
             float2 to = math.clamp(at, cell + half, cell + 1f - half);
-            crumb.Floor = FloorUnder(to, (int)math.floor(crumb.Floor - 0.01f));
+            int from = (int)math.floor(crumb.Floor - 0.01f);
+            crumb.Floor = FloorUnder(to, from);
             crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
             float2 speed = (to - here) / math.max(crumb.Land - flown, 0.02f);
             if (math.any(math.floor(here + speed * left) != cell)){
                 // From beside the hole it would come over it too late: straight down where it is
                 speed = 0f;
-                crumb.Floor = FloorUnder(here, (int)math.floor(crumb.Position.y + crumb.Velocity.y * flown - 0.5f * Gravity * flown * flown));
+                from = (int)math.floor(crumb.Position.y + crumb.Velocity.y * flown - 0.5f * Gravity * flown * flown);
+                crumb.Floor = FloorUnder(here, from);
                 crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
             }
 
             crumb.Position.xz = here - speed * flown;
             crumb.Velocity.xz = speed;
+            EndInTheAir(ref crumb, from);
             if (lay) crumb.Spin = math.min(crumb.Land, crumb.Life);
         }
 
@@ -527,6 +549,24 @@ namespace Engine.Scripts.Render{
         private void DropFirst(int count){
             _first = (_first + count) % Capacity;
             _count -= count;
+        }
+
+        // So that none is thrown out of the full ring while it is still to be seen: the oldest beyond the reserve begin to
+        // shrink now
+        private void HurryOldest(){
+            int many = _count - (Capacity - Reserve), from = -1, to = 0;
+            float end = Now + Shrink;
+            for (int i = 0; i < many; i++){
+                int slot = (_first + i) % Capacity;
+                Crumb crumb = _crumbs[slot];
+                if (crumb.Birth + crumb.Life <= end) continue;
+                crumb.Life = end - crumb.Birth;
+                _crumbs[slot] = crumb;
+                if (from < 0) from = i;
+                to = i + 1;
+            }
+
+            if (from >= 0) Upload((_first + from) % Capacity, to - from);
         }
 
         // The first of the free places for some more crumbs

@@ -2,7 +2,7 @@
 #define BREAK_CRUMBS_INCLUDED
 
 // Crumbs the ring buffer holds (BreakCrumbs.Capacity).
-#define CRUMB_CAPACITY 512u
+#define CRUMB_CAPACITY 1024u
 
 // One crumb, written by BreakCrumbs.cs when a block breaks (BreakCrumbs.Crumb).
 struct Crumb

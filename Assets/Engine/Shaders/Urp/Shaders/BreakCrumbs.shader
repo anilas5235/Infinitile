@@ -41,8 +41,8 @@ Shader "Hidden/Engine/BreakCrumbs"
             #define LIQUID_DRAG 3.0f
             #define LIQUID_SINK 0.9f
 
-            // The share of its life after which a crumb shrinks
-            #define SHRINK_FROM 0.65f
+            // How long it shrinks at the end of its life (BreakCrumbs.Shrink)
+            #define SHRINK_SECONDS 0.33f
 
             StructuredBuffer<Crumb> _Crumbs;
             StructuredBuffer<float4> _CrumbColours; // rgb, and the least block light it shines with
@@ -95,7 +95,7 @@ Shader "Hidden/Engine/BreakCrumbs"
                 const float age = _CrumbNow - c.birth;
                 if (age >= c.life) return o;
 
-                const float size = c.size * (1.0f - smoothstep(SHRINK_FROM, 1.0f, age / c.life));
+                const float size = c.size * (1.0f - smoothstep(c.life - SHRINK_SECONDS, c.life, age));
                 const float t = max(_CrumbNow - c.start, 0.0f);
                 float3 p = c.position;
                 float over; // how far it has turned over, 0 to 1

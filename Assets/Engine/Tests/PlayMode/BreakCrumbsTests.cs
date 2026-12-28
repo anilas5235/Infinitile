@@ -121,7 +121,7 @@ namespace Engine.Tests.PlayMode{
 
         private static IEnumerator Gone(){
             Time.captureDeltaTime = 1f / FramesPerSecond;
-            for (int i = 0; i < 3 * FramesPerSecond && Crumbs.Flying > 0; i++) yield return null;
+            for (int i = 0; i < 4 * FramesPerSecond && Crumbs.Flying > 0; i++) yield return null;
             Assert.AreEqual(0, Crumbs.Flying, "crumbs left");
         }
 
@@ -238,8 +238,8 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(0f, LandsAt(crumb).y, 1e-3f, "it sinks to the sand");
             }
 
-            yield return Frames(0.9f);
-            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying, "all still sink after 0.9 s");
+            yield return Frames(1.8f);
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying, "all are still there when the first in the air would be gone");
             yield return Gone();
         }
 
@@ -325,6 +325,20 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        public IEnumerator WithoutGroundInReach_TheyAreGoneBeforeTheyFallThroughAny(){
+            Set(0, 0, 0, "Stone");
+            yield return Click();
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
+            for (int i = 0; i < Crumbs.Flying; i++){
+                BreakCrumbs.Crumb crumb = Crumbs.At(i, out _);
+                float y = crumb.Position.y + crumb.Velocity.y * crumb.Life - 0.5f * BreakCrumbs.Gravity * crumb.Life * crumb.Life;
+                Assert.GreaterOrEqual(y, _stage.y - 12.01f, $"crumb {i} falls deeper than ground was looked for");
+            }
+
+            yield return Gone();
+        }
+
+        [UnityTest]
         public IEnumerator GlowingBlock_ThrowsCrumbsThatShine(){
             Floor(0);
             Set(0, 0, 0, "Magma");
@@ -386,8 +400,23 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(0, Crumbs.Flying, "a far one throws none");
             Throw(writes, eye);
             Assert.That(Crumbs.Flying, NUnit.Framework.Is.InRange(BreakCrumbs.PerBlock, BreakCrumbs.PerBlock + BreakCrumbs.PerRest), "one at the limit");
-            for (int i = 0; i < 8; i++) Throw(writes, eye);
+            for (int i = 0; i < 12; i++) Throw(writes, eye);
             Assert.AreEqual(BreakCrumbs.Capacity, Crumbs.Flying, "the ring is full, the oldest are gone");
+            yield return Gone();
+
+            // As fast as the button breaks, each time as many as one break gives: the oldest shrink away before their places
+            // are needed, none is thrown out while it is to be seen
+            Throw(writes, eye);
+            int each = Crumbs.Flying, most = 0;
+            for (int i = 0; i < 16; i++){
+                yield return Frames(0.15f);
+                int before = Crumbs.Flying;
+                Throw(writes, eye);
+                Assert.AreEqual(before + each, Crumbs.Flying, $"break {i} throws out crumbs");
+                most = math.max(most, Crumbs.Flying);
+            }
+
+            Assert.Greater(most, BreakCrumbs.Capacity - BreakCrumbs.Reserve, "it came to the limit");
             yield return Gone();
 
             static void Throw(List<(int3, ushort)> writes, float3 eye){
@@ -425,7 +454,7 @@ namespace Engine.Tests.PlayMode{
             Time.captureDeltaTime = 0f;
             Time.timeScale = 0f;
             try{
-                float until = Time.realtimeSinceStartup + 1.5f * BreakCrumbs.LongestLife;
+                float until = Time.realtimeSinceStartup + 1f;
                 yield return null;
                 now = Crumbs.Now;
                 while (Time.realtimeSinceStartup < until) yield return null;
