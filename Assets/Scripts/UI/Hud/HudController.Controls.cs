@@ -74,9 +74,11 @@ namespace UI{
             foreach (Action<VisualElement> hold in new Action<VisualElement>[]{ Hold<KeyDownEvent>, Hold<KeyUpEvent>,
                          Hold<NavigationSubmitEvent>, Hold<NavigationCancelEvent>, Hold<NavigationMoveEvent> }) hold(_menu);
             BindOverview();
+            InputSystem.onDeviceChange += OnDeviceChange;
         }
 
         private void UnbindControls(){
+            InputSystem.onDeviceChange -= OnDeviceChange;
             StopPicking();
             _pageGraphics.clicked -= OpenGraphics;
             _pageControls.clicked -= OpenControls;
@@ -113,6 +115,8 @@ namespace UI{
             if (_keyViews.Count == 0) BuildControls();
             ShowSettingsPage(true);
             RefreshControls();
+            // Asks for the key names again, in case nobody said that the player changed the keyboard layout
+            if (Keyboard.current != null) InputSystem.QueueConfigChangeEvent(Keyboard.current);
         }
 
         private void ShowSettingsPage(bool controls){
@@ -434,6 +438,11 @@ namespace UI{
             RefreshControls();
         }
 
+        /// <summary>A key pressed in another window is not meant for the page.</summary>
+        private void OnApplicationFocus(bool focused){
+            if (!focused && _picking != Picking.No) _picking = Picking.Releasing;
+        }
+
         /// <summary>Waits for the new key; true while it does, and the keys do nothing else.</summary>
         private bool UpdatePicking(){
             switch (_picking){
@@ -442,7 +451,7 @@ namespace UI{
                     if (!AnyDown()) _picking = Picking.Waiting;
                     return true;
                 case Picking.Waiting:
-                    if (!Application.isFocused || CancelPressed()){
+                    if (CancelPressed()){
                         _picking = Picking.Releasing;
                         return true;
                     }
@@ -523,6 +532,15 @@ namespace UI{
             KeysChanged();
         }
 
+        /// <summary>The player has another keyboard or keyboard layout: the keys may have other names.</summary>
+        private void OnDeviceChange(InputDevice device, InputDeviceChange change){
+            if (device is not Keyboard || change is not (InputDeviceChange.ConfigurationChanged or InputDeviceChange.Added)) return;
+            ShowKeyNames();
+            if (_keyViews.Count > 0) RefreshControls();
+            _boardSize = Vector2.zero;
+            DrawIfNew();
+        }
+
         private void KeysChanged(){
             _swapA = _swapB = null;
             CommitKeys();
@@ -531,6 +549,11 @@ namespace UI{
 
         private void CommitKeys(){
             KeyBindings.Commit();
+            ShowKeyNames();
+        }
+
+        /// <summary>The keys that stand outside the menu: on the hotbar and in the hints.</summary>
+        private void ShowKeyNames(){
             RefreshSlotKeys();
             BuildHints();
             RefreshHints();

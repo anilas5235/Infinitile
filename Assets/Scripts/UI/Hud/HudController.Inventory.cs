@@ -326,7 +326,9 @@ namespace UI{
         private void OnSearchKeyDown(KeyDownEvent evt){
             if (_hovered == null || IdAt(_hovered) == 0 || DigitsSearch()) return;
             foreach (string key in KeyBindings.SlotKeys()){
-                if (evt.character == '\0' || KeyNames.Character(key) != char.ToUpperInvariant(evt.character)) continue;
+                if (evt.character == '\0') return;
+                // the key itself too: what it types may be another character than its name says
+                if (KeyNames.Character(key) != char.ToUpperInvariant(evt.character) && !KeyNames.IsDown(key)) continue;
                 evt.StopImmediatePropagation();
                 return;
             }

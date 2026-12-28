@@ -49,7 +49,8 @@ Typical entry points:
 - `World/Collision` — the player's mover on the voxel data (`VoxelBoxMover`, `BodyWalk`; see `PlayerMovement.md`)
 
 ### `Controls`
-Which key does what and the player's changes to it (`KeyTable`). The game puts them on the input actions (`KeyBindings` in
+Which key does what and the player's changes to it (`KeyTable`), and what to write on a key for the player's keyboard layout
+(`KeyLabels`). The game puts the keys on the input actions (`KeyBindings` in
 `Assets/Scripts/UI/Controls`).
 
 ### `Jobs`
