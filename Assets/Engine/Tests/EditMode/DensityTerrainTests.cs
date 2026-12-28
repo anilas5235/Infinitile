@@ -372,8 +372,8 @@ namespace Engine.Tests.EditMode{
                     if (p.Voxels[column * Height + y] != 0)
                         Assert.Fail($"chunk {chunk}: voxel {p.Voxels[column * Height + y]} at y {y} in column {column}, air from {airFrom}");
 
-                ChunkJob.WriteToChunkData(p.Voxels, out Engine.Scripts.Data.ChunkVoxelData full);
-                ChunkJob.WriteToChunkData(p.Voxels, out Engine.Scripts.Data.ChunkVoxelData cut, airFrom);
+                ChunkPasses.WriteToChunkData(p.Voxels, out Engine.Scripts.Data.ChunkVoxelData full);
+                ChunkPasses.WriteToChunkData(p.Voxels, out Engine.Scripts.Data.ChunkVoxelData cut, airFrom);
                 try{
                     Assert.AreEqual(full.Data.CompressedLength, cut.Data.CompressedLength, $"chunk {chunk}: runs");
                     for (int n = 0; n < full.Data.CompressedLength; n++){

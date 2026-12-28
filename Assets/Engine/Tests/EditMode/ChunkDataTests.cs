@@ -9,7 +9,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     ChunkJob.WriteToChunkData packing order round-trips through ChunkVoxelData.GetVoxel, and ChunkLightData
+    ///     ChunkPasses.WriteToChunkData packing order round-trips through ChunkVoxelData.GetVoxel, and ChunkLightData
     ///     (chunk-wide 16-bit light) round trips.
     /// </summary>
     [Category(TestAreas.Engine)]
@@ -26,9 +26,9 @@ namespace Engine.Tests.EditMode{
             _hasVoxelData = _hasLightData = false;
         }
 
-        /// <summary>Runs the real ChunkJob.WriteToChunkData on a voxel buffer.</summary>
+        /// <summary>Runs the real ChunkPasses.WriteToChunkData on a voxel buffer.</summary>
         internal static ChunkVoxelData WriteToChunkData(NativeArray<ushort> vox){
-            ChunkJob.WriteToChunkData(vox, out ChunkVoxelData data);
+            ChunkPasses.WriteToChunkData(vox, out ChunkVoxelData data);
             return data;
         }
 
@@ -127,7 +127,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The packing voxel by voxel: <see cref="ChunkJob.WriteToChunkData" /> finds the ends of the runs several voxels at a
+        ///     The packing voxel by voxel: <see cref="ChunkPasses.WriteToChunkData" /> finds the ends of the runs several voxels at a
         ///     time and has to give the same runs.
         /// </summary>
         private static ChunkVoxelData PackVoxelByVoxel(NativeArray<ushort> vox, int airFrom){
@@ -159,7 +159,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Packs the buffer both ways and compares every run, the capacity and the occupied partitions.</summary>
         internal static void AssertPacksLikeVoxelByVoxel(NativeArray<ushort> vox, int airFrom, string what){
-            ChunkJob.WriteToChunkData(vox, out ChunkVoxelData actual, airFrom);
+            ChunkPasses.WriteToChunkData(vox, out ChunkVoxelData actual, airFrom);
             try{
                 AssertRunsOf(vox, airFrom, actual, what);
             }
