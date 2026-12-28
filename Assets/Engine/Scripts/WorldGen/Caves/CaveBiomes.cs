@@ -74,6 +74,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public const float VolcanicTop = 50f;
 
+        /// <summary>How far to the sides the ground has to cover an ice cell, in lattice points of 4 blocks (<see cref="IceTop" />).</summary>
+        public const int IceSlopeReach = 3;
+
         /// <summary>What the patch noise has to pass where a biome's weight is 1; 1 (no patch) where it is 0.</summary>
         public const float MossyPatch = -0.5f, KarstPatch = -0.5f, IcePatch = -0.25f, VolcanicPatch = 0.4f;
 
@@ -139,6 +142,22 @@ namespace Engine.Scripts.WorldGen.Caves{
         public static CaveBiome At(float4 column, float surface, float y, float patch){
             CaveBiome biome = Candidate(Weights(column, surface, y, patch * LimitSway), out float weight);
             return biome != CaveBiome.Stone && patch > math.lerp(1f, PatchMin(biome), weight) ? biome : CaveBiome.Stone;
+        }
+
+        /// <summary>
+        ///     The highest cell centre with ice in the column of lattice point <paramref name="l" />: <see cref="IceMin" />
+        ///     under the lowest preliminary_surface within <see cref="IceSlopeReach" /> lattice points, so the ice caves keep
+        ///     inside the mountain and never show at a cliff. The lattice holds these points for every cell of the ring; past
+        ///     its edge the reach shrinks.
+        /// </summary>
+        private static float IceTop(float* surface, int l){
+            const int size = DensityLayout.LatticeSize;
+            int i = l % size, j = l / size;
+            float low = surface[l];
+            for (int b = math.max(0, j - IceSlopeReach); b <= math.min(size - 1, j + IceSlopeReach); b++)
+            for (int a = math.max(0, i - IceSlopeReach); a <= math.min(size - 1, i + IceSlopeReach); a++)
+                low = math.min(low, surface[b * size + a]);
+            return low - IceMin;
         }
 
         /// <summary>The cell a voxel at world position <paramref name="p" /> reads (AD-112), in world cells.</summary>
@@ -209,7 +228,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     The cave biome of world cell <paramref name="cell" /> from the padded lattice of the chunk at <paramref name="origin" />,
         ///     as <see cref="Fill" /> computes it: a pure function of the cell for every cell whose centre column the lattice holds
-        ///     (up to four cells beyond the chunk on each side); stone beyond that.
+        ///     (up to four cells beyond the chunk on each side); stone beyond that. Only the ice at a slope reads the
+        ///     lattice around the cell too (<see cref="IceTop" />) and is certain up to two cells beyond the chunk.
         /// </summary>
         public static CaveBiome CellBiome(in DensityTerrainGraph terrain, uint seed, int2 origin, float* lattice, int3 cell){
             CaveBiomeSlots s = terrain.CaveBiomes;
@@ -230,7 +250,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             float2 at = (float2)(cell.xz * Cell) + Cell / 2;
             float centre = Cell * cell.y + Cell / 2;
             float patch = GraphKernels.NoiseReference(entry, octaves, at.x, new float4(centre), at.y, seed).x;
-            return At(column, surface, centre, patch);
+            CaveBiome biome = At(column, surface, centre, patch);
+            return biome == CaveBiome.Ice && centre > IceTop(lattice + terrain.PreliminarySurface * plane, l) ? CaveBiome.Stone : biome;
         }
 
         /// <summary>
@@ -253,6 +274,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (!math.any(column > 0f)) continue;
                 float surface = lattice[terrain.PreliminarySurface * plane + l];
                 int top = math.min(CellsY - 1, (int)math.floor((surface - IceMin - Cell / 2) / Cell));
+                float iceTop = column.y > 0f ? IceTop(lattice + terrain.PreliminarySurface * plane, l) : float.MaxValue;
                 float2 at = origin + Cell * new float2(x, z) + Cell / 2;
                 for (int y = 0; y <= top; y += 4){
                     float4 centre = Cell * (y + new float4(0f, 1f, 2f, 3f)) + Cell / 2;
@@ -264,7 +286,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     counters.BiomePatches += 4;
                     for (int i = 0; i < 4 && y + i <= top; i++){
                         CaveBiome biome = At(column, surface, centre[i], patch[i]);
-                        if (biome == CaveBiome.Stone) continue;
+                        if (biome == CaveBiome.Stone || biome == CaveBiome.Ice && centre[i] > iceTop) continue;
                         cells[PaddedIndex(x, y + i, z)] = (byte)biome;
                         if (x >= 0 && z >= 0 && x < CellsXZ && z < CellsXZ) counters.BiomeCells++;
                     }
