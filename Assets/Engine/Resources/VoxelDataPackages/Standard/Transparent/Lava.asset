@@ -43,3 +43,4 @@ MonoBehaviour:
   side: {fileID: 0}
   all: {fileID: 2800000, guid: a72c8f5637b85764792f6fff331d6550, type: 3}
   collision: 0
+  swimSpeed: 0.5
