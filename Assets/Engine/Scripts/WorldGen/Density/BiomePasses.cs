@@ -256,6 +256,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
             }
 
+            SurfacePass.WetRows(b.Wet, b.WetRows);
             counters.Columns += span * span;
         }
 

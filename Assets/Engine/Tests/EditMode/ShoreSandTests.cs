@@ -29,11 +29,13 @@ namespace Engine.Tests.EditMode{
                 surface[j * Lattice + i] = ground(origin + new int2(i, j) * DensityLayout.CellXZ - Pad);
             const int ring = 16, n = Size + 2 * ring;
             (float, float)[,] o = new (float, float)[n, n];
+            ulong* rows = stackalloc ulong[SurfacePass.WetRowCount];
             fixed (byte* w = wet)
+                SurfacePass.WetRows(w, rows);
             fixed (float* s = surface)
                 for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++)
-                    o[x, z] = (SurfacePass.ShoreDistance(w, x - ring, z - ring), SurfacePass.ShoreLowGround(w, s, WaterLevel, x - ring, z - ring));
+                    o[x, z] = (SurfacePass.ShoreDistance(rows, x - ring, z - ring), SurfacePass.ShoreLowGround(rows, s, WaterLevel, x - ring, z - ring));
             return o;
         }
 

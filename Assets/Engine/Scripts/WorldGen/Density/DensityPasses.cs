@@ -122,6 +122,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[z][x] over the padded biome map (96²): the hard biome (after the dry-column rule) and the wet flag.</summary>
         public byte* Hard, Wet;
 
+        /// <summary>One row of bits per second z of the padded biome map: which of its second columns are wet (<see cref="SurfacePass.WetRows" />).</summary>
+        public ulong* WetRows;
+
         /// <summary>1 when P3 found one biome on the whole padded map (and built no edge tables).</summary>
         public int BlendOneBiome;
 
@@ -400,6 +403,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Block = Floats(GraphLimits.MaxLanes, allocator),
                 Hard = (byte*)UnsafeUtility.Malloc(DensityLayout.BiomeSpan * DensityLayout.BiomeSpan, 64, allocator),
                 Wet = (byte*)UnsafeUtility.Malloc(DensityLayout.BiomeSpan * DensityLayout.BiomeSpan, 64, allocator),
+                WetRows = (ulong*)UnsafeUtility.Malloc(SurfacePass.WetRowCount * sizeof(ulong), 64, allocator),
                 PointState = (byte*)UnsafeUtility.Malloc(DensityLayout.BiomeLattice * DensityLayout.BiomeLattice, 64, allocator),
                 WetLayers = Floats(DensityLayout.BiomeLattice * DensityLayout.BiomeLattice * 2, allocator),
                 Surface = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -507,6 +511,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(Block, _allocator);
             UnsafeUtility.Free(Hard, _allocator);
             UnsafeUtility.Free(Wet, _allocator);
+            UnsafeUtility.Free(WetRows, _allocator);
             UnsafeUtility.Free(PointState, _allocator);
             UnsafeUtility.Free(WetLayers, _allocator);
             UnsafeUtility.Free(Surface, _allocator);
