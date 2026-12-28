@@ -8,7 +8,6 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
-using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -77,8 +76,8 @@ namespace Engine.Tests.PlayMode{
             yield return new WaitForSecondsRealtime(0.25f);
             Vector3 pos = Camera.main.transform.position;
             Assert.IsTrue(VoxelWorld.Instance.TrySampleColumn(Mathf.FloorToInt(pos.x), Mathf.FloorToInt(pos.z),
-                out ColumnSample sample));
-            string biome = VoxelWorld.Instance.BiomeName(sample.SurfaceSource);
+                out ColumnInfo column));
+            string biome = VoxelWorld.Instance.BiomeName(column.SurfaceBiome);
             Assert.IsNotNull(biome);
             StringAssert.StartsWith(biome, hud.Q<Label>("biome").text);
             bool looking = hud.Q("look-body").resolvedStyle.display == DisplayStyle.Flex;

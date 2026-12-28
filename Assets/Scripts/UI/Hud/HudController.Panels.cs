@@ -5,8 +5,6 @@ using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
-using Engine.Scripts.WorldGen.Core;
-using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Player;
 using Unity.Mathematics;
@@ -139,18 +137,17 @@ namespace UI{
 
             WorldGenSettings worldGen = world.Settings.WorldGen;
             _waterLevel.text = worldGen ? $"{worldGen.WaterLevel}" : "-";
-            if (world.TrySampleColumn(block.x, block.z, out ColumnSample sample)){
-                string surface = world.BiomeName(sample.SurfaceSource) ?? "?";
-                string hard = world.BiomeName(sample.HardBiome) ?? "?";
+            if (world.TrySampleColumn(block.x, block.z, out ColumnInfo column)){
+                string surface = world.BiomeName(column.SurfaceBiome) ?? "?";
+                string hard = world.BiomeName(column.Biome) ?? "?";
                 _biome.text = surface == hard ? surface : $"{surface} (hard {hard})";
-                _ground.text = $"{sample.ColumnHeight}";
-                _aboveGround.text = $"{block.y - sample.ColumnHeight}";
-                WorldFields f = sample.Fields;
-                _climate[0].text = Invariant($"{f.T:F2}");
-                _climate[1].text = Invariant($"{f.F:F2}");
-                _climate[2].text = Invariant($"{f.C:F2}");
-                _climate[3].text = Invariant($"{f.E:F2}");
-                _climate[4].text = Invariant($"{f.W:F2}");
+                _ground.text = $"{column.Ground}";
+                _aboveGround.text = $"{block.y - column.Ground}";
+                _climate[0].text = Invariant($"{column.Temperature:F2}");
+                _climate[1].text = Invariant($"{column.Humidity:F2}");
+                _climate[2].text = Invariant($"{column.Continentalness:F2}");
+                _climate[3].text = Invariant($"{column.Erosion:F2}");
+                _climate[4].text = Invariant($"{column.Weirdness:F2}");
             }
             else{
                 _biome.text = _ground.text = _aboveGround.text = "-";

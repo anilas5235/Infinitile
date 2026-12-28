@@ -5,7 +5,6 @@ using System.IO;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Shots;
 using Engine.Scripts.World;
-using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -105,8 +104,8 @@ namespace Engine.Tests.PlayMode{
                     _ => new int2(-ring, ring - (side - 6 * ring))
                 };
                 int2 at = from + way * step;
-                if (!VoxelWorld.Instance.TrySampleColumn(at.x, at.y, out ColumnSample sample) || sample.ColumnHeight < above) continue;
-                _context.Player.Teleport(new Vector3(at.x + 0.5f, sample.ColumnHeight + 2f, at.y + 0.5f));
+                if (!VoxelWorld.Instance.TrySampleColumn(at.x, at.y, out ColumnInfo column) || column.Ground < above) continue;
+                _context.Player.Teleport(new Vector3(at.x + 0.5f, column.Ground + 2f, at.y + 0.5f));
                 yield return Released();
                 yield break;
             }
