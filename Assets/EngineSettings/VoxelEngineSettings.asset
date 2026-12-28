@@ -37,6 +37,7 @@ MonoBehaviour:
       mode: 2
       anisoLevel: 16
     gpuCulling: 1
+    cullUnreachable: 1
     shadows: 0
   Scheduler:
     chunkGenBatchSize: 8

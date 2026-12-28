@@ -77,6 +77,9 @@ namespace Engine.Scripts.Render{
         /// <summary>Partitions the last walk found; 0 when everything is drawn.</summary>
         internal int Reached{ get; private set; }
 
+        /// <summary>What the last walk left to draw, as in <see cref="ReachedPartitions" /> (measurements).</summary>
+        internal NativeArray<uint>.ReadOnly Drawn => _drawn.AsReadOnly();
+
         /// <summary>Walks made so far (tests).</summary>
         internal int Walks{ get; private set; }
 
