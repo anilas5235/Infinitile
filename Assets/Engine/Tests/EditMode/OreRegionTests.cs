@@ -212,6 +212,11 @@ namespace Engine.Tests.EditMode{
                 uint[] before = _worldGen.Caves.SwapRows.ToArray().Select(d => d.Salt).ToArray(), after = config.Caves.SwapRows.ToArray().Select(d => d.Salt).ToArray();
                 Assert.AreEqual(before.Length + 1, after.Length);
                 CollectionAssert.IsSubsetOf(before, after, "the other lenses");
+
+                more.Caves.DensityOres[0].Ore = null;
+                more.Caves.DensityOres[1].Salt = -1;
+                using WorldGenConfig gap = more.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+                Assert.AreEqual(1, gap.Caves.Ores[0].Salt, "a row without a salt takes its place in the list, whatever row before it is empty");
             }
             finally{
                 UnityEngine.Object.DestroyImmediate(more);
