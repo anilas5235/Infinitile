@@ -276,7 +276,13 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetDefaults(); // lit without a DayNightCycle, which overrides these per frame
             if (_settings.Renderer.skyMaterial) RenderSettings.skybox = _settings.Renderer.skyMaterial;
             UpdateSkyGlobals();
-            CreateResources();
+            try{
+                CreateResources();
+            }
+            catch (Exception e){
+                WorldFailure.Report<VoxelWorldRenderer>(e);
+                ReleaseResources();
+            }
         }
 
         /// <summary>
@@ -513,6 +519,7 @@ namespace Engine.Scripts.Render{
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
             _requestedPartitions.Clear();
+            _failedBuilds.Clear();
 
             _voxelLists.Clear();
             _lightLists.Clear();
@@ -758,7 +765,7 @@ namespace Engine.Scripts.Render{
                     handler.BuildPoints(request, _intervalStore);
                 }
                 catch (Exception e){
-                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {partition}: {e}");
+                    BuildFailed(partition, e.ToString());
                     continue;
                 }
 
@@ -788,6 +795,22 @@ namespace Engine.Scripts.Render{
         }
 
         private int _biomeTintVersion = int.MinValue;
+
+        private const int MaxBuildTries = 3;
+        private readonly Dictionary<int3, int> _failedBuilds = new(); // how often each partition's build has failed
+
+        /// <summary>
+        ///     Builds the partition again, a few times: an error that passes leaves no hole, and one that stays does not keep
+        ///     the build slots busy. One line in the log for each partition.
+        /// </summary>
+        private void BuildFailed(int3 partition, string why){
+            _failedBuilds.TryGetValue(partition, out int tries);
+            _failedBuilds[partition] = ++tries;
+            if (tries == 1)
+                VoxelEngineLogger.Error<VoxelWorldRenderer>(
+                    $"Partition {partition.x}, {partition.y}, {partition.z} could not be built, it is tried {MaxBuildTries} times: {why}");
+            if (tries < MaxBuildTries) EnqueuePartitionBuild(partition);
+        }
 
         private bool TryDequeuePendingBuild(out int3 partition){
             while (_pendingBuilds.Count > 0){
@@ -830,7 +853,7 @@ namespace Engine.Scripts.Render{
                     // Zero counts from a failed read-back would release the partition's pages for good: keep its
                     // geometry and build it again.
                     if (!built){
-                        EnqueuePartitionBuild(build.Partition);
+                        BuildFailed(build.Partition, "the point counts could not be read back");
                         continue;
                     }
 
@@ -845,9 +868,10 @@ namespace Engine.Scripts.Render{
                     }
 
                     updatedPartitions = true;
+                    if (_failedBuilds.Count > 0) _failedBuilds.Remove(build.Partition);
                 }
                 catch (Exception e){
-                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {build.Partition}: {e}");
+                    BuildFailed(build.Partition, e.ToString());
                 }
             }
 
@@ -917,6 +941,7 @@ namespace Engine.Scripts.Render{
 
             _requestedPartitions.Remove(partition);
             _pendingBuildSet.Remove(partition);
+            if (_failedBuilds.Count > 0) _failedBuilds.Remove(partition);
             world.ChunkManager?.PartitionReleased(partition);
 
             bool changed = false;

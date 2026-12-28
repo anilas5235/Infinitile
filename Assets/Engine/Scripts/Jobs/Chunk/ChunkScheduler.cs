@@ -5,6 +5,7 @@ using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Blending;
@@ -70,7 +71,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         /// <param name="settings">Voxel engine settings providing chunk dimensions and load distance.</param>
         /// <param name="chunkManager">Chunk manager that receives finished chunk data.</param>
-        /// <param name="config">Generator configuration used by chunk jobs.</param>
+        /// <param name="config">Generator configuration used by chunk jobs; released with this scheduler, or here when this throws.</param>
         /// <param name="world">Voxel world that raises events when chunk data is ready.</param>
         internal ChunkScheduler(
             VoxelEngineSettings settings,
@@ -82,8 +83,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             _config = config;
             _world = world;
             if (config.WorldGen.Generator == WorldGenerator.Density){
-                _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                 try{
+                    _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                     CheckLayout(settings.WorldGen, config.WorldGen, _graph);
                     if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
                         UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
@@ -91,7 +92,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                     BindGraph(ref _config.WorldGen, settings.WorldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
                 }
                 catch{
-                    _graph.Dispose();
+                    _graph?.Dispose();
+                    _config.Dispose(); // no scheduler comes out of this that would do it later
                     throw;
                 }
             }
@@ -268,7 +270,11 @@ namespace Engine.Scripts.Jobs.Chunk{
         private bool AddChunks(FrameBudget budget){
             for (; _next < _jobs.Length; _next++){
                 int2 position = _jobs[_next];
-                if (!_results.TryGetValue(position, out ChunkVoxelData data)) continue;
+                DropForTests(position);
+                if (!_results.TryGetValue(position, out ChunkVoxelData data)){
+                    Failed(position, "its job gave no result");
+                    continue;
+                }
 
                 // Checked again after a cut: an unload in the frames between makes the eviction unnecessary
                 if (!_chunkManager.IsChunkLoaded(position) && _chunkManager.StoreFull){
@@ -292,12 +298,62 @@ namespace Engine.Scripts.Jobs.Chunk{
 
                 using (VoxelProfilerMarkers.DataGenAdd.Auto()){
                     _results.Remove(position); // the store owns the chunk data from here on
-                    if (_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) _world.RaiseChunkDataReady(chunk);
+                    try{
+                        if (_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) _world.RaiseChunkDataReady(chunk);
+                        if (_failures.Count > 0) _failures.Remove(position);
+                    }
+                    catch (Exception e){
+                        // In the store, but not with everybody who needs it: out again, so that it is made anew
+                        Failed(position, e.ToString());
+                        _chunkManager.UnloadChunk(position);
+                    }
                 }
             }
 
             _results.Clear();
             return true;
+        }
+
+        /// <summary>How often a chunk is generated when it fails, before it is left out.</summary>
+        internal const int MaxTries = 3;
+
+        private readonly Dictionary<int2, int> _failures = new(); // how often each chunk has failed
+
+        /// <summary>Tests only: a chunk this is true for gives no result, as if its job had failed.</summary>
+        internal Predicate<int2> LosesResult;
+
+        /// <summary>
+        ///     Whether the chunk failed <see cref="MaxTries" /> times. It is not tried again until the focus has been away
+        ///     (<see cref="ForgetFailures" />): the nearest chunks come first, so a few that always fail would keep the
+        ///     world around them from loading.
+        /// </summary>
+        internal bool GaveUp(int2 position){
+            return _failures.Count > 0 && _failures.TryGetValue(position, out int tries) && tries >= MaxTries;
+        }
+
+        /// <summary>One line in the log for each chunk, however often it fails.</summary>
+        private void Failed(int2 position, string why){
+            _failures.TryGetValue(position, out int tries);
+            _failures[position] = tries + 1;
+            if (tries == 0)
+                VoxelEngineLogger.Error<ChunkScheduler>(
+                    $"Chunk {position.x}, {position.y} could not be generated; after {MaxTries} tries it is left out: {why}");
+        }
+
+        /// <summary>Gives chunks further than <paramref name="distance" /> from the focus a new chance when it comes back.</summary>
+        internal void ForgetFailures(int2 focus, int distance){
+            if (_failures.Count == 0) return;
+            List<int2> away = new();
+            foreach (int2 position in _failures.Keys)
+                if (math.cmax(math.abs(position - focus)) > distance)
+                    away.Add(position);
+            foreach (int2 position in away) _failures.Remove(position);
+        }
+
+        private void DropForTests(int2 position){
+            if (LosesResult == null || !LosesResult(position) || !_results.TryGetValue(position, out ChunkVoxelData lost)) return;
+            _results.Remove(position);
+            lost.Dispose();
         }
 
         private bool ReaderOfNextEvictionRuns(){

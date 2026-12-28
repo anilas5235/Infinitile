@@ -60,17 +60,27 @@ namespace Engine.Scripts.VoxelConfig{
         public VoxelStructureRegistry VoxelStructureRegistry{ get; } = new();
 
         /// <summary>
-        ///     Loads packages, registers voxels and updates materials when the importer is created.
+        ///     Loads packages, registers voxels and updates materials when the importer is created, and then starts the
+        ///     world. When any of it fails, the world stays off and <see cref="WorldFailure" /> knows why.
         /// </summary>
         protected override void Awake(){
             base.Awake();
-            _voxelPackages = FindPackages();
-            LoadVoxels();
-            LoadBioms();
-            LoadVoxelStructures();
-            SetUpRenderData();
-            SetUpGenerationData();
-            world.gameObject.SetActive(true);
+            WorldFailure.Clear();
+            try{
+                _voxelPackages = FindPackages();
+                LoadVoxels();
+                LoadBioms();
+                LoadVoxelStructures();
+                SetUpRenderData();
+                SetUpGenerationData();
+                // An error in the Awake of the world or its renderer does not come back here; they report it themselves
+                world.gameObject.SetActive(true);
+            }
+            catch (Exception e){
+                WorldFailure.Report<DataImporter>(e);
+            }
+
+            if (WorldFailure.Happened && world) world.gameObject.SetActive(false);
         }
 
         /// <summary>

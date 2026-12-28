@@ -39,6 +39,7 @@ namespace Engine.Scripts.Jobs.Core{
         /// <param name="focus">The new focus position.</param>
         public override void FocusUpdate(PriorityUtil.Focus focus){
             WakeUp();
+            _chunkScheduler.ForgetFailures(focus.Pos.xz, Settings.Chunk.LoadDistance);
             PruneQueue(focus, _outsideWindow);
             // Static lambda with explicit state instead of a closure capturing the focus
             Queue.UpdateAllPriorities(focus, static (f, pos) => PriorityUtil.DistPriority(ref pos, ref f));
@@ -113,9 +114,9 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Determines if a chunk should be scheduled for data generation.
         /// </summary>
         /// <param name="position">The chunk position to check.</param>
-        /// <returns>True if chunk is not loaded and not already queued.</returns>
+        /// <returns>True if chunk is not loaded, not already queued and has not failed too often.</returns>
         private bool ShouldScheduleForGenerating(int2 position){
-            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position);
+            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position) && !_chunkScheduler.GaveUp(position);
         }
 
         /// <summary>

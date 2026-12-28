@@ -29,6 +29,11 @@ namespace Player{
         }
 
         private void FixedUpdate(){
+            if (WorldFailure.Happened){
+                DisablePlayer(); // it may have been playing in the world that is gone now
+                return;
+            }
+
             if (_holding){
                 TryReleaseHold();
                 return;
@@ -111,9 +116,18 @@ namespace Player{
         /// <summary>False while the player is held, e.g. after a teleport until the ground is back.</summary>
         public bool PlayerEnabled => _playerEnabled;
 
+        private float _heldSince;
+
+        /// <summary>How long the player has been held, in seconds; 0 when it is free.</summary>
+        public float HeldFor => _playerEnabled ? 0f : Time.unscaledTime - _heldSince;
+
+        /// <summary>The ground the held player waits for failed to load and will not come.</summary>
+        public bool GroundFailed => !_playerEnabled && _world && _world.CouldNotLoad(transform.position.Int3());
+
         public void DisablePlayer(){
             if (!_playerEnabled) return;
             _playerEnabled = false;
+            _heldSince = Time.unscaledTime;
             _controllerManager.enabled = false;
             _voxelEditor.enabled = false;
             _postProcessHandler.enabled = false;
