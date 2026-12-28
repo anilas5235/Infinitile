@@ -133,6 +133,21 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, registry.BiomeArray.Length);
         }
 
+        /// <summary>The length counts in bytes and is checked before the fixed string is made, whose own check a player build does not have.</summary>
+        [Test]
+        public void VoxelNames_CountBytes(){
+            string longest = new('x', VoxelNames.MaxBytes);
+            Assert.AreEqual(29, VoxelNames.MaxBytes);
+            Assert.IsTrue(VoxelNames.TryMake(longest, out FixedString32Bytes name));
+            Assert.AreEqual(longest, name.ToString());
+            Assert.IsFalse(VoxelNames.TryMake(longest + "x", out name));
+            Assert.IsTrue(name.IsEmpty);
+            Assert.IsTrue(VoxelNames.TryMake(new string('\u00e4', 14), out name), "14 letters of two bytes");
+            Assert.AreEqual(28, name.Length);
+            Assert.IsFalse(VoxelNames.TryMake(new string('\u00e4', 15), out _), "15 letters, 30 bytes");
+            Assert.IsTrue(VoxelNames.TryMake(null, out name) && name.IsEmpty);
+        }
+
         [Test]
         public void TopLevelRegistry_DuplicateName_IsSkipped(){
             VoxelRegistry voxels = StandardVoxels(out Voxel[] v);

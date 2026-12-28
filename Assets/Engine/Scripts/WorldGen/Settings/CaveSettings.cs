@@ -681,6 +681,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                             yield return (nameof(Decor), $"has two speleothem rows for {Decor.Speleothems[i].Biome}");
             foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
+            foreach ((string field, string problem) in SharedSalts(nameof(Ores), Ores, r => r.Salt)) yield return (field, problem);
+            foreach ((string field, string problem) in SharedSalts(nameof(DensityOres), DensityOres, r => r.Salt)) yield return (field, problem);
+            foreach ((string field, string problem) in SharedSalts(nameof(SwapRows), SwapRows, r => r.Salt)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidRegions()) yield return (field, problem);
         }
 
@@ -729,6 +732,18 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (ThirdVein != null && ThirdVein.Ore && side != null && side.Ore && ThirdVein.MinY <= side.MaxY && side.MinY <= ThirdVein.MaxY)
                 yield return ($"{nameof(ThirdVein)}.{nameof(LargeVeinType.MinY)}",
                     $"y {ThirdVein.MinY}…{ThirdVein.MaxY} overlaps the {(ThirdVeinPositive ? "positive" : "negative")} vein's y {side.MinY}…{side.MaxY}");
+        }
+
+        /// <summary>Two rows with one salt: their veins or lenses lie in the same places. A row without a salt counts with its place.</summary>
+        private static IEnumerable<(string field, string problem)> SharedSalts<T>(string list, List<T> rows, Func<T, int> saltOf) where T : class{
+            if (rows == null) yield break;
+            Dictionary<int, int> first = new();
+            for (int i = 0; i < rows.Count; i++){
+                if (rows[i] == null) continue;
+                int salt = saltOf(rows[i]);
+                if (salt < 0) salt = i;
+                if (!first.TryAdd(salt, i)) yield return ($"{list}[{i}].Salt", $"{salt} is the salt of row {first[salt]} already: take a number no row has");
+            }
         }
 
         private static IEnumerable<(string field, string problem)> InvalidOres(string list, List<OreRule> ores){
@@ -850,6 +865,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Name of the OreRegions row whose noise makes this rule richer or poorer by land; VeinsPerCell stays the world " +
                  "mean. Empty: the same everywhere. Density generator only.")]
         public string Region = "";
+
+        // DEC-1236
+        [Tooltip("The number that alone picks where the veins lie. Every row has its own: give a new one a number no row has, then no other row moves. " +
+                 "-1: the row's place in the list.")]
+        [Min(-1)]
+        public int Salt = -1;
     }
 
     /// <summary>

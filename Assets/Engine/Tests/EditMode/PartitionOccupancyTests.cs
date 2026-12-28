@@ -204,6 +204,28 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The highest cell of a column that counts, whatever lies on it or under it, up to the top of the chunk.</summary>
+        [Test]
+        public void TopOf_FindsTheHighestCellThatCounts(){
+            ChunkVoxelData data = TestFixtures.CreateUniformChunk(TestFixtures.Air);
+            try{
+                static bool Ground(ushort id) => id is TestFixtures.Stone or TestFixtures.Dirt;
+                Assert.AreEqual(-1, data.TopOf(4, 7, Ground), "an empty column");
+                data.SetColumn(new int3(4, 0, 7), 40, TestFixtures.Stone);
+                data.SetColumn(new int3(4, 40, 7), 3, TestFixtures.Dirt);
+                data.SetColumn(new int3(4, 43, 7), 20, TestFixtures.Water);
+                Assert.AreEqual(42, data.TopOf(4, 7, Ground), "under water");
+                Assert.AreEqual(-1, data.TopOf(4, 8, Ground), "the next column");
+                data.SetVoxel(new int3(4, 100, 7), TestFixtures.Stone);
+                Assert.AreEqual(100, data.TopOf(4, 7, Ground), "over a gap");
+                data.SetVoxel(new int3(4, ChunkHeight - 1, 7), TestFixtures.Stone);
+                Assert.AreEqual(ChunkHeight - 1, data.TopOf(4, 7, Ground), "the top of the chunk");
+            }
+            finally{
+                data.Dispose();
+            }
+        }
+
         #endregion
 
         #region Remesh flags
