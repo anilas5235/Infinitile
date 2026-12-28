@@ -5,6 +5,8 @@ using System.IO;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Utils;
 using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.LowLevel;
@@ -101,6 +103,21 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1, lines.Length);
             StringAssert.Contains("Voxel.Focus.Check ms,Voxel.Focus.Check n", lines[0]);
             StringAssert.Contains("gpu_ms", lines[0]);
+        }
+
+        /// <summary>Two squares of 3 x 3 columns, the second one column further along x and one back along z.</summary>
+        [Test]
+        public void ChangesOfTheReachedSet_AreCountedWhereTheSquaresOverlap(){
+            uint[] before ={ 1, 2, 3, 0b0111, 0, 5, 6, 7, 8 };
+            using NativeArray<uint> same = new(before, Allocator.Temp);
+            Assert.AreEqual((0, 0), FrameTrace.CountChanges(before, new int2(4, 4), same.AsReadOnly(), new int2(4, 4), 3));
+
+            // world columns (5..7, 3..5) against (4..6, 4..6): both hold x 5 and 6, z 4 and 5
+            using NativeArray<uint> now = new(new uint[]{ 99, 0b0101, 0b11, 99, 6, 0b1000, 99, 99, 99 }, Allocator.Temp);
+            // (5, 4) loses one, (5, 5) gains two, (6, 4) stays, (6, 5) had 0b0111 and has 0b1000
+            Assert.AreEqual((2 + 1, 1 + 3), FrameTrace.CountChanges(before, new int2(4, 4), now.AsReadOnly(), new int2(5, 3), 3));
+            // squares that do not touch
+            Assert.AreEqual((0, 0), FrameTrace.CountChanges(before, new int2(4, 4), now.AsReadOnly(), new int2(40, 4), 3));
         }
 
         /// <summary>Made-up starts whose right row is known: rows every 10 from 100 on, each frame stamped 1 before its row.</summary>

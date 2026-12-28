@@ -50,6 +50,15 @@ namespace Engine.Scripts.Settings{
         public ComputeShader pageCulling;
 
         /// <summary>
+        ///     Gives the crumbs of a broken block their colours (BreakCrumbs.compute). Without it or
+        ///     <see cref="crumbShader" /> blocks break without crumbs.
+        /// </summary>
+        public ComputeShader crumbColours;
+
+        /// <summary>Draws the crumbs of broken blocks (Hidden/Engine/BreakCrumbs, <see cref="Render.BreakCrumbs" />).</summary>
+        public Shader crumbShader;
+
+        /// <summary>
         ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its day, dusk and night keys are
         ///     blended by the sun's height (SkyPalette) for the sky and the horizon fog alike, so the fog meets the sky.
         ///     Empty keeps the scene's skybox.
@@ -260,9 +269,9 @@ namespace Engine.Scripts.Settings{
 
         /// <summary>
         ///     Leaves out the partitions no view from the game camera can come to: a walk through the open cells finds them
-        ///     (AD-402). Needs <see cref="gpuCulling" />; the image must be identical.
+        ///     (AD-402, DEC-1187). Needs <see cref="gpuCulling" />; the image must be identical.
         /// </summary>
-        public bool cullUnreachable;
+        public bool cullUnreachable = true;
 
         /// <summary>
         ///     Whether chunk meshes cast shadows. With shadows on, every buffer is drawn a second time as shadow caster

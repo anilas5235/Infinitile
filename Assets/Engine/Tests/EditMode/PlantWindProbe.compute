@@ -1,0 +1,31 @@
+// Runs the wind functions of the plants' vertex stage on places a test makes up (PlantWindTests).
+#pragma kernel Probe
+
+#include "../../Shaders/Urp/Shaders/VoxelWind.hlsl"
+
+struct Place
+{
+    float3 position;
+    float3 corner;
+    uint kind;
+    uint2 pieces;
+    uint sky;
+};
+
+StructuredBuffer<Place> _Places;
+RWStructuredBuffer<float4> _Sways; // xyz = plant_sway, w = wind_reach of the same corner
+float3 _Camera;
+uint _PlaceCount;
+
+[numthreads(64, 1, 1)]
+void Probe(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _PlaceCount) return;
+    Place place = _Places[id.x];
+    uint4 packed = uint4(0xBFFFFFFFu, place.sky * 0x1111u, 0xFFFF40FFu, 0xFFFFFFFFu); // everything beside the wind's bits is set
+    set_plant_wind(packed, place.kind, place.pieces);
+    bool hangs = place.kind == WIND_HANGING;
+    float3 corner = place.corner;
+    _Sways[id.x] = float4(plant_sway(packed, place.position, corner, _Camera),
+        wind_reach(place.kind, place.pieces.x + (hangs ? 1.0f - corner.y : corner.y), place.pieces.y + (hangs ? corner.y : 1.0f - corner.y)));
+}

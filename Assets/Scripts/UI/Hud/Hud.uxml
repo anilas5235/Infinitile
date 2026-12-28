@@ -282,6 +282,12 @@
                 <ui:VisualElement name="menu-texture-filter" class="tiles" />
                 <ui:Label text="Anti-aliasing" class="card__label" />
                 <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
+                <ui:VisualElement class="switch-line">
+                    <ui:Label text="Wind" class="card__label card__label--inline" />
+                    <ui:Button name="menu-wind" class="switch">
+                        <ui:VisualElement class="switch__knob" />
+                    </ui:Button>
+                </ui:VisualElement>
                 </ui:VisualElement>
                 </ui:VisualElement>
                 </ui:VisualElement>

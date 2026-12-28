@@ -100,7 +100,8 @@ flight (the mesh stage starts no job, so none of its batches is ever in flight).
   the pool's chunk queue and its partition queue. The largest part of a sprint flight at draw 12 took 1.0–1.9 ms.
   The parts run at the start of the scheduler's frame, before any stage turn; while parts are left,
   no stage works, so no stage dispatches from a queue that still has the old order. A new request starts the
-  parts again with the new focus. When the world starts or is regenerated the update runs at once in one piece
+  parts again with the new focus. After a jump the evictions of the old place follow as further items (see "Lifetime
+  rules"). When the world starts or is regenerated the update runs at once in one piece
   (`VoxelEngineScheduler.FocusUpdate`); `FocusInOneItem` makes every request do so, for measurements only.
 - **The mesh stage waits for the renderer.** Every partition with voxels needs a GPU build. While more than twice
   the GPU build slots wait in the renderer (`PartitionBuilder.RendererBehind`), the mesh stage neither scans nor
@@ -258,7 +259,9 @@ chunk the batch read applies the rest first).
   them (waiting for the last present, the physics step, the canvases, the renderers, the cameras' rendering, handing
   the frame over), the time and calls of every marker in `VoxelProfilerMarkers` (the parts of the focus update, the
   stages, evictions, job starts, uploads, page tables, culling), the builds started and finished, points copied, bytes
-  uploaded, the scheduler's stage and queues, garbage collections, the GPU, main and render thread times, and when the
+  uploaded, the scheduler's stage and queues, how many partitions the view comes to and how many came to them and left
+  them since the row before (AD-402), the system's clock at the row's start (to lay a recording of Windows beside the
+  rows), garbage collections, the GPU, main and render thread times, and when the
   GPU got its first work, the frame was presented and the GPU was done. The markers are `StageMarker`s: profiler
   markers that also add to the `StageClock` while a trace runs, because a release player records no profiler marker.
   Without a trace each costs one test of a static field. The rows go into arrays made before the run, and the file is
@@ -293,7 +296,8 @@ chunk the batch read applies the rest first).
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
    window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
    than the spawn's (a landmark in view; compare such a run only with one of the same place),
-   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers), `-goalrun-trace` for a
+   `-goalrun-free-workers <n>` for another number of free processor threads (0: as before DEC-1131; at most a quarter of the workers),
+   `-goalrun-cull-unreachable on|off` to leave out or draw what no view can come to (AD-402), whatever the settings say, `-goalrun-trace` for a
    row per frame (above).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).
@@ -325,6 +329,15 @@ chunk the batch read applies the rest first).
 
 - **Eviction is by plain distance.** `ChunkManager` and `ChunkPool` reclaim the chunk or partition
   farthest from the focus. The view direction only orders work, never eviction.
+- **After a jump the old place goes at once** (DEC-1220). The pool holds more than the draw window, so chunks stay
+  active behind a flight and are there when the player turns. After a jump they would be pieces of the old place in the
+  sky, for good wherever the window needs less than the whole pool: at draw distance 12 above block 416 or below block
+  96, at 6 to 10 more often. A focus that moved more than `ChunkPool.MaxFlightChunks` (4) chunks between two checks has
+  jumped. The scheduler then evicts every active chunk beyond the load distance, the farthest first, one item of the
+  frame's budget each, right after the parts of the focus update. Without a jump that is one comparison per focus update.
+- **A chunk the focus comes back to gets its colours again** (DEC-1221). A chunk that stays active behind a flight can
+  lose its slot of the biome tint map to a chunk in front. `BiomeTintMap` remembers it, and the renderer writes it again,
+  two per frame, once it is within the draw distance plus one.
 - **Unloading raises the eviction event.** `ChunkManager.UnloadChunk` raises `OnChunkUnloaded`, which
   `VoxelWorld` forwards as `ChunkEvicted`, so the renderer releases the chunk's GPU buffer and render pages.
 - **Chunk data is not written while a job reads it.** Before `SetVoxel` or `UnloadChunk` changes or disposes

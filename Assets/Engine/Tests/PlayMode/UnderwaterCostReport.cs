@@ -18,6 +18,7 @@ namespace Engine.Tests.PlayMode{
     ///     interleaved rounds, the difference of the median GPU frame times per rendered
     ///     view. The fog is set as the handler sets it for Water; the player's handler is off while measuring. Prints
     ///     only; a timing run, so it needs one focused Editor.
+    ///     The report's cameras are not the game's, so both sides draw the partitions out of reach too (AD-402).
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]
