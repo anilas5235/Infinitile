@@ -312,6 +312,35 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
         }
 
+        /// <summary>Chunks of swamps on steep hillsides, high above the water.</summary>
+        private static readonly int2[] SwampSlopeChunks ={ new(198, -112), new(199, -112), new(198, -111), new(455, -219), new(455, -218), new(456, -219) };
+
+        /// <summary>The swamp's mud and peat patches lie on the ground just above the water, never up a slope (DEC-1193).</summary>
+        [Test]
+        public void SwampPatches_LieOnlyJustAboveTheWater(){
+            const int highest = 5;
+            int mud = _ids.ByName("std:Mud"), peat = _ids.ByName("std:Peat"), swamp = _layout.IdOf("Swamp"), surfaceY = _worldGen.WaterLevel - 1;
+            List<string> failures = new();
+            int[] columns = new int[highest + 2], patches = new int[highest + 2];
+            foreach (int2 chunk in SwampChunks.Concat(SwampSlopeChunks)){
+                DensityProbeResult p = Probe(chunk);
+                for (int col = 0; col < Size * Size; col++){
+                    int above = p.Heightmap[col] - surfaceY;
+                    if (above < 0 || p.Surface[col] != swamp) continue;
+                    int block = p.Voxels[col * Height + p.Heightmap[col]], row = math.min(above, highest + 1);
+                    columns[row]++;
+                    if (block != mud && block != peat) continue;
+                    patches[row]++;
+                    if (above > highest) failures.Add($"chunk {chunk}, column ({col / Size}, {col % Size}): {_ids.Name(block)} {above} above the water");
+                }
+            }
+
+            TestContext.WriteLine($"blocks above the water 0…{highest} and higher: columns {string.Join(" ", columns)}; mud or peat {string.Join(" ", patches)}");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(columns[highest + 1], 1000, "the chunks hold swamp high above the water");
+            Assert.Greater(patches[2] + patches[3], 20, "patches lie just above the bank strip");
+        }
+
         /// <summary>A desert lake, a wide river, a narrow river and a small lake: the 4 × 4 chunks around each.</summary>
         private static readonly int2[] DesertWaters ={ new(-5504, 32), new(-2112, -2944), new(-5152, -160), new(-2364, 4044) };
 
