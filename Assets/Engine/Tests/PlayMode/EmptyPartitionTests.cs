@@ -265,6 +265,34 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         [Timeout(120000)]
+        public IEnumerator PartitionsWithVoxelsOfACutDispatch_ThatLeftTheDrawWindow_AreNotClaimed(){
+            // Solid chunks and one item of work per frame: the dispatch claims one partition per frame. The focus jumps
+            // in between, and the pool has given up the old place by the time the dispatch goes on.
+            using MeshRig rig = new(ChunkHeight);
+            PriorityUtil.Focus focus = rig.FocusAt(3); // the vertical draw window holds the partitions 1 to 5
+            FrameBudget budget = ItemsPerFrame(1);
+            List<int3> claims = PlayModeFixtures.GetPrivateField<List<int3>>(rig.MeshHandler, "_claims");
+            for (int i = 0; i < MaxUpdates && !(claims.Count > 0 && rig.Pool.IsPartitionActive(claims[0])); i++){
+                budget.BeginFrame();
+                rig.MeshHandler.Update(focus, budget);
+                yield return null;
+            }
+
+            Assert.Greater(claims.Count, 1, "the cut dispatch holds more partitions to claim");
+            int3[] left = claims.GetRange(1, claims.Count - 1).ToArray();
+            Assert.IsFalse(rig.Pool.IsPartitionActive(left[0]), "not claimed yet");
+
+            yield return rig.MeshUntilAsleep(rig.FocusAt(PartitionsPerChunk - 2), budget); // the top four partitions
+            foreach (int3 pos in left){
+                Assert.IsFalse(rig.Pool.IsPartitionActive(pos), $"{pos} left the draw window");
+                Assert.IsFalse(rig.Requested.Contains(pos), $"{pos} needs no build");
+            }
+
+            Assert.IsTrue(rig.Pool.IsPartitionActive(new int3(0, PartitionsPerChunk - 2, 0)), "the new place is built");
+        }
+
+        [UnityTest]
+        [Timeout(120000)]
         public IEnumerator SetVoxel_IntoAPartitionThatACutDispatchHolds_MeshesIt(){
             // One item of work per frame: the dispatch takes its partitions from the queue (up to
             // MeshJobStateHandler.DefaultDequeueSlice entries per frame) and makes one partition without a voxel active in each of the next. A block placed in one that is still waiting

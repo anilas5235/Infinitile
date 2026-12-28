@@ -34,7 +34,8 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-renderprobe-list &lt;file&gt;</c> (a shot list, <see cref="Shots.ShotList" />) it measures at those
     ///         poses instead (AD-386): one world, the player in spectator mode with the HUD hidden and the clock
     ///         standing, so liquids and fog look as in the game, and a shorter list of variants. A pose waits until the
-    ///         world around it is built. <c>-renderprobe-reach</c> adds the count of <see cref="ReachCount" /> per pose,
+    ///         world around it is built. <c>-renderprobe-only &lt;text&gt;</c> measures only the variants with that text in
+    ///         their name. <c>-renderprobe-reach</c> adds the count of <see cref="ReachCount" /> per pose,
     ///         and <c>-renderprobe-reach-only</c> counts without measuring.
     ///     </para>
     /// </summary>
@@ -48,6 +49,7 @@ namespace Engine.Scripts.Diagnostics{
         private const string ListFlag = "-renderprobe-list";
         private const string ReachFlag = "-renderprobe-reach";
         private const string ReachOnlyFlag = "-renderprobe-reach-only";
+        private const string OnlyFlag = "-renderprobe-only";
         private const string ResultFolder = "GoalRunResults";
         private const float WarmSeconds = 1.5f;
         private const float SettleSeconds = 5f;
@@ -66,6 +68,7 @@ namespace Engine.Scripts.Diagnostics{
         private string _label = "";
         private float _measureSeconds = 4f;
         private bool _reach, _measure = true;
+        private string _only; // null: every variant
         private readonly List<ProbePose> _poses = new();
         private int? _poseSeed;
         private string _argumentProblem;
@@ -81,6 +84,7 @@ namespace Engine.Scripts.Diagnostics{
             internal readonly float[] MaxDistance = new float[Layers];
             internal bool NoClouds;
             internal bool? CullUnreachable; // null: as shipped
+            internal bool Wind = true;
             internal float RenderScale = 1f;
             internal bool Shot;
         }
@@ -112,12 +116,15 @@ namespace Engine.Scripts.Diagnostics{
                 probe._measureSeconds = seconds;
             probe._measure = IndexOf(args, ReachOnlyFlag) < 0;
             probe._reach = !probe._measure || IndexOf(args, ReachFlag) >= 0;
+            probe._only = Value(args, OnlyFlag);
             string at = Value(args, AtFlag), list = Value(args, ListFlag);
             if (at != null) ProbePose.TryParse(at, probe._poses, out probe._argumentProblem);
             if (list != null && probe._argumentProblem == null)
                 ProbePose.TryReadList(list, probe._poses, out probe._poseSeed, out probe._argumentProblem);
             if (probe._argumentProblem == null && probe._reach && probe._poses.Count == 0)
                 probe._argumentProblem = $"{ReachFlag} needs poses ({AtFlag} or {ListFlag})";
+            if (probe._argumentProblem == null && IndexOf(args, OnlyFlag) >= 0 && (probe._poses.Count == 0 || probe.PoseVariants().Count == 0))
+                probe._argumentProblem = $"{OnlyFlag} needs poses and a text that is in the name of a variant";
         }
 
         private static int IndexOf(string[] args, string flag){
@@ -275,8 +282,8 @@ namespace Engine.Scripts.Diagnostics{
             };
         }
 
-        private static List<Variant> PoseVariants(){
-            return new List<Variant>{
+        private List<Variant> PoseVariants(){
+            List<Variant> variants = new(){
                 V("base", shot: true),
                 V("solid off", v => v.Skip[Solid] = 1),
                 V("leaves off (cut-out layer)", v => v.Skip[Cutout] = 1),
@@ -292,8 +299,14 @@ namespace Engine.Scripts.Diagnostics{
                 V("partitions out of reach left out", v => v.CullUnreachable = true, true),
                 V("partitions out of reach left out, again", v => v.CullUnreachable = true),
                 V("partitions out of reach drawn, again", v => v.CullUnreachable = false),
+                V("wind off", v => v.Wind = false),
+                V("wind on", shot: true),
+                V("wind on, again"),
+                V("wind off, again", v => v.Wind = false),
                 V("base (drift check)")
             };
+            if (_only != null) variants.RemoveAll(v => !v.Name.Contains(_only, StringComparison.OrdinalIgnoreCase));
+            return variants;
         }
 
         private static List<Variant> HiddenPairVariants(){
@@ -506,6 +519,7 @@ namespace Engine.Scripts.Diagnostics{
 
                 renderer.DrawClouds = !variant.NoClouds;
                 renderer.CullUnreachable = variant.CullUnreachable ?? shippedCull;
+                VoxelWind.On = variant.Wind;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 

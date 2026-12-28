@@ -41,9 +41,14 @@ namespace Engine.Scripts.Render{
         ///     exact only while every axis quad stays inside its voxel's cell grown by this padding
         ///     (<c>FaceDirectionTests</c>).
         /// </summary>
-        public static PageBounds FromPartition(int3 partitionPos){
+        /// <param name="partitionPos">The partition.</param>
+        /// <param name="sway">
+        ///     How much further its corners move along x and z: <see cref="VoxelRenderConstants.PlantSwayMax" /> for the plants
+        ///     in the wind, 0 for the other layers.
+        /// </param>
+        public static PageBounds FromPartition(int3 partitionPos, float sway = 0f){
             float3 min = PartitionToWorldPos(partitionPos);
-            const float side = VoxelRenderConstants.PlantOffsetMax;
+            float side = VoxelRenderConstants.PlantOffsetMax + sway;
             return new PageBounds(min - new float3(side, VoxelRenderConstants.PlantOffsetDownMax, side),
                 min + (float3)PartitionSize + new float3(side, 0f, side));
         }

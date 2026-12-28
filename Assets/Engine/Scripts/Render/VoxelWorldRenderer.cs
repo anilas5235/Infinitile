@@ -269,6 +269,9 @@ namespace Engine.Scripts.Render{
         // blocky cloud layer drawn after the transparent voxels; null without a cloud material
         private VoxelClouds _clouds;
 
+        /// <summary>The crumbs of broken blocks; null without their shaders in the settings.</summary>
+        public BreakCrumbs Crumbs{ get; private set; }
+
         protected override void Awake(){
             base.Awake();
 
@@ -324,7 +327,7 @@ namespace Engine.Scripts.Render{
             // The transparent layer's cut-out blocks (leaves) have a buffer of their own, drawn with the opaque
             // blocks; the blended passes of the transparent material then walk only glass and liquids.
             _transparentBufferManager = new RenderBufferManager(rSettings.transparentMaterial);
-            _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial);
+            _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial, sway: VoxelRenderConstants.PlantSwayMax);
             _cutoutBufferManager = new RenderBufferManager(rSettings.cutoutMaterial, CutoutInitialBuffers);
             WarnIfNoCutoutMaterial(rSettings.transparentMaterial, rSettings.cutoutMaterial);
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
@@ -355,6 +358,15 @@ namespace Engine.Scripts.Render{
             _biomeTint.SetGlobals();
 
             if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
+            if (rSettings.crumbShader && rSettings.crumbColours){
+                try{
+                    Crumbs = new BreakCrumbs(rSettings, world);
+                }
+                catch (Exception e){
+                    // The world does without them
+                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Broken blocks throw no crumbs: {e}");
+                }
+            }
         }
 
         /// <summary>
@@ -366,6 +378,7 @@ namespace Engine.Scripts.Render{
             CompleteFinishedPartitionBuilds();
             StartPendingPartitionBuilds();
             ReportPendingBuilds();
+            RestoreBiomeTint();
             UpdateSkyGlobals();
         }
 
@@ -388,6 +401,7 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
             VoxelCaustics.Apply(rSettings, DrawCaustics);
+            VoxelWind.Apply(Time.timeAsDouble);
             VoxelPostProcessHandler.ApplySettings(rSettings);
             VoxelPostProcessHandler.ApplyAirFogSettings(rSettings);
         }
@@ -443,6 +457,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted += RemovePartitionRenderData;
             world.PartitionBuildRequested += UpdatePartitions;
             world.DrawDistanceRebuilding += HandleDrawDistanceRebuilding;
+            world.Regenerating += HandleRegenerating;
         }
 
         /// <summary>
@@ -459,6 +474,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted -= RemovePartitionRenderData;
             world.PartitionBuildRequested -= UpdatePartitions;
             world.DrawDistanceRebuilding -= HandleDrawDistanceRebuilding;
+            world.Regenerating -= HandleRegenerating;
             world.PendingPartitionBuilds = 0; // nobody builds them while the renderer is off
         }
 
@@ -483,6 +499,10 @@ namespace Engine.Scripts.Render{
             _buffersRebuildPending = false;
             world.PendingPartitionBuilds = 0;
             CreateResources();
+        }
+
+        private void HandleRegenerating(){
+            Crumbs?.Clear();
         }
 
         private void ReleaseResources(){
@@ -518,6 +538,8 @@ namespace Engine.Scripts.Render{
             _biomeTint = null;
             SafeDispose(_clouds);
             _clouds = null;
+            SafeDispose(Crumbs);
+            Crumbs = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -595,6 +617,7 @@ namespace Engine.Scripts.Render{
             for (int l = 0; l < _layers.Length; l++)
                 _layers[l].Draw(cam, _culler, state, parameters, DiagnosticSkipMaterials[l], DiagnosticMaxDistance[l]);
             if (DrawClouds) _clouds?.Draw(cam);
+            Crumbs?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }
@@ -870,13 +893,45 @@ namespace Engine.Scripts.Render{
                 int2 pos = chunkPos + new int2(dx, dz);
                 if (_biomeTint.Owns(pos) && palette.Version == _biomeTintVersion) continue;
                 if (!world.ChunkManager.TryGetChunk(pos, out Chunk chunk)) continue;
-                _biomeTint.Ensure(pos, chunk.VoxelData, palette);
+                // A build queued before the player turned back can take the slot of a chunk that is in sight now
+                if (_biomeTint.Ensure(pos, chunk.VoxelData, palette)) _biomeTintRestored = false;
             }
 
             _biomeTintVersion = palette.Version;
         }
 
         private int _biomeTintVersion = int.MinValue;
+
+        /// <summary>
+        ///     When the focus has come to another chunk or a slot has changed its owner: writes the colours of the chunks it came back to, which are
+        ///     still drawn but lost their place in the tint map to chunks on the other side (DEC-1221). A few per
+        ///     frame; they are at the edge of the drawn square, in the horizon fog.
+        /// </summary>
+        private void RestoreBiomeTint(){
+            if (_biomeTint == null || world.ChunkManager == null) return;
+            int2 focus = world.Focus.Pos.xz;
+            if (!focus.Equals(_biomeTintFocus)){
+                _biomeTintFocus = focus;
+                _biomeTintRestored = false;
+            }
+
+            if (_biomeTintRestored) return;
+            using StageMarker.Scope _ = VoxelProfilerMarkers.BiomeTintUpload.Auto();
+            for (int i = 0; i < BiomeTintsRestoredPerFrame; i++){
+                if (!_biomeTint.TryGetDisplaced(focus, _settings.Chunk.ActiveDrawDistance + 1, out int2 chunk)){
+                    _biomeTintRestored = true;
+                    return;
+                }
+
+                if (world.ChunkManager.TryGetChunk(chunk, out Chunk data))
+                    _biomeTint.Ensure(chunk, data.VoxelData, world.BiomeTintPalette);
+                else _biomeTint.Forget(chunk);
+            }
+        }
+
+        private const int BiomeTintsRestoredPerFrame = 2;
+        private int2 _biomeTintFocus;
+        private bool _biomeTintRestored;
 
         /// <summary>Tests only: the build of a partition this is true for fails.</summary>
         internal Predicate<int3> FailsBuild;

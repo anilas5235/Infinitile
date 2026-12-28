@@ -1,4 +1,5 @@
 using Engine.Scripts.Diagnostics;
+using Engine.Scripts.Render;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
@@ -7,9 +8,9 @@ using UnityEngine.Rendering.Universal;
 
 namespace UI{
     /// <summary>
-    ///     The player's choices from the settings menu (draw distance, frame rate, VSync, textures, anti-aliasing),
+    ///     The player's choices from the settings menu (draw distance, frame rate, VSync, textures, anti-aliasing, wind),
     ///     kept in PlayerPrefs between runs. The saved draw distance and texture mode are handed to the world before
-    ///     the first scene builds it; the frame cap and the anti-aliasing are applied when the HUD starts. A
+    ///     the first scene builds it; the frame cap, the anti-aliasing and the wind are applied when the HUD starts. A
     ///     measurement run or a test (<see cref="AutomatedRun" />) ignores them all and keeps the shipped values.
     ///     Nothing here changes a settings asset: the anisotropic level stays the settings asset's, and the
     ///     anti-aliasing is the camera's post-process mode only, without MSAA (DEC-370).
@@ -52,6 +53,7 @@ namespace UI{
         private const string VSyncKey = "settings.vSync";
         private const string TextureModeKey = "settings.textureFilter";
         private const string AntiAliasingKey = "settings.antiAliasing";
+        private const string WindKey = "settings.wind";
 
         /// <summary>The anisotropic level older builds saved; the level is the settings asset's now, so it is deleted.</summary>
         private const string ObsoleteAnisoLevelKey = "settings.anisoLevel";
@@ -117,6 +119,26 @@ namespace UI{
                 else PlayerPrefs.DeleteKey(AntiAliasingKey);
                 PlayerPrefs.Save();
             }
+        }
+
+        /// <summary>Whether plants sway in the wind; on until the player switches it off.</summary>
+        public static bool Wind{
+            get => PlayerPrefs.GetInt(WindKey, 1) != 0;
+            private set{
+                PlayerPrefs.SetInt(WindKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>Saves the wind choice and switches the running world to it at once.</summary>
+        public static void ChangeWind(bool on){
+            Wind = on;
+            VoxelWind.On = on;
+        }
+
+        /// <summary>The saved wind choice at start, unless a measurement run or a test runs.</summary>
+        public static void ApplyWindAtStart(){
+            if (!AutomatedRun.Active) VoxelWind.On = Wind;
         }
 
         /// <summary>The texture mode the running world uses; null before its registry is finalized.</summary>

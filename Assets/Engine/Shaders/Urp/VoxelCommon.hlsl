@@ -14,6 +14,8 @@ struct PointData
     // y: sky (4 corners × u4) | red (4 corners × u4)
     // z: ao(u8) | volumeFog(u6, slot, 0 = none) | cutout(u1) | liquidTop(u1) | surfaceAlpha(unorm8) | glow(u8)
     // w: green (4 corners × u4) | blue (4 corners × u4)
+    // A point of a plant that sways is no liquid and has no fog. It carries its wind there (set_plant_wind): in place of
+    // volumeFog the pieces to its hold (u3) and to its free end (u3), in place of liquidTop and liquidStep its kind (u2).
     // Corner order inside each 16-bit channel: up-left, up-right, down-right, down-left (UV space).
     uint4 packed;
 };
@@ -169,6 +171,24 @@ uint get_volume_fog(in uint4 packed)
 void set_volume_fog(inout uint4 packed, in uint slot)
 {
     packed.z = (packed.z & ~(VOLUME_FOG_SLOT_MASK << 8)) | ((slot & VOLUME_FOG_SLOT_MASK) << 8); // bits 8-13
+}
+
+// Foliage layer: how a plant sways (WIND_STANDING...), WIND_NONE for one that does not.
+uint get_plant_wind_kind(in uint4 packed)
+{
+    return (packed.z >> 15 & 1u) | (packed.x >> 30 & 1u) << 1;
+}
+
+// Foliage layer: whole blocks between a plant's cell and its hold (x) and its free end (y), at most WIND_PIECES_MAX.
+uint2 get_plant_pieces(in uint4 packed)
+{
+    return uint2(packed.z >> 8 & 7u, packed.z >> 11 & 7u);
+}
+
+void set_plant_wind(inout uint4 packed, in uint kind, in uint2 pieces)
+{
+    packed.x = (packed.x & 0xBFFFFFFF) | (kind >> 1 & 1u) << 30;
+    packed.z = (packed.z & 0xFFFF40FF) | (pieces.x & 7u) << 8 | (pieces.y & 7u) << 11 | (kind & 1u) << 15;
 }
 
 // Alpha cut-out (leaves): the pixel is either drawn or not, in the cut-out pass with the opaque blocks.

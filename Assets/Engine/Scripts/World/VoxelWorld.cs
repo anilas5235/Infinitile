@@ -70,6 +70,9 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal event Action DrawDistanceRebuilding;
 
+        /// <summary>The world was torn down for new settings (<see cref="Regenerate" />): the old chunks are evicted.</summary>
+        internal event Action Regenerating;
+
         /// <summary>
         ///     The world was built again with the draw distance passed (the old one when the new one failed); loading
         ///     restarts around the focus, and edits are gone.
@@ -277,6 +280,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         private void ConstructEngineComponents(){
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
+            ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 
@@ -461,6 +465,7 @@ namespace Engine.Scripts.World{
             _scheduler.Dispose(); // unsubscribes the job-completion listeners and releases the old config
             _chunkPool.ReclaimAll(); // active chunks with their data, with the eviction events
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
+            Regenerating?.Invoke();
 
             ConstructSchedulers(chunkScheduler);
             RememberBiomeNames(worldGen ? worldGen : settings.WorldGen);

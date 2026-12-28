@@ -159,6 +159,8 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
    list of `Standard.asset`, and a row in `PlaceablePlantTests`. One asset per inventory entry; pieces and larger
    sizes go into the asset of their plant. Without one it is a plain block, and `ShippedPlants_SayWhatHoldsThem`
    fails for the foliage layer (engine spec §18.8).
+   A flat plant (crossed planes) that should move in the wind also gets `sway: 1`, wood `sway: 2`, and a line in
+   `PlantWindTests.SwayingVoxels_AreTheFlatPlants`; 3D models and pieces on walls stand still.
 5. **Biome tint:** grass-like tiles that the biome colours are grey tint tiles (`make_tint_tiles.py`,
    `biomeTint`, `biomeTintMask`). Copy a tinted voxel if you need one.
 
