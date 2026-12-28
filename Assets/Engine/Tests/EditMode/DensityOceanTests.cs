@@ -122,7 +122,7 @@ namespace Engine.Tests.EditMode{
             try{
                 cfg.Seed = DensityFixture.Seed;
                 ids = DensityFixture.UseShippedSurface(ref cfg, graph);
-                int water = ids.ByName("std:Water"), kelp = ids.ByName("std:Kelp"), kelpTop = ids.ByName("std:KelpTop");
+                int water = ids.ByName("std:Water"), ice = ids.ByName("std:Ice"), kelp = ids.ByName("std:Kelp"), kelpTop = ids.ByName("std:KelpTop");
                 int waterLevel = cfg.WaterLevel;
                 Dictionary<string, int> counts = new();
                 List<string> failures = new();
@@ -148,7 +148,8 @@ namespace Engine.Tests.EditMode{
                         bool onStack = below == kelp && (id == kelp || id == kelpTop);
                         if (!onStack && (!under || under.onlyInLiquid || below == water)) failures.Add($"{where} stands on {ids.Name(below)}");
                         if (id == kelp && above != kelp && above != kelpTop) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
-                        if (id == kelpTop && (above != water || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
+                        // In a frozen sea the ice takes the place of the surface water.
+                        if (id == kelpTop && (above != water && !(above == ice && y == waterLevel - 2) || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
                         if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
                         if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");

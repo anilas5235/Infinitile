@@ -207,9 +207,9 @@ namespace Engine.Scripts.WorldGen.Density{
                         RiverIceCold(rules, ref col, ref b, surface) && NearDry(ref b, x, z, rules.RiverIceReach)){
                         column[surface] = ice;
                         counters.IceVoxels++;
-                        // Snow on the ice, thicker the colder the column.
+                        // Snow on the ice, thicker the colder the column; none under the roof of a surf cave.
                         ushort snow = IceSnow(rules, ref col, ref b, surface, wobble, limit);
-                        if (snow != 0 && waterLevel < H) column[waterLevel] = snow;
+                        if (snow != 0 && waterLevel < H && b.Heightmap[c] < surface) column[waterLevel] = snow;
                     }
                 }
             }
