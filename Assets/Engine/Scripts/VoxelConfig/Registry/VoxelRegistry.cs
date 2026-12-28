@@ -661,10 +661,21 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             int count = _voxelRenderDefRegistry.Count;
             CollisionBox[] full = { CollisionBox.Full };
             List<IReadOnlyList<CollisionBox>> shapes = new(count);
-            for (int i = 0; i < count; i++)
-                shapes.Add(_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) ? CollisionBoxesOf(def) : full);
+            float[] liquids = new float[count];
+            for (int i = 0; i < count; i++){
+                bool known = _voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def);
+                shapes.Add(known ? CollisionBoxesOf(def) : full);
+                if (known) liquids[i] = SwimSpeedOf(def);
+            }
+
             _collisionShapes.Dispose();
-            _collisionShapes = new CollisionShapes(shapes, Allocator.Domain);
+            _collisionShapes = new CollisionShapes(shapes, Allocator.Domain, liquids);
+        }
+
+        // How fast a body moves in the liquid of a voxel, its own or the one it stands in; 0 for none
+        private float SwimSpeedOf(Voxel.VoxelDef def){
+            ushort liquid = def.InLiquid != 0 ? def.InLiquid : def.Liquid ? def.Id : (ushort)0;
+            return liquid != 0 && SoRegistry.TryGet(liquid, out Voxel so) ? so.swimSpeed : 0f;
         }
 
         /// <summary>

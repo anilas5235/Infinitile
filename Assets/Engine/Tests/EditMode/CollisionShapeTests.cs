@@ -161,6 +161,31 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(floor, 8);
         }
 
+        /// <summary>A body swims in every liquid and in what stands in one, and in nothing else.</summary>
+        [Test]
+        [Category(TestTiers.Smoke)]
+        public void EveryId_IsTheLiquidItIsIn(){
+            CollisionShapes shapes = _registry.CollisionShapes;
+            ushort water = Id("Water"), lava = Id("Lava");
+            Assert.AreEqual(1f, shapes.LiquidOf(water), "water");
+            Assert.AreEqual(0.5f, shapes.LiquidOf(lava), "lava is thicker");
+            Assert.AreEqual(0f, shapes.LiquidOf(0), "air");
+            Assert.AreEqual(0f, shapes.LiquidOf(Id("Stone")), "stone");
+            Assert.AreEqual(0f, shapes.LiquidOf(Id("Ice")), "ice");
+            Assert.AreEqual(0f, shapes.LiquidOf(ushort.MaxValue), "an unknown id");
+            NativeArray<Voxel.VoxelDef> defs = _registry.GetVoxelGenData().VoxelRenderDefs;
+            int standing = 0;
+            for (int i = 0; i < shapes.Count; i++){
+                ushort id = (ushort)i, of = defs[i].InLiquid;
+                _registry.TryGet(id, out Voxel voxel);
+                if (of != 0) standing++;
+                float expected = of != 0 ? shapes.LiquidOf(of) : voxel && voxel.category == VoxelCategory.Liquids ? voxel.swimSpeed : 0f;
+                Assert.AreEqual(expected, shapes.LiquidOf(id), $"{(voxel ? voxel.name : "id")} ({i})");
+            }
+
+            Assert.Greater(standing, 20, "plants and slabs in water");
+        }
+
         [Test]
         [Category(TestTiers.Smoke)]
         public void Slabs_BothHalves(){

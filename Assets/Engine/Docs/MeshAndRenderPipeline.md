@@ -22,7 +22,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.36). Materials and passes per layer:
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.36). The bounds Unity gets for these draws
+   lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
@@ -36,6 +37,23 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
+
+### Drawing order
+
+The voxel draws have bounds round the camera, so URP's sorting by distance says nothing about them: it takes them for the
+nearest of their queue and draws them last in it. What has to lie over a liquid needs a later queue. The order, for every
+new thing that is drawn:
+
+| Step | What | Where it is set |
+| --- | --- | --- |
+| Geometry | solid voxels, opaque things such as block crumbs | queue 2000 |
+| AlphaTest | plants, leaves | queue 2450 |
+| after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
+| before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
+| Transparent | liquids | queue 3000 |
+| Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
+| Transparent+2 | smoke and other blended particles, over water and outline | queue 3002, nothing yet |
+| after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
 The CPU side (the queues, the scheduler's pacing, the light jobs) is in
 [`ChunkPipeline.md`](./ChunkPipeline.md).
@@ -1197,9 +1215,8 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.
 - **Icons and tools.** `Voxel.DisplayTint` is the default layer colour / 0.70 for a tinted voxel;
   `DisplaySideTint` is white when the overlay carries the tint. `BlockIcon.Set` takes a side tint and an overlay
-  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The world-gen
-  preview colours tinted voxels the same way (`PreviewSlice.ColorOf`); the voxel inspector shows `biomeTint` and,
-  when set, `biomeTintMask`.
+  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The voxel
+  inspector shows `biomeTint` and, when set, `biomeTintMask`.
 - **Tests.** `BiomeTintTests` (palette defaults and config order; tint map size and slot wrap; the pixel layout per
   layer, the linear 4 × 4 mean and the defaults; ensure/forget/new palette; every slice of a written chunk read back
   from the GPU; no allocation; the face rule and the icon tints; tint words and mask slices of the registry, the
@@ -2313,6 +2330,8 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
   below as well, but only when the same plant goes on into it (AD-420).
 - **The switch.** Settings, Video, "Wind" (`settings.wind`, on as shipped, DEC-1211). Off, `_VoxelWind.x` is 0 and the shader leaves out the waves.
   Nothing is rebuilt when it changes.
+- **Cost.** None that shows: on against off in one player build at six places (view from above, meadow, savanna, reeds, reef, kelp; draw distance 12,
+  RX 6900 XT, 2026-12-28), at most 0.01 ms of GPU time per frame, median and p95, with up to 0.02 ms between two rows of the same kind.
 - **Tests.** `PlantWindTests` (EditMode): which voxels sway, the rule in numbers, the shader's own functions run by a small compute shader (joints of plants of 1 to 24
   pieces, the largest shift against the bounds, off, far away, in the dark), the counted pieces over a partition border, and every edit of a stem
   against what the points say. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.

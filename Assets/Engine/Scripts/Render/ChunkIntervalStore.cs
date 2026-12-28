@@ -5,6 +5,7 @@ using Engine.Scripts.Utils.Logger;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
 using static UnityEngine.GraphicsBuffer;
 
@@ -132,7 +133,15 @@ namespace Engine.Scripts.Render{
         }
 
         private static GraphicsBuffer CreateBuffer(int pageCount){
-            return new GraphicsBuffer(Target.Structured, pageCount * IntervalPages.PageSize, Marshal.SizeOf<uint2>());
+            GraphicsBuffer buffer = Render.GpuBytes.Made(
+                new GraphicsBuffer(Target.Structured, pageCount * IntervalPages.PageSize, Marshal.SizeOf<uint2>()), "chunk data");
+            // The largest buffer of all, so the one a driver refuses first: here the driver's own pointer is looked at too.
+            // That waits for the render thread, which is fine: the store is made at a start or a new draw distance, and
+            // hardly ever grows. Only on Direct3D 11, where a good buffer is known to have its pointer at once.
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || buffer.GetNativeBufferPtr() != IntPtr.Zero) return buffer;
+            long bytes = Render.GpuBytes.Of(buffer);
+            buffer.Dispose();
+            throw Render.GpuBytes.Refused("chunk data", bytes);
         }
     }
 }
