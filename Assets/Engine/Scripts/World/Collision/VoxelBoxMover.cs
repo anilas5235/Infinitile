@@ -20,6 +20,18 @@ namespace Engine.Scripts.World.Collision{
         }
     }
 
+    /// <summary>The liquid a body is in, in the column under its middle (<see cref="VoxelBoxMover.LiquidAt{T}" />).</summary>
+    public struct BodyLiquid{
+        /// <summary>How much of the body's height is in the liquid, in blocks; 0 when it is in none.</summary>
+        public float Depth;
+
+        /// <summary>How far above the feet the liquid's surface lies; infinite when it is further up than was looked for.</summary>
+        public float Surface;
+
+        /// <summary>How fast the body moves in it, see <see cref="CollisionShapes.LiquidOf" />.</summary>
+        public float Speed;
+    }
+
     /// <summary>What came of a <see cref="VoxelBoxMover.Move{T}" />.</summary>
     public struct BodyMoveResult{
         /// <summary>The feet after the move.</summary>
@@ -70,8 +82,9 @@ namespace Engine.Scripts.World.Collision{
         ///     A body on the ground goes no further over an edge than it still stands, see <see cref="ToEdge{T}" />. What it
         ///     can step down is no edge; the way along the edge stays free.
         /// </param>
+        /// <param name="swims">The body takes steps up without standing on anything, as at a shelf under water.</param>
         public static BodyMoveResult Move<T>(ref T world, in CollisionShapes shapes, float3 feet, float3 way,
-            in BodyBox body, bool grounded, bool follow, bool holdEdges = false) where T : struct, IVoxelSource{
+            in BodyBox body, bool grounded, bool follow, bool holdEdges = false, bool swims = false) where T : struct, IVoxelSource{
             BodyMoveResult result = new(){ Feet = feet, Grounded = grounded };
             if (!math.all(math.isfinite(feet)) || !math.all(math.isfinite(way))) return result;
 
@@ -98,7 +111,7 @@ namespace Engine.Scripts.World.Collision{
                 float3 next = p;
                 bool hold = holdEdges && grounded;
                 bool3 blocked = Slide(ref world, shapes, origin, ref next, part, body, eps, hold);
-                if (math.any(blocked) && grounded && body.StepHeight > 0f &&
+                if (math.any(blocked) && (grounded || swims) && body.StepHeight > 0f &&
                     TryStepUp(ref world, shapes, origin, p, ref next, part, body, eps, hold, ref blocked))
                     result.Stepped += next.y - p.y;
                 result.HitWall |= math.any(blocked);
@@ -168,6 +181,83 @@ namespace Engine.Scripts.World.Collision{
             where T : struct, IVoxelSource{
             int3 origin = (int3)math.floor(feet);
             return !Overlap(ref world, shapes, origin, feet - origin, body, ToleranceAt(feet, body), out _, out _);
+        }
+
+        /// <summary>
+        ///     The liquid a body is in: how much of it, and where the surface is. Only the column under the body's middle
+        ///     counts, so at a bank and in a column of water one block wide the answer does not flicker.
+        /// </summary>
+        /// <param name="reach">How far above the feet the surface is looked for; at least the height of the body.</param>
+        public static BodyLiquid LiquidAt<T>(ref T world, in CollisionShapes shapes, float3 feet, float height, float reach)
+            where T : struct, IVoxelSource{
+            BodyLiquid result = default;
+            if (!math.all(math.isfinite(feet)) || feet.y >= VoxelConstants.ChunkHeight || feet.y <= -height) return result;
+            int3 cell = (int3)math.floor(feet);
+            float bottom = feet.y - cell.y, head = bottom + height, last = math.max(head, bottom + reach);
+            float here = LiquidIn(ref world, shapes, cell, out _);
+            for (int y = 0;; y++){
+                float above = LiquidIn(ref world, shapes, cell + new int3(0, y + 1, 0), out bool closed);
+                if (here > 0f){
+                    // Drawn a little below the top of its last cell, unless a whole block lies on it
+                    float end = above > 0f || closed ? y + 1f : y + 1f - VoxelRenderConstants.LiquidSurfaceDrop;
+                    float inside = math.min(end, head) - math.max(y, bottom);
+                    if (inside > 0f){
+                        result.Depth += inside;
+                        result.Speed = result.Speed == 0f ? here : math.min(result.Speed, here);
+                    }
+
+                    result.Surface = end - bottom;
+                    if (above == 0f) return result.Depth > 0f ? result : default;
+                    if (y + 1 >= last){
+                        result.Surface = float.PositiveInfinity;
+                        return result;
+                    }
+                }
+                else if (y + 1 >= head) return result;
+
+                here = above;
+            }
+        }
+
+        private static float LiquidIn<T>(ref T world, in CollisionShapes shapes, int3 cell, out bool closed) where T : struct, IVoxelSource{
+            closed = cell.y < 0;
+            if (cell.y < 0 || cell.y >= VoxelConstants.ChunkHeight) return 0f;
+            closed = !world.TryGetVoxel(cell, out ushort id) || math.all(shapes.RangeOf(id) == shapes.SolidRange);
+            return closed ? 0f : shapes.LiquidOf(id);
+        }
+
+        /// <summary>
+        ///     Whether something beside the body, on its <paramref name="way" />, has a place on top that it can climb to: no
+        ///     higher than <paramref name="reach" />, with room for the body there and on the way up.
+        /// </summary>
+        /// <param name="rise">How far above the feet the lowest such place is.</param>
+        public static bool TryFindBank<T>(ref T world, in CollisionShapes shapes, float3 feet, float2 way, float reach,
+            in BodyBox body, out float rise) where T : struct, IVoxelSource{
+            rise = float.MaxValue;
+            if (!math.all(math.isfinite(feet)) || !math.all(math.isfinite(way))) return false;
+            int3 origin = (int3)math.floor(feet);
+            float3 p = feet - origin, eps = ToleranceAt(feet, body);
+            for (int axis = 0; axis <= 2; axis += 2){
+                float along = axis == 0 ? way.x : way.y;
+                // Along a wall is not against it
+                if (along == 0f || math.abs(along) < 0.3f * math.cmax(math.abs(way))) continue;
+                float into = math.sign(along) * 4f * eps[axis];
+                if (Clip(ref world, shapes, origin, p, body, axis, into, eps) == into) continue;
+                float3 q = p;
+                q[axis] += into;
+                bool found = true;
+                // Each round ends above a box that was in the body
+                while (found && Overlap(ref world, shapes, origin, q, body, eps, out float top, out bool loaded)){
+                    found = loaded && top - p.y <= reach;
+                    q.y = top;
+                }
+
+                float up = q.y - p.y;
+                if (!found || up <= eps.y || up >= rise) continue;
+                if (Clip(ref world, shapes, origin, p, body, 1, up, eps) >= up - eps.y) rise = up;
+            }
+
+            return rise < float.MaxValue;
         }
 
         /// <summary>

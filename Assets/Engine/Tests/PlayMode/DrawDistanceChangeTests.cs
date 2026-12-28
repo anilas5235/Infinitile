@@ -1,18 +1,24 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
 using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     <see cref="VoxelWorld.ChangeDrawDistance" /> builds the running world again at another draw distance: the
     ///     pools, the renderer's interval store and build slots follow the new distance, the world around the focus is
-    ///     built again, the settings asset keeps its value, and going back gives the original sizes.
+    ///     built again, the settings asset keeps its value, and going back gives the original sizes. A distance the graphics
+    ///     card cannot hold is refused, and a change that fails brings the old distance back.
     /// </summary>
     public class DrawDistanceChangeTests{
         private const float LoadTimeout = 120f;
@@ -21,6 +27,12 @@ namespace Engine.Tests.PlayMode{
         [UnitySetUp]
         public IEnumerator SetUp(){
             yield return PlayModeFixtures.LoadGameScene();
+        }
+
+        [TearDown]
+        public void TearDown(){
+            VoxelWorldRenderer.MaxBufferBytesOverride = 0;
+            VoxelWorld.RequestedDrawDistance = 0;
         }
 
         [UnityTest]
@@ -89,6 +101,165 @@ namespace Engine.Tests.PlayMode{
                     if (behaviour)
                         behaviour.enabled = true;
             }
+        }
+
+        /// <summary>
+        ///     A distance the graphics card cannot hold is refused before anything is torn down: the same world goes on, its
+        ///     edits and undo steps too, and the menu says why and does not save the choice.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator DistanceTheGraphicsCardCannotHold_IsRefused_AndTheWorldGoesOn(){
+            VoxelWorld world = VoxelWorld.Instance;
+            VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+            int original = world.DrawDistance, bigger = original + 2;
+            int? saved = SavedDistance;
+            yield return WaitUntilBuilt(world, renderer);
+            ChunkManager chunks = world.ChunkManager;
+            int3 cell = EditSomething(world);
+            HudPage page = new();
+            try{
+                VoxelWorldRenderer.MaxBufferBytesOverride = VoxelWorldRenderer.IntervalStoreBytesAt(original);
+                Assert.AreEqual(original, VoxelWorld.LargestDrawDistance(VoxelWorld.MaxDrawDistance));
+                Assert.AreEqual(Smaller, VoxelWorld.LargestDrawDistance(Smaller), "a smaller wish is kept");
+                Assert.IsFalse(world.ChangeDrawDistance(bigger));
+
+                page.Open();
+                page.Send("PickDrawDistance", bigger);
+                Assert.AreEqual($"Your graphics card does not have enough memory for draw distance {bigger}.", page.Line.text);
+                Assert.IsFalse(page.Apply.enabledSelf, "Apply is off");
+                page.Send("ApplyMenuDrawDistance");
+                Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
+                page.Send("PickDrawDistance", Smaller);
+                StringAssert.StartsWith("GPU interval store ", page.Line.text);
+                Assert.IsTrue(page.Apply.enabledSelf);
+
+                Assert.AreSame(chunks, world.ChunkManager, "the world was not touched");
+                Assert.AreEqual(original, world.DrawDistance);
+                Assert.AreEqual(0, VoxelWorld.RequestedDrawDistance);
+                Assert.AreEqual(1, CommandConsole.Active.Undo.Count);
+                yield return null;
+            }
+            finally{
+                page.Close();
+                SavedDistance = saved;
+                CommandConsole.Active.Submit("undo");
+            }
+
+            Assert.AreEqual(0, world.GetVoxel(cell), "undo still works on this world");
+        }
+
+        /// <summary>
+        ///     When the building fails half-way, the world comes back at the old distance; the menu says so, saves nothing, and
+        ///     the undo steps of the world that is gone are gone too. After it a change that works does the same with them.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator FailedChange_BringsTheOldDistanceBack_AndUndoIsEmptyAfterEveryRebuild(){
+            VoxelWorld world = VoxelWorld.Instance;
+            VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+            int original = world.DrawDistance;
+            int? saved = SavedDistance;
+            yield return WaitUntilBuilt(world, renderer);
+            EditSomething(world);
+            HudPage page = new();
+            bool failed = false;
+            Action fail = () => {
+                if (failed) return;
+                failed = true;
+                throw new InvalidOperationException("no memory (this error belongs to the test)");
+            };
+            world.DrawDistanceRebuilding += fail;
+            try{
+                page.Open();
+                page.Send("PickDrawDistance", Smaller);
+                LogAssert.Expect(LogType.Error, new Regex("could not be built at draw distance 4, it is built at 6 again"));
+                page.Send("ApplyMenuDrawDistance");
+                Assert.IsTrue(failed);
+                Assert.AreEqual(original, world.DrawDistance);
+                Assert.AreEqual($"Draw distance {Smaller} did not work. It is {original} again.", page.Line.text);
+                Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
+                Assert.AreEqual(0, VoxelWorld.RequestedDrawDistance);
+                Assert.AreEqual(0, CommandConsole.Active.Undo.Count, "undo would write blocks of the old world into the new one");
+                yield return WaitUntilBuilt(world, renderer);
+                Assert.Greater(renderer.GpuMemory.IntervalStoreUsedPages, 0, "the world is there again");
+
+                EditSomething(world);
+                page.Send("PickDrawDistance", Smaller);
+                page.Send("ApplyMenuDrawDistance");
+                Assert.AreEqual(Smaller, world.DrawDistance);
+                Assert.AreEqual(Smaller, SavedDistance, "a change that worked is saved");
+                Assert.AreEqual(Smaller, VoxelWorld.RequestedDrawDistance);
+                Assert.AreEqual(0, CommandConsole.Active.Undo.Count);
+                yield return WaitUntilBuilt(world, renderer);
+            }
+            finally{
+                world.DrawDistanceRebuilding -= fail;
+                page.Close();
+                SavedDistance = saved;
+                if (world.DrawDistance != original) world.ChangeDrawDistance(original);
+            }
+        }
+
+        /// <summary>A start with a distance the graphics card cannot hold builds the largest world it can hold.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator Start_WithTooMuchForTheGraphicsCard_TakesTheLargestThatFits(){
+            VoxelWorldRenderer.MaxBufferBytesOverride = VoxelWorldRenderer.IntervalStoreBytesAt(Smaller + 1) - 1;
+            LogAssert.Expect(LogType.Warning, new Regex("cannot hold draw distance 6; the world is built at 4"));
+            yield return PlayModeFixtures.ReloadWorldWithDrawDistance(PlayModeFixtures.BaselineDrawDistance);
+            Assert.AreEqual(Smaller, VoxelWorld.Instance.DrawDistance);
+            Assert.AreEqual(PlayModeFixtures.BaselineDrawDistance, VoxelWorld.Instance.Settings.Chunk.DrawDistance, "the settings asset keeps its value");
+            yield return WaitUntilBuilt(VoxelWorld.Instance, VoxelWorldRenderer.Instance);
+
+            VoxelWorldRenderer.MaxBufferBytesOverride = 0;
+            yield return PlayModeFixtures.ReloadWorldWithDrawDistance(PlayModeFixtures.BaselineDrawDistance);
+            Assert.AreEqual(PlayModeFixtures.BaselineDrawDistance, VoxelWorld.Instance.DrawDistance);
+        }
+
+        /// <summary>Puts a stone into the air high over the focus with the console, which can undo it.</summary>
+        private static int3 EditSomething(VoxelWorld world){
+            Transform focus = PlayModeFixtures.GetPrivateField<Transform>(world, "focus");
+            Vector3Int at = Vector3Int.FloorToInt(focus.position);
+            int3 cell = new(at.x, 500, at.z);
+            CommandConsole.Active.Undo.Clear();
+            Assert.IsTrue(CommandConsole.Active.Submit($"setvoxel {cell.x} {cell.y} {cell.z} std:Stone"));
+            Assert.AreEqual(1, CommandConsole.Active.Undo.Count);
+            Assert.AreNotEqual(0, world.GetVoxel(cell));
+            return cell;
+        }
+
+        /// <summary>What the player has saved; put back after a test, null when nothing is saved.</summary>
+        private static int? SavedDistance{
+            get => PlayerPrefs.HasKey(SavedKey) ? PlayerPrefs.GetInt(SavedKey) : null;
+            set{
+                if (value is{ } distance) PlayerPrefs.SetInt(SavedKey, distance);
+                else PlayerPrefs.DeleteKey(SavedKey);
+                PlayerPrefs.Save();
+            }
+        }
+
+        private const string SavedKey = "settings.drawDistance";
+
+        /// <summary>The settings page of the running game; the HUD is game code, so it is reached by name.</summary>
+        private sealed class HudPage{
+            private readonly UIDocument _document;
+
+            internal HudPage(){
+                _document = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None).First(d => d.rootVisualElement?.Q("hud") != null);
+            }
+
+            internal Label Line => _document.rootVisualElement.Q<Label>("menu-store-estimate");
+            internal Button Apply => _document.rootVisualElement.Q<Button>("menu-apply");
+
+            internal void Send(string message, object value = null) => _document.gameObject.SendMessage(message, value);
+
+            internal void Open(){
+                Send("SetMenu", true);
+                Send("OpenSettingsPage");
+            }
+
+            internal void Close() => Send("SetMenu", false);
         }
 
         /// <summary>
