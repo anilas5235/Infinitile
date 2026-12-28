@@ -22,6 +22,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public int Period;
         public float LensFrequency, LensThreshold, Tilt, TiltFrequency, DepthMin, DepthMax;
         public int KeepTop;
+        public bool Buried;
         public byte Provinces;
         public BiomeMask Biomes;
         public float BiomeMinWeight, BiomeEdge;
@@ -155,7 +156,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         ThicknessFrequency = 1f / math.max(8f, r.ThicknessWavelength), Period = math.max(0, r.Period),
                         LensFrequency = r.LensWavelength > 0f ? 1f / math.max(8f, r.LensWavelength) : 0f, LensThreshold = r.LensThreshold,
                         Tilt = r.Tilt, TiltFrequency = 1f / math.max(16f, r.TiltWavelength), DepthMin = r.DepthMin, DepthMax = r.DepthMax,
-                        KeepTop = math.max(0, r.KeepTop), Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
+                        KeepTop = math.max(0, r.KeepTop), Buried = r.Buried, Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
                         ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutAbove = r.CutAbove, CutOffset = r.CutOffset,
                         Salt = Hash.Mix(HashSalts.StrataRule + (uint)r.Salt * 0x9E3779B9u)
                     };
@@ -352,6 +353,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>The steepness from which the surface rules call a column steep (their default <c>steep</c>, Rise ≥ 4).</summary>
         public const int GentleRise = 4;
+
+        /// <summary>A buried rule looks this many blocks to the sides for lower ground, and keeps this much deeper where only preliminary_surface tells it.</summary>
+        public const int BuriedReach = 8, BuriedSlack = 2;
 
         /// <summary>The lens noise span over which a lens thins from its full thickness to nothing at its edge.</summary>
         public const float LensTaper = .25f;
@@ -577,6 +581,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int k = 0; k < count; k++) anyBasement |= slateHost != 0 && s.Rules[active[k]].Voxel == slateHost;
             int* slateHeights = stackalloc int[DensityLayout.Columns];
             if (anyBasement) DeepSlateBorder.Heights(slateHeights, origin, cfg.Caves.DeepSlateFull, cfg.Caves.DeepSlateTop, cfg.Seed);
+            bool anyBuried = false;
+            for (int k = 0; k < count; k++) anyBuried |= s.Rules[active[k]].Buried;
+            int* lowGround = stackalloc int[DensityLayout.Columns];
+            if (anyBuried) LowGround(lowGround, ref b, cfg.SurfaceRules.PreliminarySurfaceSlot);
             uint* written = stackalloc uint[(h + 31) / 32];
             for (int x = 0; x < n; x++)
             for (int z = 0; z < n; z++){
@@ -628,6 +636,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         else hi = math.min(hi, cut);
                     }
                     if (d.KeepTop > 0) hi = math.min(hi, top - d.KeepTop);
+                    if (d.Buried) hi = math.min(hi, lowGround[c]);
                     lo = math.max(lo, 0);
                     if (lo > hi) continue;
                     if (d.Period == 0){
@@ -677,6 +686,39 @@ namespace Engine.Scripts.WorldGen.Geology{
                         written[y >> 5] |= bit;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        ///     The lowest ground within <see cref="BuriedReach" /> blocks (a square) of every column, itself included: the
+        ///     heightmap inside the chunk, beyond its sides preliminary_surface on the lattice, which the ground follows to a
+        ///     few blocks (<see cref="BuriedSlack" />). A layer up to there shows on no slope.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void LowGround(int* low, ref DensityChunkBuffers b, int surfaceSlot){
+            const int n = DensityLayout.ChunkSize, r = BuriedReach, size = DensityLayout.LatticeSize, first = DensityLayout.Padding >> 2, last = first + (n >> 2);
+            int* rows = stackalloc int[DensityLayout.Columns];
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                int m = int.MaxValue;
+                for (int k = math.max(0, z - r); k <= math.min(n - 1, z + r); k++) m = math.min(m, b.Heightmap[x * n + k]);
+                rows[x * n + z] = m;
+            }
+
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                int m = int.MaxValue;
+                for (int k = math.max(0, x - r); k <= math.min(n - 1, x + r); k++) m = math.min(m, rows[k * n + z]);
+                if (surfaceSlot >= 0 && (x < r || z < r || x >= n - r || z >= n - r)){
+                    float* surface = b.Lattice + surfaceSlot * size * size;
+                    int i0 = first + ((x - r) >> 2), i1 = first + ((x + r + 3) >> 2), j0 = first + ((z - r) >> 2), j1 = first + ((z + r + 3) >> 2);
+                    for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++)
+                        if (i < first || j < first || i > last || j > last)
+                            m = math.min(m, (int)math.floor(surface[j * size + i]) - BuriedSlack);
+                }
+
+                low[x * n + z] = m;
             }
         }
 
