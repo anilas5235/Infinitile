@@ -912,16 +912,6 @@ namespace Engine.Scripts.Render{
             }
         }
 
-        private bool TryDequeuePendingBuild(out int3 partition){
-            while (_pendingBuilds.Count > 0){
-                partition = _pendingBuilds.Dequeue();
-                if (_pendingBuildSet.Remove(partition)) return true; // otherwise released since it was queued
-            }
-
-            partition = default;
-            return false;
-        }
-
         private bool IsBuildInFlight(int3 partition){
             for (int i = 0; i < _inFlightBuilds.Length; i++){
                 InFlightBuild build = _inFlightBuilds[i];
