@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -17,8 +19,11 @@ namespace Player{
         /// <summary>How far the player reaches to break, place and pick voxels, in metres.</summary>
         public const float Reach = 5f;
 
-        /// <summary>Seconds from one broken voxel to the next while the break button is held.</summary>
-        public const float BreakInterval = 0.3f;
+        /// <summary>
+        ///     Seconds from one broken voxel to the next while the break button is held, and from the first to the second: a slow
+        ///     click still breaks one.
+        /// </summary>
+        public const float BreakInterval = 0.15f, FirstBreakInterval = 0.25f;
 
         /// <summary>Seconds from one placed voxel to the next while the place button is held.</summary>
         public const float PlaceInterval = 0.2f;
@@ -46,7 +51,7 @@ namespace Player{
         private Mesh _outlineMesh;
         private PlantEdit _edit;
 
-        private readonly HeldButton _break = new(BreakInterval), _place = new(PlaceInterval);
+        private readonly HeldButton _break = new(BreakInterval, FirstBreakInterval), _place = new(PlaceInterval);
 
         // The held break button took a plant (or another loose piece) first and leaves the blocks behind it alone
         private bool _breaksPlants;
@@ -78,7 +83,11 @@ namespace Player{
             _edit ??= VoxelWorld.Instance.CreatePlantEdit();
             _edit.Clear();
             _edit.Break(hit.Cell);
-            if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0) return false;
+            IReadOnlyList<(int3 position, ushort id)> writes = _edit.Writes;
+            BreakCrumbs crumbs = VoxelWorldRenderer.Instance ? VoxelWorldRenderer.Instance.Crumbs : null;
+            crumbs?.Note(writes, _camera.transform.position);
+            if (VoxelWorld.Instance.SetVoxels(writes) == 0) return false;
+            crumbs?.Throw(_break.Acted);
             if (!_break.Acted) _breaksPlants = plant;
             return true;
         }

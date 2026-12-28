@@ -24,6 +24,8 @@ MonoBehaviour:
     pointBuilder: {fileID: 7200000, guid: b253108f447042e389630ea3cd8affd1, type: 3}
     copyPoints: {fileID: 7200000, guid: d6821e19a578d8a468410694549d56e8, type: 3}
     pageCulling: {fileID: 7200000, guid: 7c3e1a9f5b2d4e8a9f0c6d1b2a3e4f50, type: 3}
+    crumbColours: {fileID: 7200000, guid: 89da5129673c42c9936876c078e3f6aa, type: 3}
+    crumbShader: {fileID: 4800000, guid: 60300179554e4c7d8dd5f013a8649bbf, type: 3}
     skyMaterial: {fileID: 2100000, guid: 55b32681e862f0d45b961d65ad529abc, type: 2}
     cloudMaterial: {fileID: 2100000, guid: 32ebd6ec361f40ef9a1277e6326edcc5, type: 2}
     clouds: 1
