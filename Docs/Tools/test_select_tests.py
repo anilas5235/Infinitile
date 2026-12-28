@@ -4,6 +4,7 @@
 """
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -12,6 +13,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet_unity  # noqa: E402
 import select_tests as st  # noqa: E402
 
 S = "Assets/Engine/Scripts/"
@@ -163,7 +165,20 @@ class Repeat(unittest.TestCase):
 class Runs(unittest.TestCase):
     def test_a_run_for_explicit_tests_leaves_nothing_out(self):
         for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
-            self.assertEqual(name in ("Slow", "SlowPlayMode", "Window"), "!" not in filters, name)
+            self.assertEqual(name in ("Slow", "SlowPlayMode", "Window", "Gate"), "!" not in filters, name)
+
+    def test_only_the_timing_gates_start_on_the_screen(self):
+        for run in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
+            args, editor, gate = st.command(run, "out"), run[0] == "Window", run[0] == "Gate"
+            self.assertEqual(not editor and not gate, "-batchmode" in args, run[0])
+            with mock.patch.object(st.quiet_unity, "QuietProcess") as quiet, mock.patch.object(st.subprocess, "Popen") as loud:
+                st.start_unity(args, run[4])
+            self.assertEqual((0, 1) if gate else (1, 0), (quiet.call_count, loud.call_count), run[0])
+            if not gate:
+                self.assertEqual(editor, quiet.call_args.kwargs["editor"], run[0])
+            shown = st.shown_command(args, run[4])
+            self.assertEqual((not gate, gate, editor), ("quiet_unity.py" in shown, "Unity.exe" in shown, "--editor" in shown), run[0])
+        self.assertNotIn(st.SCREEN, {r[4] for r in st.big_runs(False)})
 
     def test_the_slow_tests_have_their_own_run(self):
         self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
@@ -253,9 +268,9 @@ class Runs(unittest.TestCase):
             self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
 
     def test_benchmarks_and_gates_are_timed_and_nothing_else(self):
-        self.assertEqual(["Performance", "Window"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
+        self.assertEqual(["Performance", "Gate"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
         self.assertEqual([], [r[0] for r in st.unity_runs(picked(CAVES, UI)) if st.is_timed(r)])
-        self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", True)))
+        self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", st.SCREEN)))
 
     def test_a_waiting_timing_lets_others_finish_and_nobody_begin(self):
         def why(state, line=None, alone=False, unitys=0):
@@ -362,7 +377,7 @@ class Runs(unittest.TestCase):
                 with open(args.log) as file:
                     line = file.read().splitlines()[-1]
                 self.assertIn(f" {state} ", line)
-                self.assertEqual(state == "PARTIAL", "not started: Performance, Window" in line)
+                self.assertEqual(state == "PARTIAL", "not started: Performance, Gate" in line)
 
     def test_the_numbers_for_the_start_can_be_read(self):
         self.assertGreater(st.free_gb(), 0)
@@ -417,6 +432,47 @@ class Files(unittest.TestCase):
             r = st.Results(path)
         self.assertEqual(["Engine.Tests.EditMode.X.A"], [c["fullname"] for c in r.grown()])
         self.assertEqual(["wrong"], [c["message"] for c in r.failed()])
+
+
+class QuietStart(unittest.TestCase):
+    """The start itself, with a Python without a console in the place of Unity: nothing here opens a window."""
+    PYTHON = re.sub(r"python(?=[\d.]*\.exe$)", "pythonw", sys.executable, flags=re.I)
+    DESKTOP = ("import ctypes,sys;u=ctypes.WinDLL('user32');u.GetThreadDesktop.restype=ctypes.c_void_p;b=ctypes.create_unicode_buffer(99);"
+               "u.GetUserObjectInformationW(ctypes.c_void_p(u.GetThreadDesktop(ctypes.WinDLL('kernel32').GetCurrentThreadId())),2,b,198,None);"
+               "sys.exit(7 if b.value==sys.argv[1] else 8)")
+
+    def test_the_command_line(self):
+        self.assertEqual([quiet_unity.unity_exe(), "-batchmode", "-projectPath", quiet_unity.ROOT, "-quit"], quiet_unity.command(["-quit"]))
+        given = ["-BatchMode", "-projectPath", quiet_unity.ROOT, "-quit"]
+        self.assertEqual([quiet_unity.unity_exe(), *given], quiet_unity.command(given, "another project"))
+        self.assertNotIn("-batchmode", quiet_unity.command(["-quit"], editor=True))
+
+    def test_a_process_runs_on_the_other_desktop_and_gives_its_exit_code(self):
+        self.assertEqual(7, quiet_unity.QuietProcess([self.PYTHON, "-c", self.DESKTOP, quiet_unity.DESKTOP]).wait(30))
+
+    def test_what_a_process_starts_is_there_too(self):
+        nested = "import subprocess,sys;sys.exit(subprocess.run([sys.executable,'-c',*sys.argv[1:]]).returncode)"
+        self.assertEqual(7, quiet_unity.QuietProcess([self.PYTHON, "-c", nested, self.DESKTOP, quiet_unity.DESKTOP]).wait(30))
+
+    def test_a_process_can_be_stopped_and_measured(self):
+        process = quiet_unity.QuietProcess([self.PYTHON, "-c", "import time;time.sleep(60)"])
+        self.assertIsNone(process.poll())
+        process.kill()
+        self.assertEqual(1, process.wait(30))
+        self.assertGreater(st.peak_gb(process)[0], 0)
+        self.assertGreaterEqual(st.cpu_seconds(process), 0)
+
+    def test_the_process_ends_with_the_script_that_started_it(self):
+        code = f"import sys,time;sys.path.insert(0,{st.HERE!r});import quiet_unity as q;p=q.QuietProcess([{self.PYTHON!r},'-c','import time;time.sleep(60)']);print(p.pid,flush=True);time.sleep(60)"
+        starter = subprocess.Popen([sys.executable, "-B", "-c", code], stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
+        kernel, _ = quiet_unity.windows()
+        kernel.OpenProcess.restype = quiet_unity.wintypes.HANDLE
+        started = kernel.OpenProcess(0x100000, False, int(starter.stdout.readline()))  # SYNCHRONIZE
+        self.assertTrue(started)
+        starter.kill()
+        starter.communicate()
+        self.assertEqual(0, kernel.WaitForSingleObject(started, 10000))
+        kernel.CloseHandle(started)
 
 
 if __name__ == "__main__":

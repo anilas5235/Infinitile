@@ -23,6 +23,8 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
 - **`unity pipeline upgrade`**: it changes the package. Never run it unless the owner asks for it.
 - **Unknown or guessed command names while a test runs.** An unknown command logs an Editor error, and every
   Editor error fails the test that is running ("Unhandled log message").
+- **`Unity.exe -batchmode` by hand**: it takes the focus from whoever sits at the PC. Start it with `quiet_unity.py`
+  ("Without the screen and the focus" below).
 - **Printing the head of `Editor.log`.** It holds an access token. When you quote the log, filter out lines with
   `token`, `bearer` or `authorization` (`grep -viE 'token|bearer|authorization'`). Never print the licence or CLI
   auth output either.
@@ -42,7 +44,35 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
   script. Never guess.
 - From PowerShell, `unity cmd eval -- '…'` loses the inner double quotes. Run evals from the Bash tool.
 
+## Without the screen and the focus
+
+**Only a timing may take the screen and the focus, and only when the owner has agreed** (owner, 2026-12-28). The one other case is an Editor the
+owner wants to look into. Every other Unity starts through `Docs/Tools/quiet_unity.py`:
+
+```bash
+python Docs/Tools/quiet_unity.py --minutes 5 -runTests -testPlatform PlayMode -testFilter "MyTests" \
+  -testResults "$(pwd -W)/Logs/my.xml" -logFile "$(pwd -W)/Logs/my.log"
+```
+
+With `-batchmode` Unity opens a hidden console window, and that window becomes the foreground window for 2 to 4 s: the owner
+loses the keyboard in the middle of a game. `quiet_unity.py` starts Unity on a desktop of its own beside the one on the screen,
+and no window there can get the focus. Import workers and compilers it starts are on it too. `select_tests.py --run` does the same by itself.
+
+- **A whole Editor that nobody has to look at**, instead of `unity open`: `python Docs/Tools/quiet_unity.py --editor -logFile
+  "$(pwd -W)/Logs/editor.log"`, started with `run_in_background` (the Editor ends with the script). It has its window on the
+  other desktop. `unity cmd`, Play mode, `capture game_view` and `unity close` work, and `Application.isFocused` is true there.
+  `unity open`, also with `--batchmode`, starts on the owner's screen: only for the two cases above.
+- **Nothing has been measured on the other desktop.** Timing stays on the screen (`editor-queue-timing`).
+- Unity has no command line option for the focus (manual of 6000.3).
+- `--minutes` and `--editor` come first, all other arguments go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
+  and gives back Unity's exit code, 124 after `--minutes`. The shell's `timeout` around it works as well: Unity ends with the script.
+- From another script: `quiet_unity.QuietProcess(args)`, used like `subprocess.Popen`.
+- An Editor slot and the memory rule count as for any other start (`editor-queue-timing`).
+
 ## Open, close, restart
+
+The steps with `unity open` are for an Editor on the owner's screen. For any other, start it with `quiet_unity.py --editor` in
+place of step 2; the Hub, the ready loop, closing and the clean-up are the same.
 
 Agents restart the Editor themselves when they really need to (owner, 2026-11-14). Good reasons: `Crash!!!` in
 Editor.log, a hung pipeline where every `unity cmd` times out, or stale Burst that the toggle does not fix. Never

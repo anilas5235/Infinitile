@@ -5,6 +5,7 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Caves;
 using NUnit.Framework;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -47,7 +48,13 @@ namespace Engine.Tests.EditMode{
             ["QUAD_FLAG_INSET"] = QuadFlagInset,
             ["RENDER_LAYER_COUNT"] = RenderLayerCount,
             ["FACE_DIRECTION_COUNT"] = FaceDirectionCount,
-            ["FACE_DIRECTION_OTHER"] = FaceDirectionOther
+            ["FACE_DIRECTION_OTHER"] = FaceDirectionOther,
+            ["CAVE_CELL_SIZE"] = CaveBiomes.Cell,
+            ["CAVE_CELLS_XZ"] = CaveBiomes.CellsXZ,
+            ["CAVE_CELLS_XZ_SHIFT"] = math.tzcnt(CaveBiomes.CellsXZ),
+            ["CAVE_CELLS_Y"] = CaveBiomes.CellsY,
+            ["CAVE_CHUNK_WORDS"] = CaveBiomes.Cells / 4,
+            ["CAVE_BIOME_COUNT"] = CaveBiomes.Count
         };
 
         private static Dictionary<string, int> ParseDefines(){

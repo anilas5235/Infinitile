@@ -182,6 +182,53 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(errors.Any(e => e.field == "DensityOres[0].Region" || e.field == "DensityOres[2].Region"));
         }
 
+        /// <summary>
+        ///     Every shipped ore and swap row has a salt of its own, the ore rules take it over, and a new row in the middle of a
+        ///     list leaves the others' salts alone, so their veins and lenses stay where they are.
+        /// </summary>
+        [Test]
+        public void Shipped_RowsHaveTheirOwnSalts_ANewRowMovesNoOther(){
+            CaveSettings caves = _settings.Caves;
+            foreach (int[] salts in new[]{ caves.DensityOres.Select(r => r.Salt).ToArray(), caves.SwapRows.Select(r => r.Salt).ToArray() }){
+                Assert.IsTrue(salts.All(s => s >= 0), "every shipped row has a salt: " + string.Join(" ", salts));
+                CollectionAssert.AllItemsAreUnique(salts);
+            }
+
+            CollectionAssert.AreEqual(caves.DensityOres.Select(r => r.Salt), _worldGen.Caves.Ores.ToArray().Select(d => d.Salt));
+
+            WorldGenSettings more = UnityEngine.Object.Instantiate(_settings);
+            try{
+                OreRule ore = UnityEngine.JsonUtility.FromJson<OreRule>(UnityEngine.JsonUtility.ToJson(caves.DensityOres[0]));
+                ore.Salt = 1000;
+                more.Caves.DensityOres.Insert(5, ore);
+                CaveSwapRow lens = UnityEngine.JsonUtility.FromJson<CaveSwapRow>(UnityEngine.JsonUtility.ToJson(caves.SwapRows[0]));
+                lens.Salt = 1000;
+                more.Caves.SwapRows.Insert(3, lens);
+                using WorldGenConfig config = more.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+                List<OreRuleDef> ores = config.Caves.Ores.ToArray().ToList();
+                Assert.AreEqual(1000, ores[5].Salt);
+                ores.RemoveAt(5);
+                CollectionAssert.AreEqual(_worldGen.Caves.Ores.ToArray(), ores, "the other ore rules");
+                uint[] before = _worldGen.Caves.SwapRows.ToArray().Select(d => d.Salt).ToArray(), after = config.Caves.SwapRows.ToArray().Select(d => d.Salt).ToArray();
+                Assert.AreEqual(before.Length + 1, after.Length);
+                CollectionAssert.IsSubsetOf(before, after, "the other lenses");
+            }
+            finally{
+                UnityEngine.Object.DestroyImmediate(more);
+            }
+        }
+
+        /// <summary>Two rows with one salt are an error, also when one of them takes its place in the list; rows without salts are none.</summary>
+        [Test]
+        public void Validator_ReportsSharedSalts(){
+            CaveSettings c = new(){
+                DensityOres = new List<OreRule>{ new(), new(){ Salt = 7 }, new(){ Salt = 7 }, new(){ Salt = 0 } },
+                SwapRows = new List<CaveSwapRow>{ new(), new(), new(){ Salt = 1 } }
+            };
+            string[] fields = c.InvalidRanges().Select(e => e.field).Where(f => f.EndsWith(".Salt")).ToArray();
+            CollectionAssert.AreEquivalent(new[]{ "DensityOres[2].Salt", "DensityOres[3].Salt", "SwapRows[2].Salt" }, fields);
+        }
+
         private IEnumerable<OreRule> Rules(string ore){
             return _settings.Caves.DensityOres.Where(r => r.Ore && r.Ore.name == ore);
         }
