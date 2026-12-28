@@ -10,9 +10,9 @@ using Object = UnityEngine.Object;
 
 namespace UI{
     /// <summary>
-    ///     The Esc menu: a main page (Continue, Settings, Quit) and the settings with two pages, Graphics (draw distance
-    ///     with Apply and the GPU store it needs, VSync, frame rate; video: textures and anti-aliasing, applied at once) and
-    ///     Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
+    ///     The Esc menu: a main page (Continue, Settings, Quit, the version in the corner) and the settings with two pages,
+    ///     Graphics (draw distance with Apply and the GPU store it needs, VSync, frame rate; video: textures and
+    ///     anti-aliasing, applied at once) and Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
     ///     cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
     ///     Controls page and from the settings to the main page, and closes the menu from there.
     /// </summary>
@@ -43,6 +43,7 @@ namespace UI{
         private readonly List<Button> _textureTiles = new();
         private readonly List<Button> _aaTiles = new();
         private Texture2D _dimTexture;
+        private Label _menuVersion;
         private VisualElement _menu, _menuMain, _menuSettings, _drawTileRow, _rateTileRow, _textureTileRow, _aaTileRow;
         private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _settingsBack;
         private Label _menuStoreEstimate;
@@ -57,6 +58,8 @@ namespace UI{
             _menu = Root.Q("menu");
             _menuMain = Root.Q("menu-main");
             _menuSettings = Root.Q("menu-settings-page");
+            _menuVersion = Root.Q<Label>("menu-version");
+            _menuVersion.text = Application.version; // the release build writes it, everything else says "dev"
             _menuContinue = Root.Q<Button>("menu-continue");
             _menuSettingsButton = Root.Q<Button>("menu-settings");
             _menuQuit = Root.Q<Button>("menu-quit");
@@ -197,12 +200,14 @@ namespace UI{
             LeaveControls();
             HideOverview();
             Show(_menuMain, true);
+            Show(_menuVersion, true);
             Show(_menuSettings, false);
         }
 
         private void OpenSettingsPage(){
             _settingsPageOpen = true;
             Show(_menuMain, false);
+            Show(_menuVersion, false);
             Show(_menuSettings, true);
             OpenGraphics();
         }
