@@ -314,6 +314,23 @@ namespace Engine.Scripts.Data{
         }
 
         /// <summary>
+        ///     The highest cell of the chunk-local column (<paramref name="x" />, <paramref name="z" />) whose voxel counts; -1
+        ///     without one. <paramref name="counts" /> gets the voxel and the other voxel its run lies on (0 for air or none).
+        /// </summary>
+        internal int TopOf(int x, int z, Func<ushort, ushort, bool> counts){
+            int top = -1;
+            ushort below = 0;
+            for (int y = 0; y < ChunkHeight;){
+                int height = RunUp(new int3(x, y, z), ChunkHeight - y, out ushort id);
+                if (id != 0 && counts(id, below)) top = y + height - 1;
+                below = id;
+                y += height;
+            }
+
+            return top;
+        }
+
+        /// <summary>
         ///     Reads voxel at int3 position.
         /// </summary>
         public ushort GetVoxel(int3 pos){

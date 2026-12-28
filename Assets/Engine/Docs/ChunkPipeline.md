@@ -45,7 +45,8 @@ destroyed.
 
 - **Before the world is built:** `VoxelWorld.RequestedDrawDistance` (static, 0 = the asset's) is the distance the
   next world is built with. The game sets it from the player's saved choice before the scene loads. Tests and the
-  goal run set `AutomatedRun.Active`, and the world then ignores the request.
+  goal run set `AutomatedRun.Active`, and the world then ignores the request. Whatever is asked for, the world takes the
+  largest distance up to it that the graphics card can hold, and logs a warning when it had to go lower.
 - **While the world runs:** `VoxelWorld.ChangeDrawDistance(n)` (1 to 32) builds the world again in the running
   scene. It completes the running batches, evicts every chunk through the normal events, makes the chunk store,
   the chunk and partition pool and the schedulers anew, raises `DrawDistanceRebuilding`
@@ -54,6 +55,11 @@ destroyed.
   the player is missing until the first chunks are built: the game holds the player meanwhile
   (`PlayerManager.HoldUntilGrounded`), unless that ground is too far below to be built. The same distance
   returns false and rebuilds nothing.
+- **When it does not work.** `VoxelWorld.CanDrawAt` compares the interval store at a distance, the largest buffer, with the
+  largest buffer the graphics card allows. A distance that does not fit returns false before anything is torn down. If the
+  building fails for another reason, the world is torn down once more and built at the old distance; that is false too,
+  and `DrawDistanceChanged` comes with the old distance, since the edits are gone. The game saves the player's choice only
+  after a true.
 
 ## Scheduling
 
@@ -224,7 +230,7 @@ chunk the batch read applies the rest first).
   (`FrameTimeStats`) are the ones the PlayMode tests use. Per draw distance (6, then 12) it loads a fresh world,
   stands 40 s, flies at 80 u/s for 30 s and stops until the world is built, then the same at 40 u/s; uncapped
   (vSync off, no target frame rate). It writes one text file per run: the machine, the window, the build
-  (`build-info.txt`), one table per draw distance in the column order of the probe's goal rows (p95, p99, max,
+  (`build-info.txt`), whether the generated noise code or the interpreter ran, one table per draw distance in the column order of the probe's goal rows (p95, p99, max,
   frames over 8.33 ms and over 16.67 ms, world built after, meshed share near the focus and of the draw window),
   a verdict per phase (frames from 20 s after the world start are judged: p95 at most 8.33 ms) and the same rows
   as CSV. Frame times are the wall-clock time between frames. The scheduler's milliseconds per frame are not in
@@ -290,8 +296,10 @@ chunk the batch read applies the rest first).
 - **The light job reads voxel data.** `ChunkManager.GetLightJobChunks` records the chunks the running batch
   reads. Before `SetVoxel` or `UnloadChunk` writes one of them, `ChunkManager.LightJobReading` makes the light
   scheduler complete *and apply* the batch. Applying only assigns light data, so it cannot re-enter an unload.
-- **Edits.** `SetVoxel` raises `ChunkManager.VoxelEdited`; `LightScheduler` runs `LightEditJob`
-  synchronously (`Run()`) on the 3 x 3 chunks around the edit (removal BFS, then re-propagation; box edit +-16).
+- **Edits.** `SetVoxel` raises `ChunkManager.VoxelsEdited`; `LightScheduler` runs `LightEditJob`
+  synchronously (`Run()`) on the 3 x 3 chunks around the edited one (removal BFS, then re-propagation; box edits +-16, up to
+  the light job's height limit). `SetVoxels` with at most `BulkEditLightThreshold` voxels, a falling plant for example, writes
+  chunk by chunk: one event, one light edit and one voxel upload per edited chunk (AD-427). More go to the light job.
   Partitions whose light changed, or that touch a changed voxel, are flagged for remeshing. If one of the 3 x 3
   chunks is not lit yet, the lit ones are invalidated instead and re-lit by the light job.
 - **Unloading invalidates neighbours.** A lit neighbour's light may hold edits of the unloaded chunk that a reload

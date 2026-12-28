@@ -10,9 +10,9 @@ using Object = UnityEngine.Object;
 
 namespace UI{
     /// <summary>
-    ///     The Esc menu: a main page (Continue, Settings, Quit) and the settings with two pages, Graphics (draw distance
-    ///     with Apply and the GPU store it needs, VSync, frame rate; video: textures and anti-aliasing, applied at once) and
-    ///     Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
+    ///     The Esc menu: a main page (Continue, Settings, Quit, the version in the corner) and the settings with two pages,
+    ///     Graphics (draw distance with Apply and the GPU store it needs, VSync, frame rate; video: textures and
+    ///     anti-aliasing, applied at once) and Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
     ///     cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
     ///     Controls page and from the settings to the main page, and closes the menu from there.
     /// </summary>
@@ -43,11 +43,13 @@ namespace UI{
         private readonly List<Button> _textureTiles = new();
         private readonly List<Button> _aaTiles = new();
         private Texture2D _dimTexture;
+        private Label _menuVersion;
         private VisualElement _menu, _menuMain, _menuSettings, _drawTileRow, _rateTileRow, _textureTileRow, _aaTileRow;
         private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _settingsBack;
         private Label _menuStoreEstimate;
         private bool _menuOpen, _settingsPageOpen;
         private int _pickedDraw;
+        private string _drawError; // why the last change of the draw distance failed, until something is picked
 
         /// <summary>The Esc menu is open (either page).</summary>
         public bool MenuOpen => _menuOpen;
@@ -56,6 +58,8 @@ namespace UI{
             _menu = Root.Q("menu");
             _menuMain = Root.Q("menu-main");
             _menuSettings = Root.Q("menu-settings-page");
+            _menuVersion = Root.Q<Label>("menu-version");
+            _menuVersion.text = Application.version; // the release build writes it, everything else says "dev"
             _menuContinue = Root.Q<Button>("menu-continue");
             _menuSettingsButton = Root.Q<Button>("menu-settings");
             _menuQuit = Root.Q<Button>("menu-quit");
@@ -196,12 +200,14 @@ namespace UI{
             LeaveControls();
             HideOverview();
             Show(_menuMain, true);
+            Show(_menuVersion, true);
             Show(_menuSettings, false);
         }
 
         private void OpenSettingsPage(){
             _settingsPageOpen = true;
             Show(_menuMain, false);
+            Show(_menuVersion, false);
             Show(_menuSettings, true);
             OpenGraphics();
         }
@@ -236,6 +242,7 @@ namespace UI{
 
             _drawTileRow.SetEnabled(world);
             _pickedDraw = current;
+            _drawError = null;
             RefreshDrawTiles();
             RefreshDisplaySettings();
             RefreshVideoSettings();
@@ -243,23 +250,36 @@ namespace UI{
 
         private void PickDrawDistance(int distance){
             _pickedDraw = distance;
+            _drawError = null;
             RefreshDrawTiles();
         }
 
         private void RefreshDrawTiles(){
             for (int i = 0; i < _drawTiles.Count; i++) _drawTiles[i].EnableInClassList("t--on", _drawChoices[i] == _pickedDraw);
             VoxelWorld world = VoxelWorld.Instance;
-            _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance);
+            _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance && VoxelWorld.CanDrawAt(_pickedDraw));
             RefreshStoreEstimate();
         }
 
-        /// <summary>The GPU interval store now and at the picked draw distance, from the store's own sizing.</summary>
+        /// <summary>
+        ///     The GPU interval store now and at the picked draw distance, from the store's own sizing; or that the graphics
+        ///     card cannot hold the picked one, or that the last change failed.
+        /// </summary>
         private void RefreshStoreEstimate(){
             if (_menuStoreEstimate == null) return;
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             if (!world || !renderer || _pickedDraw <= 0){
                 _menuStoreEstimate.text = "";
+                return;
+            }
+
+            string refused = _drawError ?? (VoxelWorld.CanDrawAt(_pickedDraw)
+                ? null
+                : $"Your graphics card does not have enough memory for draw distance {_pickedDraw}.");
+            _menuStoreEstimate.EnableInClassList("estimate--refused", refused != null);
+            if (refused != null){
+                _menuStoreEstimate.text = refused;
                 return;
             }
 
@@ -271,16 +291,21 @@ namespace UI{
 
         /// <summary>
         ///     Builds the world again at the picked draw distance around the player, who is frozen in place until the
-        ///     ground under them is built again (the player listens to the world for that). The choice is
-        ///     saved for the next start.
+        ///     ground under them is built again (the player listens to the world for that). The choice is saved for the next
+        ///     start once the world has it; when it failed, the menu says so.
         /// </summary>
         private void ApplyMenuDrawDistance(){
             VoxelWorld world = VoxelWorld.Instance;
             int picked = _pickedDraw;
             if (!world || picked <= 0 || picked == world.DrawDistance) return;
-            GameSettings.DrawDistance = picked;
-            world.ChangeDrawDistance(picked);
+            bool changed = world.ChangeDrawDistance(picked);
+            if (changed) GameSettings.DrawDistance = picked;
             RefreshSettings();
+            if (!changed){
+                _drawError = $"Draw distance {picked} did not work. It is {world.DrawDistance} again.";
+                RefreshStoreEstimate();
+            }
+
             _nextRefresh = 0f;
         }
 

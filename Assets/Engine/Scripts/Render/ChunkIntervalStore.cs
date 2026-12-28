@@ -2,9 +2,12 @@ using System;
 using System.Runtime.InteropServices;
 using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.Utils.Logger;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
 using static UnityEngine.GraphicsBuffer;
 
@@ -70,10 +73,7 @@ namespace Engine.Scripts.Render{
             }
 
             NativeArray<uint2> staging = _staging;
-            int i = 1;
-            foreach (UnsafeIntervalList<ushort>.Node n in data.Internal)
-                staging[i++] = new uint2(n.Value, (uint)n.Count);
-            staging[0] = new uint2((uint)intervalCount, staging[intervalCount].y);
+            new StageJob{ Data = data, Staging = staging }.Run();
 
             if (!_pages.TryResize(ref range, length)){
                 Grow(IntervalPages.PagesFor(length));
@@ -89,6 +89,25 @@ namespace Engine.Scripts.Render{
                 int count = math.min(p * IntervalPages.PageSize, length) - start;
                 Buffer.SetData(staging, start, _pages.GetPage(range, runStart) * IntervalPages.PageSize, count);
                 runStart = p;
+            }
+        }
+
+        /// <summary>Writes a list to the staging memory in the store's format. A job only for Burst: a list has thousands of intervals.</summary>
+        [BurstCompile]
+        private struct StageJob : IJob{
+            [ReadOnly] public UnsafeIntervalList<ushort> Data;
+            [WriteOnly] public NativeArray<uint2> Staging;
+
+            public void Execute(){
+                int count = Data.CompressedLength;
+                uint end = 0;
+                for (int i = 0; i < count; i++){
+                    UnsafeIntervalList<ushort>.Node node = Data.NodeAt(i);
+                    end = (uint)node.Count;
+                    Staging[i + 1] = new uint2(node.Value, end);
+                }
+
+                Staging[0] = new uint2((uint)count, end);
             }
         }
 
@@ -132,7 +151,15 @@ namespace Engine.Scripts.Render{
         }
 
         private static GraphicsBuffer CreateBuffer(int pageCount){
-            return new GraphicsBuffer(Target.Structured, pageCount * IntervalPages.PageSize, Marshal.SizeOf<uint2>());
+            GraphicsBuffer buffer = Render.GpuBytes.Made(
+                new GraphicsBuffer(Target.Structured, pageCount * IntervalPages.PageSize, Marshal.SizeOf<uint2>()), "chunk data");
+            // The largest buffer of all, so the one a driver refuses first: here the driver's own pointer is looked at too.
+            // That waits for the render thread, which is fine: the store is made at a start or a new draw distance, and
+            // hardly ever grows. Only on Direct3D 11, where a good buffer is known to have its pointer at once.
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || buffer.GetNativeBufferPtr() != IntPtr.Zero) return buffer;
+            long bytes = Render.GpuBytes.Of(buffer);
+            buffer.Dispose();
+            throw Render.GpuBytes.Refused("chunk data", bytes);
         }
     }
 }

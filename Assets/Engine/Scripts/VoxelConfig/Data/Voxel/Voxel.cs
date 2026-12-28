@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
+using Engine.Scripts.VoxelConfig.Registry;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -260,6 +261,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Upper corner of the box that stops the player, in texels")]
         public Vector3 bodyTo;
 
+        /// <summary>
+        ///     For a liquid, how fast a body moves in it, as a part of its speed in water. Below 1 it is too thick to swim
+        ///     lying in it (lava).
+        /// </summary>
+        [Tooltip("How fast a body moves in this liquid, 1 as in water; below 1 it cannot swim lying in it")]
+        [Range(0.1f, 1f)] public float swimSpeed = 1f;
+
         /// <summary>The voxel has a box of its own that stops the player.</summary>
         public bool HasBodyBox => bodyTo.x > bodyFrom.x && bodyTo.y > bodyFrom.y && bodyTo.z > bodyFrom.z;
 
@@ -346,17 +354,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         }
 
         public FixedString32Bytes GetFullName(){
-            FixedString32Bytes fullName;
-            try{
-                fullName = new FixedString32Bytes(package.packagePrefix + ":" + name);
-            }
-            catch (ArgumentException e){
-                VoxelEngineLogger.Error<Voxel>(
-                    $"Name '{name}' exceeds the maximum length of {FixedString32Bytes.UTF8MaxLengthInBytes} bytes. Registration skipped.({e.Message})");
-                return "Error";
-            }
-
-            return fullName;
+            if (VoxelNames.TryMake(package.packagePrefix + ":" + name, out FixedString32Bytes fullName)) return fullName;
+            VoxelEngineLogger.Error<Voxel>($"Name '{package.packagePrefix}:{name}' exceeds the maximum length of {VoxelNames.MaxBytes} bytes.");
+            return "Error";
         }
 
         /// <summary>

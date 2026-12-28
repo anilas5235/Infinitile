@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
@@ -356,6 +357,26 @@ namespace Engine.Tests.EditMode{
             taps.Dispose();
             Assert.LessOrEqual(shipped.Reach, DensityLayout.BlendPadding - 1, "the shipped width 32 fits");
             Assert.IsNull(ChunkScheduler.BlendWidthError(BlendMethod.DistanceBlend, shipped.Reach, 32f));
+        }
+
+        /// <summary>A 33rd biome is an error at the start of the world, not a world that loses it and every plant.</summary>
+        [Test]
+        public void Scheduler_RefusesMoreBiomesThanAWorldHolds(){
+            Assert.IsNull(ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes));
+            StringAssert.Contains("33 biomes", ChunkScheduler.BiomeCountError(BiomeSet.MaxBiomes + 1));
+
+            WorldGenSettings settings = UnityEngine.ScriptableObject.CreateInstance<WorldGenSettings>();
+            BiomeSet set = UnityEngine.ScriptableObject.CreateInstance<BiomeSet>();
+            try{
+                for (int i = 0; i <= BiomeSet.MaxBiomes; i++) set.Biomes.Add(null);
+                settings.Biomes = set;
+                InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => ChunkScheduler.CheckLayout(settings, _config.WorldGen, _fixture));
+                StringAssert.Contains("33 biomes", error.Message, "the check before the first chunk refuses the set");
+            }
+            finally{
+                UnityEngine.Object.DestroyImmediate(set);
+                UnityEngine.Object.DestroyImmediate(settings);
+            }
         }
 
         // --- Test mod -------------------------------------------------------------------------------------------------

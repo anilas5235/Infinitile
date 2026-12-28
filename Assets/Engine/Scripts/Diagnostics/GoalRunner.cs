@@ -312,10 +312,10 @@ namespace Engine.Scripts.Diagnostics{
             VoxelWorld world = VoxelWorld.Instance;
             int draw = world.Settings.Chunk.DrawDistance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}, {3} worker threads, " +
-                                           "partitions out of reach {4}",
+            run.Sizes = string.Format(Inv, "mesh batch {0}, GPU build slots {1}, load distance {2}, {3} worker threads, {4}, " +
+                                           "partitions out of reach {5}",
                 world.Scheduler.MeshHandler.MeshBatchSize, renderer ? renderer.BuildSlots : -1,
-                world.Settings.Chunk.LoadDistance, JobsUtility.JobWorkerCount,
+                world.Settings.Chunk.LoadDistance, JobsUtility.JobWorkerCount, world.NoiseSource,
                 renderer && renderer.CullUnreachable ? "left out" : "drawn");
             run.Window = WindowText();
             Transform focus = world.FocusTransform;

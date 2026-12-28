@@ -33,41 +33,41 @@ namespace Engine.Scripts.WorldGen.Caves{
         private const int RollSeedZ = 2;
         private const int RollSize = 3;
 
-        /// <summary>Number of veins of <paramref name="rule" /> in cell <paramref name="cell" />: the whole part of VeinsPerCell, plus one with its fraction.</summary>
-        public static int Count(int3 cell, int rule, in OreRuleDef def, in WorldGenConfig cfg){
-            return Count(CellHash(cell, cfg), rule, def);
+        /// <summary>Number of veins of <paramref name="def" /> in cell <paramref name="cell" />: the whole part of VeinsPerCell, plus one with its fraction.</summary>
+        public static int Count(int3 cell, in OreRuleDef def, in WorldGenConfig cfg){
+            return Count(CellHash(cell, cfg), def);
         }
 
-        /// <summary><see cref="Count(int3, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />, computed once for every rule.</summary>
-        public static int Count(uint cellHash, int rule, in OreRuleDef def){
-            return CountFrom(CountPrefix(rule), cellHash, def);
+        /// <summary><see cref="Count(int3, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />, computed once for every rule.</summary>
+        public static int Count(uint cellHash, in OreRuleDef def){
+            return CountFrom(CountPrefix(def), cellHash, def);
         }
 
-        /// <summary>What <see cref="Count(uint, int, in OreRuleDef)" />'s roll hashes of the rule, before the cell: the same for every cell.</summary>
-        public static uint CountPrefix(int rule){
-            return Hash.Prefix(rule, 0, HashSalts.OreCount);
+        /// <summary>What <see cref="Count(uint, in OreRuleDef)" />'s roll hashes of the rule, before the cell: the same for every cell.</summary>
+        public static uint CountPrefix(in OreRuleDef def){
+            return Hash.Prefix(def.Salt, 0, HashSalts.OreCount);
         }
 
-        /// <summary><see cref="Count(uint, int, in OreRuleDef)" /> from the rule's <see cref="CountPrefix" />.</summary>
+        /// <summary><see cref="Count(uint, in OreRuleDef)" /> from the rule's <see cref="CountPrefix" />.</summary>
         public static int CountFrom(uint prefix, uint cellHash, in OreRuleDef def){
             float whole = math.floor(def.VeinsPerCell);
             float roll = Hash.To01(Hash.Mix(prefix ^ cellHash));
             return (int)whole + (roll < def.VeinsPerCell - whole ? 1 : 0);
         }
 
-        /// <summary>The hash of an ore cell that <see cref="Count(uint, int, in OreRuleDef)" /> and <see cref="Begin(uint, int3, int, int, in OreRuleDef)" /> roll from.</summary>
+        /// <summary>The hash of an ore cell that <see cref="Count(uint, in OreRuleDef)" /> and <see cref="Begin(uint, int3, int, in OreRuleDef)" /> roll from.</summary>
         public static uint CellHash(int3 cell, in WorldGenConfig cfg){
             return Hash.Hash32(cell.x, cell.y, cell.z, cfg.Seed, HashSalts.OreCell);
         }
 
-        /// <summary>Vein <paramref name="index" /> of <paramref name="rule" /> in cell <paramref name="cell" />.</summary>
-        public static OreVein Begin(int3 cell, int rule, int index, in OreRuleDef def, in WorldGenConfig cfg){
-            return Begin(CellHash(cell, cfg), cell, rule, index, def);
+        /// <summary>Vein <paramref name="index" /> of <paramref name="def" /> in cell <paramref name="cell" />.</summary>
+        public static OreVein Begin(int3 cell, int index, in OreRuleDef def, in WorldGenConfig cfg){
+            return Begin(CellHash(cell, cfg), cell, index, def);
         }
 
-        /// <summary><see cref="Begin(int3, int, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />.</summary>
-        public static OreVein Begin(uint cellHash, int3 cell, int rule, int index, in OreRuleDef def){
-            uint hash = Hash.Hash32(rule, index, cellHash, HashSalts.OreVein);
+        /// <summary><see cref="Begin(int3, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />.</summary>
+        public static OreVein Begin(uint cellHash, int3 cell, int index, in OreRuleDef def){
+            uint hash = Hash.Hash32(def.Salt, index, cellHash, HashSalts.OreVein);
             // The four rolls at once.
             uint4 rolls = SimplexLanes.Hash32(new int4(RollSeedX, RollSeedY, RollSeedZ, RollSize), 0, hash, HashSalts.OreVein);
             int3 offset = (int3)(rolls.xyz % CellSize);
@@ -263,9 +263,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int cy = first.y; cy <= last.y; cy++)
             for (int cz = first.z; cz <= last.z; cz++){
                 int3 cell = new(cx, cy, cz);
-                int count = Count(cell, rule, def, cfg);
+                int count = Count(cell, def, cfg);
                 for (int k = 0; k < count; k++){
-                    OreVein vein = Begin(cell, rule, k, def, cfg);
+                    OreVein vein = Begin(cell, k, def, cfg);
                     int3 v = vein.Seed;
                     for (int s = 0; s < vein.Size; s++){
                         if (s > 0) v = Next(vein, s, v);

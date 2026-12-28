@@ -41,8 +41,6 @@ namespace Engine.Editor.WorldGen{
         }
 
         private void DrawGallery(){
-            // The gallery's own controls do not change the world, so they must not rebuild the views.
-            bool changed = GUI.changed;
             List<TreeSpecies> used = SpeciesOfTheBiomes();
             if (!_gallerySpecies && used.Count > 0) _gallerySpecies = used[0];
             if (used.Count > 0){
@@ -58,7 +56,6 @@ namespace Engine.Editor.WorldGen{
             EditorGUILayout.EndHorizontal();
             _galleryCount = EditorGUILayout.IntSlider("Trees per variant", _galleryCount, 1, 16);
             _galleryNarrow = EditorGUILayout.ToggleLeft("As on uneven ground (wide and leaning trunks built 1 wide, upright)", _galleryNarrow);
-            GUI.changed = changed;
 
             if (!_gallerySpecies){
                 EditorGUILayout.HelpBox("Pick a TreeSpecies asset.", MessageType.Info);

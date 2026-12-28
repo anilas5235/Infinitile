@@ -288,6 +288,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Tilt"] = r.Tilt,
                     ["TiltWavelength"] = r.TiltWavelength,
                     ["Depth"] = new[]{ r.DepthMin, r.DepthMax },
+                    ["Buried"] = r.Buried,
                     ["Provinces"] = Provinces(r.Provinces),
                     ["Biomes"] = BiomeNames(r.Biomes),
                     ["BiomeMinWeight"] = r.BiomeMinWeight,
@@ -350,6 +351,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     o["PreferHosts"] = prefer;
                     o["PreferWeight"] = rule.PreferWeight;
                     o["Region"] = rule.Region ?? "";
+                    o["Salt"] = rule.Salt;
                 }
 
                 ores.Add(o);
@@ -604,7 +606,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (r != null)
                         list.Add(new Dictionary<string, object>{
                             ["Biome"] = r.Biome.ToString(), ["Voxel"] = VoxelName(r.Voxel), ["Wavelength"] = r.Wavelength, ["Height"] = r.Height,
-                            ["Threshold"] = r.Threshold, ["NearVent"] = r.NearVent, ["Priority"] = r.Priority
+                            ["Threshold"] = r.Threshold, ["NearVent"] = r.NearVent, ["Priority"] = r.Priority, ["Salt"] = r.Salt
                         });
             return list;
         }

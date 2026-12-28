@@ -125,8 +125,8 @@ generated code give the same bits (`FloatMode.Strict`).
 
 `ShippedNoiseGraphCode.cs` is generated C# of the shipped graph. After any change to `NoiseGraph.json` or to the
 compiler, regenerate it with the menu **Infinitile → Generate Noise Graph Code** (`NoiseGraphCodeGenerator`).
-`NoiseGraphCodeTests.ShippedCode_IsUpToDate` fails when it is stale; until it is regenerated the game silently
-falls back to the slower interpreter (the hash no longer matches).
+`NoiseGraphCodeTests.ShippedCode_IsUpToDate` fails when it is stale; until it is regenerated the game
+falls back to the slower interpreter (the hash no longer matches) and says so once in the log when a world starts (DEC-1240).
 
 ### 3D density (spec [§5](../../../Docs/WorldGenV2/design.html#s5))
 
@@ -235,19 +235,20 @@ categories (see `SystemOverview.md`, "Assemblies").
 |---|---|
 | Graph | `NoiseGraphCompilerTests`, `NoiseGraphNodeTests`, `NoiseGraphEquivalenceTests`, `NoiseGraphCodeTests`, `GraphSlopeTests`, `NoiseTests`, `HashAndSimplexTests` |
 | Terrain | `DensityTerrainTests` (voxel hash of the fixture chunks, W2-ID-05; work counters), `RiverTests` |
-| Biomes | `BiomeLayoutTests`, `ShippedBiomeLayoutTests`, `BiomePassesTests`, `BiomeBoundaryStatsTests`, `LocateSeveralTests` |
+| Biomes | `BiomeLayoutTests`, `ShippedBiomeLayoutTests`, `BiomePassesTests`, `LocateSeveralTests` |
 | Surface | `SurfaceRuleTests`, `DensityCutTests`, `DensityOceanTests`, `BottomLayerTests` |
 | Caves | `DensityCaveTests`, `DensityAquiferTests`, `DensityWaterSkinTests`, `CanyonTests`, `CaveCarverTests`, `CaveLocatorTests` |
 | Geology, ores | `GeologyLayerTests`, `FaultTests`, `FeatureListTests`, `StrataTests`, `OreRegionTests` |
 | Flora | `DensityFloraTests`, `DensityTemplateFloraTests`, `PlantTemplateTests`, `FloraDensityFactorTests` |
-| Reports (explicit) | `WorldReportTests`, `DensityLookReportTests`, `DensityCaveReportTests`, `DensityFloraReportTests`, `DensityHallSpotsReportTests`, `DensityTunnelOptionsReportTests` |
+| Reports (explicit) | `WorldReportTests`, `DensityLookReportTests`, `DensityCaveReportTests`, `DensityFloraReportTests`, `DensityHallSpotsReportTests` |
 | v1 | `V1BurstEntryPointTests` only (a Burst error in a v1 entry point turns Burst off for every job) |
 
 ## Tools
 
-- **Preview window** (`Editor/WorldGen/WorldGenerationPreviewWindow*.cs`): graph mode (validator messages,
-  program sizes, work counters, every output), the density cross-section, the Layout tab of the biome boxes
-  (spec [§13.1](../../../Docs/WorldGenV2/flora-tools.html#s13-1), [§13.2](../../../Docs/WorldGenV2/flora-tools.html#s13-2)). Its Calibration and Gallery panels and `TreeGallery` serve the v1 generator.
+- **Preview window** (menu Infinitile, World Generation Preview; `Editor/WorldGen/WorldGenerationPreviewWindow*.cs`):
+  the tab Graph outputs (validator messages, program sizes, work counters, every output, the density cross-section)
+  and the tab Layout with the biome boxes (spec [§13.1](../../../Docs/WorldGenV2/flora-tools.html#s13-1), [§13.2](../../../Docs/WorldGenV2/flora-tools.html#s13-2)).
+  An edited setting redraws the views by itself, Rebuild does it by hand. Its Gallery panel and `TreeGallery` serve the v1 trees.
 - **Reports** (`Editor/WorldGen/`): `BiomeWorldReport`, `BiomeSweep`, `RiverReport`, `SnowReport`, `StrataReport`,
   `GeologyReport`, `FeatureReport`, run through the report tests (spec [§13.3](../../../Docs/WorldGenV2/flora-tools.html#s13-3), [§13.4](../../../Docs/WorldGenV2/flora-tools.html#s13-4)).
 - **Templates:** `TemplateCandidates` (template files from the v1 parametric trees) and the scripts in

@@ -20,9 +20,10 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
    a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). Materials and passes per layer:
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). The bounds Unity gets for these draws
+   lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
@@ -36,6 +37,23 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
+
+### Drawing order
+
+The voxel draws have bounds round the camera, so URP's sorting by distance says nothing about them: it takes them for the
+nearest of their queue and draws them last in it. What has to lie over a liquid needs a later queue. The order, for every
+new thing that is drawn:
+
+| Step | What | Where it is set |
+| --- | --- | --- |
+| Geometry | solid voxels, opaque things such as block crumbs | queue 2000 |
+| AlphaTest | plants, leaves | queue 2450 |
+| after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
+| before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
+| Transparent | liquids | queue 3000 |
+| Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
+| Transparent+2 | smoke and other blended particles, over water and outline | queue 3002, nothing yet |
+| after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
 The CPU side (the queues, the scheduler's pacing, the light jobs) is in
 [`ChunkPipeline.md`](./ChunkPipeline.md).
@@ -486,12 +504,13 @@ only unpacked and interpolated, so day and night never re-propagate anything.
   distance is the draw distance + 3, so the outermost drawn chunks can be lit. A partition is meshed only when its
   chunk and the 8 neighbours are lit. Unloading a chunk invalidates the lit neighbours that read it.
 - **Edits.** `SetVoxel` runs `LightEditJob` synchronously, after any job that reads those chunks has
-  completed. Per channel it uses the two-queue method in a box of edit ± 16:
-  - a removal BFS clears the light that may have come through the edited voxel;
-  - light is then re-propagated from the border, the edited voxel's neighbours and the cleared voxels' own sources.
+  completed. All voxels an edit changes in one chunk go through one job (AD-427). Per channel it uses the two-queue method in a
+  box of the edits ± 16, up to the height limit of the light job:
+  - a removal BFS clears the light that may have come through the edited voxels;
+  - light is then re-propagated from the border, the edited voxels' neighbours and the cleared voxels' own sources.
 
   Partitions whose light changed are remeshed. The result equals a full recomputation (tested over 500 random
-  edits).
+  edits, and for groups).
 - **GPU light.** The renderer uploads each chunk's light intervals into the shared interval store, like the
   voxel data (two lists per chunk, see Version 1.5). `PointBuilder.compute` decompresses the voxel ids (`BuildPrep`), then
   ORs the light into the upper 16 bits of the same uint (`BuildPrepLight`). A neighbour lookup therefore fetches
@@ -576,6 +595,7 @@ created at start-up. A list longer than the pool's default length (8 intervals p
 runtime, and with it a managed allocation. Every pooled buffer was as large as that default, whatever its chunk
 needed.
 
+- **Staging.** A Burst job writes a list in the store's format before the upload (AD-428).
 - **Store.** `ChunkIntervalStore` holds every list in one structured `uint2` buffer of 512-element pages (4 KB).
   A list is the header (interval count, last end) followed by its (value, exclusive end) nodes, as before.
 - **Pages.** `IntervalPages` hands out the pages; a list's pages need not be adjacent.
@@ -1197,9 +1217,8 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.
 - **Icons and tools.** `Voxel.DisplayTint` is the default layer colour / 0.70 for a tinted voxel;
   `DisplaySideTint` is white when the overlay carries the tint. `BlockIcon.Set` takes a side tint and an overlay
-  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The world-gen
-  preview colours tinted voxels the same way (`PreviewSlice.ColorOf`); the voxel inspector shows `biomeTint` and,
-  when set, `biomeTintMask`.
+  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The voxel
+  inspector shows `biomeTint` and, when set, `biomeTintMask`.
 - **Tests.** `BiomeTintTests` (palette defaults and config order; tint map size and slot wrap; the pixel layout per
   layer, the linear 4 × 4 mean and the defaults; ensure/forget/new palette; every slice of a written chunk read back
   from the GPU; no allocation; the face rule and the icon tints; tint words and mask slices of the registry, the

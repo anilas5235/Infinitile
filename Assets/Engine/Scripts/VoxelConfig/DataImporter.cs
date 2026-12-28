@@ -95,7 +95,12 @@ namespace Engine.Scripts.VoxelConfig{
                 throw new InvalidOperationException("No VoxelDataPackage found in Resources/VoxelDataPackages.");
 
             foreach (VoxelDataPackage package in voxelDataPackages){
-                FixedString32Bytes prefix = package.packagePrefix;
+                if (!VoxelNames.TryMake(package.packagePrefix, out FixedString32Bytes prefix)){
+                    VoxelEngineLogger.Error<DataImporter>(
+                        $"VoxelDataPackage prefix '{package.packagePrefix}' exceeds the maximum length of {VoxelNames.MaxBytes} bytes. Package will be ignored.");
+                    continue;
+                }
+
                 if (prefix.IsEmpty){
                     VoxelEngineLogger.Warn<DataImporter>("VoxelDataPackage prefix is empty. Package will be ignored.");
                     continue;

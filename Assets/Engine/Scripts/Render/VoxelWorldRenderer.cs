@@ -73,6 +73,19 @@ namespace Engine.Scripts.Render{
             return 2L * chunkStoreSize * InitialPagesPerList * IntervalPages.PageSize * sizeof(uint) * 2;
         }
 
+        /// <summary>For tests: the most bytes a single GPU buffer may have, instead of the graphics card's own limit; 0 for that.</summary>
+        internal static long MaxBufferBytesOverride;
+
+        /// <summary>
+        ///     Whether the graphics card allows the largest buffer of a world built with <paramref name="drawDistance" />, the
+        ///     interval store. Many cards allow only a quarter of their memory for one buffer; Unity throws for a
+        ///     larger one.
+        /// </summary>
+        public static bool FitsGraphicsCard(int drawDistance){
+            long limit = MaxBufferBytesOverride > 0 ? MaxBufferBytesOverride : SystemInfo.maxGraphicsBufferSize;
+            return limit <= 0 || IntervalStoreBytesAt(drawDistance) <= limit; // 0: there is no graphics card that could say
+        }
+
         private ChunkIntervalStore _intervalStore;
         private bool _buffersRebuildPending;
 
@@ -406,7 +419,7 @@ namespace Engine.Scripts.Render{
         /// </summary>
         private void LateUpdate(){
             if (_isDestroyed) return;
-            _culler.ReleaseStaleCameras(Time.frameCount);
+            _culler?.ReleaseStaleCameras(Time.frameCount);
             RebuildBuffers();
         }
 
@@ -478,8 +491,10 @@ namespace Engine.Scripts.Render{
         }
 
         private void ReleaseResources(){
-            // every resource is released on its own, so one failing Dispose does not leak the rest
+            // every resource is released on its own, so one failing Dispose does not leak the rest; and forgotten, so a
+            // failed creation leaves nothing behind that looks usable
             SafeDispose(_copyPointsHandler);
+            _copyPointsHandler = null;
 
             // each handler waits for its pending read-back and releases its resources independently.
             if (_pointBuilderHandlers != null){
@@ -487,16 +502,23 @@ namespace Engine.Scripts.Render{
                     SafeDispose(handler);
             }
 
+            _pointBuilderHandlers = null;
+            _maxInFlight = 0;
+
             _reached = default;
             SafeDispose(_viewWalk);
             _viewWalk = null;
             SafeDispose(_culler); // per-camera lists before the buffers they point at
+            _culler = null;
             SafeDispose(_solidBufferManager);
             SafeDispose(_transparentBufferManager);
             SafeDispose(_foliageBufferManager);
             SafeDispose(_cutoutBufferManager);
+            _solidBufferManager = _transparentBufferManager = _foliageBufferManager = _cutoutBufferManager = null;
+            _layers = null;
 
             SafeDispose(_intervalStore);
+            _intervalStore = null;
             SafeDispose(_biomeTint);
             _biomeTint = null;
             SafeDispose(_clouds);

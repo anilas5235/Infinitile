@@ -11,8 +11,10 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
@@ -68,7 +70,10 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal event Action DrawDistanceRebuilding;
 
-        /// <summary>The world was built again with the draw distance passed; loading restarts around the focus.</summary>
+        /// <summary>
+        ///     The world was built again with the draw distance passed (the old one when the new one failed); loading
+        ///     restarts around the focus, and edits are gone.
+        /// </summary>
         public event Action<int> DrawDistanceChanged;
 
         internal void RaiseChunkChanged(Chunk chunk){
@@ -101,6 +106,9 @@ namespace Engine.Scripts.World{
         ///     <see cref="PartitionBuilder.RendererBehind" />.
         /// </summary>
         internal int PendingPartitionBuilds{ get; set; }
+
+        /// <summary>What computes the noise graph (<see cref="ChunkScheduler.NoiseSource" />).</summary>
+        internal string NoiseSource => _chunkScheduler?.NoiseSource;
 
         /// <summary>
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
@@ -146,8 +154,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Sets many voxels at once (e.g. a console fill): a few go through <see cref="SetVoxel" /> one by one, more
-        ///     relight their chunks once instead of one light edit per voxel (see <c>ChunkManager.SetVoxels</c>). Cells
+        ///     Sets many voxels at once (e.g. a console fill): a few are one light edit per chunk, more
+        ///     leave the light to the light job (see <c>ChunkManager.SetVoxels</c>). Cells
         ///     whose chunk is not loaded are skipped.
         /// </summary>
         /// <returns>The number of voxels set.</returns>
@@ -201,7 +209,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         /// <param name="pos">Partition position.</param>
         public bool IsBuilt(int3 pos){
-            return _chunkPool.IsPartitionActive(pos);
+            return _chunkPool != null && _chunkPool.IsPartitionActive(pos);
         }
 
         /// <summary>
@@ -368,7 +376,7 @@ namespace Engine.Scripts.World{
 
         private void TryFocusUpdate(){
             using StageMarker.Scope _ = VoxelProfilerMarkers.FocusCheck.Auto();
-            if (!_isFocused) return;
+            if (!_isFocused || _scheduler == null) return;
             PriorityUtil.Focus newFocus = new(VoxelConstants.WorldToPartitionPos(focus.position.Int3()),
                 focus.forward.Float3());
 
@@ -419,8 +427,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Draw distance a world is built with instead of the settings asset's, e.g. the player's saved choice;
         ///     0 for the asset's. Read when a world is built, so set it before the game scene loads. Ignored while
-        ///     <see cref="AutomatedRun.Active" />. <see cref="ChangeDrawDistance" /> sets it as well, so a world
-        ///     built later (a reloaded scene) keeps the distance.
+        ///     <see cref="AutomatedRun.Active" />, and lowered to what the graphics card can hold.
+        ///     <see cref="ChangeDrawDistance" /> sets it as well, so a world built later (a reloaded scene) keeps the distance.
         /// </summary>
         public static int RequestedDrawDistance{ get; set; }
 
@@ -450,47 +458,107 @@ namespace Engine.Scripts.World{
         ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
         ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
         ///     The settings asset is not written: the distance is held as an override until the world is destroyed.
+        ///     When the graphics card cannot hold the distance (<see cref="CanDrawAt" />), the running world is left alone; when
+        ///     the building fails for another reason, the world is built again at the old distance.
         /// </summary>
         /// <param name="drawDistance">
         ///     Chunks in each direction, <see cref="MinDrawDistance" /> to <see cref="MaxDrawDistance" />.
         /// </param>
-        /// <returns>False when nothing was rebuilt: the distance is the current one, or the world is shutting down.</returns>
+        /// <returns>
+        ///     False when the world does not have the new distance now: it had it already, the graphics card cannot hold it,
+        ///     the building failed, or the world is shutting down.
+        /// </returns>
         public bool ChangeDrawDistance(int drawDistance){
             if (drawDistance < MinDrawDistance || drawDistance > MaxDrawDistance)
                 throw new ArgumentOutOfRangeException(nameof(drawDistance), drawDistance,
                     $"the draw distance must be {MinDrawDistance} to {MaxDrawDistance}");
-            RequestedDrawDistance = drawDistance;
-            if (_isShuttingDown || _scheduler == null || drawDistance == DrawDistance) return false;
+            if (_isShuttingDown || _scheduler == null || !CanDrawAt(drawDistance)) return false;
+            int previous = DrawDistance;
+            if (drawDistance == previous){
+                RequestedDrawDistance = drawDistance;
+                return false;
+            }
 
             _scheduler.CompleteRunning();
-            _scheduler.Dispose();
-            _chunkPool.ReclaimAll(); // eviction events: the renderer releases its lists and pages
-            ChunkManager.UnloadAll();
-            DisposePool();
-            DisposeChunkManager();
+            TearDown();
+            bool changed = true;
+            try{
+                BuildAt(drawDistance);
+            }
+            catch (Exception e){
+                VoxelEngineLogger.Error<VoxelWorld>(
+                    $"The world could not be built at draw distance {drawDistance}, it is built at {previous} again: {e}");
+                changed = false;
+                TearDown(); // what was made before the error
+                BuildAt(previous);
+            }
 
+            if (changed) RequestedDrawDistance = drawDistance;
+            DrawDistanceChanged?.Invoke(DrawDistance);
+            return changed;
+        }
+
+        /// <summary>Whether the graphics card can hold a world with this draw distance.</summary>
+        public static bool CanDrawAt(int drawDistance){
+            return VoxelWorldRenderer.FitsGraphicsCard(drawDistance);
+        }
+
+        /// <summary>The largest draw distance up to <paramref name="wanted" /> that the graphics card can hold.</summary>
+        internal static int LargestDrawDistance(int wanted){
+            int distance = wanted;
+            while (distance > MinDrawDistance && !CanDrawAt(distance)) distance--;
+            return distance;
+        }
+
+        /// <summary>
+        ///     Releases the schedulers, the pool and the chunk store, with the eviction events: the renderer releases its lists
+        ///     and pages. No job may run any more. Nothing stays behind, so no later frame works with released parts.
+        /// </summary>
+        private void TearDown(){
+            if (_scheduler != null) _scheduler.Dispose(); // with the two below
+            else{
+                _chunkScheduler?.Dispose();
+                _lightScheduler?.Dispose();
+            }
+
+            _scheduler = null;
+            _chunkScheduler = null;
+            _lightScheduler = null;
+            _chunkPool?.ReclaimAll();
+            ChunkManager?.UnloadAll();
+            DisposePool();
+            _chunkPool = null;
+            DisposeChunkManager();
+            ChunkManager = null;
+        }
+
+        /// <summary>Builds everything that is sized from the draw distance, after <see cref="TearDown" />.</summary>
+        private void BuildAt(int drawDistance){
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
             DrawDistanceRebuilding?.Invoke();
-
             ConstructEngineComponents();
             Focus = UnsetFocus;
             TryFocusUpdate();
-            DrawDistanceChanged?.Invoke(drawDistance);
-            return true;
         }
 
         /// <summary>
         ///     Samples column (<paramref name="x" />, <paramref name="z" />) with the generation config the chunks are
         ///     built from (after <see cref="Regenerate" /> the new one): climate fields, height, biomes and flora as
         ///     <see cref="WorldSampler.SampleColumn(int,int,in WorldGenConfig,out ColumnSample)" /> gives them. Biome
-        ///     indices resolve with <see cref="BiomeName" />. False while the world is not running.
+        ///     indices resolve with <see cref="BiomeName" />. In a loaded chunk of the density generator the biomes and the height
+        ///     are the chunk's own, with its islands, volcanoes and edits (DEC-1242). False while the world is not running.
         /// </summary>
         public bool TrySampleColumn(int x, int z, out ColumnSample sample){
             sample = default;
             if (_isShuttingDown || _chunkScheduler == null) return false;
             WorldGenConfig cfg = _chunkScheduler.WorldGen;
             if (!cfg.IsCreated) return false;
-            if (cfg.Generator == WorldGenerator.Density) return TrySampleDensityColumn(x, z, cfg, out sample);
+            if (cfg.Generator == WorldGenerator.Density){
+                if (!TrySampleDensityColumn(x, z, cfg, out sample)) return false;
+                ReadLoadedColumn(x, z, cfg.IceVoxel, ref sample);
+                return true;
+            }
+
             WorldSampler.SampleColumn(x, z, cfg, out sample);
             return true;
         }
@@ -526,6 +594,39 @@ namespace Engine.Scripts.World{
             _densitySample = sample;
             _densitySampleProvince = c.Province.IsCreated && c.Province[0] < GeologyNames.Provinces.Length ? c.Province[0] : -1;
             return true;
+        }
+
+        private Func<ushort, ushort, bool> _isGround;
+        private ushort _ice;
+
+        /// <summary>
+        ///     Puts what the loaded chunk holds into the noise graph's <paramref name="sample" />: the chunk job's biomes, which
+        ///     know the islands and volcanoes the graph does not, and the highest ground block. Nothing while no chunk is loaded there.
+        /// </summary>
+        private void ReadLoadedColumn(int x, int z, ushort ice, ref ColumnSample sample){
+            if (ChunkManager == null) return;
+            int2 chunkPos = new(FloorDiv(x, ChunkWidth), FloorDiv(z, ChunkDepth));
+            if (!ChunkManager.TryGetChunk(chunkPos, out Chunk chunk) || !chunk.VoxelData.HasBiomes) return;
+            int2 local = new(x - chunkPos.x * ChunkWidth, z - chunkPos.y * ChunkDepth);
+            byte hard = chunk.VoxelData.GetBiome(local.x, local.y), surface = chunk.VoxelData.GetSurfaceBiome(local.x, local.y);
+            if (hard != byte.MaxValue) sample.HardBiome = sample.DominantMaterialBiome = hard;
+            if (surface != byte.MaxValue) sample.SurfaceSource = surface;
+            _ice = ice;
+            int top = chunk.VoxelData.TopOf(local.x, local.y, _isGround ??= IsGround);
+            if (top < 0) return;
+            sample.ColumnHeight = top;
+            sample.Height = top;
+        }
+
+        /// <summary>
+        ///     A block of the ground: earth or rock that carries plants, so no tree, no plant, no water, no loose stone, and no layer
+        ///     of snow. Ice counts as a glacier's, but not on a liquid (<paramref name="below" />), where it is a frozen lake or sea.
+        /// </summary>
+        private bool IsGround(ushort id, ushort below){
+            return DataImporter.Instance && DataImporter.Instance.VoxelRegistry is{ } registry && registry.TryGet(id, out Voxel voxel) &&
+                   (id != _ice || VoxelPlacement.LiquidIn(registry, below) == 0) &&
+                   voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None &&
+                   voxel.layers <= 1;
         }
 
         /// <summary>
@@ -637,10 +738,12 @@ namespace Engine.Scripts.World{
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
-            settings.Chunk.DrawDistanceOverride =
-                requested >= MinDrawDistance && requested <= MaxDrawDistance && requested != settings.Chunk.DrawDistance
-                    ? requested
-                    : 0;
+            int wanted = requested >= MinDrawDistance && requested <= MaxDrawDistance ? requested : settings.Chunk.DrawDistance;
+            int distance = LargestDrawDistance(wanted);
+            if (distance != wanted)
+                VoxelEngineLogger.Warn<VoxelWorld>(
+                    $"The graphics card cannot hold draw distance {wanted}; the world is built at {distance}.");
+            settings.Chunk.DrawDistanceOverride = distance == settings.Chunk.DrawDistance ? 0 : distance;
             JobWorkers.LeaveFree(settings.Scheduler.freeWorkerThreads);
             ConstructEngineComponents();
 

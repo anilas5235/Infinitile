@@ -31,21 +31,12 @@ namespace Engine.Tests.PlayMode{
         private VisualElement _hud;
         private PanelSettings _panel;
         private RenderTexture _screen;
+        private PlayerKeyboard _keys;
         private Keyboard _keyboard;
         private Mouse _mouse;
-        private PlayerInput _playerInput;
-        private InputDevice[] _playersDevices;
-        private InputSettings.BackgroundBehavior _background;
-        private InputSettings.EditorInputBehaviorInPlayMode _editorInput;
 
         [UnitySetUp]
         public IEnumerator SetUpPage(){
-            InputSettings settings = InputSystem.settings;
-            _background = settings.backgroundBehavior;
-            _editorInput = settings.editorInputBehaviorInPlayMode;
-            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-
             UIDocument document = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None)
                 .First(d => d.rootVisualElement?.Q("hud") != null);
             _hudController = (MonoBehaviour)document.GetComponent("HudController");
@@ -53,12 +44,8 @@ namespace Engine.Tests.PlayMode{
             _panel = document.panelSettings;
             Screen(1920, 1080);
 
-            _playerInput = Object.FindFirstObjectByType<PlayerInput>();
-            _playersDevices = _playerInput.devices.ToArray();
-            _keyboard = InputSystem.AddDevice<Keyboard>();
-            _mouse = InputSystem.AddDevice<Mouse>();
-            _playerInput.ActivateInput();
-            _playerInput.SwitchCurrentControlScheme("Keyboard&Mouse", _keyboard, _mouse);
+            _keys = new PlayerKeyboard();
+            (_keyboard, _mouse) = (_keys.Keys, _keys.Mouse);
             Shipped();
             yield return null;
         }
@@ -68,13 +55,9 @@ namespace Engine.Tests.PlayMode{
             _hudController.SendMessage("SetInventory", false);
             _hudController.SendMessage("SetMenu", false);
             Shipped();
-            InputSystem.RemoveDevice(_keyboard);
-            InputSystem.RemoveDevice(_mouse);
-            if (_playersDevices.Length > 0) _playerInput.SwitchCurrentControlScheme(_playersDevices);
+            _keys.Dispose();
             _panel.targetTexture = null;
             Object.Destroy(_screen);
-            InputSystem.settings.backgroundBehavior = _background;
-            InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
             yield return null;
         }
 
@@ -313,6 +296,29 @@ namespace Engine.Tests.PlayMode{
             CollectionAssert.Contains(Texts(_hud, "hint__key"), "E", "the hint of the inventory");
         }
 
+        // ── The main page of the menu ────────────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator Menu_ShowsTheVersion_OnItsMainPage(){
+            _hudController.SendMessage("SetMenu", true);
+            yield return Frames(2);
+            Label version = _hud.Q<Label>("menu-version");
+            Assert.AreEqual(Application.version, version.text);
+            Assert.IsNotEmpty(version.text);
+            Assert.IsTrue(Shown("menu-version"));
+            foreach ((int width, int height) in new[]{ (1920, 1080), (1024, 768) }){
+                Screen(width, height);
+                yield return Frames(4);
+                Rect at = version.worldBound, all = _hud.worldBound;
+                Assert.IsTrue(at.width > 0f && at.xMin >= all.xMin && at.yMax <= all.yMax, $"{width} x {height}: at {at} on {all}");
+                Assert.IsFalse(at.Overlaps(_hud.Q("menu-quit").worldBound), $"{width} x {height}: below the buttons");
+            }
+
+            Press(_hud.Q<Button>("menu-settings"));
+            yield return Frames(2);
+            Assert.IsFalse(Shown("menu-version"), "not beside the settings");
+        }
+
         // ── The look of the page ─────────────────────────────────────────────
 
         [UnityTest]
@@ -446,7 +452,7 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>These keys are down and no others.</summary>
         private IEnumerator Hold(params KeyControl[] keys){
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(keys.Select(key => key.keyCode).ToArray()));
+            _keys.Hold(keys);
             yield return Frames(2);
         }
 

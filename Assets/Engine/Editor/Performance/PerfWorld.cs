@@ -117,21 +117,21 @@ namespace Engine.Editor.Performance{
                 .Concat(new[]{ settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees }.Where(s => s)).Select(SetName).Distinct();
         }
 
-        // The config keeps no names. Its rules follow the biomes' in order, so within one biome the rules of one species do too.
+        // The config keeps no names. Its rules follow the biomes' in order, so within a biome the n-th rule that places a set is the n-th that names one.
         private static string[] SetsOfRules(WorldGenSettings settings, List<Biome> biomes, in WorldGenConfig cfg){
-            string[] sets = new string[cfg.FloraRules.Length], species = settings.FloraSpeciesNames();
+            string[] sets = new string[cfg.FloraRules.Length];
             for (int b = 0; b < biomes.Count; b++){
                 Biome.BiomeDef def = cfg.Biomes[b];
-                Dictionary<string, Queue<string>> open = new();
-                foreach (FloraRule rule in (biomes[b].FloraRules ?? new List<FloraRule>()).Where(r => r != null && r.IsValid && r.TemplateSet)){
-                    string name = rule.SpeciesTree ? rule.SpeciesTree.name : rule.SpeciesStructure ? rule.SpeciesStructure.name : rule.SpeciesVoxel.name;
-                    if (!open.TryGetValue(name, out Queue<string> queue)) open[name] = queue = new Queue<string>();
-                    queue.Enqueue(SetName(rule.TemplateSet));
-                }
-
+                string[] named = (biomes[b].FloraRules ?? new List<FloraRule>()).Where(r => r != null && r.IsValid && r.TemplateSet).Select(r => SetName(r.TemplateSet)).ToArray();
+                int placed = 0;
                 for (int i = def.floraRuleStart; i < def.floraRuleStart + def.floraRuleCount; i++)
-                    if (cfg.FloraRules[i].TemplateSet >= 0)
-                        sets[i] = open[species[cfg.FloraRules[i].Species]].Dequeue();
+                    if (cfg.FloraRules[i].TemplateSet >= 0){
+                        if (placed < named.Length) sets[i] = named[placed];
+                        placed++;
+                    }
+
+                // A set that does not load would shift the names of the rules after it.
+                if (placed != named.Length) throw new InvalidOperationException($"{biomes[b].name}: {named.Length} flora rules name a template set, {placed} place one");
             }
 
             if (cfg.FloraDeadTree > 0) sets[cfg.FloraDeadTree - 1] = SetName(settings.Volcano.DeadTrees);
