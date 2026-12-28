@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Jobs.Light;
-using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -981,28 +979,6 @@ namespace Engine.Tests.Performance{
         public void PointBuild_Game_Flora_MsPerChunk([ValueSource(nameof(FloraRows))] string row, [Values] bool flora){
             using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
             MeasurePointBuild(RowChunks(row), GameConfig(flora, noFlora), $"flora {(flora ? "on" : "off")} {row}");
-        }
-
-        /// <summary>
-        ///     The same on the six chunks of two vent fields (<see cref="DensityFixture.VentChunks" />), with and without their
-        ///     tube worms: prints the worms and the points (quads) per chunk.
-        /// </summary>
-        [Test]
-        [Explicit("Report: prints values only, run on request")]
-        [Category("Report")]
-        [Performance]
-        public void PointBuild_VentWorms_Report([Values] bool worms){
-            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
-            ushort worm = config.WorldGen.VentDress.Worms;
-            Assert.AreNotEqual(0, worm, "the shipped settings have tube worms");
-            if (!worms) config.WorldGen.VentDress.Worms = 0;
-            int2[] centers = DensityFixture.VentChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).Distinct().ToArray();
-            foreach (int2 chunk in centers){
-                using DensityProbeResult probe = DensityProbe.RunFlora(_shipped, config.WorldGen, chunk * ChunkWidth);
-                TestContext.WriteLine($"chunk {chunk}: {probe.Voxels.Count(v => v == worm)} tube worms");
-            }
-
-            MeasurePointBuild(centers, config, $"tube worms {(worms ? "on" : "off")} Vent");
         }
 
         /// <summary>Chunks of a coral reef of the fixture seed, close to the water's surface.</summary>

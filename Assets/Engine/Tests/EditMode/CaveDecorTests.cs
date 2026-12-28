@@ -213,7 +213,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void Speleothems_GoOnAcrossTheEdge(){
-            string report = AcrossTheEdge(3, null, out double across, out double inside, out double outer, out double inner);
+            string report = AcrossTheEdge(3, out double across, out double inside, out double outer, out double inner);
             TestContext.WriteLine(report);
             Assert.Greater(across, .6 * inside, report);
             Assert.Greater(outer, .5 * inner, report);
@@ -595,25 +595,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Whether the chunk's edge shows in the speleothems, over karst chunks: the blocks and pieces per column of voxels by
-        ///     its distance to the edge, a map of them from above (<c>Temp/speleothem-map.txt</c>), and how often a block of a column has another beside it across the edge and across the middle.
-        /// </summary>
-        [Test]
-        [Explicit(TestTiers.ReportReason)]
-        [Category(TestTiers.Report)]
-        public void Speleothems_ByDistanceToTheEdge_Report(){
-            TestContext.WriteLine(AcrossTheEdge(6, "Temp/speleothem-map.txt", out _, out _, out _, out _));
-        }
-
-        /// <summary>
         ///     Over the karst chunks within <paramref name="reach" /> of a rich one: the share of the blocks of columns with
         ///     another beside them across the edge and across the middle, and the blocks per column of voxels in the outer three
-        ///     rings and in the ones farther in; a map from above into <paramref name="mapFile" />.
+        ///     rings and in the ones farther in.
         /// </summary>
-        private string AcrossTheEdge(int reach, string mapFile, out double across, out double inside, out double outer, out double inner){
+        private string AcrossTheEdge(int reach, out double across, out double inside, out double outer, out double inner){
             ushort block = _config.Caves.Decor.Speleothems.ToArray().First(s => s.Biome == (byte)CaveBiome.Karst).Block;
             long[] blocks = new long[N / 2], tips = new long[N / 2];
-            int[] map = new int[(2 * reach + 1) * N * (2 * reach + 1) * N];
             long atEdge = 0, overEdge = 0, atMiddle = 0, overMiddle = 0;
             bool[][] last = new bool[2 * reach + 1][];
             for (int cx = -reach; cx <= reach; cx++)
@@ -630,7 +618,6 @@ namespace Engine.Tests.EditMode{
                         if (_pieces.ContainsKey(a.Voxels[Index(x, y, z)])) tips[edge]++;
                         if (!Placed(x, y, z)) continue;
                         blocks[edge]++;
-                        map[((cx + reach) * N + x) * (2 * reach + 1) * N + (cz + reach) * N + z]++;
                         if (x == 0) first[z * H + y] = true;
                         if (x == N - 1) end[z * H + y] = true;
                         if (x != N / 2) continue;
@@ -657,7 +644,6 @@ namespace Engine.Tests.EditMode{
             outer = Rings(0, 3);
             inner = Rings(3, N / 2);
             sb.AppendLine($"a block beside it: across the edge {across:P1} of {atEdge}, across the middle {inside:P1} of {atMiddle}; blocks per column {outer:F1} in the outer three rings, {inner:F1} farther in");
-            if (mapFile != null) System.IO.File.WriteAllText(mapFile, string.Join(" ", map));
             return sb.ToString();
         }
     }

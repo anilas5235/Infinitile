@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig.Data.Generation;
@@ -234,80 +233,6 @@ namespace Engine.Tests.EditMode{
             }
 
             return rule == _cfg.FloraDeadTree - 1 ? "field dead tree" : rule == _cfg.FloraPalm - 1 ? "island palm" : $"rule {rule}";
-        }
-
-        /// <summary>
-        ///     Counts the multi-block plants with a pond or a pan under them, per biome and kind: in the chunks that roll a pond around
-        ///     the origin of four seeds, and with a pond tried in every chunk of a few squares, for the plants that cross a chunk's
-        ///     border. Prints a hash of the chunks without a pond and of the neighbours of those with one, which no pond may change.
-        /// </summary>
-        [Test]
-        [Category(TestTiers.Report)]
-        [Explicit(TestTiers.ReportReason)]
-        public void PlantsInPonds_Report(){
-            float chance = _cfg.Strata.Ponds.Chance;
-            uint[] seeds ={ 1337u, 1u, 42u, 20261u };
-            List<(int2, uint)> rolled = new(), forced = new();
-            foreach (uint seed in seeds){
-                for (int x = -45; x <= 45; x++)
-                for (int z = -45; z <= 45; z++)
-                    if (RollsAPond(new int2(x, z), seed, chance)) rolled.Add((new int2(x, z), seed));
-                for (int x = -32; x <= 32; x += 8)
-                for (int z = -32; z <= 32; z += 8)
-                    forced.Add((new int2(x, z), seed));
-            }
-
-            StringBuilder sb = new();
-            Count(sb, "chunks that roll a pond", rolled, chance);
-            Count(sb, "chunks with a pond tried in each", forced, 1f);
-            HashSet<(int2, uint)> others = new();
-            foreach ((int2 chunk, uint seed) in rolled.Where((_, i) => i % 12 == 0))
-                for (int k = 0; k < 9; k++) others.Add((chunk + new int2(k % 3 - 1, k / 3 - 1), seed));
-            foreach (uint seed in seeds)
-                for (int x = -40; x <= 40; x += 10)
-                for (int z = -40; z <= 40; z += 10)
-                    others.Add((new int2(x, z), seed));
-            others.RemoveWhere(o => RollsAPond(o.Item1, o.Item2, chance));
-            ulong hash = 14695981039346656037UL;
-            Make(others, chance, false, m => {
-                foreach (ushort v in m.Full.Voxels) hash = (hash ^ v) * 1099511628211UL;
-            });
-            sb.AppendLine($"\nvoxel hash of {others.Count} chunks that roll no pond, neighbours of ponds among them: 0x{hash:X16}");
-            TestContext.WriteLine(sb.ToString());
-        }
-
-        private void Count(StringBuilder sb, string what, List<(int2, uint)> chunks, float chance){
-            Dictionary<(string, string), int[]> rows = new();
-            List<string> spots = new();
-            int withPlants = 0;
-            Make(chunks, chance, true, m => {
-                int inPond = 0, water = 0;
-                foreach (Stand s in Stands(m)){
-                    (string, string) key = (BiomeName(s.Biome), RuleName(s.Rule));
-                    if (!rows.TryGetValue(key, out int[] n)) rows[key] = n = new int[6];
-                    n[0]++;
-                    bool pond = s.Water > 0 && s.Pond;
-                    if (pond && s.Foot) n[1]++;
-                    if (pond && !s.Foot) n[2]++;
-                    if (s.Pan && s.Foot) n[3]++;
-                    if ((pond || s.Pan) && s.Foot && s.Crosses) n[4]++;
-                    if (s.Water > 0 && !s.Pond) n[5]++;
-                    if ((pond || s.Pan) && s.Foot) inPond++;
-                }
-
-                if (inPond == 0) return;
-                withPlants++;
-                for (int i = 0; i < DensityLayout.Voxels; i++) if (m.Bare.Voxels[i] != m.Dry.Voxels[i] && m.Bare.Voxels[i] == _cfg.WaterVoxel) water++;
-                spots.Add($"{BiomeName(m.Full.Surface[Size / 2 * Size + Size / 2])}, seed {m.Seed}: {inPond,3} plants, {water,4} water, chunk ({m.Chunk.x}, {m.Chunk.y})");
-            });
-            sb.AppendLine($"\n{what}: {chunks.Count}, {withPlants} with a plant in it");
-            sb.AppendLine($"{"biome",-16}{"plant",-20}{"all",8}{"foot in pond",14}{"leans over",12}{"foot in pan",13}{"crossing",10}{"other water",13}");
-            foreach (((string biome, string kind), int[] n) in rows.OrderBy(k => k.Key.Item1).ThenBy(k => k.Key.Item2))
-                if (n.Skip(1).Sum() > 0) sb.AppendLine($"{biome,-16}{kind,-20}{n[0],8}{n[1],14}{n[2],12}{n[3],13}{n[4],10}{n[5],13}");
-            int[] sum = Enumerable.Range(0, 6).Select(k => rows.Values.Sum(n => n[k])).ToArray();
-            sb.AppendLine($"{"sum",-36}{sum[0],8}{sum[1],14}{sum[2],12}{sum[3],13}{sum[4],10}{sum[5],13}");
-            foreach (IGrouping<string, string> biome in spots.GroupBy(s => s.Split(':')[0]).OrderBy(g => g.Key))
-                sb.AppendLine(string.Join("; ", biome.OrderByDescending(s => s).Take(3)));
         }
 
         /// <summary>
