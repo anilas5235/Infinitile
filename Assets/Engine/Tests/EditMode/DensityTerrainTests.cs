@@ -80,7 +80,8 @@ namespace Engine.Tests.EditMode{
         ///     interpolated (the region job's voxel output of terrain_density), terrain where it is above 0. Where the probe dropped
         ///     rock that hangs in the air, exactly the cells round such rock must be air (<see cref="LooseByBruteForce" />).
         /// </summary>
-        private void AssertEqualsFullLattice(CompiledNoiseGraph graph, uint seed, int2 origin, string label){
+        /// <returns>The loose grid points of the chunk and around it.</returns>
+        private int AssertEqualsFullLattice(CompiledNoiseGraph graph, uint seed, int2 origin, string label){
             _config.WorldGen.Seed = seed;
             using DensityProbeResult probe = DensityProbe.Run(graph, _config.WorldGen, origin, DensityChunk.PassTerrain, true);
             using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, seed, origin, new int2(Size, Size), true, false, true);
@@ -98,6 +99,7 @@ namespace Engine.Tests.EditMode{
             }
 
             _config.WorldGen.Seed = DensityFixture.Seed;
+            return loose?.Count ?? 0;
         }
 
         private static bool TouchesLoose(HashSet<int3> loose, int3 cell){
@@ -185,6 +187,23 @@ namespace Engine.Tests.EditMode{
         public void FixtureChunks_EqualFullLattice([Values(1337u, 7u)] uint seed){
             foreach (int2 chunk in SomeFixtureChunks())
                 AssertEqualsFullLattice(_fixture, seed, chunk * Size, $"fixture chunk {chunk}, seed {seed}");
+        }
+
+        /// <summary>Chunks of the shipped world with a piece in the air: exactly the piece is missing.</summary>
+        [TestCase(1337u, 15552, -15112)]
+        [TestCase(1337u, 3748, -1652)]
+        [TestCase(1337u, -772, 268)]
+        [TestCase(1337u, -12768, 728)]
+        [TestCase(1337u, 2176, -3680)]
+        [TestCase(90210u, -4564, -2648)]
+        [TestCase(90210u, -10784, 2768)]
+        [TestCase(4711u, -11048, -10720)]
+        public void ChunkWithAPieceInTheAir_EqualsFullLatticeWithoutIt(uint seed, int x, int z){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            int2 origin = new int2((int)math.floor(x / (float)Size), (int)math.floor(z / (float)Size)) * Size;
+            Assert.Greater(AssertEqualsFullLattice(graph, seed, origin, $"chunk at {origin}, seed {seed}"), 0, "loose points");
         }
 
         /// <summary>

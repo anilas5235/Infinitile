@@ -114,6 +114,7 @@ namespace Engine.Tests.EditMode{
             if (reach > 1) Assert.Greater(probes.Values.Sum(p => p.Counters.LooseLattices), 0, "a search left the padded lattice of its chunk");
             AssertNothingHangs(probes, centre, reach);
             AssertRingsAgree(probes, centre, reach);
+            AssertBiomeMapsAgree(probes);
         }
 
         /// <summary>A block that touches its hill only across a cell, a wide ledge with trees on a leaning foot and a natural bridge: no point near them is dropped, and they still hang over air.</summary>
@@ -216,9 +217,34 @@ namespace Engine.Tests.EditMode{
                 for (int z = -FloraRing.Reach; z < Size + FloraRing.Reach; z++){
                     int2 d = new(x < 0 ? -1 : x >= Size ? 1 : 0, z < 0 ? -1 : z >= Size ? 1 : 0);
                     if (d.Equals(int2.zero) || !probes.TryGetValue(p.Key + d * Size, out DensityProbeResult owner)) continue;
-                    int here = p.Value.RingHeights[(x + FloraRing.Reach) * FloraRing.Side + z + FloraRing.Reach], there = owner.Heightmap[(x - d.x * Size) * Size + z - d.y * Size];
+                    int ring = (x + FloraRing.Reach) * FloraRing.Side + z + FloraRing.Reach, column = (x - d.x * Size) * Size + z - d.y * Size;
+                    int here = p.Value.RingHeights[ring], there = owner.Heightmap[column];
+                    int below = p.Value.RingRunBelow[ring], belowThere = 0;
+                    while (belowThere < FloraRing.MaxRunBelow && there - belowThere - 1 >= 0 && owner.Solid[column * Height + there - belowThere - 1] != 0) belowThere++;
                     compared++;
-                    if (here != there) failures.Add($"chunk {p.Key / Size}, column ({x}, {z}): {here}, the owner has {there}");
+                    if (here != there || below != belowThere)
+                        failures.Add($"chunk {p.Key / Size}, column ({x}, {z}): top {here} with {below} below, the owner has {there} with {belowThere}");
+                }
+
+            Assert.Greater(compared, 0);
+            Assert.IsEmpty(failures, $"{failures.Count} of {compared} columns differ:\n" + string.Join("\n", failures.Take(12)));
+        }
+
+        /// <summary>The biome and the wet flag a chunk gives the columns around it equal what their own chunks have.</summary>
+        private static void AssertBiomeMapsAgree(ProbeMap probes){
+            const int pad = DensityLayout.BiomePadding;
+            List<string> failures = new();
+            long compared = 0;
+            foreach (KeyValuePair<int2, DensityProbeResult> p in probes)
+                for (int x = -pad; x < Size + pad; x++)
+                for (int z = -pad; z < Size + pad; z++){
+                    int2 d = new(x < 0 ? -1 : x >= Size ? 1 : 0, z < 0 ? -1 : z >= Size ? 1 : 0), own = new int2(x, z) - d * Size;
+                    if (d.Equals(int2.zero) || !probes.TryGetValue(p.Key + d * Size, out DensityProbeResult owner)) continue;
+                    byte here = p.Value.PaddedHardAt(x, z), there = owner.PaddedHardAt(own.x, own.y);
+                    bool wet = p.Value.PaddedWetAt(x, z), wetThere = owner.PaddedWetAt(own.x, own.y);
+                    compared++;
+                    if (here != there || wet != wetThere)
+                        failures.Add($"chunk {p.Key / Size}, column ({x}, {z}): biome {here}, wet {wet}; the owner has {there}, {wetThere}");
                 }
 
             Assert.Greater(compared, 0);
