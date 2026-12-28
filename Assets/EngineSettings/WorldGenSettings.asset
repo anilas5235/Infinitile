@@ -2764,6 +2764,7 @@ MonoBehaviour:
       TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
+      Buried: 1
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
@@ -2788,6 +2789,7 @@ MonoBehaviour:
       TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
+      Buried: 1
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}

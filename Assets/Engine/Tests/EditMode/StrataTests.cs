@@ -305,6 +305,44 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(changed, 0, $"no strata in {biome}");
         }
 
+        /// <summary>
+        ///     The buried layers (the Taiga's peat and ground ice) stay under the lowest ground within <see cref="Strata.BuriedReach" /> blocks to
+        ///     the sides, so they show on no cliff; they are still there under level ground.
+        /// </summary>
+        [Test]
+        public void BuriedLayers_StayUnderTheLowGroundBesideThem(){
+            ushort peat = VoxelNamed("Peat"), ice = VoxelNamed("Ice");
+            // Without the dressing no ice cave writes its own ice.
+            WorldGenConfig cfg = _worldGen;
+            cfg.Caves.Dressing = false;
+            int peats = 0, ices = 0, steep = 0, taiga = _layout.IdOf("Taiga");
+            List<string> failures = new();
+            // A cliff coast in the Taiga, where the peat used to show.
+            int2[] chunks = (from x in Enumerable.Range(-160, 11) from z in Enumerable.Range(161, 8) select new int2(x, z) * Size).ToArray();
+            foreach (DensityProbeResult p in Probes.Each(_graph, cfg, chunks))
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, low = int.MaxValue;
+                    if (p.Surface[c] != taiga) continue;
+                    for (int i = math.max(0, x - Strata.BuriedReach); i <= math.min(Size - 1, x + Strata.BuriedReach); i++)
+                    for (int j = math.max(0, z - Strata.BuriedReach); j <= math.min(Size - 1, z + Strata.BuriedReach); j++) low = math.min(low, p.Heightmap[i * Size + j]);
+                    if (p.Heightmap[c] - low >= 10) steep++;
+                    // The top voxel is the surface's (a frozen pond), and the sea freezes at its level under an overhang too.
+                    for (int y = 0; y < p.Heightmap[c]; y++){
+                        ushort id = p.Voxels[c * Height + y];
+                        if (id != peat && (id != ice || y == cfg.WaterLevel - 1)) continue;
+                        if (id == peat) peats++;
+                        else ices++;
+                        if (y > low && failures.Count < 12) failures.Add($"{_ids.Name(id)} {p.Origin.x + x} {y} {p.Origin.y + z}: the ground beside it goes down to {low}");
+                    }
+                }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(peats, 200, "peat under level ground");
+            Assert.Greater(ices, 200, "ground ice under level ground");
+            Assert.Greater(steep, 200, "the sample holds cliffs");
+        }
+
         private static float MaskWeight(in BiomeMask mask, int4 ids, float4 w){
             float s = 0f;
             for (int k = 0; k < 4; k++)
