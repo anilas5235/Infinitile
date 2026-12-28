@@ -42,6 +42,12 @@ Shader "Hidden/Engine/ChimneySmoke"
             #define RISE_SPEED 0.95f
             #define GROW_SECONDS 3.0f
 
+            // How far above the mouth its glow reaches, in blocks
+            #define GLOW_HEIGHT 1.8f
+
+            // Share of its brightness a puff keeps when seen from straight above
+            #define FROM_ABOVE 0.4f
+
             // Where the water carries the smoke
             #define DRIFT float2(0.8f, 0.6f)
 
@@ -124,11 +130,12 @@ Shader "Hidden/Engine/ChimneySmoke"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.puff = float2(inSquares, own);
                 o.mouth = plume.mouth.y;
-                // Nearly black, a grey of its own per puff, a little paler as it thins out; a faint glow at the mouth. The
-                // light is that of the open sky, as over the chimneys.
+                // Nearly black, a grey of its own per puff, a little paler as it thins out. The light is that of the open sky,
+                // as over the chimneys.
                 const float3 light = max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
-                const float ember = saturate(1.0f - age * 9.0f);
-                o.colour = float3(0.7f, 0.9f, 1.0f) * lerp(0.0015f, 0.006f, own) * lerp(1.0f, 1.4f, age) * light + float3(0.045f, 0.012f, 0.002f) * ember * ember;
+                o.colour = float3(0.7f, 0.9f, 1.0f) * lerp(0.0015f, 0.006f, own) * lerp(1.0f, 1.4f, age) * light;
+                // From above the dark ground lies behind it, not the bright water, and it would look like a pale cloud
+                o.colour *= lerp(1.0f, FROM_ABOVE, flat_share);
                 return o;
             }
 
@@ -142,7 +149,11 @@ Shader "Hidden/Engine/ChimneySmoke"
                 const float outline = 0.88f + 0.07f * sin(atan2(p.y, p.x) * 3.0f + own * 40.0f) + 0.22f * (hash11(dot(square, float2(3.0f, 41.0f)) + own * 17.0f) - 0.5f);
                 clip(outline - length(p));
                 const float lit = dot(p, float2(-0.45f, 0.8f)) + 0.12f * (hash11(dot(square, float2(1.0f, 57.0f)) + own * 31.0f) - 0.5f);
-                const float3 colour = i.colour * (lit > 0.3f ? 4.0f : lit > -0.25f ? 1.7f : 0.6f);
+                float3 colour = i.colour * (lit > 0.3f ? 4.0f : lit > -0.25f ? 1.7f : 0.6f);
+                // The mouth lights the smoke from below, square by square and whatever puff it is, or whole puffs would glow
+                const float above = i.positionWS.y + (square.y - i.squares.y) * SQUARE - i.mouth;
+                const float glow = saturate(1.0f - above / GLOW_HEIGHT + 0.2f * (hash11(dot(square, float2(7.0f, 29.0f)) + own * 5.0f) - 0.5f));
+                colour += float3(0.045f, 0.012f, 0.002f) * glow * glow;
                 return half4(apply_horizon_fog(colour, i.positionWS, 0.0f), 1.0f);
             }
             ENDHLSL

@@ -49,12 +49,12 @@ new thing that is drawn:
 | Step | What | Where it is set |
 | --- | --- | --- |
 | Geometry | solid voxels, opaque things such as block crumbs | queue 2000 |
-| AlphaTest | plants, leaves | queue 2450 |
+| AlphaTest | plants, leaves, the chimneys' smoke (cut out, it writes depth) | queue 2450 |
 | after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
 | before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
 | Transparent | liquids | queue 3000 |
 | Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
-| Transparent+2 | smoke and other blended particles, over water and outline | queue 3002, nothing yet |
+| Transparent+2 | blended particles, over water and outline | queue 3002, nothing yet |
 | after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
 The CPU side (the queues, the scheduler's pacing, the light jobs) is in
@@ -2361,7 +2361,8 @@ shader in `RendererSettings.smokeShader`, without it nothing smokes).
   time, a seed and the puff's number. A puff is a flat square cut out in squares of a sixth of a block, in three plain tones. The
   squares keep their size and place on the puff while it grows, so its outline gains one after the other. It faces the eye's
   place, not the view's direction, upright until seen from more than 45 degrees above or below; from straight there all lie flat
-  and turned alike, so none spins as the eye passes over it. The puffs are opaque and write depth, so the underwater fog covers
+  and turned alike, so none spins as the eye passes over it, and they are darker, for there the dark ground lies behind them.
+  The glow of the mouth fades with the height above it, square by square, whatever puff a square is on. The puffs are opaque and write depth, so the underwater fog covers
   them right.
 - **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation.
 
