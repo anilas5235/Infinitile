@@ -423,7 +423,8 @@ float horizon_fog_amount(const float3 positionWS)
 }
 
 // Blends color into the biome fog (AD-186): over the whole way to a surface under the open sky, without the first
-// BIOME_FOG_CLEAR blocks to one without sky light (sky, 0-15; biome_fog_exposure), and linear between; then into the horizon fog. The sky colour is only worked out where there is fog.
+// BIOME_FOG_CLEAR blocks to one without sky light (sky, 0-15; biome_fog_exposure), and linear between; then into the
+// horizon fog. The sky colour is only worked out where there is fog.
 float3 apply_horizon_fog(const float3 color, const float3 positionWS, const float sky)
 {
     const float3 to = positionWS - _WorldSpaceCameraPos;
