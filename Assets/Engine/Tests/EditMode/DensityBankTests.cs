@@ -181,7 +181,7 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             Dictionary<string, int> inland = new(), muddy = new();
             int shore = 0, shoreSand = 0;
-            foreach (int2 chunk in _rivers.Concat(_coasts)){
+            foreach (int2 chunk in _rivers.Concat(_coasts).Concat(SwampChunks)){
                 DensityProbeResult p = Probe(chunk);
                 float[] c = Continentalness(chunk);
                 for (int x = 0; x < Size; x++)
@@ -256,7 +256,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Swamp chunks with water two deep, found once by a scan of the shipped world.</summary>
-        private static readonly int2[] SwampChunks ={ new int2(140, -20), new int2(100, -60) };
+        private static readonly int2[] SwampChunks ={ new int2(62, 33), new int2(16, 87) };
 
         /// <summary>
         ///     Reeds stand on the ground, never on the water: short on land, tall in water at most one deep (two in the Swamp) and
@@ -312,8 +312,8 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
         }
 
-        /// <summary>Chunks of swamps on steep hillsides, high above the water.</summary>
-        private static readonly int2[] SwampSlopeChunks ={ new(198, -112), new(199, -112), new(198, -111), new(455, -219), new(455, -218), new(456, -219) };
+        /// <summary>Two swamp chunks that rise a little from the water, then swamps on steep hillsides high above it.</summary>
+        private static readonly int2[] SwampSlopeChunks ={ new(62, 27), new(63, 35), new(198, -112), new(199, -112), new(198, -111), new(455, -219), new(455, -218), new(456, -219) };
 
         /// <summary>The swamp's mud and peat patches lie on the ground just above the water, never up a slope (DEC-1193).</summary>
         [Test]
