@@ -150,6 +150,8 @@ namespace Engine.Tests.EditMode{
             centre = c;
             WorldGenConfig config = _worldGen;
             config.Seed = (uint)seed;
+            // A pond is dug after the terrain and only in its own chunk; the ring reads the ground without it.
+            config.Strata.Ponds.Chance = 0f;
             return Probes.Map(_graph, config, from dx in Enumerable.Range(-reach, 2 * reach + 1) from dz in Enumerable.Range(-reach, 2 * reach + 1) select (c + new int2(dx, dz)) * Size,
                 flora: true);
         }

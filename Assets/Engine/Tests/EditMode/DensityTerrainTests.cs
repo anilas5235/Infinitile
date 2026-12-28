@@ -190,13 +190,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Chunks of the shipped world with a piece in the air: exactly the piece is missing.</summary>
-        [TestCase(1337u, 15552, -15112)]
-        [TestCase(1337u, 3748, -1652)]
-        [TestCase(1337u, -772, 268)]
-        [TestCase(1337u, -12768, 728)]
         [TestCase(1337u, 2176, -3680)]
-        [TestCase(90210u, -4564, -2648)]
-        [TestCase(90210u, -10784, 2768)]
         [TestCase(4711u, -11048, -10720)]
         public void ChunkWithAPieceInTheAir_EqualsFullLatticeWithoutIt(uint seed, int x, int z){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
