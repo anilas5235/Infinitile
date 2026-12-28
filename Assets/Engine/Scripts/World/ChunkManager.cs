@@ -541,8 +541,8 @@ namespace Engine.Scripts.World{
             int set = 0;
             if (writes.Count <= BulkEditLightThreshold){
                 _groupChunks.Clear();
-                foreach ((int3 position, ushort _) in writes){
-                    int2 chunkPos = GetChunkCoords(position);
+                for (int i = 0; i < writes.Count; i++){ // no foreach: it allocates on the interface
+                    int2 chunkPos = GetChunkCoords(writes[i].position);
                     if (!_groupChunks.Contains(chunkPos)) _groupChunks.Add(chunkPos);
                 }
 
@@ -584,7 +584,8 @@ namespace Engine.Scripts.World{
             if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return 0;
             CompleteReadersOf(chunkPos);
             _edits.Clear();
-            foreach ((int3 position, ushort id) in writes){
+            for (int i = 0; i < writes.Count; i++){
+                (int3 position, ushort id) = writes[i];
                 int3 blockPos = GetLocalVoxelCoords(position);
                 if (blockPos.y < 0 || blockPos.y >= ChunkHeight || math.any(GetChunkCoords(position) != chunkPos)) continue;
                 ushort old = chunk.VoxelData.GetVoxel(blockPos);
