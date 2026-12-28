@@ -138,6 +138,56 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual((p.Position + Corner(p, c)).y < cell.y + 0.5f, p.IsStill(c), "only the upper corners move");
         }
 
+        /// <summary>
+        ///     The frame round a targeted leaf block goes with it: its eight corners take the same way as the block's own faces
+        ///     there, through the outline shader's own function. Round any other voxel, and with the wind off, it stands still.
+        /// </summary>
+        [Test]
+        public void TheOutlineOfALeafBlock_GoesWithItsCorners(){
+            ushort[] others ={ Id("LogOak"), Id("Water"), Id("Flowers"), Id("SnowLayer") };
+            Unity.Mathematics.Random random = new(7);
+            Fill(3, _ => {
+                float r = random.NextFloat();
+                return r < 0.5f ? _leaves[random.NextInt(_leaves.Length)] : r < 0.95f ? (ushort)0 : others[random.NextInt(others.Length)];
+            });
+
+            List<LeafPlace> faces = new(), outline = new();
+            foreach (int3 partition in Partitions())
+            foreach (Point p in Leaves(partition)){
+                int3 cell = (int3)math.floor(p.Position + 0.5f);
+                uint still = _manager.StillCorners(cell);
+                for (uint c = 0; c < 4; c++){
+                    float3 rest = p.Position + Corner(p, c), box = rest - cell;
+                    uint corner = (uint)math.csum((int3)math.round(box) * new int3(1, 2, 4));
+                    Assert.AreEqual(p.IsStill(c), (still >> (int)corner & 1u) != 0u, $"corner {corner} of the leaf at {cell}");
+                    faces.Add(new LeafPlace{ Rest = rest, Corner = c, Still = p.Still });
+                    outline.Add(new LeafPlace{ Rest = rest + 0.002f * (2f * box - 1f), Corner = corner, Still = still });
+                }
+            }
+
+            float most = 0f;
+            for (int t = 0; t < 5; t++){
+                float4[] block = Probe(faces, 3.0 + t * 2.7, Middle), frame = Probe(outline, 3.0 + t * 2.7, Middle, "ProbeOutline");
+                for (int i = 0; i < block.Length; i++){
+                    if (math.distance(block[i].xyz, frame[i].xyz) > 1e-5f) Assert.Fail($"at {faces[i].Rest} the block goes {block[i].xyz}, its frame {frame[i].xyz}");
+                    most = math.max(most, math.length(frame[i].xyz));
+                }
+            }
+
+            Assert.Greater(most, 0.02f, "it moves");
+            Set(Middle, "Stone");
+            Assert.AreEqual(0xFFu, _manager.StillCorners(Middle), "no leaves");
+            Assert.AreEqual(0xFFu, _manager.StillCorners(new int3(-5000, 100, 0)), "nothing loaded there");
+            bool on = VoxelWind.On;
+            try{
+                VoxelWind.On = false;
+                Assert.IsTrue(Probe(outline, 5.0, Middle, "ProbeOutline").All(s => s.xyz.Equals(float3.zero)), "off");
+            }
+            finally{
+                VoxelWind.On = on;
+            }
+        }
+
         // ── How far ──────────────────────────────────────────────────────────
 
         /// <summary>
@@ -295,10 +345,10 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The shift of each corner (xyz) by the shader at a time.</summary>
-        private static float4[] Probe(List<LeafPlace> places, double time, float3 camera){
+        private static float4[] Probe(List<LeafPlace> places, double time, float3 camera, string function = "ProbeLeaves"){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Tests/EditMode/PlantWindProbe.compute");
             Assert.IsNotNull(shader, "PlantWindProbe.compute");
-            int kernel = shader.FindKernel("ProbeLeaves");
+            int kernel = shader.FindKernel(function);
             using GraphicsBuffer input = new(GraphicsBuffer.Target.Structured, places.Count, Marshal.SizeOf<LeafPlace>());
             using GraphicsBuffer output = new(GraphicsBuffer.Target.Structured, places.Count, 16);
             input.SetData(places);

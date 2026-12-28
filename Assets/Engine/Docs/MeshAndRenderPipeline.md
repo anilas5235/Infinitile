@@ -2443,7 +2443,7 @@ the pause, teleport and regenerating, the draws and allocations.
 ## Description
 
 Leaf blocks move a little in the wind: every cut-out block (`Voxel.alphaCutout`, 13 kinds), without a mark or a number on the asset. Drawing only, as
-with the plants (1.37); collision, picking and the outline of the targeted voxel stay at the resting shape. Decision DEC-1213, rules AD-421.
+with the plants (1.37); collision and picking stay at the resting shape. Decision DEC-1213, rules AD-421.
 
 - **Movement** (`leaf_sway`, `wind_leaves` in `VoxelWind.hlsl`). Two small swings and the gust of the plants, sideways only, 0.03 blocks at a push of 1, at most
   0.035. It is worked out from the corner's resting place and the time alone. Faces that meet in a corner rest in the same place, so they go the
@@ -2457,8 +2457,11 @@ with the plants (1.37); collision, picking and the outline of the targeted voxel
   open by at most 0.035 blocks.
 - **Bounds.** Nothing grows: every page box has `PlantOffsetMax` (0.167) at its sides, and the walk through the view has `FrustumMargin`. A corner moves only where
   all eight cells are see-through, so what it leans over is never behind a wall.
+- **The outline** of a targeted leaf block goes with it (`outline_sway` in `TargetOutline.hlsl`, which calls `leaf_sway` itself). It lies on the
+  block's faces, so a frame at rest would vanish behind them, edge by edge. `VoxelEditor` asks `VoxelWorld.StillCorners` each frame which of the
+  eight corners stand still. The frame round a plant is the box one clicks at, not its faces, and stays at rest.
 - **The switch** is the same "Wind" as for the plants. Off, the leaves are drawn at rest; the bits stay in the points and nothing is rebuilt.
 - **Cost.** Not measured yet.
 - **Tests.** `LeafWindTests` (EditMode): the still corners against the eight cells in a random crown of all kinds with wood, ground, water, snow and plants where eight
-  partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, and every edit at a corner, an edge
-  and a side against what the points say. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.
+  partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, every edit at a corner, an edge
+  and a side against what the points say, and that the outline of a leaf block takes the way of its corners. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.

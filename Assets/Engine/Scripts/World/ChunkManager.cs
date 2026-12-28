@@ -652,6 +652,26 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Which corners of the leaf block at <paramref name="cell" /> stand still in the wind, a bit each at x + 2y + 4z: those
+        ///     with anything but air and leaves in one of the eight cells round them, as the point builder finds them
+        ///     (still_corners in PointBuilder.compute). All eight for any other voxel.
+        /// </summary>
+        internal uint StillCorners(int3 cell){
+            if (IsLeaves == null || !TryGetVoxel(cell, out ushort own) || !IsLeaves(own)) return 0xFFu;
+            uint still = 0u;
+            for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+            for (int z = -1; z <= 1; z++){
+                int3 beside = new(x, y, z);
+                if (!TryGetVoxel(cell + beside, out ushort id) || id == 0 || IsLeaves(id)) continue;
+                for (int c = 0; c < 8; c++)
+                    if (math.all(beside == 0 | beside == 2 * new int3(c & 1, c >> 1 & 1, c >> 2) - 1)) still |= 1u << c;
+            }
+
+            return still;
+        }
+
+        /// <summary>
         ///     Sets many voxels, e.g. a falling plant or a console fill. Up to <see cref="BulkEditLightThreshold" /> are written
         ///     chunk by chunk, with one incremental light edit and one upload per edited chunk; a bigger edit writes the voxels, flags their
         ///     partitions for remeshing and invalidates the light of the edited chunks and their neighbours, so the

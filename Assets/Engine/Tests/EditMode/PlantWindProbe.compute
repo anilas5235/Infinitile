@@ -1,8 +1,9 @@
 // Runs the wind functions of the vertex stage on places a test makes up (PlantWindTests, LeafWindTests).
 #pragma kernel Probe
 #pragma kernel ProbeLeaves
+#pragma kernel ProbeOutline
 
-#include "../../Shaders/Urp/Shaders/VoxelWind.hlsl"
+#include "../../Shaders/Urp/Shaders/TargetOutline.hlsl"
 
 struct Place
 {
@@ -49,4 +50,14 @@ void ProbeLeaves(uint3 id : SV_DispatchThreadID)
     uint4 packed = uint4(0xBFFFFFFFu, place.sky * 0x1111u, 0xFFFF7FFFu, 0xFFFFFFFFu); // everything beside the wind's bits is set
     set_still_corners(packed, place.still);
     _Sways[id.x] = float4(leaf_sway(packed, place.rest, place.corner, _Camera), 0.0f);
+}
+
+// corner: x + 2y + 4z in the frame's box; still: a bit for each of those eight
+[numthreads(64, 1, 1)]
+void ProbeOutline(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _PlaceCount) return;
+    LeafPlace place = _LeafPlaces[id.x];
+    float3 box = float3(place.corner & 1u, place.corner >> 1u & 1u, place.corner >> 2u);
+    _Sways[id.x] = float4(outline_sway(box, place.still, place.rest, _Camera), 0.0f);
 }
