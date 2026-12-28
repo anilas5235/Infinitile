@@ -401,12 +401,13 @@ namespace Engine.Scripts.WorldGen.Settings{
             List<OreRuleDef> ores = new();
             List<OreRule> rules = density ? s.DensityOres : s.Ores;
             if (rules != null)
-                foreach (OreRule rule in rules){
+                for (int i = 0; i < rules.Count; i++){
+                    OreRule rule = rules[i];
                     if (rule == null || !rule.Ore || (!rule.Host && (!density || rule.Hosts == OreHosts.Host))) continue;
                     OreRegion region = density ? FindRegion(rule, s.OreRegions) : null;
                     float strength = region != null ? math.saturate(region.Strength) : 0f;
                     ores.Add(new OreRuleDef{
-                        Salt = rule.Salt >= 0 ? rule.Salt : ores.Count,
+                        Salt = rule.Salt >= 0 ? rule.Salt : i, // the place in the list, as the validator reads it
                         Ore = Id(rule.Ore, voxelId),
                         Host = Id(rule.Host, voxelId),
                         MinY = rule.MinY,
