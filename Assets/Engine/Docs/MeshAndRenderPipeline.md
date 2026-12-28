@@ -2301,8 +2301,9 @@ them blocks break as before).
   `CollisionShapes` under the landing point. Throws towards a closed side, or a block that stands higher, are shortened to
   stay in the broken cell. A break also looks for crumbs on the broken block: those that lie there start a new fall, those
   in the air keep their curve and slow down sideways, so that they come down inside the hole.
-- **Colour.** `BreakCrumbs.compute` runs once per broken voxel: each crumb looks for a plain spot on one of the voxel's own
-  quads (the quad and texture pairs of the mesh), or takes the first spot the tile covers when it has no plain one. Biome tint,
+- **Colour.** `BreakCrumbs.compute` runs once per break for each kind of voxel in it: each crumb takes a spot of one of the voxel's own
+  quads (the quad and texture pairs of the mesh) where the tile covers it, and of the colours there the one most of its
+  neighbours share, so each colour of a tile comes as often as it covers it, and none is a blend of two. Biome tint,
   glow and the shade the voxel material gives an open face go into the stored colour, so the draw reads no texture and
   is the same for solid, transparent and foliage voxels.
 - **The draw.** `BreakCrumbs.shader` works out the place from the time since the break: a throw with gravity on land, a throw

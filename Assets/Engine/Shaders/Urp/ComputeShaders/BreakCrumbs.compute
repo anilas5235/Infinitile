@@ -1,17 +1,18 @@
 #pragma kernel PickColours
 
-// Gives each crumb of a broken block its one colour, once: a plain spot on one of the block's own faces, with the
+// Gives each crumb of a broken block its one colour, once: from a spot on one of the block's own faces, with the
 // biome tint, the glow and the shade of an open face. The crumbs' shader reads no textures.
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 #include "../VoxelCommon.hlsl"
 #include "../Shaders/BreakCrumbs.hlsl"
 
-// How often a crumb looks for a spot, how far the colours around a plain spot may lie from it, and how much of a spot
-// the tile must cover.
+// How often a crumb looks for a spot, and how much of a spot the tile must cover
 #define TRIES 48u
-#define PLAIN 0.03f
 #define COVERED 0.6f
+
+// From here on two colours are just different ones: a blend, close to both, must not win against them
+#define OTHER 0.05f
 
 // As in VoxelShaderCommon.hlsl, which only the drawing passes can include
 #define TINT_GREY_MEAN 0.70f
@@ -31,11 +32,32 @@ float4 texel(const float2 uv, const uint tex)
     return _Textures.SampleLevel(sampler_point_repeat, float3(uv, tex), 0);
 }
 
-// How far the colour beside a spot lies from the spot's; nothing where the tile is cut out, or thin stems had no plain spot
-float differs(const float4 here, const float2 uv, const uint tex)
+// The colour a spot and the four beside it agree on most, and where it is: at the edge of two colours one of them, never the
+// blend between. Where the tile is cut out nothing counts.
+float2 plain_beside(const float2 uv, const uint tex, const float around, inout float4 colour)
 {
-    const float4 beside = texel(uv, tex);
-    return beside.a <= COVERED ? 0.0f : distance(here.rgb, beside.rgb);
+    const float2 spots[5] = {
+        uv, uv + float2(around, around), uv + float2(around, -around), uv + float2(-around, around), uv + float2(-around, -around)
+    };
+    float4 c[5];
+    uint i, k;
+    for (i = 0; i < 5; i++) c[i] = texel(spots[i], tex);
+    uint chosen = 0;
+    float least = 1000.0f;
+    for (i = 0; i < 5; i++)
+    {
+        if (c[i].a <= COVERED) continue;
+        float sum = 0.0f;
+        for (k = 0; k < 5; k++)
+            if (c[k].a > COVERED) sum += min(distance(c[i].rgb, c[k].rgb), OTHER);
+        if (sum < least)
+        {
+            least = sum;
+            chosen = i;
+        }
+    }
+    colour = c[chosen];
+    return spots[chosen];
 }
 
 float3 biome_tint(const uint tex, const float2 uv)
@@ -58,41 +80,21 @@ void PickColours(const uint3 id : SV_DispatchThreadID)
     const uint tex = crumb.pair >> 16;
     uint width, height, slices;
     _Textures.GetDimensions(width, height, slices);
-    const float around = 1.5f / width;
 
-    // A plain spot, else the first one the tile covers (thin leaves), else the one it covers most
+    // Any spot the tile covers, else the one it covers most (thin leaves)
     const float2 seed = frac(float2(crumb.yaw * 1.37f, crumb.size * 97.3f + crumb.yaw * 0.61f));
     float2 best = 0.0f;
     float4 colour = 0.0f;
-    for (uint i = 0; i < TRIES; i++)
+    for (uint i = 0; i < TRIES && colour.a <= COVERED; i++)
     {
         const float2 t = frac(seed + i * float2(0.7548777f, 0.5698403f));
         const float2 uv = lerp(lerp(quad.uv00, quad.uv01, t.x), lerp(quad.uv02, quad.uv03, t.x), t.y);
         const float4 here = texel(uv, tex);
-        if (here.a <= COVERED)
-        {
-            if (here.a > colour.a)
-            {
-                best = uv;
-                colour = here;
-            }
-            continue;
-        }
-        if (colour.a <= COVERED)
-        {
-            best = uv;
-            colour = here;
-        }
-        const float2 d = float2(around, -around);
-        const float off = max(max(differs(here, uv + d.xx, tex), differs(here, uv + d.xy, tex)),
-                              max(differs(here, uv + d.yx, tex), differs(here, uv + d.yy, tex)));
-        if (off < PLAIN)
-        {
-            best = uv;
-            colour = here;
-            break;
-        }
+        if (here.a <= colour.a) continue;
+        best = uv;
+        colour = here;
     }
+    best = plain_beside(best, tex, 1.5f / width, colour);
 
     const float glow = 1.0f + max(_CrumbLook.y, (float)(quad.flags & QUAD_GLOW_MASK)) / 8.0f;
     _CrumbColours[slot] = float4(colour.rgb * biome_tint(tex, best) * _CrumbLook.x * glow, (float)(quad.flags >> QUAD_EMISSION_SHIFT & 0xFu));

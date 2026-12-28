@@ -89,6 +89,13 @@ namespace Engine.Scripts.Render{
             public ushort Id;
             public bool ToLiquid; // a liquid takes its place
             public uint Light;
+            public int Crumbs; // how many it threw
+        }
+
+        // What a break has found out about a column of the world: nothing solid from From down to above Ground
+        private struct Column{
+            public int2 At;
+            public int Break, From, Ground;
         }
 
         // Way of a crumb in a liquid as a share of its speed: 1.1 / 3 in the shader, the limit of its drag
@@ -114,6 +121,8 @@ namespace Engine.Scripts.Render{
         private readonly VoxelWorld _world;
         private readonly bool[] _open = new bool[6];
         private readonly List<Broken> _broken = new(), _sources = new();
+        private readonly Column[] _columns = new Column[256];
+        private int _break;
         private Material _material;
         private NativeArray<Crumb> _crumbs;
         private GraphicsBuffer _buffer, _colours;
@@ -231,6 +240,7 @@ namespace Engine.Scripts.Render{
         /// <summary>The crumbs of what <see cref="Note" /> saw fly, and those that lay on it fall on.</summary>
         public void Throw(){
             if (_broken.Count == 0) return;
+            _break++;
             DropOld();
             if (_count == 0){
                 _epoch = Time.timeAsDouble;
@@ -238,10 +248,23 @@ namespace Engine.Scripts.Render{
             }
 
             DropRested();
-            int rest = PerRest;
+            int start = (_first + _count) % Capacity, all = 0, rest = PerRest;
             for (int i = 0; i < _sources.Count; i++){
-                if (i == 0) Burst(_sources[0], PerBlock);
-                else if (rest >= Fewest) rest -= Burst(_sources[i], math.clamp(rest / (_sources.Count - i), Fewest, PerBlock));
+                Broken source = _sources[i];
+                if (i == 0) source.Crumbs = Burst(source, PerBlock);
+                else if (rest >= Fewest) rest -= source.Crumbs = Burst(source, math.clamp(rest / (_sources.Count - i), Fewest, PerBlock));
+                _sources[i] = source;
+                all += source.Crumbs;
+            }
+
+            if (all > 0) Upload(start, all);
+            // One pass for neighbours in the list of the same kind: a pass costs more than its crumbs
+            for (int i = 0; i < _sources.Count;){
+                Broken source = _sources[i];
+                int count = 0;
+                for (; i < _sources.Count && _sources[i].Id == source.Id; i++) count += _sources[i].Crumbs;
+                if (count > 0) PickColours(source, start, count);
+                start = (start + count) % Capacity;
             }
 
             _broken.Clear();
@@ -301,8 +324,6 @@ namespace Engine.Scripts.Render{
                 _crumbs[(start + i) % Capacity] = crumb;
             }
 
-            Upload(start, count);
-            PickColours(registry, def, cell, start, count);
             _bounds.Encapsulate(new Bounds((float3)cell + 0.5f, new Vector3(8f, 2f * Depth, 8f)));
             return count;
         }
@@ -393,12 +414,30 @@ namespace Engine.Scripts.Render{
         /// <summary>The highest ground under a point, from the cell at <paramref name="y" /> downwards.</summary>
         private float FloorUnder(float2 at, int y){
             int2 column = (int2)math.floor(at);
-            for (int d = 0; d <= Depth; d++){
-                float top = Top(new int3(column.x, y - d, column.y), at);
+            for (int cell = SolidUnder(column, y); cell >= y - Depth; cell = SolidUnder(column, cell - 1)){
+                float top = Top(new int3(column.x, cell, column.y), at);
                 if (top > NoFloor) return top;
             }
 
             return NoFloor;
+        }
+
+        // The highest cell with something solid in it from y downwards, or one below y - Depth. The crumbs of a break ask for
+        // the same few columns again and again, so what one found out serves the others.
+        private int SolidUnder(int2 column, int y){
+            ref Column known = ref _columns[column.x & 15 | (column.y & 15) << 4];
+            if (known.Break != _break || math.any(known.At != column)) known = new Column{ At = column, Break = _break, From = y, Ground = y };
+            CollisionShapes shapes = Registry.CollisionShapes;
+            int cell = y;
+            while (cell >= y - Depth){
+                if (cell <= known.From && cell > known.Ground) cell = known.Ground;
+                else if (_world.TryGetVoxel(new int3(column.x, cell, column.y), out ushort id) && shapes.RangeOf(id).y > 0) break;
+                else cell--;
+            }
+
+            known.From = y > known.Ground ? math.max(y, known.From) : y;
+            known.Ground = cell;
+            return cell;
         }
 
         /// <summary>Height of what is solid in a cell under a point of it; <see cref="NoFloor" /> for nothing.</summary>
@@ -506,7 +545,9 @@ namespace Engine.Scripts.Render{
 
         // ── Colour and light ─────────────────────────────────────────────────
 
-        private void PickColours(VoxelRegistry registry, in Voxel.VoxelDef def, int3 cell, int start, int count){
+        private void PickColours(in Broken broken, int start, int count){
+            VoxelRegistry registry = Registry;
+            Voxel.VoxelDef def = registry.GetVoxelGenData().VoxelRenderDefs[broken.Id];
             MeshLayer layer = def.IsFoliage ? MeshLayer.Foliage : def.IsTransparent ? MeshLayer.Transparent : MeshLayer.Solid;
             Material material = layer == MeshLayer.Foliage ? _settings.foliageMaterial
                 : layer == MeshLayer.Transparent ? _settings.cutoutMaterial : _settings.solidMaterial;
@@ -516,7 +557,7 @@ namespace Engine.Scripts.Render{
             _pickColours.SetInt(FirstId, start);
             _pickColours.SetInt(CountId, count);
             _pickColours.SetVector(LookId, new Vector4(OpenFaceShade(material), def.Glow));
-            _pickColours.SetVector(PlaceId, (Vector3)(cell + new float3(0.5f)));
+            _pickColours.SetVector(PlaceId, (Vector3)(broken.Cell + new float3(0.5f)));
             _pickColours.Dispatch(0, (count + 7) / 8, 1, 1);
         }
 

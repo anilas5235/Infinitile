@@ -276,7 +276,7 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator MiningDownWithTheButtonHeld_KeepsTheCrumbsOutOfTheWalls(){
             // Every 0.3 s the ground goes from under crumbs that are still in the air
             for (int top = -3; top <= 1; top++) Floor(top);
-            Look(new float3(0.5f, 1.9f, 0.5f), new float3(0.5f, 0f, 0.501f));
+            Look(new float3(0.5f, 1.2f, 0.1f), new float3(0.5f, 0.2f, 0.277f)); // as steep as the player can look, 80 degrees
             yield return Frames(0.1f);
             _rig.Press(PlayerButtonTestState.Attack);
             int before = 0, falling = 0;
@@ -332,12 +332,15 @@ namespace Engine.Tests.PlayMode{
             Vector4[] all = new Vector4[BreakCrumbs.Capacity];
             Crumbs.Colours.GetData(all);
             float brightest = 0f;
+            bool orange = false;
             for (int i = 0; i < Crumbs.Flying; i++){
                 Crumbs.At(i, out int slot);
                 brightest = math.max(brightest, all[slot].w);
+                orange |= all[slot].y > 0.17f * all[slot].x; // linear: 0.22 in the veins, 0.12 in the plates
             }
 
             Assert.Greater(brightest, 0f, "the crumbs have the light of the faces they come from");
+            Assert.IsTrue(orange, "the thin veins give crumbs too");
             yield return Gone();
         }
 
@@ -437,8 +440,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
-        [Timeout(300000)]
-        public IEnumerator Crumbs_DoNotOutliveTheirWorld(){
+        public IEnumerator Teleport_ClearsTheCrumbs_ATurnOfTheViewDoesNot(){
             Floor(0);
             Set(0, 0, 0, "Stone");
             yield return Click();
@@ -448,7 +450,11 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(Crumbs.Flying, 0, "turning the view leaves them");
             Assert.IsTrue(CommandConsole.Active.Submit(string.Format(CultureInfo.InvariantCulture, "pose {0:F2} {1:F2} {2:F2}", eye.x + 2f, eye.y, eye.z)));
             Assert.AreEqual(0, Crumbs.Flying, "none after a teleport");
+        }
 
+        [UnityTest, Timeout(300000)]
+        [Explicit(PlayModeTestTiers.SlowReason), Category(PlayModeTestTiers.Slow)]
+        public IEnumerator Crumbs_DoNotOutliveTheirWorld(){
             Throw();
             _world.Regenerate();
             Assert.AreEqual(0, Crumbs.Flying, "none in the regenerated world");
