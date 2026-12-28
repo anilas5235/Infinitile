@@ -535,6 +535,7 @@ namespace Engine.Tests.PlayMode{
             yield return Start();
             Assert.AreEqual(0f, Feet.y, 2e-3f, "in water 1 deep it stands on the ground");
             for (int y = 1; y < 3; y++) Fill(y, "Water");
+            Key("_jumpInput").SetValue(_walking, true); // it keeps it up there, also through a long frame; from the ground that takes half a second
             yield return Start();
             Assert.AreEqual(1.5f, Feet.y, 0.1f, "in water 3 deep its head is above the surface");
             yield return Until(() => _body.Swims, 1f, "and it swims");
