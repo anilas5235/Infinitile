@@ -146,6 +146,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             LayoutValidation validation = BiomeLayoutValidator.Validate(BiomeLayout.FromBiomeSet(settings.Biomes), graph);
             if (validation.HasErrors) throw new InvalidOperationException("The biome layout has errors:\n" + validation.ErrorText());
             string blendError = BlendWidthError(worldGen.MaterialMethod, worldGen.MaterialKernel.Reach, settings.MaterialBlendWidth);
+            string countError = BiomeCountError(settings.Biomes.Count);
+            if (countError != null) throw new InvalidOperationException(countError);
             if (blendError != null) throw new InvalidOperationException(blendError);
         }
 
@@ -175,6 +177,14 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     The refusal of a blend kernel that reaches past the biome padding; null when the kernel fits or the
         ///     method has no kernel.
         /// </summary>
+        /// <summary>
+        ///     The refusal of a biome set with more biomes than <see cref="BiomeSet.MaxBiomes" />, whose rest the world would drop without
+        ///     a word (DEC-1237); null when they fit.
+        /// </summary>
+        internal static string BiomeCountError(int count){
+            return count <= BiomeSet.MaxBiomes ? null : $"The biome set has {count} biomes; a world holds at most {BiomeSet.MaxBiomes}.";
+        }
+
         internal static string BlendWidthError(BlendMethod method, int reach, float width){
             if (method != BlendMethod.DistanceBlend || reach <= DensityLayout.BlendPadding - 1) return null;
             return $"MaterialBlendWidth {width} reaches {reach} columns; the biome padding allows " +

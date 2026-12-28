@@ -74,7 +74,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         Debug.LogWarning($"{name}: implausible pair {pair.First?.name}–{pair.Second?.name} names a biome outside the set.", this);
             if (Biomes == null) return;
             if (Biomes.Count > MaxBiomes)
-                Debug.LogWarning($"{name}: {Biomes.Count} biomes exceed the maximum of {MaxBiomes}; only the first {MaxBiomes} are used.", this);
+                Debug.LogWarning($"{name}: {Biomes.Count} biomes exceed the maximum of {MaxBiomes}; no world starts with this set.", this);
             for (int i = 0; i < Biomes.Count; i++)
                 if (!Biomes[i]) Debug.LogWarning($"{name}: biome slot {i} is empty.", this);
         }
