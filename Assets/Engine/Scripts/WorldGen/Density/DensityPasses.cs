@@ -373,7 +373,45 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public byte AnyPond;
 
+        /// <summary>The rock that hangs in the air (<see cref="LooseRock" />).</summary>
+        internal LooseRock Loose;
+
         private Allocator _allocator;
+
+        internal readonly Allocator Allocator => _allocator;
+
+        /// <summary>Only what the feature list and P1 (<see cref="DensityPasses.Columns{TPrograms}" />) use, for the lattice of another chunk.</summary>
+        internal static DensityChunkBuffers AllocateLattice(in GraphData graph, Allocator allocator){
+            const int points = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
+            DensityChunkBuffers b = new(){
+                _allocator = allocator,
+                Registers = Floats(GraphInterpreter.RegisterFloats, allocator),
+                Scratch = Floats(GraphInterpreter.ScratchFloats, allocator),
+                Lattice = Floats((graph.LatticeValueCount + 1) * points, allocator),
+                DeltaUp = Floats(points, allocator),
+                DeltaDown = Floats(points, allocator),
+                SurfaceSlope = Floats(points, allocator),
+                Features = (Engine.Scripts.WorldGen.Geology.Feature*)UnsafeUtility.Malloc(
+                    Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(Engine.Scripts.WorldGen.Geology.Feature), 64, allocator),
+                FeatureCells = (Engine.Scripts.WorldGen.Geology.FeatureCell*)UnsafeUtility.Malloc(
+                    Engine.Scripts.WorldGen.Geology.FeatureList.ChunkRawCells * sizeof(Engine.Scripts.WorldGen.Geology.FeatureCell), 64, allocator),
+                FeaturePoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(int2), 64, allocator),
+                FeatureValues = Floats(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * Engine.Scripts.WorldGen.Geology.FeatureList.MaxSlots, allocator)
+            };
+            GraphInterpreter.ClearRegisters(b.Registers);
+            return b;
+        }
+
+        /// <summary>Frees what <see cref="AllocateLattice" /> made except the lattice, Δup and Δdown, which the caller keeps.</summary>
+        internal void FreeLatticeScratch(){
+            UnsafeUtility.Free(Registers, _allocator);
+            UnsafeUtility.Free(Scratch, _allocator);
+            UnsafeUtility.Free(SurfaceSlope, _allocator);
+            UnsafeUtility.Free(Features, _allocator);
+            UnsafeUtility.Free(FeatureCells, _allocator);
+            UnsafeUtility.Free(FeaturePoints, _allocator);
+            UnsafeUtility.Free(FeatureValues, _allocator);
+        }
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
             return Allocate(graph.LatticeValueCount, graph.ColumnOutputCount, graph.MarkerCount, allocator);
@@ -493,6 +531,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         public void Dispose(){
+            Loose.Dispose();
             UnsafeUtility.Free(Registers, _allocator);
             UnsafeUtility.Free(Scratch, _allocator);
             UnsafeUtility.Free(Lattice, _allocator);
@@ -780,6 +819,14 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             RunCorners(programs, terrain, code, seed, chunk, ref b, ref counters);
+            // Rock without a way to the ground goes before anything reads the corners. The lowest needed layer lies under the
+            // column's own range (or is the world's lowest).
+            for (int cz = 0; cz < corners; cz++)
+            for (int cx = 0; cx < corners; cx++){
+                int c = cz * corners + cx;
+                LooseRock.Drop(programs, terrain, code, seed, chunk, cx, cz, b.NeedLow[c], b.NeedHigh[c], true, b.Corners + c * DensityLayout.MaxLayers, ref b, ref counters);
+            }
+
             Classify(terrain, ref b, ref counters);
         }
 
@@ -788,11 +835,16 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     with the aquifer's halo (<see cref="AquiferPass" />), so a neighbour chunk's ranges come out bit for bit.
         /// </summary>
         internal static int2 OwnRange(in DensityTerrainGraph terrain, ref DensityChunkBuffers b, int l){
+            return OwnRange(terrain, b.Lattice, b.DeltaUp, b.DeltaDown, l);
+        }
+
+        /// <summary>The same from any padded lattice with its Δup and Δdown.</summary>
+        internal static int2 OwnRange(in DensityTerrainGraph terrain, float* lattice, float* deltaUp, float* deltaDown, int l){
             const int size = DensityLayout.LatticeSize;
             int h = terrain.CellHeight;
             int layers = terrain.Layers;
-            float p = b.Lattice[terrain.PreliminarySurface * size * size + l];
-            float low = p - b.DeltaDown[l], high = p + b.DeltaUp[l];
+            float p = lattice[terrain.PreliminarySurface * size * size + l];
+            float low = p - deltaDown[l], high = p + deltaUp[l];
             if (high >= terrain.SlideStart) low = math.min(low, terrain.SlideStart);
             return new int2((int)math.clamp(math.ceil(low / h) - 1f, 0f, layers), (int)math.clamp(math.floor(high / h) + 1f, -1f, layers - 1));
         }

@@ -254,22 +254,25 @@ namespace Engine.Scripts.WorldGen.Density{
             float* to = _corners + c * DensityLayout.MaxLayers;
             int have0 = _cornerLo[c], have1 = _cornerHi[c];
             if (have1 < have0){
-                Run(programs, terrain, code, seed, chunk, cx, cz, lo, hi, to, ref b, ref counters);
+                Run(programs, terrain, code, seed, chunk, cx, cz, lo, hi, true, to, ref b, ref counters);
                 _cornerLo[c] = lo;
                 _cornerHi[c] = hi;
                 return to;
             }
 
-            if (lo < have0) Run(programs, terrain, code, seed, chunk, cx, cz, lo, have0 - 1, to, ref b, ref counters);
-            if (hi > have1) Run(programs, terrain, code, seed, chunk, cx, cz, have1 + 1, hi, to, ref b, ref counters);
+            if (lo < have0) Run(programs, terrain, code, seed, chunk, cx, cz, lo, have0 - 1, true, to, ref b, ref counters);
+            if (hi > have1) Run(programs, terrain, code, seed, chunk, cx, cz, have1 + 1, hi, to[have1] > 0f, to, ref b, ref counters);
             _cornerLo[c] = math.min(lo, have0);
             _cornerHi[c] = math.max(hi, have1);
             return to;
         }
 
-        /// <summary>The corner program on layers <paramref name="lo" /> … <paramref name="hi" /> of one corner column (the terrain pass's inputs).</summary>
+        /// <summary>
+        ///     The corner program on layers <paramref name="lo" /> … <paramref name="hi" /> of one corner column
+        ///     (the terrain pass's inputs), without the rock that hangs in the air; <paramref name="rockBelow" />: layer lo − 1 is standing rock.
+        /// </summary>
         private void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int cx, int cz, int lo, int hi,
-            float* to, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            bool rockBelow, float* to, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             const int size = DensityLayout.LatticeSize, offset = DensityLayout.ChunkLatticeOffset;
             GraphProgram program = code.Programs[terrain.CornerProgram];
             float* registers = b.Registers;
@@ -298,6 +301,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 counters.Graph.Corners += n;
                 counters.Flora.RingCorners += n;
             }
+
+            // The first layers asked for reach under the column's own range (OpenBlocks).
+            LooseRock.Drop(programs, terrain, code, seed, chunk, cx, cz, lo, hi, rockBelow, to, ref b, ref counters);
         }
 
         /// <summary>
