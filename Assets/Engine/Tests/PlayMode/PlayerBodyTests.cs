@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
@@ -9,6 +10,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
@@ -28,6 +30,7 @@ namespace Engine.Tests.PlayMode{
         private Camera _camera;
         private Vector3 _start;
         private int3 _middle;
+        private PlayerButtonRig _rig;
 
         [UnitySetUp]
         public IEnumerator SetUp(){
@@ -53,6 +56,9 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTearDown]
         public IEnumerator TearDown(){
+            _rig?.Dispose();
+            _rig = null;
+            SwitchSneak(false);
             if (!_world) yield break;
             if (_walking) _walking.enabled = true;
             LetKeysGo();
@@ -276,7 +282,7 @@ namespace Engine.Tests.PlayMode{
 
             // Lets frames pass until something holds; the eye may move no faster than the body, or than it catches up. What it
             // catches up is done at the end of a frame, so the length of the one before counts as well
-            IEnumerator Until(System.Func<bool> done, float seconds, string what, float fastest = 15f){
+            IEnumerator Until(Func<bool> done, float seconds, string what, float fastest = 15f){
                 float end = Time.time + seconds, eye = _camera.transform.position.y, before = Time.deltaTime;
                 while (!done()){
                     Assert.Less(Time.time, end, $"{what}; feet at {Feet}");
@@ -316,6 +322,121 @@ namespace Engine.Tests.PlayMode{
             yield return Until(() => _body.Grounded && Feet.y > 2.99f, 5f, "it climbs out");
             Assert.AreEqual(3f, Feet.y, 2e-3f, "onto the bank");
             Assert.IsFalse(_body.Swims || _body.Sneaking);
+        }
+
+        private IEnumerator Until(Func<bool> done, float seconds, string what){
+            float end = Time.time + seconds;
+            while (!done()){
+                Assert.Less(Time.time, end, $"{what}; feet at {Feet}");
+                yield return null;
+            }
+        }
+
+        private static void SwitchSneak(bool switches){
+            Type settings = Type.GetType("Player.ControlSettings, Assembly-CSharp");
+            Assert.IsNotNull(settings, "ControlSettings in the game assembly");
+            settings.GetProperty("SwitchSneak")!.SetValue(null, switches);
+        }
+
+        /// <summary>Hands the sneak button of the test's own device to the scene's player.</summary>
+        private sealed class SneakButton : MonoBehaviour{
+            public MonoBehaviour Walking;
+
+            public void OnCrouch(InputValue value) => Walking.GetType().GetMethod("OnCrouch")!.Invoke(Walking, new object[]{ value });
+        }
+
+        /// <summary>
+        ///     Where a press switches sneaking, the player does not go on sneaking in water, and the button goes down there only
+        ///     while it is held.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SwitchedSneaking_EndsInWater_WhereTheButtonIsHeld(){
+            SwitchSneak(true);
+            FieldInfo sneaks = Key("_sneakInput"), up = Key("_jumpInput");
+            _rig = new PlayerButtonRig(rig => rig.Input.gameObject.AddComponent<SneakButton>().Walking = _walking);
+            _rig.Press(PlayerButtonTestState.Crouch);
+            _rig.Release(PlayerButtonTestState.Crouch);
+            yield return Until(() => _body.Sneaking, 1f, "a press switches sneaking on");
+
+            for (int y = 0; y < 3; y++) Fill(y, "Water");
+            yield return Until(() => _body.Swims && !_body.Sneaking, 1f, "it stands up in the water");
+            Assert.IsFalse((bool)sneaks.GetValue(_walking), "and sneaking is off");
+
+            up.SetValue(_walking, true);
+            yield return Until(() => Feet.y > 1.45f, 3f, "it rises");
+            up.SetValue(_walking, false);
+            float from = Feet.y, since = Time.time;
+            yield return Until(() => Time.time > since + 0.6f, 1f, "it sinks");
+            Assert.Greater(Feet.y, from - 0.5f, "slowly, without the button");
+            _rig.Press(PlayerButtonTestState.Crouch);
+            yield return Until(() => Feet.y < 0.1f, 0.8f, "it goes down while the button is held");
+            _rig.Release(PlayerButtonTestState.Crouch);
+            Assert.IsFalse((bool)sneaks.GetValue(_walking), "the button switches nothing in water");
+
+            for (int y = 0; y < 3; y++) Fill(y, null);
+            yield return Until(() => _body.Grounded && !_body.Swims, 1f, "it stands on dry ground");
+            Assert.IsFalse(_body.Sneaking);
+        }
+
+        /// <summary>The first start: over deep water at the surface, over shallow water on the ground.</summary>
+        [UnityTest]
+        public IEnumerator FirstStart_OverWater_AtTheSurface(){
+            FieldInfo ready = _manager.GetType().GetField("_readyForPlayer", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(ready, "PlayerManager._readyForPlayer");
+
+            IEnumerator Start(){
+                _body.MoveFeetTo((Vector3)(_middle + new float3(0.5f, 10f, 0.5f)));
+                ready.SetValue(_manager, false);
+                _manager.GetType().GetMethod("DisablePlayer")!.Invoke(_manager, null);
+                yield return Released();
+            }
+
+            Fill(0, "Water");
+            yield return Start();
+            Assert.AreEqual(0f, Feet.y, 2e-3f, "in water 1 deep it stands on the ground");
+            for (int y = 1; y < 3; y++) Fill(y, "Water");
+            yield return Start();
+            Assert.AreEqual(1.5f, Feet.y, 0.1f, "in water 3 deep its head is above the surface");
+            yield return Until(() => _body.Swims, 1f, "and it swims");
+        }
+
+        /// <summary>The shipped ice and lily pad: from below they stop the player, from above they carry it, and it gets out onto them.</summary>
+        [UnityTest]
+        public IEnumerator IceAndLilyPads_StopAndCarry(){
+            const float under = 3f - 1.8f, pad = 3f + 1f / 16f;
+            FieldInfo up = Key("_jumpInput"), move = Key("_moveInput");
+            for (int y = 0; y < 3; y++) Fill(y, "Water");
+            Fill(3, "Ice");
+            Set(0, 3, 2, "Water"); // a hole
+            Submit("look 0 0"); // to +z
+            Teleport(new float3(0.5f, 0f, -1.5f));
+            yield return Released();
+            up.SetValue(_walking, true);
+            yield return Until(() => Feet.y > under - 0.02f, 3f, "it rises to the ice");
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(under, Feet.y, 0.02f, "and stays under it");
+            move.SetValue(_walking, new Vector2(0f, 1f));
+            yield return Until(() => _body.Grounded && Feet.y > 3.99f, 5f, "it gets out of the hole onto the ice");
+            Assert.AreEqual(4f, Feet.y, 2e-3f);
+            LetKeysGo();
+
+            Fill(3, null);
+            Set(0, 3, 0, "LilyPad");
+            Teleport(new float3(0.5f, pad, 0.5f));
+            yield return Released();
+            yield return new WaitForSeconds(0.3f);
+            Near(new float3(0.5f, pad, 0.5f), Feet, "on the lily pad");
+            Assert.IsTrue(_body.Grounded && !_body.Swims);
+            Teleport(new float3(0.5f, 0f, 0.5f));
+            yield return Released();
+            up.SetValue(_walking, true);
+            yield return new WaitForSeconds(1.5f);
+            Assert.AreEqual(under, Feet.y, 0.02f, "under the lily pad");
+            Teleport(new float3(0.5f, 0f, -1.5f));
+            yield return Released();
+            move.SetValue(_walking, new Vector2(0f, 1f));
+            yield return Until(() => _body.Grounded && Feet.y > 3f, 5f, "it gets out onto the lily pad");
+            Assert.AreEqual(pad, Feet.y, 2e-3f);
         }
 
         [UnityTest]
