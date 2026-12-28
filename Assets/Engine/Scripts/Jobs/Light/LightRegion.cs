@@ -14,7 +14,7 @@ namespace Engine.Scripts.Jobs.Light{
     ///     Flatten order), so a step in y is ±1 and a y bound check is <c>index &amp; (ChunkHeight − 1)</c> (the
     ///     height is a power of two, checked in <see cref="Engine.Scripts.Utils.VoxelConstants" />). The outermost ring
     ///     of columns is a sentinel with attenuation 15: the BFS never enters it and needs no x/z bound checks.
-    ///     Used by <see cref="LightJob" /> (chunk ± 14) and <see cref="LightEditJob" /> (edit ± 16).
+    ///     Used by <see cref="LightJob" /> (chunk ± 14) and <see cref="LightEditJob" /> (edits ± 16).
     /// </summary>
     internal struct LightRegion : IDisposable{
         internal const int Opaque = MaxLightLevel;
@@ -177,9 +177,9 @@ namespace Engine.Scripts.Jobs.Light{
                 int nodeIndex = light.NodeIndex(chunkStart);
                 int y = 0;
 
-                while (y < Height){
+                while (y < Limit){ // at and above it: full sky (DEC-232)
                     UnsafeIntervalList<ushort>.Node node = light.NodeAt(nodeIndex++);
-                    int end = math.min(node.Count - chunkStart, Height);
+                    int end = math.min(node.Count - chunkStart, Limit);
                     ushort value = node.Value;
                     UnsafeUtility.MemCpyReplicate(lightPtr + baseIndex + y, &value, sizeof(ushort), end - y);
                     y = end;
