@@ -212,6 +212,8 @@
                 </ui:Button>
             </ui:VisualElement>
 
+            <ui:Label name="menu-version" class="menu__version" picking-mode="Ignore" />
+
             <ui:VisualElement name="menu-settings-page" class="card">
                 <ui:VisualElement class="card__head">
                     <ui:Button name="settings-back" class="back">
