@@ -34,6 +34,9 @@ namespace Engine.Editor.VoxelConfig{
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("bodyTo"));
             }
 
+            if (voxelDef.category == VoxelCategory.Liquids)
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("swimSpeed"));
+
             EditorGUILayout.PropertyField(serializedObject.FindProperty("unbreakable"));
 
             EditorGUILayout.PropertyField(serializedObject.FindProperty("alwaysRenderAllFaces"));

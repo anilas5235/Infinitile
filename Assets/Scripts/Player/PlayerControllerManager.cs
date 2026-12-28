@@ -1,11 +1,13 @@
-﻿using UnityEngine;
+﻿using Engine.Scripts.Controls;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Player{
     /// <summary>
     ///     Manages switching between walking, flying and spectator controllers based on input
     ///     and current grounded state. The cycle-mode action (G) steps through walking, flying and spectator;
-    ///     spectator flies through blocks without a solid <see cref="PlayerBody" />. The mode survives the player being disabled, e.g. while
+    ///     spectator flies through blocks without a solid <see cref="PlayerBody" />. Tapping jump twice starts flying
+    ///     and ends it again (DEC-1248). The mode survives the player being disabled, e.g. while
     ///     <see cref="PlayerManager.HoldUntilGrounded" /> waits for the ground.
     /// </summary>
     [RequireComponent(typeof(PlayerBody))]
@@ -34,7 +36,7 @@ namespace Player{
 
         private PlayerBody _body;
         private bool _crouchPressed;
-        private InputAction _jumpInput;
+        private DoubleTap _jumps;
         private MovementMode _resumeMode = MovementMode.Walking;
 
         public MovementMode Mode{ get; private set; } = MovementMode.Walking;
@@ -50,15 +52,19 @@ namespace Player{
                 SwitchMovementMode(MovementMode.Walking);
         }
 
-        private InputAction _crouchAction;
+        private InputAction _crouchAction, _jumpAction;
 
         private void Awake(){
             // Hooked for the whole life, not only while enabled: the messages reach a disabled manager as well
             _crouchAction = ButtonCancel.Hook(this, "Player/Crouch", OnCrouchCanceled);
+            PlayerInput input = GetComponent<PlayerInput>();
+            _jumpAction = input && input.actions ? input.actions.FindAction("Player/Jump") : null;
+            if (_jumpAction != null) _jumpAction.performed += OnJumpKey;
         }
 
         private void OnDestroy(){
             ButtonCancel.Unhook(_crouchAction, OnCrouchCanceled);
+            if (_jumpAction != null) _jumpAction.performed -= OnJumpKey;
         }
 
         private void OnEnable(){
@@ -83,13 +89,25 @@ namespace Player{
             };
         }
 
+        // The action itself, not its message, because the message does not say when: performed on press and on release.
+        // Its double tap below allows long pauses, so tapping to rise a little would end flying
+        private void OnJumpKey(InputAction.CallbackContext context){
+            if (context.ReadValueAsButton()) _jumps.Press(context.time);
+            else if (Mode == MovementMode.Flying && _jumps.EndsWith(context.time)) SwitchByJump(MovementMode.Walking);
+        }
+
+        private void SwitchByJump(MovementMode mode){
+            _jumps.Use();
+            SwitchMovementMode(mode);
+        }
+
         /// <summary>
-        ///     Input System callback for the "double jump" action which toggles flying mode
-        ///     when currently walking.
+        ///     Input System callback for the "double jump" action, which starts flying when currently walking. The taps that
+        ///     ended flying do not start it again.
         /// </summary>
         /// <param name="value">Button state for the double jump action.</param>
         public void OnDoubleJump(InputValue value){
-            if (Mode == MovementMode.Walking && !value.isPressed) SwitchMovementMode(MovementMode.Flying);
+            if (Mode == MovementMode.Walking && !value.isPressed && _jumps.IsNew) SwitchByJump(MovementMode.Flying);
         }
 
         /// <summary>

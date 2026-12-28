@@ -5,7 +5,9 @@ using System.IO;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Shots;
 using Engine.Scripts.World;
+using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -23,6 +25,7 @@ namespace Engine.Tests.PlayMode{
 
         private CommandContext _context;
         private string _folder;
+        private Vector3 _start;
 
         [UnitySetUp]
         public IEnumerator SetUp(){
@@ -34,6 +37,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             _context = CommandConsole.Active.Context;
+            _start = _context.Player.Position;
             _folder = Path.Combine(Application.temporaryCachePath, "ShotRunnerTests-" + Guid.NewGuid().ToString("N"));
         }
 
@@ -41,6 +45,11 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator TearDown(){
             ShotRunner.Stop();
             yield return null;
+            if (_context != null && (_context.Player.Position - _start).sqrMagnitude > 1f){
+                _context.Player.Teleport(_start);
+                yield return Released();
+            }
+
             if (_folder != null && Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
@@ -65,15 +74,52 @@ namespace Engine.Tests.PlayMode{
             return list;
         }
 
-        /// <summary>Waits until the eye has not moved for half a second (10 s at most).</summary>
+        /// <summary>
+        ///     Waits until the eye has not moved for half a second (10 s at most).
+        /// </summary>
         private static IEnumerator WaitUntilStill(ICommandView view){
             float deadline = Time.realtimeSinceStartup + 10f, stillSince = Time.realtimeSinceStartup;
             Vector3 last = view.Eye;
             while (Time.realtimeSinceStartup - stillSince < 0.5f){
                 if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player did not come to rest: " + view.Eye);
                 yield return null;
-                if (Vector3.Distance(last, view.Eye) > 1e-3f) stillSince = Time.realtimeSinceStartup;
+                if (Vector3.Distance(last, view.Eye) <= 1e-3f) continue;
+                stillSince = Time.realtimeSinceStartup;
                 last = view.Eye;
+            }
+        }
+
+        /// <summary>
+        ///     Puts the player onto the nearest ground above the sea: over deep water it would sink slowly and not stand still
+        ///     for a while, wherever the world's start lies.
+        /// </summary>
+        private IEnumerator ToDryGround(){
+            const int above = 132, step = 16, rings = 64;
+            int2 from = (int2)math.floor(((float3)_context.Player.Position).xz);
+            for (int ring = 0; ring <= rings; ring++)
+            for (int side = 0; side < math.max(1, 8 * ring); side++){
+                int2 way = ring == 0 ? int2.zero : (side / (2 * ring)) switch{
+                    0 => new int2(-ring + side, -ring),
+                    1 => new int2(ring, -ring + side - 2 * ring),
+                    2 => new int2(ring - (side - 4 * ring), ring),
+                    _ => new int2(-ring, ring - (side - 6 * ring))
+                };
+                int2 at = from + way * step;
+                if (!VoxelWorld.Instance.TrySampleColumn(at.x, at.y, out ColumnSample sample) || sample.ColumnHeight < above) continue;
+                _context.Player.Teleport(new Vector3(at.x + 0.5f, sample.ColumnHeight + 2f, at.y + 0.5f));
+                yield return Released();
+                yield break;
+            }
+
+            Assert.Fail("no ground above the sea near the start");
+        }
+
+        private static IEnumerator Released(){
+            float deadline = Time.realtimeSinceStartup + 120f;
+            yield return null;
+            while (!View.Released){
+                if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player was not released");
+                yield return null;
             }
         }
 
@@ -104,7 +150,8 @@ namespace Engine.Tests.PlayMode{
             Assert.IsNotNull(clock, "clock");
             Assert.IsNotNull(hud, "hud");
 
-            yield return WaitUntilStill(view); // a just released player may still drop onto the spawn ground
+            yield return ToDryGround();
+            yield return WaitUntilStill(view);
             Vector3 eye = view.Eye;
             float yaw = view.Yaw, pitch = view.Pitch, time = clock.TimeOfDay;
             bool frozen = clock.Frozen, hudOn = hud.Visible;
