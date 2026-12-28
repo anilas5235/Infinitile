@@ -9,7 +9,6 @@ using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
-using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Jobs;
@@ -97,14 +96,14 @@ namespace Engine.Tests.PlayMode{
             VoxelWorld world = VoxelWorld.Instance;
             yield return WaitUntilQuiet(world);
             int2 focus = world.Focus.Pos.xz;
-            Assert.IsTrue(world.TrySampleColumn(focus.x * ChunkWidth, focus.y * ChunkDepth, out ColumnSample sample));
+            Assert.IsTrue(world.TrySampleColumn(focus.x * ChunkWidth, focus.y * ChunkDepth, out ColumnInfo column));
             ushort[] mix ={ 0, 0, Id("Stone"), Id("Torch"), Id("Leaves") };
             System.Random random = new(5);
             List<(int3 position, ushort id)> group = new(), before = new();
             for (int x = -2; x < 2; x++)
             for (int z = -2; z < 2; z++)
             for (int y = -1; y <= 2; y++){
-                int3 cell = new(focus.x * ChunkWidth + x, sample.ColumnHeight + y, focus.y * ChunkDepth + z);
+                int3 cell = new(focus.x * ChunkWidth + x, column.Ground + y, focus.y * ChunkDepth + z);
                 group.Add((cell, mix[random.Next(mix.Length)]));
                 before.Add((cell, world.GetVoxel(cell)));
             }

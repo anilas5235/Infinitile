@@ -17,11 +17,9 @@ using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
-using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
-using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Mathematics;
 using UnityEngine;
@@ -614,56 +612,48 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Samples column (<paramref name="x" />, <paramref name="z" />) with the generation config the chunks are
-        ///     built from (after <see cref="Regenerate" /> the new one): climate fields, height, biomes and flora as
-        ///     <see cref="WorldSampler.SampleColumn(int,int,in WorldGenConfig,out ColumnSample)" /> gives them. Biome
-        ///     indices resolve with <see cref="BiomeName" />. In a loaded chunk of the density generator the biomes and the height
-        ///     are the chunk's own, with its islands, volcanoes and edits (DEC-1242). False while the world is not running.
+        ///     built from (after <see cref="Regenerate" /> the new one). In a loaded chunk the biomes and the height are the
+        ///     chunk's own, with its islands, volcanoes and edits (DEC-1242). False while the world is not running.
         /// </summary>
-        public bool TrySampleColumn(int x, int z, out ColumnSample sample){
-            sample = default;
+        public bool TrySampleColumn(int x, int z, out ColumnInfo info){
+            info = default;
             if (_isShuttingDown || _chunkScheduler == null) return false;
             WorldGenConfig cfg = _chunkScheduler.WorldGen;
-            if (!cfg.IsCreated) return false;
-            if (cfg.Generator == WorldGenerator.Density){
-                if (!TrySampleDensityColumn(x, z, cfg, out sample)) return false;
-                ReadLoadedColumn(x, z, cfg.IceVoxel, ref sample);
-                return true;
-            }
-
-            WorldSampler.SampleColumn(x, z, cfg, out sample);
+            if (!cfg.IsCreated || !TrySampleGraph(x, z, cfg, out info)) return false;
+            ReadLoadedColumn(x, z, cfg.IceVoxel, ref info);
             return true;
         }
 
-        private CompiledNoiseGraph _densitySampleGraph;
-        private int2 _densitySampleColumn;
-        private ColumnSample _densitySample;
-        private int _densitySampleProvince = -1;
+        private CompiledNoiseGraph _sampledGraph;
+        private int2 _sampledColumn;
+        private ColumnInfo _sampled;
 
         /// <summary>
-        ///     The density generator's column (WorldGen v2): hard biome, top terrain voxel and the five climate values
-        ///     (in [−1, 1]) from <see cref="BiomeColumnSampler" />, cached per column. The surface source is the hard
+        ///     The noise graph's column from <see cref="BiomeColumnSampler" />, cached. The surface has the column's own
         ///     biome; the blend's pick is not sampled.
         /// </summary>
-        private bool TrySampleDensityColumn(int x, int z, in WorldGenConfig cfg, out ColumnSample sample){
-            sample = default;
+        private bool TrySampleGraph(int x, int z, in WorldGenConfig cfg, out ColumnInfo info){
+            info = default;
             CompiledNoiseGraph graph = _chunkScheduler.Graph;
             if (graph == null || !cfg.Layout.HasBoxes) return false;
             int2 column = new(x, z);
-            if (ReferenceEquals(graph, _densitySampleGraph) && column.Equals(_densitySampleColumn)){
-                sample = _densitySample;
+            if (ReferenceEquals(graph, _sampledGraph) && column.Equals(_sampledColumn)){
+                info = _sampled;
                 return true;
             }
 
             using BiomeColumns c = BiomeColumnSampler.Sample(graph, cfg.Layout, cfg.Seed, new[]{ new float2(x, z) }, true, true, cfg.WaterLevel);
-            int biome = c.Biome[0] == byte.MaxValue ? -1 : c.Biome[0];
-            sample.HardBiome = sample.SurfaceSource = sample.DominantMaterialBiome = biome;
-            sample.ColumnHeight = c.Top[0];
-            sample.Height = c.Top[0];
-            sample.Fields = new WorldFields{ T = c.Climate[0], F = c.Climate[1], C = c.Climate[2], E = c.Climate[3], W = c.Climate[4] };
-            _densitySampleGraph = graph;
-            _densitySampleColumn = column;
-            _densitySample = sample;
-            _densitySampleProvince = c.Province.IsCreated && c.Province[0] < GeologyNames.Provinces.Length ? c.Province[0] : -1;
+            info.Biome = info.SurfaceBiome = c.Biome[0] == byte.MaxValue ? -1 : c.Biome[0];
+            info.Ground = c.Top[0];
+            info.Temperature = c.Climate[0];
+            info.Humidity = c.Climate[1];
+            info.Continentalness = c.Climate[2];
+            info.Erosion = c.Climate[3];
+            info.Weirdness = c.Climate[4];
+            if (c.Province.IsCreated && c.Province[0] < GeologyNames.Provinces.Length) info.Province = GeologyNames.Provinces[c.Province[0]];
+            _sampledGraph = graph;
+            _sampledColumn = column;
+            _sampled = info;
             return true;
         }
 
@@ -671,22 +661,20 @@ namespace Engine.Scripts.World{
         private ushort _ice;
 
         /// <summary>
-        ///     Puts what the loaded chunk holds into the noise graph's <paramref name="sample" />: the chunk job's biomes, which
+        ///     Puts what the loaded chunk holds into the noise graph's <paramref name="info" />: the chunk job's biomes, which
         ///     know the islands and volcanoes the graph does not, and the highest ground block. Nothing while no chunk is loaded there.
         /// </summary>
-        private void ReadLoadedColumn(int x, int z, ushort ice, ref ColumnSample sample){
+        private void ReadLoadedColumn(int x, int z, ushort ice, ref ColumnInfo info){
             if (ChunkManager == null) return;
             int2 chunkPos = new(FloorDiv(x, ChunkWidth), FloorDiv(z, ChunkDepth));
             if (!ChunkManager.TryGetChunk(chunkPos, out Chunk chunk) || !chunk.VoxelData.HasBiomes) return;
             int2 local = new(x - chunkPos.x * ChunkWidth, z - chunkPos.y * ChunkDepth);
             byte hard = chunk.VoxelData.GetBiome(local.x, local.y), surface = chunk.VoxelData.GetSurfaceBiome(local.x, local.y);
-            if (hard != byte.MaxValue) sample.HardBiome = sample.DominantMaterialBiome = hard;
-            if (surface != byte.MaxValue) sample.SurfaceSource = surface;
+            if (hard != byte.MaxValue) info.Biome = hard;
+            if (surface != byte.MaxValue) info.SurfaceBiome = surface;
             _ice = ice;
             int top = chunk.VoxelData.TopOf(local.x, local.y, _isGround ??= IsGround);
-            if (top < 0) return;
-            sample.ColumnHeight = top;
-            sample.Height = top;
+            if (top >= 0) info.Ground = top;
         }
 
         /// <summary>
@@ -698,19 +686,6 @@ namespace Engine.Scripts.World{
                    (id != _ice || VoxelPlacement.LiquidIn(registry, below) == 0) &&
                    voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None &&
                    voxel.layers <= 1;
-        }
-
-        /// <summary>
-        ///     The geological province of column (<paramref name="x" />, <paramref name="z" />), as
-        ///     <c>locate</c> names it; false unless the density generator runs with the geology outputs.
-        /// </summary>
-        public bool TryGetProvince(int x, int z, out string province){
-            province = null;
-            if (!TrySampleColumn(x, z, out _) || _chunkScheduler?.Graph == null || !ReferenceEquals(_chunkScheduler.Graph, _densitySampleGraph) ||
-                _densitySampleProvince < 0)
-                return false;
-            province = GeologyNames.Provinces[_densitySampleProvince];
-            return true;
         }
 
         /// <summary>Name of biome <paramref name="index" /> of <see cref="TrySampleColumn" />; null when out of range.</summary>
@@ -745,22 +720,6 @@ namespace Engine.Scripts.World{
             }
 
             return WorldLocator.TryLocate(_chunkScheduler.Graph, _chunkScheduler.WorldGen, _biomeNames, target, from, count, into, out error);
-        }
-
-        /// <summary>
-        ///     Architecture and blend methods of the generation config in use; false while the world is not
-        ///     running.
-        /// </summary>
-        public bool TryGetGenerationMethods(out GenArchitecture architecture, out BlendMethod material,
-            out BlendMethod height){
-            architecture = default;
-            material = height = default;
-            if (_isShuttingDown || _chunkScheduler == null || !_chunkScheduler.WorldGen.IsCreated) return false;
-            WorldGenConfig cfg = _chunkScheduler.WorldGen;
-            architecture = cfg.Architecture;
-            material = cfg.MaterialMethod;
-            height = cfg.HeightMethod;
-            return true;
         }
 
         /// <summary>Loaded chunks and job queue lengths; zero while the world is not running.</summary>
