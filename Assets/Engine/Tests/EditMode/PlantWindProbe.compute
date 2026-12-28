@@ -2,6 +2,7 @@
 #pragma kernel Probe
 #pragma kernel ProbeLeaves
 #pragma kernel ProbeOutline
+#pragma kernel ProbeFar
 
 #include "../../Shaders/Urp/Shaders/TargetOutline.hlsl"
 
@@ -60,4 +61,11 @@ void ProbeOutline(uint3 id : SV_DispatchThreadID)
     LeafPlace place = _LeafPlaces[id.x];
     float3 box = float3(place.corner & 1u, place.corner >> 1u & 1u, place.corner >> 2u);
     _Sways[id.x] = float4(outline_sway(box, place.still, place.rest, _Camera), 0.0f);
+}
+
+// rest: a leaf block's place; x = 1 when it is far
+[numthreads(64, 1, 1)]
+void ProbeFar(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < _PlaceCount) _Sways[id.x] = float4(is_far_leaf(_LeafPlaces[id.x].rest, _Camera) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
 }

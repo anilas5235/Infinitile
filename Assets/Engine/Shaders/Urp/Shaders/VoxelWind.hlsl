@@ -12,7 +12,9 @@
 // same way and no slit opens. Light must not scale it, the faces of one corner have different light.
 
 float4 _VoxelWind; // x = 1 on, 0 off; y = most a hanging plant's end goes; zw = limit of the plants (wind_fade)
-float4 _VoxelFarLeaves; // xy = limit of the leaves (wind_fade), from FarLeaves.cs
+// Far leaves (FarLeaves.cs): x = blocks from the camera from which on leaves are far, y = 1 / length over which the wind fades
+// out before that, z = brightness of a closed hole against the leaf round it, 0 = far leaves are drawn as near ones.
+float4 _VoxelFarLeaves;
 float4 _VoxelWindRule; // way of the free end of a plant one block high and its fall per further block, in air (xy) and water (zw)
 float4 _VoxelWindPhase; // of the four waves in air, 0 to 2 pi
 float4 _VoxelWindWaterPhase; // xy: of the two waves under water
@@ -97,6 +99,16 @@ float3 plant_sway(const uint4 packed, const float3 position, const float3 corner
     }
     push *= reach * fade;
     return float3(push.x, 0.0f, push.y);
+}
+
+// Whether the leaf block at position (its lowest corner) is far: drawn without holes, without the faces between leaf blocks
+// and still. Asked of the partition's box, so a partition changes as a whole and no face is missing at its border. No corner
+// of the box is nearer than the limit, so the wind has faded out there (wind_fade), on both sides of the border.
+bool is_far_leaf(const float3 position, const float3 camera)
+{
+    const float3 low = floor((position + 0.5f) / (float)PARTITION_SIZE) * (float)PARTITION_SIZE;
+    const float3 way = clamp(camera, low, low + (float)PARTITION_SIZE) - camera;
+    return _VoxelFarLeaves.z > 0.0f && dot(way, way) > _VoxelFarLeaves.x * _VoxelFarLeaves.x;
 }
 
 // Sideways shift of corner position0c of a leaf block's face, resting at rest. Real branches: of all the leaves in view most

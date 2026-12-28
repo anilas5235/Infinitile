@@ -257,6 +257,83 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        // ── Far leaves ───────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     Marked for far leaves is exactly the face between two leaf blocks of one partition. The one between two partitions
+        ///     stays, and so does every face towards air, water, wood or a plant, or far leaves would have gaps.
+        /// </summary>
+        [Test]
+        public void OnlyFacesBetweenLeavesOfOnePartition_AreMarkedInner(){
+            ushort[] others ={ Id("LogOak"), Id("Water"), Id("Glass"), Id("Flowers"), Id("SnowLayer") };
+            Unity.Mathematics.Random random = new(13);
+            Fill(6, _ => {
+                float r = random.NextFloat();
+                return r < 0.7f ? _leaves[random.NextInt(_leaves.Length)] : r < 0.85f ? (ushort)0 : others[random.NextInt(others.Length)];
+            });
+
+            int inner = 0, border = 0, open = 0;
+            foreach (int3 partition in Partitions())
+            foreach (Point p in Leaves(partition)){
+                int3 cell = (int3)math.floor(p.Position + 0.5f), behind = cell + (int3)math.round(_registry.QuadArray[p.Quad].normal);
+                bool leaves = _registry.IsLeaves(_manager.GetVoxel(behind)), same = PartitionOf(behind).Equals(partition);
+                if (p.Inner != (leaves && same)) Assert.Fail($"the face of {cell} towards {behind}: marked {p.Inner}, leaves there {leaves}, same partition {same}");
+                if (!leaves) open++;
+                else if (same) inner++;
+                else border++;
+            }
+
+            TestContext.WriteLine($"{inner} between leaves, {border} of them on a border, {open} open");
+            Assert.Greater(math.min(inner, math.min(border, open)), 100);
+        }
+
+        /// <summary>
+        ///     Leaves turn far a partition at a time, once its whole box lies beyond the limit. Nothing on or in a far partition
+        ///     moves any more, so its border fits the near one's. The wind switch has no say in it.
+        /// </summary>
+        [TestCase(64f)]
+        [TestCase(96f)]
+        public void APartition_IsFarAsAWhole_AndStillByThen(float limit){
+            bool on = VoxelWind.On;
+            FarLeaves.From = limit;
+            try{
+                Unity.Mathematics.Random random = new((uint)limit);
+                int far = 0, near = 0;
+                for (int round = 0; round < 40; round++){
+                    float3 camera = random.NextFloat3(new float3(-200f, 40f, -200f), new float3(200f, 300f, 200f));
+                    List<LeafPlace> blocks = new(), corners = new();
+                    for (int i = 0; i < 300; i++){
+                        int3 block = (int3)math.floor(camera + random.NextFloat3Direction() * random.NextFloat(limit * 0.8f, limit + 60f));
+                        blocks.Add(new LeafPlace{ Rest = block });
+                        corners.Add(new LeafPlace{ Rest = block + random.NextInt3(0, 2) });
+                    }
+
+                    VoxelWind.On = round % 2 == 0;
+                    float4[] isFar = Probe(blocks, 9.0 + round, camera, "ProbeFar"), sways = Probe(corners, 9.0 + round, camera);
+                    for (int i = 0; i < blocks.Count; i++){
+                        float3 low = math.floor(blocks[i].Rest / PartitionSize) * PartitionSize;
+                        float away = math.distance(camera, math.clamp(camera, low, low + PartitionSize));
+                        if (math.abs(away - limit) < 0.01f) continue;
+                        if (isFar[i].x > 0.5f != away > limit) Assert.Fail($"{blocks[i].Rest}, box {away} from the camera: far {isFar[i].x}");
+                        if (away > limit && !sways[i].xyz.Equals(float3.zero)) Assert.Fail($"{corners[i].Rest} moves, {away} away");
+                        if (away > limit) far++;
+                        else near++;
+                    }
+
+                    FarLeaves.Closed = false;
+                    Assert.IsTrue(Probe(blocks, 9.0, camera, "ProbeFar").All(s => s.x == 0f), "off");
+                    FarLeaves.Closed = true;
+                }
+
+                Assert.Greater(math.min(far, near), 1000);
+            }
+            finally{
+                VoxelWind.On = on;
+                FarLeaves.From = FarLeaves.DefaultFrom;
+                FarLeaves.Closed = true;
+            }
+        }
+
         // ── Edits ────────────────────────────────────────────────────────────
 
         /// <summary>
@@ -408,6 +485,8 @@ namespace Engine.Tests.EditMode{
             public int Quad => (int)(_packed.x & 0xFFFF);
             public bool Cutout => (_packed.z >> 14 & 1u) != 0u;
             public uint Still => _packed.z >> 8 & 0xFu;
+
+            public bool Inner => (_packed.x >> 30 & 1u) != 0u;
 
             public bool IsStill(uint c) => (Still >> (int)c & 1u) != 0u;
 
