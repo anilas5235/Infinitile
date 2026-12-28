@@ -28,6 +28,7 @@ struct VoxelDef
     uint BaseId; // the base voxel: turned variants of one block count as the same block
     uint RandomOffset; // bits 0-1 VoxelRandomOffset (0 none, 1 sideways, 2 sideways and down), RANDOM_ROTATION_BIT a quarter turn, by a hash of the column
     uint InLiquid; // an in-liquid variant: the liquid it stands in, 0 = none
+    uint Wind; // how a plant sways, 0 = it does not (VoxelGpuConstants.hlsl)
 };
 
 struct VoxelQuad
@@ -415,6 +416,50 @@ bool goes_on_above(in VoxelDef def, uint cell_above)
         above.MeshLayer == def.MeshLayer;
 }
 
+// Voxel id at a chunk-space position in the partition's own columns, also beyond the box, where it comes from the chunk's
+// list (0 outside the world).
+uint column_voxel(int3 at)
+{
+    uint id = 0u;
+    if (at.y >= _BoxOriginY && at.y < _BoxOriginY + BOX_SIZE) id = cell_id(get_voxel_safe(at));
+    else if (at.y >= 0 && at.y < CHUNK_HEIGHT)
+    {
+        uint table = _CompPages[0];
+        uint index = ((uint)at.x << CHUNK_INDEX_SHIFT_X) + ((uint)at.z << CHUNK_INDEX_SHIFT_Z) + (uint)at.y;
+        id = cell_id(CompInterval(table, find_interval(table, CompInterval(table, 0).x, index)).x);
+    }
+    return id;
+}
+
+// Pieces of the stacked plant that follow in one direction (step +1 or -1), at most WIND_PIECES_MAX.
+uint plant_pieces(uint stack, int3 at, int step)
+{
+    uint count = 0u;
+    [loop]
+    while (count < WIND_PIECES_MAX)
+    {
+        at.y += step;
+        if (get_voxel_def(column_voxel(at)).Wind >> WIND_STACK_SHIFT != stack) break;
+        count++;
+    }
+    return count;
+}
+
+// Whole blocks between a swaying plant's cell and its hold (x) and its free end (y).
+uint2 plant_place(uint wind, int3 in_chunk_pos)
+{
+    uint2 pieces = uint2(0u, wind >> WIND_EXTRA_SHIFT & 7u);
+    uint stack = wind >> WIND_STACK_SHIFT;
+    [branch]
+    if (stack != 0u)
+    {
+        int to_end = (wind & 3u) == WIND_HANGING ? -1 : 1;
+        pieces.x = plant_pieces(stack, in_chunk_pos, -to_end);
+        pieces.y = min(pieces.y + plant_pieces(stack, in_chunk_pos, to_end), WIND_PIECES_MAX);
+    }
+    return pieces;
+}
+
 // inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light). An inset quad
 // (QUAD_FLAG_INSET: the top of a snow layer or a slab) always takes smooth light and ambient occlusion: around the
 // voxel's own cell when that holds light (a snow layer), as Minecraft does for faces inside the block, else around the
@@ -423,8 +468,9 @@ bool goes_on_above(in VoxelDef def, uint cell_above)
 // liquid_step: the face reaches down to a lower liquid surface (is_liquid_step)
 // breaks_surface: the quads of a plant that goes on above its liquid (goes_on_above)
 // offset: added to the point position (plant_offset for the always-drawn quads of a RandomOffset voxel, else 0)
+// wind_pieces: plant_place of a plant that sways
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
-               bool liquid_top, bool liquid_step, bool breaks_surface, float3 offset)
+               bool liquid_top, bool liquid_step, bool breaks_surface, float3 offset, uint2 wind_pieces)
 {
     // Caustics of the quads inside the voxel, the same for all of them: the voxel stands in water (a sea plant)
     bool inner_caustics = false;
@@ -492,6 +538,7 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         set_liquid_step(packed, liquid_step);
         set_surface_alpha(packed, myDef.SurfaceAlpha);
         set_glow(packed, max(myDef.Glow, quad.flags & QUAD_GLOW_MASK));
+        if (myDef.Wind != 0u) set_plant_wind(packed, myDef.Wind & 3u, wind_pieces); // over the fog and liquid bits
 
         p.packed = packed;
 
@@ -547,6 +594,10 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
     bool liquid_top = is_liquid_top(liquidDef, in_chunk_pos);
     bool own_top = liquid_top && !in_liquid;
 
+    uint2 wind_pieces = 0u;
+    [branch]
+    if (myDef.Wind != 0u) wind_pieces = plant_place(myDef.Wind, in_chunk_pos);
+
     if (myDef.ShapeQuadIndicesAlwaysRender.y > 0)
     {
         uint2 always = myDef.ShapeQuadIndicesAlwaysRender;
@@ -564,7 +615,7 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
         bool breaks_surface = goes_on_above(myDef, cell_above);
         int3 light_pos = breaks_surface ? above_pos : in_chunk_pos;
         uint light = inner_light(light_pos, breaks_surface ? cell_above : cell);
-        add_quads(in_chunk_pos, partitionWS, myDef, always, light, own_top, false, breaks_surface, offset);
+        add_quads(in_chunk_pos, partitionWS, myDef, always, light, own_top, false, breaks_surface, offset, wind_pieces);
     }
 
     // Check 6 neighbors for face exposure
@@ -576,10 +627,10 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
 
         if (should_render_face(myDef, otherDef, dir))
             add_quads(in_chunk_pos, partitionWS, myDef, get_voxel_quad_indices(myDef, dir), NO_INNER_LIGHT, own_top,
-                      is_liquid_step(myDef, neighbor_chunk_pos, dir), false, 0);
+                      is_liquid_step(myDef, neighbor_chunk_pos, dir), false, 0, wind_pieces);
         if (in_liquid && should_render_face(liquidDef, otherDef, dir))
             add_quads(in_chunk_pos, partitionWS, liquidDef, get_voxel_quad_indices(liquidDef, dir), NO_INNER_LIGHT,
-                      liquid_top, is_liquid_step(liquidDef, neighbor_chunk_pos, dir), false, 0);
+                      liquid_top, is_liquid_step(liquidDef, neighbor_chunk_pos, dir), false, 0, 0);
     }
 }
 

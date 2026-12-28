@@ -28,7 +28,16 @@ namespace Player{
             if (_world) _world.DrawDistanceChanged -= OnDrawDistanceChanged;
         }
 
+        private void Update(){
+            if (!_playerEnabled) HeldFor += Mathf.Min(Time.unscaledDeltaTime, LongestFrame);
+        }
+
         private void FixedUpdate(){
+            if (WorldFailure.Happened){
+                DisablePlayer(); // it may have been playing in the world that is gone now
+                return;
+            }
+
             if (_holding){
                 TryReleaseHold();
                 return;
@@ -68,6 +77,7 @@ namespace Player{
         /// </summary>
         public void HoldUntilGrounded(){
             DisablePlayer();
+            HeldFor = 0f; // also for one held already: this wait is a new one
             _holding = true;
         }
 
@@ -113,9 +123,37 @@ namespace Player{
         /// <summary>False while the player is held, e.g. after a teleport until the ground is back.</summary>
         public bool PlayerEnabled => _playerEnabled;
 
+        private const float LongestFrame = 0.5f; // seconds
+
+        /// <summary>
+        ///     How long the player has been held, in seconds. A frame counts as half a second at most: in one long frame, as
+        ///     the first ones may be, the world had no more turns than in a short one, so it says nothing about the wait.
+        /// </summary>
+        public float HeldFor{ get; private set; }
+
+        /// <summary>
+        ///     The ground will not come: the one a held player waits for, or the one a free player stands still in, because its
+        ///     chunk was given up under it.
+        /// </summary>
+        public bool GroundFailed{
+            get{
+                if (!_world || (_playerEnabled && Spectating)) return false;
+                Vector3 feet = _body.Feet;
+                float reach = _body.halfWidth - VoxelBoxMover.Tolerance; // all the columns TryStand waits for
+                for (int corner = 0; corner < 4; corner++){
+                    int3 column = new((int)math.floor(feet.x + ((corner & 1) == 0 ? -reach : reach)), 0,
+                        (int)math.floor(feet.z + ((corner & 2) == 0 ? -reach : reach)));
+                    if (_playerEnabled ? _world.IsLeftOut(column) : _world.CouldNotLoad(column)) return true;
+                }
+
+                return false;
+            }
+        }
+
         public void DisablePlayer(){
             if (!_playerEnabled) return;
             _playerEnabled = false;
+            HeldFor = 0f;
             _controllerManager.enabled = false;
             _voxelEditor.enabled = false;
             _postProcessHandler.enabled = false;

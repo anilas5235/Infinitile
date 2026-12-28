@@ -30,6 +30,7 @@
         // ─────────────────────────────────────────────────────────────
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #define VOXEL_PLANTS // fetch_vertex_data sways the plants (VoxelWind.hlsl)
         #include "VoxelShaderCommon.hlsl"
 
         // ── Material properties ───────────────────────────────────

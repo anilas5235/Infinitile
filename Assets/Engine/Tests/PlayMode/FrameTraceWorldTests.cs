@@ -48,6 +48,8 @@ namespace Engine.Tests.PlayMode{
             const int flown = 120;
             int frames = 0;
             List<float> ms = new(1 << 15);
+            Camera camera = Camera.main;
+            RenderTexture picture = new(64, 36, 24);
             int first = Time.frameCount + 1;
             trace.Begin(world, "fly");
             try{
@@ -60,10 +62,15 @@ namespace Engine.Tests.PlayMode{
                     if (frames < flown) body.position += new Vector3(1f, 0f, 0f);
                     yield return null;
                     ms.Add(Time.unscaledDeltaTime * 1000f); // the frame before this one
+                    if (!Application.isBatchMode) continue;
+                    camera.targetTexture = picture; // without a window no camera draws by itself, and nothing is walked for it
+                    camera.Render();
+                    camera.targetTexture = null;
                 }
             }
             finally{
                 trace.End();
+                UnityEngine.Object.Destroy(picture);
             }
 
             Assert.IsFalse(File.Exists(path), "nothing is written before Write");
@@ -128,6 +135,16 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(Sum("n BuildsStarted"), 0f);
             Assert.Greater(Sum("n PointsCopied"), 0f);
             Assert.Greater(Sum("n BytesUploaded"), 0f);
+            if (VoxelWorldRenderer.Instance.CullUnreachable){
+                Assert.Greater(Sum("Voxel.Render.Walk n"), 0f, "walks");
+                Assert.Greater(Sum("reached"), 0f, "partitions the view comes to");
+                Assert.Greater(Sum("reached_came") + Sum("reached_went"), 0f, "the set changes on a flight");
+            }
+
+            int clock = Array.IndexOf(rows[0], "clock"), seconds = Array.IndexOf(rows[0], "seconds");
+            double ticks = long.Parse(rows[^1][clock]) - long.Parse(rows[1][clock]);
+            Assert.AreEqual(double.Parse(rows[^1][seconds], CultureInfo.InvariantCulture),
+                ticks / System.Diagnostics.Stopwatch.Frequency, 0.0002, "the clock runs with the seconds");
         }
 
         /// <summary>Row by row the trace's time is the frame time Unity reports for the same frame.</summary>
@@ -354,7 +371,7 @@ namespace Engine.Tests.PlayMode{
 
             Assert.IsNotNull(view);
             Assert.IsTrue(CommandConsole.Active.Context.Get<ICommandMovement>().TrySetMode("spectator"));
-            StringBuilder text = new($"draw distance {world.DrawDistance}; per place and layer: points drawn today; left out by the straight walk " +
+            StringBuilder text = new($"draw distance {world.DrawDistance}; per place and layer: points in the frustum; left out by the straight walk " +
                                      "in the frustum, by the one in a wider frustum, by the one in all directions\n");
             foreach (ProbePose pose in poses){
                 view.SetView(pose.Eye, pose.Yaw, pose.Pitch);

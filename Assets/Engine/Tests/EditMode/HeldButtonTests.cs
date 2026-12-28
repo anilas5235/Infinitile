@@ -41,6 +41,36 @@ namespace Engine.Tests.EditMode{
                 Assert.That(times[i], Is.InRange(i * Interval - 1e-6, i * Interval + frame + 1e-6), $"action {i}");
         }
 
+        [TestCase(20)]
+        [TestCase(60)]
+        [TestCase(144)]
+        [TestCase(1000)]
+        public void Held_WaitsLongerAfterTheFirst_OncePerPress(int framesPerSecond){
+            const double interval = 0.15, first = 0.25;
+            HeldButton button = new(interval, first);
+            double frame = 1.0 / framesPerSecond;
+            for (int press = 0; press < 2; press++){
+                button.Press();
+                List<double> times = Hold(button, frame, 3.02, press * 10);
+                Assert.AreEqual(20, times.Count);
+                for (int i = 1; i < times.Count; i++){
+                    double due = press * 10 + first + (i - 1) * interval;
+                    Assert.That(times[i], Is.InRange(due - 1e-6, due + frame + 1e-6), $"action {i}");
+                }
+
+                button.Release();
+            }
+
+            // Without a target for a while: it goes on at once and at its usual pace
+            button.Press();
+            button.Tried(true, 20, 0.01);
+            Assert.IsFalse(button.Due(20.24));
+            button.Tried(false, 20.251, 0.01);
+            button.Tried(true, 21, 0.01);
+            Assert.IsFalse(button.Due(21.14));
+            Assert.IsTrue(button.Due(21.151), "the long pause comes again within a press");
+        }
+
         [Test]
         public void ShortClick_BetweenTwoFrames_ActsOnce(){
             HeldButton button = new(Interval);

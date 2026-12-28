@@ -48,6 +48,7 @@ namespace Engine.Scripts.Render{
         private const int ReadBackCounts = RenderLayerCount + FaceDirectionCount;
         private bool _disposed;
         private bool _readBackPending;
+        private bool _readBackDone, _readBackFailed; // kept: Unity gives a finished request up after a frame, and it counts as failed then
         private AsyncGPUReadbackRequest _readBackRequest; // polled, not awaited, so a build allocates nothing
 
         /// <summary>
@@ -180,9 +181,18 @@ namespace Engine.Scripts.Render{
         private bool _solidFacesValid;
 
         /// <summary>
-        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending).
+        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending). Ask every
+        ///     frame: the first answer after the end keeps the result, which may then wait for <see cref="TryCompleteBuild" />.
         /// </summary>
-        internal bool IsReadBackDone => !_readBackPending || _readBackRequest.done;
+        internal bool IsReadBackDone{
+            get{
+                if (!_readBackPending || _readBackDone) return true;
+                if (!_readBackRequest.done) return false;
+                _readBackFailed = _readBackRequest.hasError;
+                _readBackDone = true;
+                return true;
+            }
+        }
 
         /// <summary>
         ///     Dispatches the point build for the given partition and starts the read-back of the point counts.
@@ -226,6 +236,7 @@ namespace Engine.Scripts.Render{
 
             _readBackRequest = AsyncGPUReadback.RequestIntoNativeArray(ref _counts, _readBackCountBuffer);
             _readBackPending = true;
+            _readBackDone = false;
         }
 
         /// <summary>
@@ -256,6 +267,7 @@ namespace Engine.Scripts.Render{
         internal bool TryCompleteBuild(out int[] counts){
             counts = _pointCounts;
             if (!_readBackPending) return true;
+            bool failed = IsReadBackDone && _readBackFailed;
             _readBackPending = false;
             _solidFacesValid = false;
 
@@ -264,8 +276,7 @@ namespace Engine.Scripts.Render{
                 return false;
             }
 
-            if (_readBackRequest.hasError){
-                VoxelEngineLogger.Error<PointBuilderHandler>("Error reading back point counts: the GPU read-back failed");
+            if (failed){
                 Array.Clear(_pointCounts, 0, _pointCounts.Length);
                 return false;
             }
@@ -336,7 +347,7 @@ namespace Engine.Scripts.Render{
         internal GraphicsBuffer PreparedBox => _preparedBox;
 
         /// <summary>
-        ///     Decompresses the partition plus a 1-voxel border, the only voxels BuildPoints reads, from the interval
+        ///     Decompresses the partition plus a 1-voxel border, the only voxels BuildPoints reads of blocks, from the interval
         ///     lists of its chunk and the eight neighbours in one dispatch: each voxel's uint holds the voxel id in the
         ///     lower 16 bits and its light in the upper 16 bits.
         /// </summary>
@@ -358,6 +369,9 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, CompChunkNameID, store.Buffer);
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, CompPagesNameID, _pageTable);
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, PreparedBoxOutNameID, _preparedBox);
+            // BuildPoints reads on in the chunk's own list where a stacked plant leaves the box
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, CompChunkNameID, store.Buffer);
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, CompPagesNameID, _pageTable);
             // also read by BuildPoints to place positions in the box
             _pointBuilder.SetInt(BoxOriginYNameID, data.Partition.y * PartitionHeight - 1);
             _pointBuilder.Dispatch(_buildPrepBoxKernelID, PrepBoxGroups, 1, 1);
