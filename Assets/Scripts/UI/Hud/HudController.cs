@@ -82,6 +82,7 @@ namespace UI{
             BindConsole();
             GameSettings.ApplyFrameCapAtStart();
             GameSettings.ApplyAntiAliasingAtStart();
+            GameSettings.ApplyWindAtStart();
             if (voxelEditor) voxelEditor.OnVoxelIdChanged += OnVoxelIdChanged;
             SetDebugPanels(showDebugPanels);
         }

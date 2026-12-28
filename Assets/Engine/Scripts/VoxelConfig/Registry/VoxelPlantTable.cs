@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Engine.Scripts.Render;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -7,8 +8,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.VoxelConfig.Registry{
     /// <summary>
     ///     What holds every voxel id and which ids make one plant, resolved from the plant assets (<see cref="VoxelPlant" />)
-    ///     when the registry is finalised. Read by player and console edits only, never by the generator, the mesher or the
-    ///     renderer.
+    ///     when the registry is finalised. Read by player and console edits; the renderer gets which plants sway from it
+    ///     (<see cref="WindKindOf" />, <see cref="SwayStackOf" />). The generator never reads it.
     /// </summary>
     public sealed class VoxelPlantTable{
         /// <summary>A plant asset with its voxels as base ids.</summary>
@@ -18,6 +19,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             public VoxelSupport Support;
             public ushort FloatsOn;
             public int MaxDry;
+            public VoxelPlantSway Sway;
+            public PlantWindKind Wind;
 
             // The entry first: the only voxel, the sizes from the smallest, or middle, tip, neck and root (0 for none)
             public ushort[] Voxels;
@@ -89,7 +92,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             ushort index = (ushort)_plants.Count;
             _plants.Add(new Plant{
                 Form = asset.form, Support = asset.support, HoldsOn = asset.support == VoxelSupport.Liquid ? VoxelHolder.None : asset.holdsOn,
-                FloatsOn = liquid, MaxDry = asset.form == VoxelPlantForm.Column ? asset.maxDry : 0, Voxels = ids
+                Sway = asset.sway, Wind = WindOf(asset), FloatsOn = liquid, MaxDry = asset.form == VoxelPlantForm.Column ? asset.maxDry : 0, Voxels = ids
             });
             foreach (ushort id in ids)
                 if (id != 0)
@@ -104,11 +107,19 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         private static string Problem(VoxelPlant asset){
             if (asset.support == VoxelSupport.None) return "it has no support";
+            if (asset.sway != VoxelPlantSway.None && asset.support is not (VoxelSupport.Ground or VoxelSupport.Ceiling))
+                return "a plant that sways stands on the ground or hangs from the ceiling";
             return asset.form switch{
                 VoxelPlantForm.Column when asset.support is VoxelSupport.Wall or VoxelSupport.Liquid => "a column stands on the ground or hangs from the ceiling",
                 VoxelPlantForm.Connected when asset.support != VoxelSupport.Ground => "connected voxels stand on the ground",
                 _ => null
             };
+        }
+
+        private static PlantWindKind WindOf(VoxelPlant asset){
+            return asset.sway == VoxelPlantSway.None ? PlantWindKind.None :
+                asset.support == VoxelSupport.Ceiling ? PlantWindKind.Hanging :
+                asset.voxel.onlyInLiquid ? PlantWindKind.InWater : PlantWindKind.Standing;
         }
 
         /// <summary>What a voxel is to the plants on it: nothing unless it has collision and fills its cell.</summary>
@@ -189,6 +200,26 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>Whether <paramref name="id" /> is a piece of a stacked plant (<see cref="VoxelPlantForm.Column" />).</summary>
         public bool IsStacked(ushort id){
             return PlantOf(id)?.Form == VoxelPlantForm.Column;
+        }
+
+        /// <summary>How <paramref name="id" /> moves in the wind; <see cref="PlantWindKind.None" /> for what stands still.</summary>
+        public PlantWindKind WindKindOf(ushort id){
+            return PlantOf(id)?.Wind ?? PlantWindKind.None;
+        }
+
+        /// <summary>How much of the wind <paramref name="id" /> takes.</summary>
+        public VoxelPlantSway SwayOf(ushort id){
+            return PlantOf(id)?.Sway ?? VoxelPlantSway.None;
+        }
+
+        /// <summary>
+        ///     A number that the pieces of one swaying stacked plant share, 0 for everything else. How far a piece sways
+        ///     follows from the pieces above and below it, so an edit changes the points of the pieces up to
+        ///     <see cref="Utils.VoxelRenderConstants.WindPiecesMax" /> away.
+        /// </summary>
+        public int SwayStackOf(ushort id){
+            return PlantOf(id) is{ Form: VoxelPlantForm.Column or VoxelPlantForm.Strand } plant && plant.Wind != PlantWindKind.None
+                ? _plantOf[id] : 0;
         }
 
         /// <summary>The most pieces of a stacked plant outside a liquid (<see cref="VoxelPlant.maxDry" />); 0 for any number.</summary>

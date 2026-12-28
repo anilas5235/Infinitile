@@ -22,3 +22,4 @@ MonoBehaviour:
   tip: {fileID: 0}
   neck: {fileID: 0}
   root: {fileID: 0}
+  sway: 1

@@ -330,7 +330,7 @@ namespace Engine.Scripts.Render{
         internal GraphicsBuffer PreparedBox => _preparedBox;
 
         /// <summary>
-        ///     Decompresses the partition plus a 1-voxel border, the only voxels BuildPoints reads, from the interval
+        ///     Decompresses the partition plus a 1-voxel border, the only voxels BuildPoints reads of blocks, from the interval
         ///     lists of its chunk and the eight neighbours in one dispatch: each voxel's uint holds the voxel id in the
         ///     lower 16 bits and its light in the upper 16 bits.
         /// </summary>
@@ -352,6 +352,9 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, CompChunkNameID, store.Buffer);
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, CompPagesNameID, _pageTable);
             _pointBuilder.SetBuffer(_buildPrepBoxKernelID, PreparedBoxOutNameID, _preparedBox);
+            // BuildPoints reads on in the chunk's own list where a stacked plant leaves the box
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, CompChunkNameID, store.Buffer);
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, CompPagesNameID, _pageTable);
             // also read by BuildPoints to place positions in the box
             _pointBuilder.SetInt(BoxOriginYNameID, data.Partition.y * PartitionHeight - 1);
             _pointBuilder.Dispatch(_buildPrepBoxKernelID, PrepBoxGroups, 1, 1);

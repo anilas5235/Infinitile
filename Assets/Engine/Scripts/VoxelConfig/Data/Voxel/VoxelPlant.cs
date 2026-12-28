@@ -5,7 +5,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
     ///     A plant, or another loose piece such as a crystal or a torch: the voxels it is made of and what holds it. When the
     ///     player or a console command takes its hold away it goes too, and it is only placed where something holds it. One
     ///     asset per inventory entry, listed in <see cref="VoxelDataPackage.plants" />; a voxel in no plant is a block that
-    ///     stands on its own. The generator, the mesher and the renderer do not read it.
+    ///     stands on its own. The generator does not read it; the renderer takes from it which plants sway in the wind.
     /// </summary>
     [CreateAssetMenu(fileName = "Plant", menuName = "Infinitile/Voxel/Plant")]
     public class VoxelPlant : ScriptableObject{
@@ -59,11 +59,31 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public Voxel root;
 
         /// <summary>
+        ///     Whether the wind sways it, or the swell where it lives under water. How far follows from its height alone, the
+        ///     same for every plant (<see cref="Render.VoxelWind" />). Needs <see cref="VoxelSupport.Ground" /> or
+        ///     <see cref="VoxelSupport.Ceiling" />. For flat plants of crossed planes; solid shapes stand still.
+        /// </summary>
+        [Tooltip("Sways in the wind, or in the swell under water; how far follows from its height")]
+        public VoxelPlantSway sway;
+
+        /// <summary>
         ///     <see cref="VoxelPlantForm.Column" />: the most pieces outside a liquid, counted from the liquid's surface or on
         ///     land from the ground (tall reeds: 2); 0 for any number.
         /// </summary>
         [Tooltip("The most pieces above the water, or on land; 0 for any number")]
         [Min(0)] public int maxDry;
+    }
+
+    /// <summary>How much of the wind a plant takes (<see cref="VoxelPlant.sway" />).</summary>
+    public enum VoxelPlantSway : byte{
+        /// <summary>It stands still: stones, crystals, mushrooms, corals, everything flat on a wall or the ground.</summary>
+        None = 0,
+
+        /// <summary>It bends as its height says.</summary>
+        Yes = 1,
+
+        /// <summary>Stiff wood (a dead bush): it bends like the lower half of a plant twice as high.</summary>
+        Stiff = 2
     }
 
     /// <summary>How a plant grows by clicks (<see cref="VoxelPlant.form" />).</summary>

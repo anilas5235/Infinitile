@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Engine.Scripts.Data;
+using Engine.Scripts.Render;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -546,6 +547,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             ResolveLiquids();
             RegisterVariants();
             PrepareArrays();
+            PrepareRenderDefs();
+            Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count, _plantAssets); // reads the definitions
             PrepareRenderData();
             PrepareTargets();
             PrepareCollision();
@@ -553,7 +556,6 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             _pickInBlock.Clear();
             _bodyBoxes.Clear();
             PrepareGeneratiionData();
-            Plants = new VoxelPlantTable(this, _voxelRenderDefRegistry.Count, _plantAssets);
         }
 
         /// <summary>Adds the plants of a package; before <see cref="FinalizeRegistry" />, their voxels registered in any order.</summary>
@@ -634,7 +636,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     max = new float3(1f);
                 }
 
-                _viewTable.Set((ushort)i, def, min, max);
+                float3 sway = Plants.WindKindOf((ushort)i) != PlantWindKind.None ? new float3(PlantSwayMax, 0f, PlantSwayMax) : float3.zero;
+                _viewTable.Set((ushort)i, def, min - sway, max + sway);
                 if (_pickInBlock.Contains((ushort)i)) max.y = math.min(max.y, 1f);
                 if (_elementBoxes.TryGetValue((ushort)i, out List<(float3 min, float3 max)> parts) &&
                     VoxelTargetShapes.KeepsElementBoxes(parts, def.RandomRotation)){
@@ -778,13 +781,43 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             }
         }
 
-        private void PrepareRenderData(){
+        private void PrepareRenderDefs(){
             int voxelCount = _voxelRenderDefRegistry.Count;
             if (_voxelEngineRenderGenData.VoxelRenderDefs.IsCreated)
                 _voxelEngineRenderGenData.VoxelRenderDefs.Dispose();
             _voxelEngineRenderGenData.VoxelRenderDefs =
                 new NativeArray<Voxel.VoxelDef>(voxelCount, Allocator.Domain);
+            for (int i = 0; i < voxelCount; i++){
+                _voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def);
+                _voxelEngineRenderGenData.VoxelRenderDefs[i] = def;
+            }
+        }
 
+        /// <summary>
+        ///     The wind word of a voxel's GPU definition: how it sways, the blocks its shape adds towards its free end and the
+        ///     number of a stacked plant (WIND_* in VoxelGpuConstants.hlsl); 0 for everything that stands still.
+        /// </summary>
+        internal uint WindWord(ushort id, in Voxel.VoxelDef def){
+            PlantWindKind kind = Plants.WindKindOf(id);
+            if (kind == PlantWindKind.None) return 0u;
+            int stack = Plants.SwayStackOf(id), extra = 0;
+            if (stack == 0){
+                // One voxel is the whole plant: its height is the shape's, in blocks begun
+                float top = 0f;
+                for (uint i = def.Always.x; i < def.Always.x + def.Always.y; i++){
+                    QuadDef quad = _quadRegistry.QuadArray[_quadTexPairs[(int)i] & 0xFFFF];
+                    top = math.max(top, math.max(math.max(quad.position00.y, quad.position01.y), math.max(quad.position02.y, quad.position03.y)));
+                }
+
+                int blocks = math.max((int)math.ceil(top - 1e-3f), 1);
+                extra = (Plants.SwayOf(id) == VoxelPlantSway.Stiff ? 2 * blocks : blocks) - 1;
+            }
+
+            return (uint)kind | (uint)math.min(extra, WindPiecesMax) << WindExtraShift | (uint)stack << WindStackShift;
+        }
+
+        private void PrepareRenderData(){
+            int voxelCount = _voxelRenderDefRegistry.Count;
             VoxelRenderDefBuffer?.Dispose();
             VoxelRenderDefBuffer =
                 new GraphicsBuffer(Target.Structured, voxelCount, Marshal.SizeOf<GPUVoxelDef>());
@@ -795,10 +828,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
             for (int i = 0; i < voxelCount; i++){
                 bool registered = _voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def);
-                _voxelEngineRenderGenData.VoxelRenderDefs[i] = def;
                 // An unregistered id blocks light like a solid block
                 byte attenuation = registered ? def.LightAttenuation : (byte)VoxelLightLimits.MaxLevel;
-                gpuVoxelDefData[i] = new GPUVoxelDef(def, attenuation, BaseOf((ushort)i));
+                gpuVoxelDefData[i] = new GPUVoxelDef(def, attenuation, BaseOf((ushort)i), WindWord((ushort)i, def));
                 _lightTable.Set(i, attenuation, registered ? def.LightEmission : (ushort)0);
                 SetSkyFallRate(registered ? def.SkyFallRate : 1, attenuation, (ushort)i);
             }
@@ -1091,8 +1123,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
             private uint RandomOffset; // VoxelRandomOffset (bits 0-1), RandomRotationBit: the always-drawn quads shift and turn by a hash of the column
             private uint InLiquid; // an in-liquid variant's liquid, drawn around it and counted for faces and the surface; 0 = none
+            private uint Wind; // how a plant sways (WindWord), 0 = it stands still
 
-            public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId){
+            public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId, uint wind){
                 MeshLayer = (uint)def.MeshLayer;
                 AlwaysRenderAllFaces = def.AlwaysRenderAllFaces ? 1u : 0u;
                 VolumeFog = def.VolumeFog;
@@ -1114,6 +1147,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 BaseId = baseId;
                 RandomOffset = (uint)def.RandomOffset | (def.RandomRotation ? (uint)RandomRotationBit : 0u);
                 InLiquid = def.InLiquid;
+                Wind = wind;
             }
         }
     }

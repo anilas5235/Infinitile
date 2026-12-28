@@ -302,7 +302,7 @@ namespace Engine.Scripts.Render{
             // The transparent layer's cut-out blocks (leaves) have a buffer of their own, drawn with the opaque
             // blocks; the blended passes of the transparent material then walk only glass and liquids.
             _transparentBufferManager = new RenderBufferManager(rSettings.transparentMaterial);
-            _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial);
+            _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial, sway: VoxelRenderConstants.PlantSwayMax);
             _cutoutBufferManager = new RenderBufferManager(rSettings.cutoutMaterial, CutoutInitialBuffers);
             WarnIfNoCutoutMaterial(rSettings.transparentMaterial, rSettings.cutoutMaterial);
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
@@ -366,6 +366,7 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
             VoxelCaustics.Apply(rSettings, DrawCaustics);
+            VoxelWind.Apply(Time.timeAsDouble);
             VoxelPostProcessHandler.ApplySettings(rSettings);
             VoxelPostProcessHandler.ApplyAirFogSettings(rSettings);
         }

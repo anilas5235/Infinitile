@@ -50,7 +50,7 @@ namespace Engine.Tests.EditMode{
         [SetUp]
         public void SetUp(){
             _settings = TestFixtures.CreateSettings(2);
-            _manager = new ChunkManager(_settings);
+            _manager = new ChunkManager(_settings){ Plants = _registry.Plants };
             _chunks = new NativeParallelHashMap<int2, ChunkVoxelData>(4, Allocator.Persistent);
             for (int x = 0; x <= 1; x++)
             for (int z = 0; z <= 1; z++){

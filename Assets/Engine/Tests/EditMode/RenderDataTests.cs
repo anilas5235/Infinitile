@@ -178,10 +178,10 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void GpuVoxelDef_Is112Bytes(){
+        public void GpuVoxelDef_Is116Bytes(){
             Type type = typeof(VoxelRegistry).GetNestedType("GPUVoxelDef", BindingFlags.NonPublic);
             Assert.IsNotNull(type, "VoxelRegistry.GPUVoxelDef not found");
-            Assert.AreEqual(112, Marshal.SizeOf(type));
+            Assert.AreEqual(116, Marshal.SizeOf(type));
             Assert.AreEqual(76, (int)Marshal.OffsetOf(type, "LightAttenuation"), "HLSL VoxelDef offset");
             Assert.AreEqual(80, (int)Marshal.OffsetOf(type, "SurfaceAlpha"), "HLSL VoxelDef offset");
             Assert.AreEqual(84, (int)Marshal.OffsetOf(type, "HidesNeighbourFaces"), "HLSL VoxelDef offset");
@@ -191,6 +191,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(100, (int)Marshal.OffsetOf(type, "BaseId"), "HLSL VoxelDef offset");
             Assert.AreEqual(104, (int)Marshal.OffsetOf(type, "RandomOffset"), "HLSL VoxelDef offset");
             Assert.AreEqual(108, (int)Marshal.OffsetOf(type, "InLiquid"), "HLSL VoxelDef offset");
+            Assert.AreEqual(112, (int)Marshal.OffsetOf(type, "Wind"), "HLSL VoxelDef offset");
         }
 
         [Test]
@@ -203,7 +204,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(12, (int)Marshal.OffsetOf(type, "Glow"), "HLSL VoxelDef offset");
 
             Voxel.VoxelDef def = new(){ VolumeFog = 3, Glow = 200, SurfaceAlpha = 115 };
-            object gpuDef = Activator.CreateInstance(type, def, (byte)0, (ushort)0);
+            object gpuDef = Activator.CreateInstance(type, def, (byte)0, (ushort)0, 0u);
             Assert.AreEqual(3u, (uint)field.GetValue(gpuDef));
             FieldInfo alpha = type.GetField("SurfaceAlpha", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.IsNotNull(alpha, "GPUVoxelDef.SurfaceAlpha not found");
