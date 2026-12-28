@@ -287,6 +287,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             NativeArray<ushort> voxels, NativeArray<byte> biomes, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
+            b.Loose.Start(worldGen, b.Allocator);
             // The feature list (§10.11) first: its point programs read the unfeatured world, and its node features
             // shape P1's lattice through the feature channels (AD-148) and hold the local fluid (AD-189). The
             // strata bodies of P6b read it too.
