@@ -288,6 +288,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Tilt"] = r.Tilt,
                     ["TiltWavelength"] = r.TiltWavelength,
                     ["Depth"] = new[]{ r.DepthMin, r.DepthMax },
+                    ["Buried"] = r.Buried,
                     ["Provinces"] = Provinces(r.Provinces),
                     ["Biomes"] = BiomeNames(r.Biomes),
                     ["BiomeMinWeight"] = r.BiomeMinWeight,
