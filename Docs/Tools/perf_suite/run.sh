@@ -148,7 +148,7 @@ trap 'exit 130' INT TERM HUP
 # The run keeps its player in its own folder and leaves the one in Builds/ alone.
 if [ $PLAYER = yes ] && [ ! -f "$GAME/build-info.txt" ]; then
   say "building the player"; n=1; same; closed || fail 3 "this checkout is open in an Editor"; alone 0 || fail 3 "$OTHERS"; rm -rf "$GAME.part"
-  MSYS_NO_PATHCONV=1 timeout 3000 "/c/Program Files/Unity/Hub/Editor/$UNITY/Editor/Unity.exe" -batchmode -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
+  MSYS_NO_PATHCONV=1 timeout 3000 python "$ROOTW/Docs/Tools/quiet_unity.py" -quit -projectPath "$ROOTW" -executeMethod Engine.Editor.Build.GoalRunPlayerBuild.BuildFromCommandLine \
     -goalrunBackend Mono -goalrunFolder "$(cygpath -w "$GAME.part")" -logFile "$(cygpath -w "$OUT/build.log")" < /dev/null > /dev/null 2>&1 && [ -f "$GAME.part/Infinitile.exe" ] || fail 9 "the player was not built, see $OUT/build.log"
   churn; rm -rf "$GAME.part"/*_DoNotShip "$GAME.part"/*_ButDontShipItWithYourBuild && mv "$GAME.part" "$GAME" || fail 9 "the player cannot be moved to $GAME"
 fi
