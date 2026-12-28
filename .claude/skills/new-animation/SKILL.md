@@ -21,7 +21,7 @@ measured yet: the leaves in the wind (PR #304). Look at the PR before you rely o
 |---|---|
 | a block, plant, liquid or light on it moves or flows for ever, and comes back to where it was | **this skill** |
 | small things leave their place: fly, fall, rise, vanish | `new-particles` |
-| the thing really becomes another one (a plant grows, a door opens, ice melts) | a voxel state: another voxel and an edit |
+| the thing really becomes another one or spreads (a plant grows, a door opens, lava runs into a hole) | another voxel and an edit; the game has no block updates yet |
 | only the shape or the picture at rest is wrong | `new-voxel-model`, `new-voxel` |
 | the whole screen changes (under water, dizziness) | a full-screen pass, as `UnderwaterFog.shader` |
 | something the player touches moves (a boat, a mob) | none of these: it needs a body and collision |
@@ -39,19 +39,43 @@ Then choose **what** moves. The cheapest that gives the look wins:
 Water was tried first with much more (grading of the scene behind, refraction). The owner had it replaced by a simple scrolling
 pattern: „I don't want complex vertex shader for now" (DEC-119). Keep liquids flat, and tilt only the normal if waves are wanted.
 
+A pattern needs sections 2, 4 (time, switch, cameras), 5 and 6; section 3 is for corners alone.
+
 ## 2. Moving a pattern
 
 - **World space, not the tile's own uv**, or every block shows a seam. Tops take x and z, sides their horizontal axis and y [code:
   `TransparentVoxel.shader`].
 - **Take the gradients before the scroll** and before any branch, and pass them on (`SAMPLE_..._GRAD`). Else the mip level flickers.
-- **Two samples of one tile, turned and scaled against each other** (water: 37° and 0.77; caustics: turned, 1.27 times smaller, drifting the
-  other way). With both along the axes the water beat visibly every 4 blocks [seen].
-- **Calm it in the distance.** Contrast down with the distance (water: 40 % at 80 blocks), or far water shimmers.
-- **Hard steps, not gradients** fit the tiles: the caustics are cut into two flat steps.
-- A thing that glows ignores the day; what lights it otherwise is `calc_voxel_light`. Caustics multiply the **sky** part only, so a torch
-  does not flicker with them.
-- **Lava** has the scroll already: `Voxel.liquidSurface.flowSpeed` (0.05), `patternStrength`, in the asset. Change these values before
-  you write shader code. Its pattern is the tile's own, so a new look may be a new tile (`new-voxel`).
+- **Two samples of one tile, turned and scaled against each other**: tops of liquids 37° and 0.77, caustics turned, 1.27 times smaller, drifting the
+  other way. With both along the axes the water beat visibly every 4 blocks [seen].
+- **How the two are joined decides the look.** The liquids take the mean: soft, and half the contrast. The caustics take the darker of the two and then
+  cut it into two flat steps: crisp, and it fits the tiles. A mean blurs hard forms, so do not expect plates or veins from it.
+- **Calm it in the distance**, or it shimmers. Only the tops of tinted water do so today (down to 40 % at 80 blocks), and only they have the waves and
+  the slow change of contrast; everything else in `TransparentVoxel.shader` runs for lava too.
+- **The scroll offset** grows for ever. Wrap it in C#, in double, at the tile's period (1 block for a tile of the voxels; for the turned sample
+  the offset is added after the turn, so it wraps there too), and hand over the offsets. The shipped patterns multiply `_Time.y`: fine for hours, not exact for days.
+- **Which way?** All tops of a liquid drift the same way in the world, all sides run down. That is calm water. Something that visibly *flows* would then
+  run uphill on half of all slopes. Either let the tops churn on the spot without a common direction, or give each cell a direction from its neighbours:
+  bits in the point, a rebuild after edits, and a tear at each change of direction unless the samples of neighbouring cells are blended. Try the first way first.
+- **Values of the asset are read once** (`VoxelRegistry.CreateVolumeFogDef` fills `_VoxelVolumeFog`), so they cannot be the variants of one film run: put a
+  global in front for the prototype. The struct is laid out the same way in the shader, `RenderDataTests` compares size and offsets.
+- **Steps:** the top of a liquid lies lower than the block, and a side over a lower liquid reaches down to it (`is_liquid_top`, `is_liquid_step`). Look at the pattern there.
+
+### What glows
+
+Lava is the case. It does scroll today (`flowSpeed` 0.05: 20 s for one block), but the pattern hardly shows. That is worked out from the tile and the
+formulas, not looked at in the game; make a picture first. A higher speed alone will not do:
+
+- **The glow burns the pattern out.** `calc_glow` multiplies by 1 + glow / 8, so by 7 for lava; its red is then far above 1, and tone mapping and bloom make one
+  bright orange of all of it. The tile itself has little contrast, and `patternStrength` is at its limit of 1. Contrast has to be made **after** the glow: a dark
+  part (crust) must glow less, not only be darker. Work out the colour on the screen for the darkest and the brightest part before you film.
+- **Its look changes with the hour.** The light is the stronger of day and block light, times glow: yellow by day, orange at night (worked out, not looked at).
+  Film both.
+- **It may look like a neighbour**: the magma block has dark plates in a glowing field already (DEC-887). And lava must stay „red orange hot, not see thru at all" (DEC-759).
+- The liquids are drawn after a depth pass of their own, one liquid face per pixel. So a shader branch for lava costs one face, but a shift of corners would have
+  to go into both passes.
+- A new tile belongs to `new-voxel`, with a session and a pull request of its own, merged first. Lava that really **spreads** is no animation: it needs block
+  updates, which the game does not have. Ask the owner which of the two is meant.
 
 ## 3. Moving corners
 
@@ -64,7 +88,7 @@ This is most of the work. A corner is drawn by several quads, blocks and partiti
 when the shift is made of things **all of them know**:
 
 - **From the corner's resting place and the time** (leaves [open]): faces that meet in a corner rest in the same place, so they agree
-  for free. Nothing else may come in: light differs from face to face at the same corner, and scaling by it opened slits [one].
+  for free. Nothing else may come in: light differs from face to face at the same corner, and scaling by it would open slits.
 - **From the plant's column and the corner's place in the plant** (plants): x and z are the point's own, which all pieces of a column
   share, random offset included. How far along the plant a corner lies has to be counted (below).
 - **What stands still beside it.** Where the moving thing touches one that does not move (wood, ground, water, snow), the corner must
@@ -80,7 +104,7 @@ off by up to 0.017 blocks. That was accepted and is in the docs. Work out such a
   `way / (1 + fall * (min(height, 8) - 1))`, with way 0.25 and fall 0.15 in air, 0.2 and 0.07 under water, at most 0.14 when hanging. A
   place in between goes that times s^1.5 when standing (stiff at the foot), sqrt(s) under water or hanging, s = distance to the hold / height.
 - A weight that grows in line with the height is **wrong**: a plant twice as high then goes twice as far. The first films had tall grass at 0.44
-  blocks, and the owner wanted it "clearly less" [seen].
+  blocks: „für tall grass ist es schon fast zu viel … die Bewegung wird schnell zu groß, wenn die Sachen mehrere voxel hoch sind".
 - Too little is wrong too: with 0.10 + 0.15 / height, reeds of five blocks looked static in their lower half [seen].
 - An asset carries a mark, never a number: `VoxelPlant.sway` = `None`, `Yes`, `Stiff`.
 
@@ -123,12 +147,14 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
   (which voxels reach out of their cell) and `ViewWalkKernel.FrustumMargin`.
 - **Time** comes from `Time.timeAsDouble` once per frame, turned into phases of 0 to 2π in C#, in double (`VoxelWind.Apply`). A float of
   seconds loses steps after hours, and one place for the time means that a standing game (`timeScale` 0, a frozen picture) holds
-  everything. The Esc menu does not stop the clock. The older effects (water, caustics, clouds) use `_Time.y`; do not copy that.
+  everything. The Esc menu does not stop the clock. The older effects (water, caustics, clouds) use `_Time.y`: that stands still with the game too, but loses steps after
+  long play.
 - **Distance.** Full to 48 blocks, none from 80: there a tip moves less than two pixels, and a cut-out edge that moves by parts of a pixel
   shimmers. A branch skips the waves behind it.
 - **Light.** The light stays the block's own at rest. In air the sky light scales the plants' wind: none in caves. Not for leaves (above).
 - **Collision, picking, support, saves** stay at rest. **The outline** of the targeted voxel does too: on grass nobody minds, on a leaf block
-  the moving block covers parts of the line close up. What to do there is being settled with PR #304 [open].
+  the moving block hides parts of the line close up. Whatever is drawn exactly on a moving surface has to move with it, through the same
+  function in its shader and not a copy. That is the plan for the outline of leaves; it was not on PR #304 when this was written, and the owner has not decided yet [open].
 - **Shadows:** the voxel shaders have no shadow pass. If one comes, it needs the same shift.
 - **Liquids** see the moved corner through their depth test only. Keep everything that lies in one plane with a liquid's face still, or the
   two fight.
@@ -146,13 +172,15 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
 | C# and HLSL say the same | the same probe against the C# rule; constants that both hold go into `GpuConstantsTests` |
 | it stays in its bounds | the largest shift of the probe against the constant that grows the box |
 | every voxel that should move does, all others do not | by name in a list, so a new asset must be entered; through the point builder and the vertex function |
-| off, far away, in the dark, standing game | nothing moves |
+| off, far away, in the dark, standing game | exactly the resting shape |
 | edits | section 3 |
 | the player's switch | PlayMode: two pictures half a second apart differ when on, are equal to the byte when off (`PlantWindWorldTests`). A standing clock and no water or clouds in the picture |
+| a pattern: it can be seen, it goes the right way | run the pattern function in a small compute shader: neighbours agree at block edges, sides move down, light and dark differ enough after glow and tone mapping. That the other liquids stayed as they were: `WaterRenderingTests`, `RegistryTests` |
 | the shader compiles | a case with its name in `RenderDataTests.VoxelShader_CompilesWithoutErrors`: a broken shader fails no other test |
 
 - **A point's new bits change the recorded hashes** of `PointBuildTests`. Prove first that only your bits changed (mask them out, the old
   hash must come back), then record anew.
+- `Assert` inside loops over 100,000 corners takes most of a test's time: compare first, `Assert.Fail` only for a difference.
 - A new file needs a rule in `Docs/Tools/test_areas.json`, above the general one of its folder. The wind has an area of its own, `Wind`,
   in `only_named`: its tests run when something of the wind changes. A second kind of movement in plants belongs there too; something else gets its own
   area only when it has more than a few seconds of tests.
@@ -160,11 +188,12 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
 ## 6. What the reviewer checks first
 
 1. Do all corners that meet get the same inputs? Name every input of the shift and ask whether each neighbour has the same value.
-2. Every edit that changes an input: is each partition flagged?
-3. The largest shift against the bounds, in all layers that use it.
-4. All passes and cameras through one function; nothing taken from the frame before.
-5. The cost while it is switched off, and in a world without any of it.
-6. Films of the real build, not of the prototype, with the commit on them.
+2. What lies on or against the moving surface: outline, snow, water line, wood?
+3. Every edit that changes an input: is each partition flagged, the diagonal ones too? An edit that changes no light rebuilds no neighbour by itself.
+4. The largest shift against the bounds, in all layers that use it.
+5. All passes and cameras through one function; nothing taken from the frame before.
+6. The cost while it is switched off, and in a world without any of it.
+7. Films of the real build, not of the prototype, with the commit on them.
 
 ## 7. Tried and turned down
 
@@ -174,7 +203,7 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
 | the shift from the height inside the block alone, without data | stones, crystals and torches sway, plants of two blocks break at the joint |
 | a table per texture | one more read per corner, and a texture is not a piece of a plant |
 | hanging roots in the wind | wood (DEC-1212) |
-| medium and strong leaves | the calm one was picked (DEC-1213) |
+| medium and strong leaves | the calm one was picked (DEC-1213, with PR #304) |
 | light shafts under water | fixed to the screen, later wrong in motion too; removed (DEC-665) |
 | strong wobble under water | too strong; now 0.0006 and only beyond 4 blocks (DEC-665) |
 | waves that move the water's geometry | a simple flat surface was wanted (DEC-119); the waves are in the normal |

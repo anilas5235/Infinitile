@@ -29,13 +29,15 @@ using UnityEngine.TestTools;
 namespace Engine.Tests.PlayMode{
     public class FilmScenes{
         private const int Width = 1280, Height = 720, FramesPerSecond = 15;
-        private const float Hour = 11f;
 
         private sealed class Scene{
             public string Name;
             public float3 Eye;
             public float Yaw, Pitch; // yaw 0 looks to +z, 90 to +x; a positive pitch looks down
             public int Seconds = 10;
+            public float Hour = 11f; // the time of day, standing still
+            public float3 Move; // blocks per second the eye goes, for a walk through the scene
+            public float Turn; // degrees per second the view turns: does anything turn along?
             public bool Built; // Stage() builds it; Eye then counts from StageAt
         }
 
@@ -105,7 +107,6 @@ namespace Engine.Tests.PlayMode{
             context.Get<ICommandMovement>().TrySetMode("spectator");
             ICommandClock clock = context.Get<ICommandClock>();
             clock.Frozen = true; // the time of day; the movement runs on Time.time
-            clock.TimeOfDay = Hour;
             context.Get<ICommandHud>().Visible = false;
 
             RenderTexture target = new(Width, Height, 24);
@@ -114,6 +115,7 @@ namespace Engine.Tests.PlayMode{
                 foreach (Scene scene in Scenes){
                     if (!string.IsNullOrEmpty(only) && !only.Split(',').Contains(scene.Name)) continue;
                     Say(scene.Name);
+                    clock.TimeOfDay = scene.Hour;
                     float3 eye = scene.Built ? StageAt + scene.Eye : scene.Eye;
                     yield return Settle(view, eye, scene);
                     if (scene.Built){
@@ -132,7 +134,8 @@ namespace Engine.Tests.PlayMode{
                         Time.captureDeltaTime = 1f / FramesPerSecond;
                         yield return null;
                         for (int f = 0; f < scene.Seconds * FramesPerSecond; f++){
-                            view.SetView(eye, scene.Yaw, scene.Pitch);
+                            float seconds = f / (float)FramesPerSecond;
+                            view.SetView(eye + scene.Move * seconds, scene.Yaw + scene.Turn * seconds, scene.Pitch);
                             Step(scene, f);
                             yield return null;
                             // Without a window no camera draws on its own

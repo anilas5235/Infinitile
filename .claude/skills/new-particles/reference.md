@@ -1,7 +1,8 @@
 # new-particles reference
 
-Paths from `Assets/Engine/`, S = `Shaders/Urp/Shaders/`. The reasons are in `Docs/WorldGenV2/defaults-risks.html` (AD-416…418), the picks in
-`Docs/Decisions.html` (DEC-1200…1207).
+Paths from `Assets/Engine/`, S = `Shaders/Urp/Shaders/`. From the root of the repository: the reasons in `Docs/WorldGenV2/defaults-risks.html` (AD-416, AD-417; AD-418
+with PR #302), the picks in `Docs/Decisions.html` (DEC-1200…1205; DEC-1206 and 1207 with PR #302), the items in `Docs/GameSpec.html`: GAME-30 crumbs, GAME-33 torches,
+GAME-38 effects in the world. The full description: `Docs/MeshAndRenderPipeline.md` here, version 1.38 for the crumbs, 1.39 on the branch for the smoke.
 
 ## Crumbs of broken blocks
 
@@ -38,7 +39,7 @@ its lower side, so it does not float.
 | search, choice, draw | `Scripts/Render/ChimneySmoke.cs`: `Look`, `Forget`, `Update(eye)`, `Draw(cam)`; `FindTips` in Burst |
 | form and movement | S`ChimneySmoke.shader` |
 | hooks | `VoxelWorldRenderer`: chunk data ready and changed, chunk removed, `Update`, `Draw`; switch `DrawSmoke`; `Ornament(...)` makes effects the world can do without |
-| what counts as a chimney | `VoxelWorld.ChimneyVoxels`: 3 or more blocks of the vents' rock on top of each other with water above |
+| what counts as a chimney | the two voxels from `VoxelWorld.ChimneyVoxels`; the rule in `FindTips`: 3 or more blocks (`LeastHeight`) of the vents' rock on top of each other with water above |
 
 | Number | Value |
 |---|---|
@@ -58,7 +59,7 @@ Nothing here is decided. Each needs its own diagnosis and the owner's pick.
 | Effect | Family | Look first at |
 |---|---|---|
 | torch flames and sparks (GAME-33) | fixed source | the search and the choice of the smoke. Torches can stand by the hundred: limit the emitters |
-| spray where the player falls into water, sparks of a tool | burst | `BreakCrumbs`; spray ends at the water's surface |
-| rain, snow | around the eye | the highest solid block per column; what happens under a roof and over water; the sound and the light of a wet day are not part of this |
-| falling leaves | around the eye, or many weak sources | the leaf blocks per chunk, their tint (`BiomeTintMap`), the wind's direction in `VoxelWind.hlsl`, `Aim` for the ground |
+| spray where the player falls into water, sparks of a tool | burst | `BreakCrumbs`; spray ends at the water's surface; sparks can do without the search for the ground |
+| rain, snow | around the eye | no buffer, no search per drop: drops from place and time, and a map of the highest solid block per column for roofs; what happens under a roof and over water; the sound and the light of a wet day are not part of this |
+| falling leaves | around the eye | one start and one landing per cell of 4 x 4 columns. The autumn colours are in the tiles (`LeavesAutumn`, `LeavesBirchGold`, `LeavesLarch`), not in the biome tint. `WIND_DIRECTION` in `VoxelWind.hlsl` for the drift; `wind_air` is a push at one moment, not a way. Place: `locate autumnforest` |
 | dust, embers | around the eye | the owner did not pick floating particles under water: ask first |
