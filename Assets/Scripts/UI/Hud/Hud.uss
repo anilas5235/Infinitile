@@ -1270,6 +1270,10 @@
     color: rgb(154, 164, 178);
 }
 
+.estimate--refused {
+    color: rgb(255, 138, 122);
+}
+
 .switch-line {
     flex-direction: row;
     align-items: center;

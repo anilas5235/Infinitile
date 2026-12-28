@@ -224,7 +224,10 @@ namespace Engine.Scripts.Commands{
         int MinDrawDistance{ get; }
         int MaxDrawDistance{ get; }
 
-        /// <summary>Builds the world again at the distance; false when nothing was rebuilt.</summary>
+        /// <summary>Whether the graphics card can hold a world with this draw distance.</summary>
+        bool CanDrawAt(int chunks);
+
+        /// <summary>Builds the world again at the distance; false when it does not have that distance now.</summary>
         bool SetDrawDistance(int chunks);
 
         /// <summary>Builds every chunk again from the generator; edits are lost. False when the world cannot.</summary>
