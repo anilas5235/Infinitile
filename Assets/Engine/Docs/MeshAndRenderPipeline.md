@@ -1855,11 +1855,12 @@ path of every voxel shader, so there is no new pass.
   liquid (the underwater look applies there) and when `RendererSettings.biomeFog` is off.
 - **Shaders** (`VoxelShaderCommon.hlsl`). `apply_horizon_fog` first lerps to the mist by
   `max · (1 − e^(−density · distance))`, its colour lit by `max(sky brightness · tint, ambient)` so it darkens at night,
-  then applies the horizon fog as before; the horizon fog's colour is the veiled sky (`veiled_sky_color`). The mist on
-  a surface is scaled by the surface's own sky light (`face_sky_light`, the corners over the face, as for the light;
-  `biome_fog_exposure`, the camera's ramp 2–8 as `BIOME_FOG_SKY_MIN`/`_FULL`), so cave walls seen from the surface are
-  neither veiled nor lit up; the horizon fog and the liquid fog stay as they were. It costs one multiply on values the
-  light already reads, inside the fog branch.
+  then applies the horizon fog as before; the horizon fog's colour is the veiled sky (`veiled_sky_color`). A
+  surface without sky light (`face_sky_light`, the corners over the face, as for the light; `biome_fog_exposure`, the
+  camera's ramp 2–8 as `BIOME_FOG_SKY_MIN`/`_FULL`) gets the mist without the first 24 blocks of the way
+  (`BIOME_FOG_CLEAR`, DEC-1225): a cave wall near the camera is neither veiled nor lit up, and a cave mouth further away
+  lies behind the mist as the rock around it does, not as a black hole in it. The horizon fog and the liquid fog stay as
+  they were. It is a few additions on values the light already reads, inside the fog branch.
   `VoxelSky.shader` draws the veiled sky and `VoxelClouds.shader` lerps the clouds toward the mist by the same veil, more
   toward the horizon.
 - **Owner pick** (DEC-792, 2026-12-13, an A/B of off / 0.004 / 0.008 / 0.012 / into the sky in the cloud forest):
@@ -1870,7 +1871,7 @@ path of every voxel shader, so there is no new pass.
   on a uniform branch. Accepted by the owner.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
   `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain`,
-  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `AirFog_FadesOutAboveTheGround`, `Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
+  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `AirFog_FadesOutAboveTheGround`, `Shaders_KeepTheMistOffNearCaveWalls_AndDrawItInFrontOfFarCaveMouths`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
 
 # Version 1.24 (Cut-Out Points in Their Own Layer)
 
