@@ -1,4 +1,5 @@
 using System.Reflection;
+using Engine.Scripts.Diagnostics;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -19,6 +20,7 @@ namespace Engine.Tests.PlayMode{
 
         [SetUp]
         public void SetUp(){
+            AutomatedRun.Active = true; // the player's own keys and hold or toggle stay out of the tests
             _rig = new PlayerButtonRig(rig => {
                 _editor = rig.AddGameComponent("Player.VoxelEditor");
                 _walking = rig.AddGameComponent("Player.WalkingController");

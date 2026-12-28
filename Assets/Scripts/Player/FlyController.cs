@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using Engine.Scripts.Controls;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Player{
@@ -73,9 +74,11 @@ namespace Player{
             _sprintAction = ButtonCancel.Hook(this, "Player/Sprint", OnSprintCanceled);
             _jumpAction = ButtonCancel.Hook(this, "Player/Jump", OnJumpCanceled);
             _crouchAction = ButtonCancel.Hook(this, "Player/Crouch", OnCrouchCanceled);
+            ControlSettings.SwitchesChanged += ReleaseSwitches;
         }
 
         private void OnDestroy(){
+            ControlSettings.SwitchesChanged -= ReleaseSwitches;
             ButtonCancel.Unhook(_sprintAction, OnSprintCanceled);
             ButtonCancel.Unhook(_jumpAction, OnJumpCanceled);
             ButtonCancel.Unhook(_crouchAction, OnCrouchCanceled);
@@ -85,8 +88,12 @@ namespace Player{
             _body = GetComponent<PlayerBody>();
         }
 
-        private void OnSprintCanceled(InputAction.CallbackContext context){
+        private void ReleaseSwitches(){
             _sprintInput = false;
+        }
+
+        private void OnSprintCanceled(InputAction.CallbackContext context){
+            _sprintInput = HoldOrSwitch.After(_sprintInput, false, ControlSettings.SwitchSprint);
         }
 
         private void OnJumpCanceled(InputAction.CallbackContext context){
@@ -106,11 +113,11 @@ namespace Player{
         }
 
         /// <summary>
-        ///     Input System callback for sprint toggle.
+        ///     Input System callback for sprint, held or switched (<see cref="ControlSettings.SwitchSprint" />).
         /// </summary>
         /// <param name="value">Button state indicating whether sprint is active.</param>
         public void OnSprint(InputValue value){
-            _sprintInput = value.isPressed;
+            _sprintInput = HoldOrSwitch.After(_sprintInput, value.isPressed, ControlSettings.SwitchSprint);
         }
 
         /// <summary>

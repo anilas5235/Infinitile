@@ -25,6 +25,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>The edge cases of the player's body. Only a rule of the file map brings them, never every code change.</summary>
         public const string Body = Prefix + "Body";
 
+        /// <summary>What the menus work with. Only a rule of the file map brings it, never every code change.</summary>
+        public const string UI = Prefix + "UI";
+
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";
 

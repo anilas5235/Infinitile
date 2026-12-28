@@ -34,15 +34,6 @@
                     "initialStateCheck": false
                 },
                 {
-                    "name": "Interact",
-                    "type": "Button",
-                    "id": "852140f2-7766-474d-8707-702459ba45f3",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "Hold",
-                    "initialStateCheck": false
-                },
-                {
                     "name": "Crouch",
                     "type": "Button",
                     "id": "27c5f898-bc57-4ee1-8800-db469aca5fe3",
@@ -67,24 +58,6 @@
                     "expectedControlType": "",
                     "processors": "",
                     "interactions": "MultiTap",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "Previous",
-                    "type": "Button",
-                    "id": "2776c80d-3c14-4091-8c56-d04ced07a2b0",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "Next",
-                    "type": "Button",
-                    "id": "b7230bb6-fc9b-4f52-8b25-f5e19cb2c2ba",
-                    "expectedControlType": "Button",
-                    "processors": "",
-                    "interactions": "",
                     "initialStateCheck": false
                 },
                 {
@@ -314,6 +287,17 @@
                 },
                 {
                     "name": "",
+                    "id": "5d8ca229-9099-49ec-ac9e-a803164569a5",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Attack",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "886e731e-7071-4ae4-95c0-e61739dad6fd",
                     "path": "<Touchscreen>/primaryTouch/tap",
                     "interactions": "",
@@ -347,41 +331,19 @@
                 },
                 {
                     "name": "",
-                    "id": "b3c1c7f0-bd20-4ee7-a0f1-899b24bca6d7",
-                    "path": "<Keyboard>/enter",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "Attack",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "cbac6039-9c09-46a1-b5f2-4e5124ccb5ed",
-                    "path": "<Keyboard>/2",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "Next",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "e15ca19d-e649-4852-97d5-7fe8ccc44e94",
-                    "path": "<Gamepad>/dpad/right",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Gamepad",
-                    "action": "Next",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
                     "id": "f2e9ba44-c423-42a7-ad56-f20975884794",
                     "path": "<Keyboard>/leftShift",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Sprint",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3925d366-5d64-44a7-9781-1b1e39781dcb",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -424,6 +386,17 @@
                 },
                 {
                     "name": "",
+                    "id": "620ae602-32c4-4157-9064-ed97478c8eb5",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Jump",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "daba33a1-ad0c-4742-a909-43ad1cdfbeb6",
                     "path": "<Gamepad>/buttonSouth",
                     "interactions": "",
@@ -457,6 +430,17 @@
                 },
                 {
                     "name": "",
+                    "id": "340c51d4-530f-4143-845d-c4e6e889c79f",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DoubleJump",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "d0ba7ec5-0237-4710-9bcb-9060bb24e51a",
                     "path": "<Gamepad>/buttonSouth",
                     "interactions": "",
@@ -474,50 +458,6 @@
                     "processors": "",
                     "groups": "XR",
                     "action": "DoubleJump",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "1534dc16-a6aa-499d-9c3a-22b47347b52a",
-                    "path": "<Keyboard>/1",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "Previous",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "25060bbd-a3a6-476e-8fba-45ae484aad05",
-                    "path": "<Gamepad>/dpad/left",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Gamepad",
-                    "action": "Previous",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "1c04ea5f-b012-41d1-a6f7-02e963b52893",
-                    "path": "<Keyboard>/e",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "Interact",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "b3f66d0b-7751-423f-908b-a11c5bd95930",
-                    "path": "<Gamepad>/buttonNorth",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Gamepad",
-                    "action": "Interact",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
@@ -545,11 +485,33 @@
                 },
                 {
                     "name": "",
+                    "id": "81648267-4d62-43d4-9f87-4744a9823c01",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Crouch",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "923e26c1-ae7d-41b5-82eb-e09d404ba6ea",
                     "path": "<Mouse>/middleButton",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Keyboard&Mouse",
+                    "action": "SelectVoxel",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "baa76f41-721c-4ec7-807f-bbd5d18ff17b",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
                     "action": "SelectVoxel",
                     "isComposite": false,
                     "isPartOfComposite": false
@@ -567,8 +529,30 @@
                 },
                 {
                     "name": "",
+                    "id": "8241e3db-8f37-431d-945a-a21644e088de",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "PlaceVoxel",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "0c517c6f-e938-4dfa-8fc9-5fed1ec678c6",
                     "path": "<Keyboard>/g",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "CycleMode",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "9b19d662-4476-4645-bae6-983b77d75f3c",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -658,24 +642,6 @@
                     "name": "HotbarNext",
                     "type": "Button",
                     "id": "81e7882e-6e00-4102-88cf-8022518060b2",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "ToggleCulling",
-                    "type": "Button",
-                    "id": "80d701ca-a3f1-4ade-a021-038e18628324",
-                    "expectedControlType": "",
-                    "processors": "",
-                    "interactions": "",
-                    "initialStateCheck": false
-                },
-                {
-                    "name": "FreezeCulling",
-                    "type": "Button",
-                    "id": "6366294b-07a0-44a6-9710-01fd6ac61d1c",
                     "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
@@ -777,6 +743,17 @@
                 },
                 {
                     "name": "",
+                    "id": "ca7ea34e-db96-4fc4-a3a2-8bfae98144cf",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "TogglePanels",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "406326ba-731c-4e45-a56c-334928f11f45",
                     "path": "<Keyboard>/e",
                     "interactions": "",
@@ -788,8 +765,30 @@
                 },
                 {
                     "name": "",
+                    "id": "33a4d6e1-51a2-419c-bb73-6f4fdbc13cdd",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Inventory",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "7c943b7b-b28a-4483-9f94-1c70bd768bf8",
                     "path": "<Keyboard>/t",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Console",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "477a81eb-95a6-4c62-97e4-ff8a28b1f4b9",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -842,7 +841,7 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "1",
                     "id": "6e96ef08-2eab-4188-91b8-b143d8ccaca8",
                     "path": "<Keyboard>/1",
                     "interactions": "",
@@ -853,7 +852,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "1",
+                    "id": "22366cfd-dcdc-4f4d-a865-2152810a7045",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "2",
                     "id": "d39dcdd8-805a-4cca-938f-8085acba308e",
                     "path": "<Keyboard>/2",
                     "interactions": "",
@@ -864,7 +874,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "2",
+                    "id": "cc3f5d78-8c74-4f29-8aa4-3ea1e72bdab3",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "3",
                     "id": "668062c1-a2a4-4143-982b-5d591f46576c",
                     "path": "<Keyboard>/3",
                     "interactions": "",
@@ -875,7 +896,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "3",
+                    "id": "fa82c5d5-f0ae-48b4-89b3-52bd90e6a04b",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "4",
                     "id": "a42d80db-a679-45ab-80ae-5e8290e50d0d",
                     "path": "<Keyboard>/4",
                     "interactions": "",
@@ -886,7 +918,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "4",
+                    "id": "8785dac9-4a47-4234-acea-cd150bf4e8a2",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "5",
                     "id": "52d92be4-2ade-4e64-91c2-e7fdff38ac8e",
                     "path": "<Keyboard>/5",
                     "interactions": "",
@@ -897,7 +940,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "5",
+                    "id": "0db7013d-7dbc-4036-b342-eeb7e3d88b0f",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "6",
                     "id": "6e3cda62-68fa-4f40-b32b-97656bbdff77",
                     "path": "<Keyboard>/6",
                     "interactions": "",
@@ -908,7 +962,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "6",
+                    "id": "f8bd4ab3-6837-4fe4-b038-a36ad95c9476",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "7",
                     "id": "b9129b32-c295-4446-8c92-f8bca173a248",
                     "path": "<Keyboard>/7",
                     "interactions": "",
@@ -919,7 +984,18 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "7",
+                    "id": "6d14f0b6-d800-4a0b-a2c3-b880d70b622f",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "8",
                     "id": "1ae9d7c7-c961-4055-8ab3-5ff213b8351f",
                     "path": "<Keyboard>/8",
                     "interactions": "",
@@ -930,9 +1006,31 @@
                     "isPartOfComposite": false
                 },
                 {
-                    "name": "",
+                    "name": "8",
+                    "id": "42bbe60e-decb-4d9d-97cf-247ae49c9021",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "9",
                     "id": "2128d730-59b5-4cc3-8162-d71da2520e51",
                     "path": "<Keyboard>/9",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "HotbarSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "9",
+                    "id": "e172f94a-b5d9-453f-8896-9937c62e5001",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -970,28 +1068,6 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "HotbarNext",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "a44daa5a-5675-44ad-8339-669c21ed7e25",
-                    "path": "<Keyboard>/f8",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "ToggleCulling",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "d310672d-cc6d-48fb-9399-5ffc741ffd24",
-                    "path": "<Keyboard>/f9",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Keyboard&Mouse",
-                    "action": "FreezeCulling",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

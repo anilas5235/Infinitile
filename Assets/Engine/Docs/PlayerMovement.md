@@ -51,7 +51,7 @@ rate. A jump starts only on the ground, and a ceiling ends it.
 ## Sneaking
 
 While left Ctrl (gamepad: east button, the action `Crouch`) is held, a walking player sneaks (DEC-1157…1159). In flight the
-same button goes down.
+same button goes down. The player can change the key and choose to toggle sneaking instead (DEC-1178); taking off ends it.
 
 - **Speed** 2 blocks/s, a third of walking, also with the sprint key held. A jump is as high as always.
 - **Height** 1.5 instead of 1.8, the eye 1.4 instead of 1.7; the eye follows in about 0.1 s. So a sneaking player fits

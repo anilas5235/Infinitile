@@ -10,10 +10,11 @@ using Object = UnityEngine.Object;
 
 namespace UI{
     /// <summary>
-    ///     The Esc menu: a main page (Continue, Settings, Quit) and a settings page (draw distance with Apply and the
-    ///     GPU store it needs, VSync, frame rate; video: textures and anti-aliasing, applied at once). The game keeps running while it is open; the player's input is off,
-    ///     the cursor is free and the panels and hotbar are hidden. The menu key goes back from the settings page,
-    ///     and closes the menu from the main page.
+    ///     The Esc menu: a main page (Continue, Settings, Quit) and the settings with two pages, Graphics (draw distance
+    ///     with Apply and the GPU store it needs, VSync, frame rate; video: textures and anti-aliasing, applied at once) and
+    ///     Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
+    ///     cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
+    ///     Controls page and from the settings to the main page, and closes the menu from there.
     /// </summary>
     public partial class HudController{
         private static readonly Color Ink = new Color32(42, 26, 0, 255);
@@ -87,6 +88,7 @@ namespace UI{
             }
 
             BuildVideoTiles();
+            BindControls();
 
             // Without Unity's button look: the blocks style themselves, hover and press included.
             _menu.Query<Button>().ForEach(button => PlainButton(button));
@@ -103,6 +105,7 @@ namespace UI{
         private void UnbindMenu(){
             if (_menu == null) return;
             if (_menuOpen) SetMenu(false);
+            UnbindControls();
             _menuContinue.clicked -= CloseMenu;
             _menuSettingsButton.clicked -= OpenSettingsPage;
             _menuQuit.clicked -= Quit;
@@ -164,6 +167,11 @@ namespace UI{
         public void SetMenu(bool open){
             if (_menu == null) return;
             if (open && _invOpen) SetInventory(false);
+            if (!open){
+                LeaveControls();
+                _closedFrame = Time.frameCount;
+            }
+
             _menuOpen = open;
             _menu.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             SetPlayerInput(!open);
@@ -172,9 +180,10 @@ namespace UI{
             else _menu.Blur();
         }
 
-        /// <summary>The menu key: back from the settings page, else open or close the menu.</summary>
+        /// <summary>The menu key: back from the overview or the settings, else open or close the menu.</summary>
         private void MenuBack(){
-            if (_menuOpen && _settingsPageOpen) OpenMainPage();
+            if (_menuOpen && _overviewOpen) CloseOverview();
+            else if (_menuOpen && _settingsPageOpen) OpenMainPage();
             else SetMenu(!_menuOpen);
         }
 
@@ -184,6 +193,8 @@ namespace UI{
 
         private void OpenMainPage(){
             _settingsPageOpen = false;
+            LeaveControls();
+            HideOverview();
             Show(_menuMain, true);
             Show(_menuSettings, false);
         }
@@ -192,7 +203,7 @@ namespace UI{
             _settingsPageOpen = true;
             Show(_menuMain, false);
             Show(_menuSettings, true);
-            RefreshSettings();
+            OpenGraphics();
         }
 
         // ── Settings page ────────────────────────────────────────────────────

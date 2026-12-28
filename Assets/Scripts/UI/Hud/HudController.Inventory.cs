@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -320,14 +321,21 @@ namespace UI{
         }
 
         /// <summary>
-        ///     While a block is hovered and the search is empty, 1–9 put it on the hotbar (HandleInventoryInput) instead of
-        ///     typing; once the search holds text, digits type (a search by id).
+        ///     While a block is hovered and the search is empty, the keys of the hotbar slots (1–9) put it on the hotbar
+        ///     (HandleInventoryInput) instead of typing; once the search holds text, they type (a search by id).
         /// </summary>
         private void OnSearchKeyDown(KeyDownEvent evt){
             if (_hovered == null || IdAt(_hovered) == 0 || DigitsSearch()) return;
-            bool digit = evt.keyCode is >= KeyCode.Alpha1 and <= KeyCode.Alpha9 || evt.character is >= '1' and <= '9';
-            if (!digit) return;
-            evt.StopImmediatePropagation();
+            if (evt.character == '\0') return;
+            foreach (KeyRow keys in KeyBindings.Slots())
+            for (int i = 0; i < keys.Slots; i++){
+                string key = keys[i];
+                if (key.Length == 0) continue;
+                // the key itself too: what it types may be another character than its name says
+                if (KeyNames.Character(key) != char.ToUpperInvariant(evt.character) && !KeyNames.IsDown(key)) continue;
+                evt.StopImmediatePropagation();
+                return;
+            }
         }
 
         /// <summary>Shows the blocks whose full name contains the query or whose id starts with it, in the chosen category.</summary>
@@ -479,7 +487,7 @@ namespace UI{
 
         private void HandleInventoryInput(){
             if (Pressed(_confirm) && _tab == TabAll) PutFirstMatch();
-            if (Pressed(_hotbarSlot)) HotbarKeyInInventory(_hotbarSlot.GetBindingIndexForControl(_hotbarSlot.activeControl));
+            HotbarKeyInInventory(PressedSlot());
             HandlePad();
             if (_invOpen && _focusSearchFrame >= 0 && Time.frameCount >= _focusSearchFrame){
                 _focusSearchFrame = -1;

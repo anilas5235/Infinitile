@@ -69,8 +69,8 @@ class Select(unittest.TestCase):
 
     def test_what_is_left_out_is_named(self):
         self.assertIn("PlayMode", st.left_out(picked(TILE)))
-        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body", st.left_out(picked(RENDER)))
-        self.assertIn("the plain tests of Body", st.left_out(picked(SHARED)))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body, UI", st.left_out(picked(RENDER)))
+        self.assertIn("the plain tests of Body, UI", st.left_out(picked(SHARED)))
 
     def test_the_estimate_grows_with_the_set(self):
         times = [st.minutes(picked(p)) for p in (DOC, TILE, RENDER, SHARED, S + "WorldGen/Core/Hash.cs")]
@@ -92,6 +92,16 @@ class Select(unittest.TestCase):
         for path in (TILE, CAVES, RENDER, UI, SHARED, DOC, S + "WorldGen/Core/Hash.cs", S + "Jobs/Core/VoxelEngineScheduler.cs", S + "World/ChunkPool.cs", "SomeNewFolder/file.txt"):
             self.assertNotIn("Body", picked(path).parts, path)
             self.assertIn("!^AreaBody$", play(picked(path)), path)
+
+    def test_the_page_of_the_controls_runs_for_the_menus_and_the_keys_only(self):
+        play = lambda s: next((run[3] for run in st.unity_runs(s) if run[0] == "PlayMode"), "!^AreaUI$")
+        for path in (UI, S + "Controls/KeyTable.cs", "Assets/InputSystem_Actions.inputactions", "Assets/Scripts/Player/LookController.cs",
+                     "Assets/Scripts/Player/ControlSettings.cs", "Assets/Engine/Tests/PlayMode/ControlsPageTests.cs",
+                     "Assets/Scenes/SampleScene.unity", "Assets/Art/Fonts/LilitaOne-Regular.ttf"):
+            self.assertIn("UI", picked(path).parts, path)
+            self.assertNotIn("AreaUI", play(picked(path)), path)
+        for path in (TILE, CAVES, RENDER, SHARED, DOC, S + "World/ChunkManager.cs", "Assets/Scripts/Player/PlayerBody.cs"):
+            self.assertIn("!^AreaUI$", play(picked(path)), path)
 
     def test_a_document_beside_code_takes_nothing_away(self):
         self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))
