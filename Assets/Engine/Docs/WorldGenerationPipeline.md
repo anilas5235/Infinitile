@@ -125,8 +125,8 @@ generated code give the same bits (`FloatMode.Strict`).
 
 `ShippedNoiseGraphCode.cs` is generated C# of the shipped graph. After any change to `NoiseGraph.json` or to the
 compiler, regenerate it with the menu **Infinitile → Generate Noise Graph Code** (`NoiseGraphCodeGenerator`).
-`NoiseGraphCodeTests.ShippedCode_IsUpToDate` fails when it is stale; until it is regenerated the game silently
-falls back to the slower interpreter (the hash no longer matches).
+`NoiseGraphCodeTests.ShippedCode_IsUpToDate` fails when it is stale; until it is regenerated the game
+falls back to the slower interpreter (the hash no longer matches) and says so once in the log when a world starts (DEC-1240).
 
 ### 3D density (spec [§5](../../../Docs/WorldGenV2/design.html#s5))
 

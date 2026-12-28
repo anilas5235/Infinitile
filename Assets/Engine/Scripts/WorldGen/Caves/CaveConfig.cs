@@ -477,6 +477,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
     /// <summary>Burst mirror of one ore rule.</summary>
     public struct OreRuleDef{
+        /// <summary>The rule's number in every hash of its veins (<see cref="Settings.OreRule.Salt" />).</summary>
+        public int Salt;
+
         public ushort Ore;
         public ushort Host;
         public int MinY;
@@ -523,10 +526,10 @@ namespace Engine.Scripts.WorldGen.Caves{
         public readonly bool HasRegion => RegionStrength > 0f;
 
         /// <summary>True when a vein voxel over <paramref name="host" /> at world <paramref name="p" /> stays (<see cref="PreferHosts" />).</summary>
-        public readonly bool KeepsOn(ushort host, int3 p, uint seed, int rule){
+        public readonly bool KeepsOn(ushort host, int3 p, uint seed){
             if (PreferDrop <= 0f) return true;
             if (host == PreferHosts.X || host == PreferHosts.Y || host == PreferHosts.Z || host == PreferHosts.W) return true;
-            return Core.Hash.Hash01(p.x, p.y, p.z, seed + (uint)rule * 0x9E3779B9u, Core.HashSalts.OrePrefer) >= PreferDrop;
+            return Core.Hash.Hash01(p.x, p.y, p.z, seed + (uint)Salt * 0x9E3779B9u, Core.HashSalts.OrePrefer) >= PreferDrop;
         }
     }
 }
