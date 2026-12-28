@@ -66,4 +66,13 @@
 #define FACE_DIRECTION_COUNT 7
 #define FACE_DIRECTION_OTHER 6
 
+// Cave biome cells of a chunk (WorldGen.Caves.CaveBiomes): blocks along a cell, cells along x and z with the shift from a
+// cell to its chunk, cells upwards, words of a chunk with four cells each, and the cave biomes (Cell, CellsXZ, CellsY, Cells, Count)
+#define CAVE_CELL_SIZE 8
+#define CAVE_CELLS_XZ 4
+#define CAVE_CELLS_XZ_SHIFT 2
+#define CAVE_CELLS_Y 48
+#define CAVE_CHUNK_WORDS 192u
+#define CAVE_BIOME_COUNT 5
+
 #endif

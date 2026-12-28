@@ -256,7 +256,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     int reach = OreVeins.BlobReach(def.VeinSize.y);
                     if (def.MinY - reach > top || def.MaxY + reach < bottom) continue;
                     if (def.Hosts == OreHosts.Host && !HasVoxel((ushort*)vox.GetUnsafeReadOnlyPtr(), def.Host, math.max(bottom, def.MinY - reach), math.min(top, def.MaxY + reach))) continue;
-                    PlaceBlobs(vox, origin, cfg, r, def, new int3(origin.x, bottom, origin.z),
+                    PlaceBlobs(vox, origin, cfg, def, new int3(origin.x, bottom, origin.z),
                         new int3(origin.x + ChunkWidth - 1, top, origin.z + ChunkDepth - 1), hard, ref scratch);
                     continue;
                 }
@@ -270,9 +270,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int cy = first.y; cy <= last.y; cy++)
                 for (int cz = first.z; cz <= last.z; cz++){
                     int3 cell = new(cx, cy, cz);
-                    int count = OreVeins.Count(cell, r, def, cfg);
+                    int count = OreVeins.Count(cell, def, cfg);
                     for (int k = 0; k < count; k++){
-                        OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
+                        OreVein vein = OreVeins.Begin(cell, k, def, cfg);
                         int extent = vein.Size - 1;
                         if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
                         if (!Keeps(vein, def, origin, hard, OreVeins.RegionShare(cell.xz, def, cfg.Seed))) continue;
@@ -281,7 +281,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                             if (s > 0) v = OreVeins.Next(vein, s, v);
                             if (math.any(v < lo) || math.any(v > hi)) continue;
                             int3 l = v - origin;
-                            Replace(vox, l, ChunkSize.Flatten(l.x, l.y, l.z), v, r, def, cfg);
+                            Replace(vox, l, ChunkSize.Flatten(l.x, l.y, l.z), v, def, cfg);
                         }
                     }
                 }
@@ -446,13 +446,13 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     Rule <paramref name="r" />'s blob or cluster veins inside [lo, hi] that start in its y range: every host
+        ///     Rule <paramref name="def" />'s blob or cluster veins inside [lo, hi] that start in its y range: every host
         ///     voxel within a sample's sphere (the block corner for <see cref="OreShape.Blob" />, the block centre for
         ///     <see cref="OreShape.Cluster" />, as Minecraft's OreFeature). A rule that keeps its own ores
         ///     (<see cref="OreVeins.KeepsItsOres" />) places a vein as the union of its spheres, one y mask per column, so a
         ///     voxel is replaced once however many spheres hold it; the voxels placed are the same.
         /// </summary>
-        private static unsafe void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int r, in OreRuleDef def, int3 lo, int3 hi,
+        private static unsafe void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, in OreRuleDef def, int3 lo, int3 hi,
             byte* hard, ref OreScratch scratch){
             int reach = OreVeins.BlobReach(def.VeinSize.y);
             int3 first = OreVeins.Cell(new int3(lo.x - reach, math.max(lo.y - reach, def.MinY), lo.z - reach));
@@ -463,7 +463,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             short* columnTop = (short*)scratch.ColumnTop.GetUnsafeReadOnlyPtr();
             uint* masks = (uint*)scratch.Masks.GetUnsafePtr();
             short* touched = (short*)scratch.Touched.GetUnsafePtr();
-            uint countPrefix = OreVeins.CountPrefix(r);
+            uint countPrefix = OreVeins.CountPrefix(def);
             ushort* v0 = (ushort*)vox.GetUnsafePtr();
             byte* hostClass = cfg.Caves.HostClass.IsCreated ? (byte*)cfg.Caves.HostClass.GetUnsafeReadOnlyPtr() : null;
             int hostLength = cfg.Caves.HostClass.IsCreated ? cfg.Caves.HostClass.Length : 0;
@@ -485,7 +485,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 if (count == 0) continue;
                 float share = !def.HasRegion ? 1f : cached ? regionShare[(cx - first.x) * spanZ + cz - first.z] : OreVeins.RegionShare(cell.xz, def, cfg.Seed);
                 for (int k = 0; k < count; k++){
-                    OreVein vein = OreVeins.Begin(cellHash, cell, r, k, def);
+                    OreVein vein = OreVeins.Begin(cellHash, cell, k, def);
                     if (vein.Seed.y < def.MinY || vein.Seed.y > def.MaxY) continue;
                     int extent = OreVeins.BlobReach(vein.Size);
                     if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
@@ -520,7 +520,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                                 for (int y = from.y; y <= yTo; y++){
                                     float dy = y - centre.y;
                                     if (dxz + dy * dy > r2) continue;
-                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), def, cfg);
                                 }
 
                                 continue;
@@ -529,7 +529,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                             if (!SphereSpan(dxz, r2, centre.y, from.y, yTo, out int y0, out int y1)) continue;
                             if (x < maskLo.x || x > maskHi.x || z < maskLo.y || z > maskHi.y || y0 < maskBase || y1 > maskBase + 31){
                                 for (int y = y0; y <= y1; y++)
-                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                    Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), def, cfg);
                                 continue;
                             }
 
@@ -549,7 +549,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         while (m != 0){
                             int y = maskBase + math.tzcnt(m);
                             m &= m - 1;
-                            Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                            Replace(v0, hostClass, hostLength, scratch, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), def, cfg);
                         }
                     }
                 }
@@ -606,12 +606,12 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     rule's ore when it is one of the rule's hosts, unless it lies next to air and the air-exposure roll drops it.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void Replace(NativeArray<ushort> vox, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
+        private static void Replace(NativeArray<ushort> vox, int3 l, int i, int3 p, in OreRuleDef def, in WorldGenConfig cfg){
             ushort ore = OreVeins.OreAt(vox[i], p.y, def, cfg.Caves);
             if (ore == 0) return;
-            if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
+            if (!def.KeepsOn(vox[i], p, cfg.Seed)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
-                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
+                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)def.Salt * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
                 return;
             vox[i] = ore;
         }
@@ -626,12 +626,12 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     <see cref="Replace(NativeArray{ushort}, int3, int, int3, int, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels
+        ///     <see cref="Replace(NativeArray{ushort}, int3, int, int3, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels
         ///     and the host classes, with the limestone versions: in pale rock the ore takes its own at every height, and
         ///     the pale lenses, no hosts otherwise, take the ores that have one.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, in OreScratch lime, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
+        private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, in OreScratch lime, int3 l, int i, int3 p, in OreRuleDef def, in WorldGenConfig cfg){
             ushort v = vox[i];
             ushort ore = OreVeins.OreAt(v, p.y, def, cfg.Caves, hostClass, hostLength);
             if (ore != 0) ore = OreVeins.InLime(ore, v, lime.LimeRock, lime.LimeRocks, lime.LimeOre, lime.LimeOres);
@@ -642,9 +642,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 if (ore == 0 || (v == cfg.Caves.GeodeMiddle && MayBeGeode(cfg.Caves, p, cfg.Seed))) return;
             }
 
-            if (!def.KeepsOn(v, p, cfg.Seed, r)) return;
+            if (!def.KeepsOn(v, p, cfg.Seed)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
-                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
+                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)def.Salt * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
                 return;
             vox[i] = ore;
         }
