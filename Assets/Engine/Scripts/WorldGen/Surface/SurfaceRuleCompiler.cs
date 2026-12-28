@@ -189,6 +189,13 @@ namespace Engine.Scripts.WorldGen.Surface{
                 }
                 else if (climate.RiverIceWobble != null)
                     Warning("river-ice-wobble-unused", "riverIceWobble is set without riverIceTemperature: rivers freeze like the sea and the wobble is not read.", "climate");
+                if (!float.IsNaN(climate.SeaIceTemperature)){
+                    if (LatticeSlot(GraphOutputs.Continentalness) < 0)
+                        Error(null, $"seaIceTemperature needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
+                    if (!(climate.SeaIceInland > climate.SeaIceCoast)) Error(null, "seaIceInland must be above seaIceCoast.", "climate");
+                    if (!(climate.SeaIceWobble >= 0f)) Error(null, "seaIceWobble must be at least 0.", "climate");
+                }
+
                 _iceSnowCover = IceSnowCover(climate);
                 if (_iceSnowCover.Cover != 0) Output(climate.SnowWobble);
                 if (!(climate.SnowLayerStep >= 0f)) Error(null, "snowLayerStep must be at least 0.", "climate");
@@ -770,6 +777,14 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.PreliminarySurfaceSlot = PreliminarySlot();
                 r.ContinentalnessSlot = LatticeSlot(GraphOutputs.Continentalness);
                 r.IceWobble = Output(_set.Climate.IceWobble);
+                if (!float.IsNaN(_set.Climate.SeaIceTemperature)){
+                    r.SeaIce = 1;
+                    r.SeaIceTemperature = _set.Climate.SeaIceTemperature;
+                    r.SeaIceWobble = _set.Climate.SeaIceWobble;
+                    r.SeaIceCoast = _set.Climate.SeaIceCoast;
+                    r.SeaIceInland = _set.Climate.SeaIceInland;
+                }
+
                 bool riverIce = !float.IsNaN(_set.Climate.RiverIceTemperature);
                 r.RiverIce = riverIce ? Output(GraphOutputs.River) : -1;
                 r.RiverIceMin = _set.Climate.RiverIceMin;

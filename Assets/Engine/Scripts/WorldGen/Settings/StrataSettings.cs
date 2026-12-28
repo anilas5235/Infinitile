@@ -329,6 +329,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0)]
         public int KeepTop;
 
+        [Tooltip("The layer stays under the lowest ground within 8 blocks to the sides, so no cliff cuts it open.")]
+        public bool Buried;
+
         [Tooltip("Provinces of the layer; none: any.")]
         public ProvinceMask Provinces;
 

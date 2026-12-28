@@ -518,7 +518,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read in <code>VoxelEngineProvider.ChunkDataScheduler</code></td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
 <tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot</td><td><code>WorldGen/Settings</code></td></tr>
 <tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 0.76–1.06 ms per chunk on workers; edits run <code>LightEditJob</code> synchronously. <i>Note 2026-12-10: 0.76–1.06 ms is the figure of 2026-11-17; after WorldGen v2 V6b S3a the light job measures 2.61 ms per chunk on the benchmark fixture mean (WorldGen v2 §11.5, DEC-630).</i></td><td><code>Jobs/Light</code></td></tr>
-<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelEdited(position, oldId)</code></td><td><code>World/ChunkManager.cs</code></td></tr>
+<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelsEdited(chunk, list of position and old id)</code>; <code>SetVoxels</code> raises it once per edited chunk, but not for more than 64 voxels at once, which raise only <code>OnChunkChange</code></td><td><code>World/ChunkManager.cs</code></td></tr>
 <tr><td>Unload</td><td>Eviction by distance when the store is full → <code>UnloadChunk</code> disposes the data</td><td><code>ChunkManager.RemoveChunkData</code></td></tr>
 <tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code>, <code>ChangeDrawDistance</code> (Esc menu, DEC-111), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
 <tr><td>Voxel ids</td><td><code>"package:Name"</code> → base id in registration order; turned variants are appended after all bases and <strong>shift whenever a base voxel is added</strong>. ROT-02: data that is ever persisted stores the base id plus the orientation</td><td><code>TopLevelRegistry</code>, <code>VoxelVariantTable</code></td></tr>
@@ -628,7 +628,7 @@ Data stage scan: chunk's region ready? no → skip this turn
 Data dispatch:   kept chunk?  yes → decode job: inflate record, runs → interval list (≈ 0.2–0.5 ms, worker)
                               no  → ChunkJob as today (5–7 ms, worker)
                  then light + mesh as today
-SetVoxel ──► VoxelEdited(pos, old) ──► KeepSet: chunk = edited, ring 2 = kept; chunk dirty
+SetVoxel ──► VoxelsEdited(chunk, list) ──► KeepSet: chunk = edited, ring 2 = kept; chunk dirty
 Unload of a kept chunk ──► snapshot its interval list (1 item) ──► IO: deflate into the cached record, region dirty
 Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunks (1 item each) ──► IO: deflate,
                                                                                 write tmp + replace</code></pre>
