@@ -119,7 +119,83 @@ namespace UI{
         Check,
         Warning,
         Close,
-        Search
+        Search,
+        Keyboard,
+        Screen,
+
+        /// <summary>Back to the shipped value: a circling arrow.</summary>
+        Reset,
+
+        /// <summary>An arrow up beside one down.</summary>
+        Swap,
+
+        /// <summary>An arrow that points up; turn the element for the other ways.</summary>
+        Arrow
+    }
+
+    /// <summary>A small mouse with one button or the wheel filled, for the name of a mouse button.</summary>
+    public class MouseGlyph : VisualElement{
+        public enum Part{
+            Left,
+            Right,
+            Middle,
+            Wheel
+        }
+
+        private readonly Part _part;
+        private readonly Color _color;
+
+        public MouseGlyph(Part part, Color color){
+            _part = part;
+            _color = color;
+            pickingMode = PickingMode.Ignore;
+            AddToClassList("mouse-glyph");
+            generateVisualContent += Draw;
+        }
+
+        /// <summary>The button of a control path; null for the buttons at the side, which have a number instead.</summary>
+        public static Part? PartOf(string path){
+            return path switch{
+                KeyNames.LeftButton => Part.Left,
+                KeyNames.RightButton => Part.Right,
+                KeyNames.MiddleButton => Part.Middle,
+                _ => null
+            };
+        }
+
+        private void Draw(MeshGenerationContext context){
+            // drawn in a box of 19 x 26
+            Rect rect = contentRect;
+            float scale = Mathf.Min(rect.width / 19f, rect.height / 26f);
+            if (scale <= 0f) return;
+            Vector2 origin = rect.center - new Vector2(9.5f, 13f) * scale;
+            Painter2D painter = context.painter2D;
+            painter.fillColor = painter.strokeColor = _color;
+            painter.lineWidth = 2.2f * scale;
+            Rounded(painter, new Rect(1.2f, 1.2f, 16.6f, 23.6f), 8f, 8f, 8f, 8f);
+            painter.Stroke();
+            if (_part == Part.Left) Rounded(painter, new Rect(2f, 2f, 6.2f, 9f), 6f, 0f, 0f, 0f);
+            else if (_part == Part.Right) Rounded(painter, new Rect(10.8f, 2f, 6.2f, 9f), 0f, 6f, 0f, 0f);
+            else Rounded(painter, new Rect(7.4f, 4.5f, 4.2f, 8f), 2f, 2f, 2f, 2f);
+            painter.Fill();
+            return;
+
+            // corners from the top left, clockwise
+            void Rounded(Painter2D p, Rect r, float a, float b, float c, float d){
+                Vector2 At(float x, float y) => origin + new Vector2(x, y) * scale;
+                p.BeginPath();
+                p.MoveTo(At(r.xMin + a, r.yMin));
+                p.LineTo(At(r.xMax - b, r.yMin));
+                p.ArcTo(At(r.xMax, r.yMin), At(r.xMax, r.yMin + b), b * scale);
+                p.LineTo(At(r.xMax, r.yMax - c));
+                p.ArcTo(At(r.xMax, r.yMax), At(r.xMax - c, r.yMax), c * scale);
+                p.LineTo(At(r.xMin + d, r.yMax));
+                p.ArcTo(At(r.xMin, r.yMax), At(r.xMin, r.yMax - d), d * scale);
+                p.LineTo(At(r.xMin, r.yMin + a));
+                p.ArcTo(At(r.xMin, r.yMin), At(r.xMin + a, r.yMin), a * scale);
+                p.ClosePath();
+            }
+        }
     }
 
     /// <summary>A vector icon drawn in a 24 × 24 box scaled to the element, centred.</summary>
@@ -233,6 +309,57 @@ namespace UI{
                     painter.MoveTo(P(15f, 15f));
                     painter.LineTo(P(20.5f, 20.5f));
                     painter.Stroke();
+                    break;
+                case GlyphKind.Keyboard:
+                    Polygon(painter, P(2f, 6f), P(22f, 6f), P(22f, 19f), P(2f, 19f));
+                    painter.Stroke();
+                    painter.BeginPath();
+                    for (int x = 6; x <= 18; x += 4){
+                        painter.MoveTo(P(x, 10.4f));
+                        painter.LineTo(P(x + 0.1f, 10.4f));
+                    }
+
+                    painter.MoveTo(P(8f, 15f));
+                    painter.LineTo(P(16f, 15f));
+                    painter.Stroke();
+                    break;
+                case GlyphKind.Screen:
+                    Polygon(painter, P(2.5f, 4f), P(21.5f, 4f), P(21.5f, 17f), P(2.5f, 17f));
+                    painter.Stroke();
+                    painter.BeginPath();
+                    painter.MoveTo(P(8f, 21f));
+                    painter.LineTo(P(16f, 21f));
+                    painter.Stroke();
+                    break;
+                case GlyphKind.Reset:
+                    painter.lineWidth = 3f * scale;
+                    painter.BeginPath();
+                    painter.Arc(P(12f, 12.6f), 8.2f * scale, new Angle(-150f, AngleUnit.Degree), new Angle(175f, AngleUnit.Degree));
+                    painter.Stroke();
+                    painter.BeginPath();
+                    painter.MoveTo(P(4.4f, 3.2f));
+                    painter.LineTo(P(4.4f, 8.9f));
+                    painter.LineTo(P(10.2f, 8.9f));
+                    painter.Stroke();
+                    break;
+                case GlyphKind.Swap:
+                    painter.BeginPath();
+                    painter.MoveTo(P(7.5f, 20f));
+                    painter.LineTo(P(7.5f, 4.5f));
+                    painter.MoveTo(P(3.5f, 8.5f));
+                    painter.LineTo(P(7.5f, 4f));
+                    painter.LineTo(P(11.5f, 8.5f));
+                    painter.MoveTo(P(16.5f, 4f));
+                    painter.LineTo(P(16.5f, 19.5f));
+                    painter.MoveTo(P(12.5f, 15.5f));
+                    painter.LineTo(P(16.5f, 20f));
+                    painter.LineTo(P(20.5f, 15.5f));
+                    painter.Stroke();
+                    break;
+                case GlyphKind.Arrow:
+                    Polygon(painter, P(12f, 3f), P(20.5f, 12f), P(15.5f, 12f), P(15.5f, 21f), P(8.5f, 21f), P(8.5f, 12f),
+                        P(3.5f, 12f));
+                    painter.Fill();
                     break;
             }
         }

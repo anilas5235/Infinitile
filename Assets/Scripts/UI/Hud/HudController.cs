@@ -96,6 +96,7 @@ namespace UI{
             UnbindConsole();
             UnbindInventory();
             UnbindMenu();
+            if (_hotbarSlot != null) _hotbarSlot.performed -= OnSlotKey;
             SaveBlocks();
             _blocks.Changed -= OnBlocksChanged;
             if (_cursorFree) SetCursorFree(false);
@@ -133,6 +134,7 @@ namespace UI{
             _menuAction = map?.FindAction("Menu");
             _confirm = map?.FindAction("Confirm");
             _hotbarSlot = map?.FindAction("HotbarSlot");
+            if (_hotbarSlot != null) _hotbarSlot.performed += OnSlotKey;
             _hotbarScroll = map?.FindAction("HotbarScroll");
             _hotbarPrevious = map?.FindAction("HotbarPrevious");
             _hotbarNext = map?.FindAction("HotbarNext");
@@ -144,8 +146,16 @@ namespace UI{
             return action != null && action.WasPressedThisFrame();
         }
 
+        private int _closedFrame = -1;
+
         private void HandleInput(){
-            if (Pressed(_togglePanels)) SetDebugPanels(!showDebugPanels);
+            if (UpdatePicking()){
+                _slashTyped = false;
+                return;
+            }
+
+            HudInput.Typing = _consoleOpen || _invOpen;
+            if (HudInput.PressedOutsideText(_togglePanels)) SetDebugPanels(!showDebugPanels);
             if (_consoleOpen){
                 // every other key types into the line
                 if (Pressed(_menuAction)) SetConsole(false);
@@ -159,10 +169,13 @@ namespace UI{
             else if (Pressed(_menuAction)){
                 MenuBack();
             }
-            else if (!_menuOpen && Pressed(_inventory)){
+            else if (_menuOpen || _closedFrame == Time.frameCount){
+                // the key that closed the menu or the console (Enter) opens nothing, whatever the player put on it
+            }
+            else if (Pressed(_inventory)){
                 SetInventory(true);
             }
-            else if (!_menuOpen && ConsoleOpenPressed(out string consoleText)){
+            else if (ConsoleOpenPressed(out string consoleText)){
                 ShowConsole(true, consoleText);
             }
 
@@ -173,10 +186,8 @@ namespace UI{
 
             if (_cursorFree) return;
             const int size = BlockInventory.HotbarSize;
-            if (Pressed(_hotbarSlot)){
-                int index = _hotbarSlot.GetBindingIndexForControl(_hotbarSlot.activeControl);
-                if (index >= 0 && index < size) SelectSlot(index);
-            }
+            int slot = PressedSlot();
+            if (slot >= 0 && slot < size) SelectSlot(slot);
 
             int step = Pressed(_hotbarNext) ? 1 : Pressed(_hotbarPrevious) ? -1 : 0;
             float scroll = _hotbarScroll != null ? _hotbarScroll.ReadValue<float>() : 0f;
@@ -258,6 +269,7 @@ namespace UI{
         ///     digits and common punctuation, but no arrows.
         /// </summary>
         private void ApplyDisplayFont(){
+            KeyNames.Font = displayFont; // before any key gets its name
             if (!displayFont) return;
             StyleFontDefinition font = new(FontDefinition.FromFont(displayFont));
             Root.Query(className: "lil").ForEach(element => element.style.unityFontDefinition = font);

@@ -48,6 +48,11 @@ Typical entry points:
 - `ChunkPool`
 - `World/Collision` — the player's mover on the voxel data (`VoxelBoxMover`, `BodyWalk`; see `PlayerMovement.md`)
 
+### `Controls`
+Which key does what and the player's changes to it (`KeyTable`), and what to write on a key for the player's keyboard layout
+(`KeyLabels`). The game puts the keys on the input actions (`KeyBindings` in
+`Assets/Scripts/UI/Controls`).
+
 ### `Jobs`
 Async and scheduled work for generation, lighting, and meshing.
 

@@ -155,9 +155,16 @@ namespace UI{
             return _slashTyped || Pressed(_consoleAction);
         }
 
-        /// <summary>A "/" typed while the console is closed opens it (any keyboard layout; HandleInput decides).</summary>
+        /// <summary>
+        ///     A "/" typed while the console is closed opens it (any keyboard layout; HandleInput decides), unless the player
+        ///     gave the key that types it another action.
+        /// </summary>
         private void OnConsoleTextInput(char character){
-            if (character == '/' && !_consoleOpen) _slashTyped = true;
+            if (character != '/' || _consoleOpen) return;
+            foreach (KeyEntry entry in KeyBindings.Entries)
+                for (int slot = 0; slot < entry.Row.Slots; slot++)
+                    if (KeyNames.Character(entry.Row[slot]) == '/' && entry.Row.Id != "Hud/Console") return;
+            _slashTyped = true;
         }
 
         /// <summary>Opens the console with an empty line, or closes it (also by message, for tests).</summary>
@@ -194,6 +201,7 @@ namespace UI{
                 _conFocusFrame = Time.frameCount + 1;
             }
             else{
+                _closedFrame = Time.frameCount;
                 _conFocusFrame = -1;
                 _conField.Blur();
                 _conField.SetValueWithoutNotify("");

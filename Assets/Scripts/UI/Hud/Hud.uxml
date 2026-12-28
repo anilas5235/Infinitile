@@ -191,7 +191,7 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- Esc menu: a main page (Continue, Settings, Quit) and the settings page -->
+        <!-- Esc menu: a main page (Continue, Settings, Quit), the settings (Graphics, Controls) and the controls overview -->
         <ui:VisualElement name="menu" class="menu lil" picking-mode="Ignore">
             <ui:VisualElement name="menu-dim" class="menu__dim" picking-mode="Ignore" />
 
@@ -219,9 +219,34 @@
                         <ui:Label text="Back" class="back__text" />
                     </ui:Button>
                     <ui:Label text="Settings" class="card__title" />
+                    <ui:VisualElement class="card__space" />
+                    <ui:Button name="controls-overview" class="back back--wide">
+                        <ui:VisualElement name="controls-overview-icon" class="apply__icon" />
+                        <ui:Label text="Overview" class="back__text" />
+                    </ui:Button>
+                    <ui:Button name="controls-reset" class="back back--wide back--dark">
+                        <ui:VisualElement name="controls-reset-icon" class="apply__icon" />
+                        <ui:Label text="Reset controls" class="back__text" />
+                    </ui:Button>
                 </ui:VisualElement>
 
-                <ui:VisualElement class="card__cols">
+                <ui:VisualElement class="card__body">
+                <ui:VisualElement class="rail">
+                    <ui:Button name="page-graphics" class="page">
+                        <ui:VisualElement class="page__well" />
+                        <ui:Label text="Graphics" class="page__text" />
+                    </ui:Button>
+                    <ui:Button name="page-controls" class="page">
+                        <ui:VisualElement class="page__well" />
+                        <ui:Label text="Controls" class="page__text" />
+                    </ui:Button>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="controls-panel" class="list">
+                    <ui:ScrollView name="controls-list" class="list__scroll hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
+                </ui:VisualElement>
+
+                <ui:VisualElement name="graphics-page" class="card__cols">
                 <ui:VisualElement class="card__col">
                 <ui:Label text="World" class="card__section" />
                 <ui:Label text="Draw distance" class="card__label" />
@@ -257,7 +282,32 @@
                 <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
                 </ui:VisualElement>
                 </ui:VisualElement>
+                </ui:VisualElement>
             </ui:VisualElement>
+
+            <ui:VisualElement name="menu-overview-page" class="card">
+                <ui:VisualElement class="card__head">
+                    <ui:Button name="overview-back" class="back">
+                        <ui:VisualElement name="overview-back-icon" class="back__well" />
+                        <ui:Label text="Back" class="back__text" />
+                    </ui:Button>
+                    <ui:Label text="Controls overview" class="card__title" />
+                </ui:VisualElement>
+                <ui:VisualElement name="overview-board" class="board" picking-mode="Ignore" />
+                <ui:VisualElement class="below" picking-mode="Ignore">
+                    <ui:VisualElement class="below__left" picking-mode="Ignore">
+                        <ui:VisualElement name="overview-legend" class="legend" picking-mode="Ignore" />
+                        <ui:VisualElement name="overview-other" picking-mode="Ignore">
+                            <ui:Label text="Other keys" class="card__section" />
+                            <ui:VisualElement name="overview-other-keys" class="chips" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="overview-mouse" class="om" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Over the whole menu while a key is picked, so a click picks the button and presses nothing -->
+            <ui:VisualElement name="key-catcher" class="key-catcher" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>
