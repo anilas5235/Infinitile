@@ -50,6 +50,15 @@ namespace Engine.Scripts.Settings{
         public ComputeShader pageCulling;
 
         /// <summary>
+        ///     Gives the crumbs of a broken block their colours (BreakCrumbs.compute). Without it or
+        ///     <see cref="crumbShader" /> blocks break without crumbs.
+        /// </summary>
+        public ComputeShader crumbColours;
+
+        /// <summary>Draws the crumbs of broken blocks (Hidden/Engine/BreakCrumbs, <see cref="Render.BreakCrumbs" />).</summary>
+        public Shader crumbShader;
+
+        /// <summary>
         ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its day, dusk and night keys are
         ///     blended by the sun's height (SkyPalette) for the sky and the horizon fog alike, so the fog meets the sky.
         ///     Empty keeps the scene's skybox.

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Render;
 using UnityEngine;
 
 namespace Player{
@@ -40,14 +41,22 @@ namespace Player{
         public void Teleport(Vector3 feet){
             if (_body) _body.MoveFeetTo(feet);
             else _manager.transform.position = feet;
+            ClearCrumbs();
             HoldWalker();
         }
 
         /// <summary>Moves the player's position; a walking player then waits for the ground there.</summary>
         private void MoveTo(Vector3 position){
+            bool moves = (_manager.transform.position - position).sqrMagnitude > 0.01f;
             if (_body) _body.MoveTo(position);
             else _manager.transform.position = position;
+            if (moves) ClearCrumbs(); // not when only the view turns
             HoldWalker();
+        }
+
+        // Crumbs of a broken block do not wait for the player to come back
+        private static void ClearCrumbs(){
+            if (VoxelWorldRenderer.Instance) VoxelWorldRenderer.Instance.Crumbs?.Clear();
         }
 
         private void HoldWalker(){
