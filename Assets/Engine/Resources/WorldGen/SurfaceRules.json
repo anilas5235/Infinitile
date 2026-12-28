@@ -130,7 +130,7 @@
       "then": {
         "sequence": [
           { "name": "frozen_bank_cliff", "if": { "all": [{ "top_above_water": [0, 4] }, { "steep": 3 }] }, "then": { "block": "@rock", "cover": "@snow_layer", "cover_max": 2 } },
-          { "name": "frozen_bank_sand", "if": { "all": [{ "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, { "any": [{ "shore": { "rim": 3, "width": 14, "inland": -0.11, "wobble": "ground_mix", "by": 5 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 14, "wobble": "ground_mix", "by": 5 } }] }] }] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
+          { "name": "frozen_bank_sand", "if": { "all": [{ "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, { "any": [{ "shore": { "rim": 3, "width": 13.5, "inland": -0.11, "wobble": "ground_mix", "by": 6 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 13.5, "wobble": "ground_mix", "by": 6 } }] }] }] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
           { "name": "frozen_bank_ground", "then": { "block": "@under", "cover": "@snow_layer", "cover_max": 2 } }
         ]
       }
@@ -261,12 +261,12 @@
           },
           {
             "name": "shore_sand",
-            "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "top_above_water": [0, 2] }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "not": { "steep": 3 } }, { "any": [{ "shore": { "rim": 3, "width": 14, "inland": -0.11, "wobble": "ground_mix", "by": 5 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 14, "wobble": "ground_mix", "by": 5 } }] }] }] },
+            "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "top_above_water": [0, 2] }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "not": { "steep": 3 } }, { "any": [{ "shore": { "rim": 3, "width": 13.5, "inland": -0.11, "wobble": "ground_mix", "by": 6 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 13.5, "wobble": "ground_mix", "by": 6 } }] }] }] },
             "then": { "block": "@beach" }
           },
           {
             "name": "beach",
-            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "beach_band", { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "any": [{ "shore": { "rim": 3, "width": 14, "inland": -0.11, "wobble": "ground_mix", "by": 5 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 14, "wobble": "ground_mix", "by": 5 } }] }] }] },
+            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "beach_band", { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "any": [{ "shore": { "rim": 3, "width": 13.5, "inland": -0.11, "wobble": "ground_mix", "by": 6 } }, { "all": [{ "biome": ["Desert", "Badlands"] }, { "shore": { "rim": 3, "width": 13.5, "wobble": "ground_mix", "by": 6 } }] }] }] },
             "then": { "block": "@beach" }
           },
           {

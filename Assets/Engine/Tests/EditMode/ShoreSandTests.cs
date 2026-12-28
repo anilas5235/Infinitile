@@ -7,15 +7,15 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The strip of beach sand along the water (DEC-1224, <see cref="SurfacePass.Shore" />) on drawn waters: its edge follows
-    ///     the shore without the 4-block steps of the probes, two chunks agree at their border, and the size of the water sets
-    ///     how wide it is.
+    ///     The strip of beach sand along the water (DEC-1224, <see cref="SurfacePass.ShoreWidth" />) on drawn waters: its edge
+    ///     follows the shore without the 4-block steps of the probes, two chunks agree at their border, the size of the water
+    ///     sets how wide it is, and a noise keeps its edges and its ends from running straight.
     /// </summary>
     [Category(TestAreas.Water)]
     public unsafe class ShoreSandTests{
         private const int Pad = DensityLayout.BiomePadding, Span = DensityLayout.BiomeSpan, Lattice = DensityLayout.LatticeSize, Size = DensityLayout.ChunkSize;
         private const int WaterLevel = 127;
-        private const float Rim = 3f, Width = 14f;
+        private const float Rim = 3f, Width = 13.5f, Inland = -0.11f, By = 6f;
 
         /// <summary>The distance and the share of low ground of every column 16 blocks around the chunk at <paramref name="origin" />.</summary>
         private static (float distance, float low)[,] Distances(Func<int2, bool> water, Func<int2, float> ground, int2 origin){
@@ -30,12 +30,13 @@ namespace Engine.Tests.EditMode{
             const int ring = 16, n = Size + 2 * ring;
             (float, float)[,] o = new (float, float)[n, n];
             ulong* rows = stackalloc ulong[SurfacePass.WetRowCount];
+            byte* cells = stackalloc byte[SurfacePass.WetRowCount * SurfacePass.WetRowCount];
             fixed (byte* w = wet)
-                SurfacePass.WetRows(w, rows);
+                SurfacePass.WetRows(w, rows, cells);
             fixed (float* s = surface)
                 for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++)
-                    o[x, z] = (SurfacePass.ShoreDistance(rows, x - ring, z - ring), SurfacePass.ShoreLowGround(rows, s, WaterLevel, x - ring, z - ring));
+                    o[x, z] = (SurfacePass.ShoreDistance(rows, cells, x - ring, z - ring), SurfacePass.ShoreLowGround(rows, cells, s, WaterLevel, x - ring, z - ring));
             return o;
         }
 
@@ -55,6 +56,39 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.That(d[16 + shift + 7, 20].distance, Is.InRange(4f, 8f), "about 8 blocks from the water");
+        }
+
+        /// <summary>
+        ///     From the water to the end of the reach the distance never jumps, so no edge stops at the reach however wide the strip
+        ///     is there.
+        /// </summary>
+        [Test]
+        public void TheDistance_RunsSmoothlyToTheEndOfItsReach([Values(0, 1)] int shift){
+            (float distance, float low)[,] d = Distances(p => p.x < shift, _ => WaterLevel, 0);
+            for (int x = 17 + shift; x < 40; x++){
+                float step = d[x, 24].distance - d[x - 1, 24].distance;
+                Assert.That(step, Is.InRange(0f, 2.2f), $"{x - 16 - shift + 1} blocks from the water");
+            }
+
+            Assert.AreEqual(SurfacePass.ShoreReach, d[34 + shift, 24].distance, "nothing beyond the reach");
+        }
+
+        /// <summary>
+        ///     The width without noise: the rim in raised ground, the full width at low ground, the rim again where the band ends and
+        ///     nothing beyond. The noise moves a full beach's edge by several blocks, a rim's by about two at most, and the end too.
+        /// </summary>
+        [Test]
+        public void TheNoise_MovesTheEdgeAndTheEnd(){
+            float W(float low, float c, float noise) => SurfacePass.ShoreWidth(low, c, Rim, Width, Inland, By, noise);
+            const float coast = -0.3f;
+            Assert.AreEqual(Rim, W(0f, coast, 0f), 1e-4f);
+            Assert.AreEqual(Width, W(1f, coast, 0f), 1e-4f);
+            Assert.AreEqual(Rim, W(1f, Inland - 1e-5f, 0f), 0.05f);
+            Assert.AreEqual(0f, W(1f, Inland, 0f));
+            Assert.That(W(1f, coast, -0.35f) - W(1f, coast, 0.35f), Is.InRange(3f, 6f), "a full beach");
+            Assert.That(W(0f, coast, -0.35f) - W(0f, coast, 0.35f), Is.InRange(1f, 2f), "a rim");
+            Assert.Greater(W(1f, Inland + 0.001f, -0.35f), 0f, "the band ends further inland");
+            Assert.AreEqual(0f, W(1f, Inland - 0.001f, 0.35f), "and nearer the water");
         }
 
         /// <summary>The columns two chunks both decide (the flora ring) get the same distance from both, in x and in z.</summary>
@@ -81,7 +115,7 @@ namespace Engine.Tests.EditMode{
         [TestCase(3f, 0f, 0f, 0.5f)]
         [TestCase(7f, 0f, 1f, 3.5f)]
         [TestCase(30f, 0f, 2f, 5f)]
-        [TestCase(30f, 1f, 12f, 16f)]
+        [TestCase(30f, 1f, 11f, 16f)]
         public void TheWaterSetsTheWidth(float radius, float low, float from, float to){
             float sum = 0f;
             for (int shift = 0; shift < 4; shift++){
