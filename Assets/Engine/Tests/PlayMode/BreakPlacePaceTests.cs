@@ -116,8 +116,9 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator Click_BreaksAndPlacesExactlyOne(){
             FillRow();
             yield return Frames(0.1f, 60);
+            // A click takes 0.08 to 0.12 s; one of 0.15 s and more breaks a second block
             _rig.Press(PlayerButtonTestState.Attack);
-            yield return Frames(0.15f, 60);
+            yield return Frames(0.12f, 60);
             _rig.Release(PlayerButtonTestState.Attack);
             yield return Frames(0.5f, 60);
             Assert.AreEqual(Row - 1, Filled(), "a click breaks one block");
@@ -142,19 +143,21 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
-        public IEnumerator Held_BreaksEvery300Milliseconds_AtEveryFrameRate([Values(20, 60, 144)] int framesPerSecond){
+        public IEnumerator Held_BreaksEvery150Milliseconds_AtEveryFrameRate([Values(20, 60, 144)] int framesPerSecond){
             FillRow();
             yield return Frames(0.1f, framesPerSecond);
             _rig.Press(PlayerButtonTestState.Attack);
-            yield return Frames(0.2f, framesPerSecond);
-            Assert.AreEqual(Row - 1, Filled(), "after 0.2 s");
-            yield return Frames(0.25f, framesPerSecond);
-            Assert.AreEqual(Row - 2, Filled(), "after 0.45 s");
-            yield return Frames(0.3f, framesPerSecond);
-            Assert.AreEqual(Row - 3, Filled(), "after 0.75 s");
+            yield return Frames(0.1f, framesPerSecond);
+            Assert.AreEqual(Row - 1, Filled(), "after 0.1 s");
+            yield return Frames(0.15f, framesPerSecond);
+            Assert.AreEqual(Row - 2, Filled(), "after 0.25 s");
+            yield return Frames(0.15f, framesPerSecond);
+            Assert.AreEqual(Row - 3, Filled(), "after 0.4 s");
+            yield return Frames(0.15f, framesPerSecond);
+            Assert.AreEqual(Row - 4, Filled(), "after 0.55 s");
             _rig.Release(PlayerButtonTestState.Attack);
             yield return Frames(0.5f, framesPerSecond);
-            Assert.AreEqual(Row - 3, Filled(), "after the release");
+            Assert.AreEqual(Row - 4, Filled(), "after the release");
         }
 
         [UnityTest]

@@ -20,7 +20,7 @@ namespace Player{
         public const float Reach = 5f;
 
         /// <summary>Seconds from one broken voxel to the next while the break button is held.</summary>
-        public const float BreakInterval = 0.3f;
+        public const float BreakInterval = 0.15f;
 
         /// <summary>Seconds from one placed voxel to the next while the place button is held.</summary>
         public const float PlaceInterval = 0.2f;

@@ -274,13 +274,13 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator MiningDownWithTheButtonHeld_KeepsTheCrumbsOutOfTheWalls(){
-            // Every 0.3 s the ground goes from under crumbs that are still in the air
+            // Every 0.15 s the ground goes from under crumbs that are still in the air
             for (int top = -3; top <= 1; top++) Floor(top);
             Look(new float3(0.5f, 1.2f, 0.1f), new float3(0.5f, 0.2f, 0.277f)); // as steep as the player can look, 80 degrees
             yield return Frames(0.1f);
             _rig.Press(PlayerButtonTestState.Attack);
             int before = 0, falling = 0;
-            for (int i = 0; i < 1.4f * FramesPerSecond; i++){
+            for (int i = 0; i < 0.7f * FramesPerSecond; i++){
                 yield return null;
                 if (Crumbs.Flying > before)
                     for (int c = 0; c < before; c++)
