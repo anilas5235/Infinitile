@@ -253,6 +253,9 @@ namespace Engine.Scripts.Render{
         // blocky cloud layer drawn after the transparent voxels; null without a cloud material
         private VoxelClouds _clouds;
 
+        /// <summary>The crumbs of broken blocks; null without their shaders in the settings.</summary>
+        public BreakCrumbs Crumbs{ get; private set; }
+
         protected override void Awake(){
             base.Awake();
 
@@ -333,6 +336,7 @@ namespace Engine.Scripts.Render{
             _biomeTint.SetGlobals();
 
             if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
+            if (rSettings.crumbShader && rSettings.crumbColours) Crumbs = new BreakCrumbs(rSettings, world);
         }
 
         /// <summary>
@@ -487,6 +491,8 @@ namespace Engine.Scripts.Render{
             _biomeTint = null;
             SafeDispose(_clouds);
             _clouds = null;
+            SafeDispose(Crumbs);
+            Crumbs = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -562,6 +568,7 @@ namespace Engine.Scripts.Render{
             for (int l = 0; l < _layers.Length; l++)
                 _layers[l].Draw(cam, _culler, state, parameters, DiagnosticSkipMaterials[l], DiagnosticMaxDistance[l]);
             if (DrawClouds) _clouds?.Draw(cam);
+            Crumbs?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }

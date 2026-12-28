@@ -1,0 +1,92 @@
+#pragma kernel PickColours
+
+// Gives each crumb of a broken block its one colour, once: a plain spot on one of the block's own faces, with the
+// biome tint, the glow and the shade of an open face. The crumbs' shader reads no textures.
+
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "../VoxelCommon.hlsl"
+#include "../Shaders/BreakCrumbs.hlsl"
+
+// How often a crumb looks for a spot, how far the colours around a plain spot may lie from it, and how much of a spot
+// the tile must cover.
+#define TRIES 48u
+#define PLAIN 0.03f
+#define COVERED 0.6f
+
+// As in VoxelShaderCommon.hlsl, which only the drawing passes can include
+#define TINT_GREY_MEAN 0.70f
+
+StructuredBuffer<Crumb> _Crumbs;
+RWStructuredBuffer<float4> _CrumbColours;
+Texture2DArray _Textures, _VoxelBiomeTint, _VoxelTintMasks;
+SamplerState sampler_point_repeat, sampler_linear_repeat;
+StructuredBuffer<uint> _VoxelTexTint;
+float4 _VoxelBiomeTintParams;
+uint _CrumbFirst, _CrumbCount;
+float4 _CrumbLook; // x = shade of an open face, y = the voxel's glow
+float4 _CrumbPlace; // xyz = middle of the broken block
+
+float4 texel(const float2 uv, const uint tex)
+{
+    return _Textures.SampleLevel(sampler_point_repeat, float3(uv, tex), 0);
+}
+
+float3 biome_tint(const uint tex, const float2 uv)
+{
+    const uint word = _VoxelTexTint[tex];
+    if ((word & 3u) == 0u) return 1.0f;
+    const float2 at = _CrumbPlace.xz * _VoxelBiomeTintParams.x;
+    const float3 tint = _VoxelBiomeTint.SampleLevel(sampler_linear_repeat, float3(at, word & 3u), 0).rgb / TINT_GREY_MEAN;
+    const float covered = (word & 4u) != 0u ? _VoxelTintMasks.SampleLevel(sampler_point_repeat, float3(uv, word >> 16), 0).a : 1.0f;
+    return lerp(1.0f, tint, covered);
+}
+
+[numthreads(8, 1, 1)]
+void PickColours(const uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _CrumbCount) return;
+    const uint slot = (_CrumbFirst + id.x) % CRUMB_CAPACITY;
+    const Crumb crumb = _Crumbs[slot];
+    const QuadData quad = _Quad_buffer[crumb.pair & 0xFFFFu];
+    const uint tex = crumb.pair >> 16;
+    uint width, height, slices;
+    _Textures.GetDimensions(width, height, slices);
+    const float around = 1.5f / width;
+
+    // A plain spot, else the first one the tile covers (thin leaves), else the one it covers most
+    const float2 seed = frac(float2(crumb.yaw * 1.37f, crumb.size * 97.3f + crumb.yaw * 0.61f));
+    float2 best = 0.0f;
+    float4 colour = 0.0f;
+    for (uint i = 0; i < TRIES; i++)
+    {
+        const float2 t = frac(seed + i * float2(0.7548777f, 0.5698403f));
+        const float2 uv = lerp(lerp(quad.uv00, quad.uv01, t.x), lerp(quad.uv02, quad.uv03, t.x), t.y);
+        const float4 here = texel(uv, tex);
+        if (here.a <= COVERED)
+        {
+            if (here.a > colour.a)
+            {
+                best = uv;
+                colour = here;
+            }
+            continue;
+        }
+        if (colour.a <= COVERED)
+        {
+            best = uv;
+            colour = here;
+        }
+        const float2 d = float2(around, -around);
+        const float off = max(max(distance(here, texel(uv + d.xx, tex)), distance(here, texel(uv + d.xy, tex))),
+                              max(distance(here, texel(uv + d.yx, tex)), distance(here, texel(uv + d.yy, tex))));
+        if (off < PLAIN)
+        {
+            best = uv;
+            colour = here;
+            break;
+        }
+    }
+
+    const float glow = 1.0f + max(_CrumbLook.y, (float)(quad.flags & QUAD_GLOW_MASK)) / 8.0f;
+    _CrumbColours[slot] = float4(colour.rgb * biome_tint(tex, best) * _CrumbLook.x * glow, 1.0f);
+}

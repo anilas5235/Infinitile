@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -78,7 +80,11 @@ namespace Player{
             _edit ??= VoxelWorld.Instance.CreatePlantEdit();
             _edit.Clear();
             _edit.Break(hit.Cell);
-            if (VoxelWorld.Instance.SetVoxels(_edit.Writes) == 0) return false;
+            IReadOnlyList<(int3 position, ushort id)> writes = _edit.Writes;
+            BreakCrumbs crumbs = VoxelWorldRenderer.Instance ? VoxelWorldRenderer.Instance.Crumbs : null;
+            crumbs?.Note(writes);
+            if (VoxelWorld.Instance.SetVoxels(writes) == 0) return false;
+            crumbs?.Throw();
             if (!_break.Acted) _breaksPlants = plant;
             return true;
         }

@@ -34,6 +34,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20); stairs are picked and outlined at
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
+   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.36).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -2281,3 +2282,31 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
   each way and lets a pixel pass when any of them agree, and at most eight others per frame.
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
+
+# Version 1.36 (Crumbs of Broken Blocks)
+
+## Description
+
+When the player breaks a block, small cubes in its colours fly out, fall, lie on the ground for a moment and shrink away
+(`BreakCrumbs`, owned by `VoxelWorldRenderer.Crumbs`; shaders in `RendererSettings.crumbShader` and `crumbColours`, without
+them blocks break as before).
+
+- **A break.** `VoxelEditor` calls `Note` with the edit's writes while the world still holds the old voxels, writes them, and
+  calls `Throw`. The broken block gives 24 crumbs, a smaller voxel fewer, a plant at most 12; plants that lost their hold share
+  72. Each crumb is one 72-byte entry of a ring buffer for 512; a full ring drops the oldest.
+- **Ground.** Where a crumb lands is worked out once: the time of the throw's fall to the highest solid box of
+  `CollisionShapes` under the landing point. Throws towards a closed side, or a block that stands higher, are shortened to
+  stay in the broken cell. A break also looks for crumbs on the broken block: those that lie there start a new fall, those
+  in the air get the lower ground.
+- **Colour.** `BreakCrumbs.compute` runs once per broken voxel: each crumb looks for a plain spot on one of the voxel's own
+  quads (the quad and texture pairs of the mesh), or takes the first spot the tile covers when it has no plain one. Biome tint,
+  glow and the shade the voxel material gives an open face go into the stored colour, so the draw reads no texture and
+  is the same for solid, transparent and foliage voxels.
+- **The draw.** `BreakCrumbs.shader` works out the place from the time since the break: a throw with gravity on land, a throw
+  that dies down and a slow sinking in a liquid. The crumb turns over by whole quarter turns while it falls, so it lies flat.
+  Its light is the brightest of the six cells around the break, stored then; the day's brightness, the fogs and a shade by
+  face direction are per vertex. The crumbs are opaque and write depth, so the underwater fog treats them like blocks. The
+  time is counted from the first crumb after a pause, to stay exact in long sessions.
+- **Cost.** One `RenderPrimitives` of 36 vertices per crumb and camera while crumbs fly, nothing otherwise.
+
+`BreakCrumbsTests` (PlayMode) covers the counts, the ground, water, the hole under resting crumbs, the draws and allocations.

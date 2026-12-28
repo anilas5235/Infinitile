@@ -1,0 +1,481 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Engine.Scripts.Settings;
+using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Data.Mesh;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World;
+using Engine.Scripts.World.Collision;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Random = Unity.Mathematics.Random;
+
+namespace Engine.Scripts.Render{
+    /// <summary>
+    ///     The crumbs of broken blocks (GAME-30): small cubes in plain colours of the block's own tiles that fly out, fall,
+    ///     lie on the ground for a moment and shrink away. A break writes its crumbs once into a ring buffer, and a
+    ///     compute pass gives each its colour once (BreakCrumbs.compute); the vertex shader works out where they are from the
+    ///     time, so a frame costs one draw while crumbs fly and nothing otherwise. Where a crumb comes down is asked of
+    ///     the world at the break, and again when the block under it is broken.
+    /// </summary>
+    public sealed class BreakCrumbs : IDisposable{
+        /// <summary>Crumbs the ring holds; more throw out the oldest.</summary>
+        public const int Capacity = 512;
+
+        /// <summary>Crumbs of a whole block; smaller voxels give fewer, plants at most half.</summary>
+        public const int PerBlock = 24;
+
+        /// <summary>Crumbs of all the plants together that lose their hold in one break.</summary>
+        internal const int PerRest = 72;
+
+        /// <summary>The longest a crumb lives, in seconds.</summary>
+        public const float LongestLife = Life * (1f + LifeSpread) * WaterLife;
+
+        private const int Fewest = 6;
+        private const float Size = 0.13f, PlantSize = 0.75f;
+        private const float Life = 0.95f, LifeSpread = 0.25f, WaterLife = 1.5f;
+        private const int Vertices = 36;
+
+        /// <summary>Downward pull in blocks per second squared; BreakCrumbs.shader holds the same (CRUMB_GRAVITY).</summary>
+        internal const float Gravity = 15f;
+
+        // Blocks per second a crumb is thrown at most to get over an edge
+        private const float FastestThrow = 4f;
+
+        // How far down a crumb looks for ground: further than it falls in its life
+        private const int Depth = 12;
+
+        // Nothing under a crumb: far below, so that it falls until it is gone
+        private const float NoFloor = -100000f;
+
+        /// <summary>One crumb as BreakCrumbs.shader reads it.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Crumb{
+            public float3 Position;
+            public float Floor; // height of the ground it comes to lie on
+            public float3 Velocity;
+            public float Start; // when it left Position with Velocity
+            public uint Light; // as VoxelLight
+            public uint Turns; // which way and how often it turns over
+            public float Size;
+            public float Birth;
+            public float Life;
+            public float Land; // seconds after Start when it comes down; 0 in a liquid, where it only sinks
+            public float Spin; // seconds after Start when it stops turning over
+            public float Yaw;
+            public uint Pair; // quad and texture its colour comes from
+            public float InLiquid;
+
+            /// <summary>Where it touches down, or sinks to.</summary>
+            public float2 LandsAt => Position.xz + Velocity.xz * (InLiquid > 0f ? LiquidReach : Land);
+        }
+
+        // Way of a crumb in a liquid as a share of its speed: 1.1 / 3 in the shader, the limit of its drag
+        private const float LiquidReach = 1.1f / 3f;
+
+        private static readonly int CrumbsId = Shader.PropertyToID("_Crumbs");
+        private static readonly int ColoursId = Shader.PropertyToID("_CrumbColours");
+        private static readonly int NowId = Shader.PropertyToID("_CrumbNow");
+        private static readonly int FirstId = Shader.PropertyToID("_CrumbFirst");
+        private static readonly int CountId = Shader.PropertyToID("_CrumbCount");
+        private static readonly int LookId = Shader.PropertyToID("_CrumbLook");
+        private static readonly int PlaceId = Shader.PropertyToID("_CrumbPlace");
+        private static readonly int AoCurveId = Shader.PropertyToID("_AOCurve");
+        private static readonly int AoIntensityId = Shader.PropertyToID("_AOIntensity");
+        private static readonly int AoPowerId = Shader.PropertyToID("_AOPower");
+
+        private static readonly int3[] Around = {
+            new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)
+        };
+
+        private readonly ComputeShader _pickColours;
+        private readonly RendererSettings _settings;
+        private readonly VoxelWorld _world;
+        private readonly bool[] _open = new bool[6];
+        private readonly List<(int3 cell, ushort id)> _broken = new();
+        private Material _material;
+        private NativeArray<Crumb> _crumbs;
+        private GraphicsBuffer _buffer, _colours;
+        private Bounds _bounds;
+        private int _first, _count;
+        private double _epoch;
+        private uint _seed;
+
+        /// <param name="settings">Holds the shaders and the voxel materials, whose shade of an open face the crumbs take.</param>
+        /// <param name="world">Tells what is around a broken block.</param>
+        public BreakCrumbs(RendererSettings settings, VoxelWorld world){
+            _settings = settings;
+            _world = world;
+            _pickColours = settings.crumbColours;
+            _material = new Material(settings.crumbShader){ hideFlags = HideFlags.HideAndDontSave };
+            _crumbs = new NativeArray<Crumb>(Capacity, Allocator.Persistent);
+            _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, Marshal.SizeOf<Crumb>());
+            _colours = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Capacity, 4 * sizeof(float));
+            _material.SetBuffer(CrumbsId, _buffer);
+            _material.SetBuffer(ColoursId, _colours);
+        }
+
+        /// <summary>Crumbs in the air or on the ground, up to <see cref="Capacity" />; 0 draws nothing.</summary>
+        public int Flying{
+            get{
+                DropOld();
+                return _count;
+            }
+        }
+
+        /// <summary>Draws made since the start, for tests.</summary>
+        internal int Draws{ get; private set; }
+
+        /// <summary>The colours the GPU gave, for tests.</summary>
+        internal GraphicsBuffer Colours => _colours;
+
+        // Counted from the first crumb after a pause, so the shader's time stays small and exact
+        private float Now => (float)(Time.timeAsDouble - _epoch);
+
+        public void Dispose(){
+            _buffer?.Dispose();
+            _colours?.Dispose();
+            _buffer = _colours = null;
+            if (_crumbs.IsCreated) _crumbs.Dispose();
+            if (_material) CoreUtils.Destroy(_material);
+            _material = null;
+            _count = 0;
+        }
+
+        /// <summary>A crumb by its age order, the oldest first, and its place in the ring (tests).</summary>
+        internal Crumb At(int index, out int slot){
+            slot = (_first + index) % Capacity;
+            return _crumbs[slot];
+        }
+
+        // ── A break ──────────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     Notes what an edit is about to break, while the world still holds it: the voxels it leaves empty or gives back
+        ///     to a liquid. <see cref="Throw" /> lets the crumbs fly once the edit is done.
+        /// </summary>
+        public void Note(IReadOnlyList<(int3 position, ushort id)> writes){
+            _broken.Clear();
+            NativeArray<Voxel.VoxelDef> defs = Registry.GetVoxelGenData().VoxelRenderDefs;
+            for (int i = 0; i < writes.Count; i++){
+                (int3 cell, ushort after) = writes[i];
+                if (after != 0 && !defs[after].Liquid) continue;
+                if (_world.TryGetVoxel(cell, out ushort id) && id != 0 && !defs[id].Liquid) _broken.Add((cell, id));
+            }
+        }
+
+        /// <summary>The crumbs of what <see cref="Note" /> saw fly, and those that lay on it fall on.</summary>
+        public void Throw(){
+            if (_broken.Count == 0) return;
+            DropOld();
+            if (_count == 0){
+                _epoch = Time.timeAsDouble;
+                _bounds = new Bounds((float3)_broken[0].cell, Vector3.zero);
+            }
+
+            DropRested();
+            Burst(_broken[0].cell, _broken[0].id, PerBlock);
+            int rest = PerRest;
+            for (int i = 1; i < _broken.Count && rest >= Fewest; i++)
+                rest -= Burst(_broken[i].cell, _broken[i].id, math.clamp(rest / (_broken.Count - i), Fewest, PerBlock));
+            _broken.Clear();
+        }
+
+        private static VoxelRegistry Registry => DataImporter.Instance.VoxelRegistry;
+
+        /// <summary>The crumbs of one voxel, at most <paramref name="most" />.</summary>
+        private int Burst(int3 cell, ushort id, int most){
+            VoxelRegistry registry = Registry;
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            Voxel.VoxelDef def = defs[id];
+            uint faces = def.Always.y + def.Right.y + def.Left.y + def.Up.y + def.Down.y + def.Front.y + def.Back.y;
+            if (faces == 0) return 0;
+
+            VoxelTarget box = registry.TargetOf(id);
+            float3 min = math.max(box.Min, 0f), size = math.max(math.min(box.Max, 1f) - min, 0.1f);
+            bool plant = def.IsFoliage && !box.Collision;
+            int count = math.max((int)math.round(PerBlock * math.sqrt(size.x * size.y * size.z)), Fewest);
+            count = math.min(count, math.min(most, plant ? PerBlock / 2 : PerBlock));
+
+            uint light = def.LightEmission;
+            bool inLiquid = false;
+            for (int i = 0; i < 6; i++){
+                int3 next = cell + Around[i];
+                bool known = _world.TryGetVoxel(next, out ushort neighbour);
+                _open[i] = known && IsOpen(registry.CollisionShapes, neighbour);
+                if (known && (defs[neighbour].Liquid || defs[neighbour].InLiquid != 0)) inLiquid = true;
+                if (_world.TryGetLight(next, out ushort l)) light = Brighter(light, l);
+            }
+
+            Random random = new(++_seed * 7919u + 13u);
+            int start = MakeRoom(count);
+            for (int i = 0; i < count; i++){
+                float edge = Size * (plant ? PlantSize : 1f) * random.NextFloat(0.65f, 1.25f);
+                float3 from = min + size * random.NextFloat3(0.1f, 0.9f);
+                float3 velocity = (from - (min + 0.5f * size)) / math.max(size, 0.5f) * 2.6f + random.NextFloat3(-0.6f, 0.6f);
+                velocity.y = random.NextFloat(1.2f, 3.6f) * (_open[2] ? 1f : 0.15f);
+                // Out of an open side: a wall's block sends its crumbs to where there is room
+                if (_open[0] != _open[1]) velocity.x = math.abs(velocity.x) * (_open[0] ? 1.4f : -1.4f);
+                if (_open[4] != _open[5]) velocity.z = math.abs(velocity.z) * (_open[4] ? 1.4f : -1.4f);
+                if (inLiquid) velocity *= 0.8f;
+
+                Crumb crumb = new(){
+                    Position = cell + from, Velocity = velocity, Start = Now, Birth = Now, Light = light, Size = edge,
+                    Turns = random.NextUInt() & 3u, Yaw = random.NextFloat(2f * math.PI),
+                    Life = Life * random.NextFloat(1f - LifeSpread, 1f + LifeSpread) * (inLiquid ? WaterLife : 1f),
+                    Pair = PairOf(registry, def, random.NextUInt(faces)), InLiquid = inLiquid ? 1f : 0f
+                };
+                Aim(ref crumb, cell);
+                _crumbs[(start + i) % Capacity] = crumb;
+            }
+
+            Upload(start, count);
+            PickColours(registry, def, cell, start, count);
+            _bounds.Encapsulate(new Bounds((float3)cell + 0.5f, new Vector3(8f, 2f * Depth, 8f)));
+            return count;
+        }
+
+        // Room beside a block: nothing solid, or something lower than a block (a slab, snow) that crumbs fly onto
+        private static bool IsOpen(in CollisionShapes shapes, ushort id){
+            int2 range = shapes.RangeOf(id);
+            for (int i = range.x; i < range.x + range.y; i++)
+                if (shapes.Box(i).Max.y > 0.99f) return false;
+            return true;
+        }
+
+        /// <summary>
+        ///     Works out where a crumb comes down, and turns it back at walls: at a closed side of the broken cell, and at a
+        ///     block beyond that stands higher than the crumb.
+        /// </summary>
+        private void Aim(ref Crumb crumb, int3 cell){
+            float half = 0.5f * crumb.Size;
+            float2 low = (float2)cell.xz + half, high = (float2)cell.xz + 1f - half;
+            float ground = FloorUnder(crumb.Position.xz, cell.y);
+            bool settled = false;
+            for (int round = 0; round < 6 && !settled; round++){
+                float2 at = crumb.LandsAt;
+                bool wall = false;
+                if (!_open[0] && at.x > high.x || !_open[1] && at.x < low.x) wall |= Keep(ref crumb, 0, low.x, high.x);
+                if (!_open[4] && at.y > high.y || !_open[5] && at.y < low.y) wall |= Keep(ref crumb, 2, low.y, high.y);
+                at = crumb.LandsAt;
+                int2 column = (int2)math.floor(at);
+                if (math.any(column != cell.xz) && Top(new int3(column.x, cell.y, column.y), at) > crumb.Position.y - half){
+                    // The other side of an edge or of a wall that stands further out
+                    if (column.x != cell.x) wall |= Keep(ref crumb, 0, low.x, high.x);
+                    if (column.y != cell.z) wall |= Keep(ref crumb, 2, low.y, high.y);
+                    at = crumb.LandsAt;
+                }
+
+                crumb.Floor = FloorUnder(at, cell.y);
+                if (crumb.InLiquid <= 0f && crumb.Floor < ground - 0.01f && !ClearsEdge(ref crumb, cell, ground)){
+                    wall |= Keep(ref crumb, 0, low.x, high.x) | Keep(ref crumb, 2, low.y, high.y);
+                    crumb.Floor = FloorUnder(crumb.LandsAt, cell.y);
+                }
+
+                float land = crumb.InLiquid > 0f ? 0f : Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
+                settled = !wall && math.abs(land - crumb.Land) < 0.002f;
+                crumb.Land = land;
+            }
+
+            if (!settled){
+                // Between two grounds of different height there is no end to it: straight up and down
+                crumb.Velocity.x = crumb.Velocity.z = 0f;
+                crumb.Floor = FloorUnder(crumb.Position.xz, cell.y);
+                if (crumb.InLiquid <= 0f) crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
+            }
+
+            crumb.Spin = math.min(crumb.Land, crumb.Life);
+        }
+
+        // A crumb that comes down lower beside the broken cell must be over the edge before it is down to the cell's own
+        // ground, or it would fall through the block there: it is thrown faster, and false when it would have to be too fast
+        private static bool ClearsEdge(ref Crumb crumb, int3 cell, float ground){
+            float half = 0.5f * crumb.Size, time = 0.95f * Fall(crumb.Position.y - ground - half, crumb.Velocity.y);
+            float faster = float.MaxValue;
+            for (int axis = 0; axis < 3; axis += 2){
+                float speed = crumb.Velocity[axis], from = crumb.Position[axis] - cell[axis];
+                float way = speed > 0f ? 1f + half - from : from + half;
+                if (math.abs(speed) > 0.01f) faster = math.min(faster, way / (math.abs(speed) * time));
+            }
+
+            if (faster <= 1f) return true;
+            float2 thrown = crumb.Velocity.xz * faster;
+            if (!(math.lengthsq(thrown) <= FastestThrow * FastestThrow)) return false;
+            crumb.Velocity.xz = thrown;
+            return true;
+        }
+
+        // Slows a crumb down along one axis so that it comes down between low and high; false when it already does
+        private static bool Keep(ref Crumb crumb, int axis, float low, float high){
+            float time = crumb.InLiquid > 0f ? LiquidReach : math.max(crumb.Land, 0.1f), from = crumb.Position[axis];
+            float before = crumb.Velocity[axis], after = math.clamp(before, (low - from) / time, (high - from) / time);
+            crumb.Velocity[axis] = after;
+            return math.abs(after - before) > 0.001f;
+        }
+
+        /// <summary>Seconds until something thrown up at a speed is <paramref name="height" /> below where it started.</summary>
+        internal static float Fall(float height, float up){
+            return (up + math.sqrt(math.max(up * up + 2f * Gravity * height, 0f))) / Gravity;
+        }
+
+        /// <summary>The highest ground under a point, from the cell at <paramref name="y" /> downwards.</summary>
+        private float FloorUnder(float2 at, int y){
+            int2 column = (int2)math.floor(at);
+            for (int d = 0; d <= Depth; d++){
+                float top = Top(new int3(column.x, y - d, column.y), at);
+                if (top > NoFloor) return top;
+            }
+
+            return NoFloor;
+        }
+
+        /// <summary>Height of what is solid in a cell under a point of it; <see cref="NoFloor" /> for nothing.</summary>
+        private float Top(int3 cell, float2 at){
+            if (!_world.TryGetVoxel(cell, out ushort id)) return NoFloor;
+            CollisionShapes shapes = Registry.CollisionShapes;
+            int2 range = shapes.RangeOf(id);
+            float top = NoFloor;
+            float2 inside = at - (float2)cell.xz;
+            for (int i = range.x; i < range.x + range.y; i++){
+                CollisionBox box = shapes.Box(i);
+                if (math.all(inside >= box.Min.xz) && math.all(inside <= box.Max.xz)) top = math.max(top, cell.y + box.Max.y);
+            }
+
+            return top;
+        }
+
+        /// <summary>
+        ///     Crumbs whose ground was broken fall on: those that lie there from where they lie, those still in the air come
+        ///     down lower on the same way.
+        /// </summary>
+        private void DropRested(){
+            float now = Now;
+            bool changed = false;
+            for (int i = 0; i < _count; i++){
+                int slot = (_first + i) % Capacity;
+                Crumb crumb = _crumbs[slot];
+                float2 at = crumb.LandsAt;
+                if (crumb.Floor <= NoFloor || !LiesOnBroken(new float3(at.x, crumb.Floor - 0.01f, at.y))) continue;
+                float half = 0.5f * crumb.Size;
+                bool lies = crumb.InLiquid <= 0f && now - crumb.Start >= crumb.Land;
+                if (lies){
+                    crumb.Position = new float3(at.x, crumb.Floor + half, at.y);
+                    crumb.Velocity = 0f;
+                    crumb.Yaw += YawTurn;
+                    crumb.Start = now;
+                }
+
+                crumb.Floor = FloorUnder(at, (int)math.floor(crumb.Floor - 0.01f));
+                if (crumb.InLiquid <= 0f) crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
+                if (lies) crumb.Spin = math.min(crumb.Land, crumb.Life);
+                _crumbs[slot] = crumb;
+                changed = true;
+            }
+
+            if (changed) Upload(_first, _count);
+        }
+
+        /// <summary>How far a crumb turns about the vertical while it turns over; BreakCrumbs.shader holds the same (CRUMB_YAW).</summary>
+        private const float YawTurn = 1.2f;
+
+        private bool LiesOnBroken(float3 point){
+            int3 cell = (int3)math.floor(point);
+            foreach ((int3 broken, ushort _) in _broken)
+                if (broken.Equals(cell)) return true;
+            return false;
+        }
+
+        // ── The ring ─────────────────────────────────────────────────────────
+
+        private void DropOld(){
+            if (_count == 0) return;
+            float now = Now;
+            while (_count > 0 && now - _crumbs[_first].Birth >= _crumbs[_first].Life) DropFirst(1);
+        }
+
+        private void DropFirst(int count){
+            _first = (_first + count) % Capacity;
+            _count -= count;
+        }
+
+        // The first of the free places for some more crumbs
+        private int MakeRoom(int count){
+            if (_count + count > Capacity) DropFirst(_count + count - Capacity);
+            int start = (_first + _count) % Capacity;
+            _count += count;
+            return start;
+        }
+
+        private void Upload(int start, int count){
+            int whole = math.min(count, Capacity - start);
+            _buffer.SetData(_crumbs, start, start, whole);
+            if (whole < count) _buffer.SetData(_crumbs, 0, 0, count - whole);
+        }
+
+        // ── Colour and light ─────────────────────────────────────────────────
+
+        private void PickColours(VoxelRegistry registry, in Voxel.VoxelDef def, int3 cell, int start, int count){
+            MeshLayer layer = def.IsFoliage ? MeshLayer.Foliage : def.IsTransparent ? MeshLayer.Transparent : MeshLayer.Solid;
+            Material material = layer == MeshLayer.Foliage ? _settings.foliageMaterial
+                : layer == MeshLayer.Transparent ? _settings.cutoutMaterial : _settings.solidMaterial;
+            registry.ApplyToCompute(_pickColours, 0, layer);
+            _pickColours.SetBuffer(0, CrumbsId, _buffer);
+            _pickColours.SetBuffer(0, ColoursId, _colours);
+            _pickColours.SetInt(FirstId, start);
+            _pickColours.SetInt(CountId, count);
+            _pickColours.SetVector(LookId, new Vector4(OpenFaceShade(material), def.Glow));
+            _pickColours.SetVector(PlaceId, (Vector3)(cell + new float3(0.5f)));
+            _pickColours.Dispatch(0, (count + 7) / 8, 1, 1);
+        }
+
+        /// <summary>What a voxel material multiplies a face with that nothing stands around, so the crumbs are no paler than their block.</summary>
+        private static float OpenFaceShade(Material material){
+            return material
+                ? Mathf.Pow(Mathf.Abs(material.GetVector(AoCurveId).w * material.GetFloat(AoIntensityId)), material.GetFloat(AoPowerId))
+                : 1f;
+        }
+
+        // The quad and texture of one of a voxel's faces, counted through its directions
+        private static uint PairOf(VoxelRegistry registry, in Voxel.VoxelDef def, uint face){
+            uint start = def.Always.x;
+            if (face >= def.Always.y){
+                face -= def.Always.y;
+                for (int i = 0; i < 6; i++){
+                    uint2 range = i switch{ 0 => def.Right, 1 => def.Left, 2 => def.Up, 3 => def.Down, 4 => def.Front, _ => def.Back };
+                    start = range.x;
+                    if (face < range.y) break;
+                    face -= range.y;
+                }
+            }
+
+            return registry.QuadTexPairs[(int)(start + face)];
+        }
+
+        // The larger of two lights in each of their four channels
+        private static uint Brighter(uint a, uint b){
+            uint brighter = 0;
+            for (int shift = 0; shift < 16; shift += 4) brighter |= math.max(a >> shift & 15u, b >> shift & 15u) << shift;
+            return brighter;
+        }
+
+        // ── Drawing ──────────────────────────────────────────────────────────
+
+        /// <summary>Queues the draw for a camera; does nothing while no crumb flies.</summary>
+        public void Draw(Camera cam){
+            if (_count == 0 || !_material) return;
+            DropOld();
+            if (_count == 0) return;
+            _material.SetFloat(NowId, Now);
+            _material.SetInteger(FirstId, _first);
+            RenderParams rp = new(_material){
+                camera = cam, layer = 0, worldBounds = _bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
+            };
+            Graphics.RenderPrimitives(rp, MeshTopology.Triangles, Vertices, _count);
+            Draws++;
+        }
+    }
+}
