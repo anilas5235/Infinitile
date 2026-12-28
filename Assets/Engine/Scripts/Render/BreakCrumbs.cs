@@ -45,7 +45,7 @@ namespace Engine.Scripts.Render{
         public const float LongestLife = Life * (1f + LifeSpread) * WaterLife;
 
         private const int Fewest = 6;
-        private const float Size = 0.13f, PlantSize = 0.75f;
+        private const float Size = 0.091f, PlantSize = 0.75f;
         private const float Life = 0.95f, LifeSpread = 0.25f, WaterLife = 1.5f;
         private const int Vertices = 36;
 
