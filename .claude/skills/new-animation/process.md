@@ -15,7 +15,8 @@ to measure it.
    plain bugs are fixed directly.
 5. **Build** it properly, on a new branch from `origin/master`. The prototype's code does not go in: it reads things by name,
    counts too often and has no tests.
-6. **Films of the real build**, or a try in the game by the owner. The real build moves differently from the prototype often
+6. **Films of the real build, then a look in the game by the owner.** Films are for the first pick; the last word is in the game. The films of the leaves were „subtil
+   (das ist ok)", and the look in the game still follows. The real build moves differently from the prototype often
    enough. The look is accepted **before** the long test runs and any timing.
 7. **Tests** (`unity-tests`), **cost** (section 6), **docs and PR** (section 7), then the owner's yes for the merge.
 

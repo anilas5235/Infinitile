@@ -149,12 +149,18 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
   seconds loses steps after hours, and one place for the time means that a standing game (`timeScale` 0, a frozen picture) holds
   everything. The Esc menu does not stop the clock. The older effects (water, caustics, clouds) use `_Time.y`: that stands still with the game too, but loses steps after
   long play.
-- **Distance.** Full to 48 blocks, none from 80: there a tip moves less than two pixels, and a cut-out edge that moves by parts of a pixel
-  shimmers. A branch skips the waves behind it.
+- **A distance limit from the start**, for every animation in the world, with a fade before it. A subtle movement cannot be seen far away, so it is not
+  worked out there (owner: „können wir uns die mühe sparen"), and a cut-out edge that moves by parts of a pixel shimmers. Choose it by where the largest shift
+  falls under a pixel or two: the smaller the movement, the nearer.
+  - Plants: full to 48 blocks, none from 80. Whether they get the limit of the leaves is decided in the game [open].
+  - Leaves: none from 64 blocks, with a fade before it; beyond it they are also drawn closed, without holes. Decided, not on PR #304 yet when this was written [open].
+  - It saves the waves in the vertex stage, behind a branch. It does **not** save what is done without knowing the eye: the work in the point build (counted pieces, still
+    corners), the partitions rebuilt after an edit, the larger page boxes, and the corners still go through the vertex stage. Measure the point build apart.
 - **Light.** The light stays the block's own at rest. In air the sky light scales the plants' wind: none in caves. Not for leaves (above).
-- **Collision, picking, support, saves** stay at rest. **The outline** of the targeted voxel does too: on grass nobody minds, on a leaf block
-  the moving block hides parts of the line close up. Whatever is drawn exactly on a moving surface has to move with it, through the same
-  function in its shader and not a copy. That is the plan for the outline of leaves; it was not on PR #304 when this was written, and the owner has not decided yet [open].
+- **Collision, picking, support, saves** stay at rest.
+- **What is drawn exactly on a moving surface moves with it**, through the same function in its shader and not a copy. On grass nobody minds the outline of the targeted
+  voxel standing still; on a leaf block its lines vanished behind the moving faces close up. That counts as a plain bug, no choice for the owner: `TargetOutline.hlsl` calls
+  `leaf_sway` for its corners (PR #304 [open]).
 - **Shadows:** the voxel shaders have no shadow pass. If one comes, it needs the same shift.
 - **Liquids** see the moved corner through their depth test only. Keep everything that lies in one plane with a liquid's face still, or the
   two fight.
