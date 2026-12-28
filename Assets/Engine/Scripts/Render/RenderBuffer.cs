@@ -19,8 +19,8 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     The bounds of every draw for a camera at <paramref name="eye" />. Points are already in world space, so they
         ///     only have to be large enough to never cull; they go with the camera, as the world has no edge. Every
-        ///     layer has the same bounds, so URP cannot sort the transparent layers by distance; the material render
-        ///     queues order them (foliage before liquids).
+        ///     layer has the same bounds, round the camera, so to URP the liquids are the nearest of their queue and come last in
+        ///     it: whatever has to lie over a liquid needs a later queue (MeshAndRenderPipeline.md, "Drawing order").
         /// </summary>
         internal static Bounds DrawBoundsAt(Vector3 eye){
             return new Bounds(eye, Vector3.one * 100000);
@@ -37,12 +37,16 @@ namespace Engine.Scripts.Render{
         /// <param name="bufferIndex">The index of this buffer.</param>
         public RenderBuffer(int bufferIndex){
             BufferIndex = bufferIndex;
-            PointBuffer = new GraphicsBuffer(Target.Structured, RenderBufferSize, Marshal.SizeOf<Vertex>());
-
             _pages = new PageAllocator(Allocator.Domain);
-
-            CountsPerPageBuffer = new GraphicsBuffer(Target.Structured, PagesPerBuffer, sizeof(uint));
-            PageBoundsBuffer = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<PageBounds>());
+            try{
+                PointBuffer = Render.GpuBytes.Made(new GraphicsBuffer(Target.Structured, RenderBufferSize, Marshal.SizeOf<Vertex>()), "voxel points");
+                CountsPerPageBuffer = Render.GpuBytes.Made(new GraphicsBuffer(Target.Structured, PagesPerBuffer, sizeof(uint)), "page counts");
+                PageBoundsBuffer = Render.GpuBytes.Made(new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<PageBounds>()), "page boxes");
+            }
+            catch{
+                Dispose();
+                throw;
+            }
         }
 
         /// <summary>

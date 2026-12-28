@@ -515,9 +515,15 @@ namespace Engine.Scripts.World{
         ///     and pages. No job may run any more. Nothing stays behind, so no later frame works with released parts.
         /// </summary>
         private void TearDown(){
-            _scheduler?.Dispose();
+            if (_scheduler != null) _scheduler.Dispose(); // with the two below
+            else{
+                _chunkScheduler?.Dispose();
+                _lightScheduler?.Dispose();
+            }
+
             _scheduler = null;
             _chunkScheduler = null;
+            _lightScheduler = null;
             _chunkPool?.ReclaimAll();
             ChunkManager?.UnloadAll();
             DisposePool();
