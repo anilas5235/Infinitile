@@ -158,7 +158,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.9</b> · 2026-12-28 · PR (break crumbs) — GAME-30 is built (DEC-1200…DEC-1203, AD-416, AD-417).</li>
+  <li><b>v1.9</b> · 2026-12-28 · PR (break crumbs) — GAME-30 is built (DEC-1200…DEC-1204, AD-416, AD-417).</li>
   <li><b>v1.8</b> · 2026-12-27 · PR (Controls page) — GAME-42 is built (DEC-1175…DEC-1179); the debug keys F8 and F9 are gone (DEC-1188).</li>
   <li><b>v1.7</b> · 2026-12-25 · PR #248 — GAME-39 placing and breaking several blocks at once.</li>
   <li><b>v1.6</b> · 2026-12-25 · PR #245 — GAME-07: the support rule is built, the dropped item is left (DEC-1076…DEC-1085).</li>
@@ -854,10 +854,10 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-30">
 <h3><span class="id">GAME-30</span>Block break particles <span class="st">DONE</span></h3>
 <dl class="f">
-<dt>What</dt><dd>When the player breaks a block, 24 small cubes in the block's own colours, one colour each, fly out and fall, lie on the ground for a moment and shrink away, in just under a second (DEC-1200…DEC-1202). Plants give fewer and smaller ones, also those that lose their hold; in water the crumbs sink slowly. They come down on what is there, half blocks too, and fall on when the block under them is broken. Placing shows nothing (DEC-1203). Code: <code>BreakCrumbs</code> (AD-416, AD-417).</dd>
+<dt>What</dt><dd>When the player breaks a block, 24 small cubes in the block's own colours, one colour each, fly out and fall, lie on the ground for a moment and shrink away, in just under a second (DEC-1200…DEC-1202). Plants give fewer and smaller ones, also those that lose their hold; in water the crumbs sink slowly. They come down on what is there, half blocks too, and fall on when the block under them is broken. Placing shows nothing (DEC-1203), and neither do console edits and other edits of many blocks (DEC-1204). Code: <code>BreakCrumbs</code> (AD-416, AD-417).</dd>
 <dt>Origin</dt><dd><q>add to TODO list: block break particles</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. Goes with GAME-31, GAME-33 and the break sound of GAME-50.</dd>
-<dt>Decisions</dt><dd>DEC-1200…DEC-1203: <a href="Decisions.html#dec-1200">Decisions.html</a>.</dd>
+<dt>Decisions</dt><dd>DEC-1200…DEC-1204: <a href="Decisions.html#dec-1200">Decisions.html</a>.</dd>
 <dt>Cost</dt><dd>One draw of at most 512 cubes without textures while crumbs fly, nothing otherwise. No allocation per frame or per break (PERF-04).</dd>
 </dl>
 </div>

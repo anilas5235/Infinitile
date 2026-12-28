@@ -82,7 +82,7 @@ namespace Player{
             _edit.Break(hit.Cell);
             IReadOnlyList<(int3 position, ushort id)> writes = _edit.Writes;
             BreakCrumbs crumbs = VoxelWorldRenderer.Instance ? VoxelWorldRenderer.Instance.Crumbs : null;
-            crumbs?.Note(writes);
+            crumbs?.Note(writes, _camera.transform.position);
             if (VoxelWorld.Instance.SetVoxels(writes) == 0) return false;
             crumbs?.Throw();
             if (!_break.Acted) _breaksPlants = plant;

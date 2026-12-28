@@ -45,7 +45,7 @@ Shader "Hidden/Engine/BreakCrumbs"
             #define SHRINK_FROM 0.65f
 
             StructuredBuffer<Crumb> _Crumbs;
-            StructuredBuffer<float4> _CrumbColours;
+            StructuredBuffer<float4> _CrumbColours; // rgb, and the least block light it shines with
             float _CrumbNow;
             int _CrumbFirst;
 
@@ -129,7 +129,8 @@ Shader "Hidden/Engine/BreakCrumbs"
                 // The block's light at the break in all four corners; the day's brightness goes on over it. The shade lies on
                 // torch light too, or the sides of a small cube would not read apart at night.
                 uint4 packed = 0;
-                set_corner_light(packed, c.light);
+                const uint own = (uint)_CrumbColours[slot].a; // what shines by itself (magma) still does
+                set_corner_light(packed, c.light & 0xF000u | max(c.light & 0xF00u, own << 8) | max(c.light & 0xF0u, own << 4) | max(c.light & 0xFu, own));
                 const float shade = dot(normal * normal, float3(0.8f, normal.y > 0.0f ? 1.0f : 0.62f, 0.88f));
                 const float3 colour = _CrumbColours[slot].rgb * calc_voxel_light(packed, 0.5f, 1.0f) * shade;
                 o.colour = apply_horizon_fog(colour, positionWS, face_sky_light(packed, 0.5f));

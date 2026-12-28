@@ -425,6 +425,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted += RemovePartitionRenderData;
             world.PartitionBuildRequested += UpdatePartitions;
             world.DrawDistanceRebuilding += HandleDrawDistanceRebuilding;
+            world.Regenerating += HandleRegenerating;
         }
 
         /// <summary>
@@ -441,6 +442,7 @@ namespace Engine.Scripts.Render{
             world.PartitionEvicted -= RemovePartitionRenderData;
             world.PartitionBuildRequested -= UpdatePartitions;
             world.DrawDistanceRebuilding -= HandleDrawDistanceRebuilding;
+            world.Regenerating -= HandleRegenerating;
             world.PendingPartitionBuilds = 0; // nobody builds them while the renderer is off
         }
 
@@ -465,6 +467,10 @@ namespace Engine.Scripts.Render{
             _buffersRebuildPending = false;
             world.PendingPartitionBuilds = 0;
             CreateResources();
+        }
+
+        private void HandleRegenerating(){
+            Crumbs?.Clear();
         }
 
         private void ReleaseResources(){

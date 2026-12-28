@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using Engine.Scripts.Commands;
@@ -52,6 +53,7 @@ namespace Engine.Tests.PlayMode{
             _start = Camera.main!.transform.position;
             _stage = new int3((int)math.floor(_start.x), 400, (int)math.floor(_start.z));
             Assert.IsTrue(CommandConsole.Active.Submit("mode spectator"));
+            yield return StageThere();
             _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent("Player.VoxelEditor"));
             Fill(null);
             // In front of the middle and above it
@@ -69,6 +71,12 @@ namespace Engine.Tests.PlayMode{
             Fill(null);
             CommandConsole.Active.Submit(string.Format(CultureInfo.InvariantCulture, "pose {0:F3} {1:F3} {2:F3}", _start.x, _start.y, _start.z));
             CommandConsole.Active.Submit("mode walk");
+        }
+
+        private IEnumerator StageThere(){
+            float deadline = Time.realtimeSinceStartup + 60f;
+            while (!_world.TryGetLight(_stage, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(_world.TryGetLight(_stage, out _), "the stage's chunk is there and lit");
         }
 
         private static ushort Id(string name){
@@ -173,7 +181,13 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(0, _world.GetVoxel(_stage), "the plant is broken");
             Assert.That(Crumbs.Flying, NUnit.Framework.Is.InRange(4, BreakCrumbs.PerBlock / 2), "crumbs of a flower");
             int flower = Crumbs.Flying;
-            foreach (float3 colour in Colours()) Assert.Greater(math.cmax(colour), 0.01f, "every crumb has a colour");
+            bool green = false;
+            foreach (float3 colour in Colours()){
+                Assert.Greater(math.cmax(colour), 0.01f, "every crumb has a colour");
+                green |= colour.y > colour.x;
+            }
+
+            Assert.IsTrue(green, "the thin stem and the leaves give crumbs too");
             yield return Gone();
 
             // From the side at the block under it
@@ -251,6 +265,208 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(lower, 0, "crumbs fall into the hole");
             Assert.Greater(asBefore, 0, "crumbs beside it stay");
             yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator MiningDownWithTheButtonHeld_KeepsTheCrumbsOutOfTheWalls(){
+            // Every 0.3 s the ground goes from under crumbs that are still in the air
+            for (int top = -3; top <= 1; top++) Floor(top);
+            Look(new float3(0.5f, 1.9f, 0.5f), new float3(0.5f, 0f, 0.501f));
+            yield return Frames(0.1f);
+            _rig.Press(PlayerButtonTestState.Attack);
+            int before = 0, falling = 0;
+            for (int i = 0; i < 1.4f * FramesPerSecond; i++){
+                yield return null;
+                if (Crumbs.Flying > before)
+                    for (int c = 0; c < before; c++)
+                        if (LandsAt(Crumbs.At(c, out _)).y < -0.5f) falling++;
+                before = Crumbs.Flying;
+                for (int c = 0; c < before; c++) AssertStaysOutOfBlocks(c);
+            }
+
+            _rig.Release(PlayerButtonTestState.Attack);
+            Assert.AreEqual(0, _world.GetVoxel(_stage - new int3(0, 2, 0)), "it is three blocks deep");
+            Assert.Greater(falling, 10, "crumbs fall on");
+            yield return Gone();
+        }
+
+        /// <summary>The rest of a crumb's way through the air leads through no block, and ends on one.</summary>
+        private void AssertStaysOutOfBlocks(int index){
+            BreakCrumbs.Crumb crumb = Crumbs.At(index, out _);
+            float now = Crumbs.Now - crumb.Start, end = math.min(crumb.Land, crumb.Life + crumb.Birth - crumb.Start);
+            for (float t = now; t < end; t += 0.02f){
+                float3 at = crumb.Position + crumb.Velocity * t;
+                at.y -= 0.5f * BreakCrumbs.Gravity * t * t;
+                Assert.AreEqual(0, _world.GetVoxel((int3)math.floor(at)), $"crumb {index} is in a block after {t} s, at {at - _stage}, thrown {crumb.Velocity}");
+            }
+
+            float2 lands = crumb.LandsAt;
+            Assert.AreEqual(0, _world.GetVoxel((int3)math.floor(new float3(lands.x, crumb.Floor + 0.01f, lands.y))), $"crumb {index} ends in a block");
+        }
+
+        [UnityTest]
+        public IEnumerator BlockOnTheShore_ThrowsItsCrumbsThroughTheAir(){
+            Floor(0, "Sand");
+            Set(0, -1, 0, "Water");
+            Set(1, 0, 0, "Water");
+            Set(-1, 0, 0, "Stone");
+            Set(0, 0, 1, "Stone");
+            Set(0, 0, 0, "Stone");
+            yield return Click();
+            Assert.AreEqual(0, _world.GetVoxel(_stage), "the block is broken");
+            Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying);
+            for (int i = 0; i < Crumbs.Flying; i++) Assert.AreEqual(0f, Crumbs.At(i, out _).InLiquid, "it falls, the air is open above it");
+            yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator GlowingBlock_ThrowsCrumbsThatShine(){
+            Floor(0);
+            Set(0, 0, 0, "Magma");
+            yield return Click();
+            Vector4[] all = new Vector4[BreakCrumbs.Capacity];
+            Crumbs.Colours.GetData(all);
+            float brightest = 0f;
+            for (int i = 0; i < Crumbs.Flying; i++){
+                Crumbs.At(i, out int slot);
+                brightest = math.max(brightest, all[slot].w);
+            }
+
+            Assert.Greater(brightest, 0f, "the crumbs have the light of the faces they come from");
+            yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator TallPlant_ThrowsALimitedNumber_SpreadOverIt(){
+            Floor(-3, "Sand");
+            const int height = 24;
+            for (int y = -3; y < height - 3; y++) Set(0, y, 0, "Cactus");
+            Look(new float3(0.5f, -2.5f, -1.8f), new float3(0.5f, -2.5f, 0.5f));
+            yield return Click();
+            Assert.AreEqual(0, _world.GetVoxel(_stage + new int3(0, height - 4, 0)), "the whole plant is gone");
+            Assert.That(Crumbs.Flying, NUnit.Framework.Is.InRange(BreakCrumbs.PerRest / 2, BreakCrumbs.PerRest + BreakCrumbs.PerBlock));
+            float lowest = float.MaxValue, highest = float.MinValue;
+            for (int i = 0; i < Crumbs.Flying; i++){
+                float y = Crumbs.At(i, out _).Position.y - _stage.y;
+                lowest = math.min(lowest, y);
+                highest = math.max(highest, y);
+            }
+
+            Assert.Less(lowest, -2f, "crumbs at the foot");
+            Assert.Greater(highest, height - 6f, "crumbs at the top");
+            yield return Gone();
+        }
+
+        [UnityTest]
+        public IEnumerator BigEdits_FarOnes_AndFullRings_StayInTheirLimits(){
+            // What breaks several blocks at once, straight at the one way in
+            List<(int3, ushort)> writes = new();
+            for (int x = -Size; x <= Size; x++)
+            for (int z = -Size; z <= Size; z++)
+            for (int y = -4; y < 0; y++){
+                Set(x, y, z, "Dirt");
+                writes.Add((_stage + new int3(x, y, z), 0));
+            }
+
+            yield return null;
+            Assert.Greater(writes.Count, BreakCrumbs.MostCells);
+            float3 eye = _stage;
+            Throw(writes, eye);
+            Assert.AreEqual(0, Crumbs.Flying, "a big edit throws none");
+            writes.RemoveRange(BreakCrumbs.MostCells, writes.Count - BreakCrumbs.MostCells);
+            Throw(writes, eye + new float3(0f, BreakCrumbs.Farthest + 8f, 0f));
+            Assert.AreEqual(0, Crumbs.Flying, "a far one throws none");
+            Throw(writes, eye);
+            Assert.That(Crumbs.Flying, NUnit.Framework.Is.InRange(BreakCrumbs.PerBlock, BreakCrumbs.PerBlock + BreakCrumbs.PerRest), "one at the limit");
+            for (int i = 0; i < 8; i++) Throw(writes, eye);
+            Assert.AreEqual(BreakCrumbs.Capacity, Crumbs.Flying, "the ring is full, the oldest are gone");
+            yield return Gone();
+
+            static void Throw(List<(int3, ushort)> writes, float3 eye){
+                Crumbs.Note(writes, eye);
+                Crumbs.Throw();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ConsoleEdits_ThrowNothing(){
+            Floor(0, "Grass");
+            Set(0, 0, 0, "FlowersRed");
+            int3 a = _stage + new int3(-1, -1, -1), b = _stage + new int3(1, 0, 1);
+            foreach (string line in new[]{
+                         $"setvoxel {_stage.x} {_stage.y - 1} {_stage.z} std:air", "undo",
+                         $"fill {a.x} {a.y} {a.z} {b.x} {b.y} {b.z} std:Stone", "undo",
+                         $"fill {a.x} {a.y} {a.z} {b.x} {b.y} {b.z} std:air", "undo"
+                     }){
+                Assert.IsTrue(CommandConsole.Active.Submit(line), $"{line}: {CommandConsole.Active.Lines[^1].Text}");
+                for (int i = 0; i < 5; i++){
+                    yield return null;
+                    Assert.AreEqual(0, Crumbs.Flying, line);
+                }
+            }
+
+            Assert.AreEqual(Id("Grass"), _world.GetVoxel(_stage - new int3(0, 1, 0)), "the last undo is done");
+        }
+
+        [UnityTest]
+        public IEnumerator Crumbs_StandStillWhileTheTimeDoes(){
+            Floor(0);
+            Set(0, 0, 0, "Stone");
+            yield return Click();
+            float now = Crumbs.Now;
+            Time.captureDeltaTime = 0f;
+            Time.timeScale = 0f;
+            try{
+                float until = Time.realtimeSinceStartup + 1.5f * BreakCrumbs.LongestLife;
+                yield return null;
+                now = Crumbs.Now;
+                while (Time.realtimeSinceStartup < until) yield return null;
+                Assert.AreEqual(now, Crumbs.Now, 1e-4f, "their time stands still");
+                Assert.AreEqual(BreakCrumbs.PerBlock, Crumbs.Flying, "none is gone");
+            }
+            finally{
+                Time.timeScale = 1f;
+            }
+
+            yield return Gone();
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator Crumbs_DoNotOutliveTheirWorld(){
+            Floor(0);
+            Set(0, 0, 0, "Stone");
+            yield return Click();
+            Assert.Greater(Crumbs.Flying, 0);
+            Vector3 eye = Camera.main!.transform.position;
+            Assert.IsTrue(CommandConsole.Active.Submit("look 10 20"));
+            Assert.Greater(Crumbs.Flying, 0, "turning the view leaves them");
+            Assert.IsTrue(CommandConsole.Active.Submit(string.Format(CultureInfo.InvariantCulture, "pose {0:F2} {1:F2} {2:F2}", eye.x + 2f, eye.y, eye.z)));
+            Assert.AreEqual(0, Crumbs.Flying, "none after a teleport");
+
+            Throw();
+            _world.Regenerate();
+            Assert.AreEqual(0, Crumbs.Flying, "none in the regenerated world");
+            yield return StageThere();
+
+            Throw();
+            int distance = _world.DrawDistance;
+            try{
+                Assert.IsTrue(_world.ChangeDrawDistance(distance - 1));
+                Assert.AreEqual(0, Crumbs.Flying, "none after another draw distance");
+            }
+            finally{
+                if (_world.DrawDistance != distance) _world.ChangeDrawDistance(distance);
+            }
+
+            yield return StageThere();
+
+            void Throw(){
+                Set(0, 0, 0, "Stone");
+                Crumbs.Note(new[]{ (_stage, (ushort)0) }, _stage);
+                Crumbs.Throw();
+                Assert.Greater(Crumbs.Flying, 0);
+            }
         }
 
         [UnityTest]
@@ -355,10 +571,11 @@ namespace Engine.Tests.PlayMode{
             Assert.That(() => Crumbs.Draw(cam), Is.Not.AllocatingGCMemory(), "a frame's draw");
 
             (int3, ushort)[] writes = { (_stage + new int3(1, 0, 0), 0) };
-            Crumbs.Note(writes);
+            float3 eye = cam!.transform.position;
+            Crumbs.Note(writes, eye);
             Crumbs.Throw();
             Assert.That(() => {
-                Crumbs.Note(writes);
+                Crumbs.Note(writes, eye);
                 Crumbs.Throw();
             }, Is.Not.AllocatingGCMemory(), "a break");
             yield return Gone();

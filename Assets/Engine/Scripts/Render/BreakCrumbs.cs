@@ -29,8 +29,17 @@ namespace Engine.Scripts.Render{
         /// <summary>Crumbs of a whole block; smaller voxels give fewer, plants at most half.</summary>
         public const int PerBlock = 24;
 
-        /// <summary>Crumbs of all the plants together that lose their hold in one break.</summary>
+        /// <summary>Crumbs of all the other voxels together that one break takes along (plants that lose their hold).</summary>
         internal const int PerRest = 72;
+
+        /// <summary>
+        ///     An edit that breaks more voxels than this throws no crumbs at all. More than a plant from the bottom of the
+        ///     deepest sea to its surface has, which a single break takes along.
+        /// </summary>
+        public const int MostCells = 128;
+
+        /// <summary>Voxels further than this from the camera throw none, in blocks.</summary>
+        public const float Farthest = 32f;
 
         /// <summary>The longest a crumb lives, in seconds.</summary>
         public const float LongestLife = Life * (1f + LifeSpread) * WaterLife;
@@ -74,6 +83,14 @@ namespace Engine.Scripts.Render{
             public float2 LandsAt => Position.xz + Velocity.xz * (InLiquid > 0f ? LiquidReach : Land);
         }
 
+        /// <summary>A voxel an edit breaks, and for those that throw crumbs the light around it before the edit.</summary>
+        private struct Broken{
+            public int3 Cell;
+            public ushort Id;
+            public bool ToLiquid; // a liquid takes its place
+            public uint Light;
+        }
+
         // Way of a crumb in a liquid as a share of its speed: 1.1 / 3 in the shader, the limit of its drag
         private const float LiquidReach = 1.1f / 3f;
 
@@ -96,7 +113,7 @@ namespace Engine.Scripts.Render{
         private readonly RendererSettings _settings;
         private readonly VoxelWorld _world;
         private readonly bool[] _open = new bool[6];
-        private readonly List<(int3 cell, ushort id)> _broken = new();
+        private readonly List<Broken> _broken = new(), _sources = new();
         private Material _material;
         private NativeArray<Crumb> _crumbs;
         private GraphicsBuffer _buffer, _colours;
@@ -134,7 +151,7 @@ namespace Engine.Scripts.Render{
         internal GraphicsBuffer Colours => _colours;
 
         // Counted from the first crumb after a pause, so the shader's time stays small and exact
-        private float Now => (float)(Time.timeAsDouble - _epoch);
+        internal float Now => (float)(Time.timeAsDouble - _epoch);
 
         public void Dispose(){
             _buffer?.Dispose();
@@ -154,18 +171,61 @@ namespace Engine.Scripts.Render{
 
         // ── A break ──────────────────────────────────────────────────────────
 
+        /// <summary>No crumbs any more: the world they flew in is gone, or the player is somewhere else.</summary>
+        public void Clear(){
+            _count = 0;
+            _broken.Clear();
+            _sources.Clear();
+        }
+
         /// <summary>
         ///     Notes what an edit is about to break, while the world still holds it: the voxels it leaves empty or gives back
-        ///     to a liquid. <see cref="Throw" /> lets the crumbs fly once the edit is done.
+        ///     to a liquid, the one that was hit first. <see cref="Throw" /> lets the crumbs fly once the edit is done. This is the
+        ///     only way to crumbs: what breaks several voxels at once comes through here too, for the limit of
+        ///     <see cref="MostCells" />. Fills and other bulk edits do not call it.
         /// </summary>
-        public void Note(IReadOnlyList<(int3 position, ushort id)> writes){
+        /// <param name="writes">The edit as the world gets it.</param>
+        /// <param name="eye">Where the camera is.</param>
+        public void Note(IReadOnlyList<(int3 position, ushort id)> writes, float3 eye){
             _broken.Clear();
+            _sources.Clear();
             NativeArray<Voxel.VoxelDef> defs = Registry.GetVoxelGenData().VoxelRenderDefs;
             for (int i = 0; i < writes.Count; i++){
                 (int3 cell, ushort after) = writes[i];
                 if (after != 0 && !defs[after].Liquid) continue;
-                if (_world.TryGetVoxel(cell, out ushort id) && id != 0 && !defs[id].Liquid) _broken.Add((cell, id));
+                if (!_world.TryGetVoxel(cell, out ushort id) || id == 0 || defs[id].Liquid) continue;
+                if (_broken.Count == MostCells){
+                    _broken.Clear();
+                    return;
+                }
+
+                _broken.Add(new Broken{ Cell = cell, Id = id, ToLiquid = after != 0 });
             }
+
+            // The first one, and of the others as many as get crumbs, spread evenly over them
+            int near = 0;
+            for (int i = 1; i < _broken.Count; i++)
+                if (IsNear(_broken[i].Cell, eye)) near++;
+            int taken = math.min(near, PerRest / Fewest), seen = 0;
+            for (int i = 0; i < _broken.Count; i++){
+                if (!IsNear(_broken[i].Cell, eye)) continue;
+                if (i > 0 && ++seen * taken / near == (seen - 1) * taken / near) continue;
+                Broken source = _broken[i];
+                source.Light = LightAround(source.Cell, defs[source.Id].LightEmission);
+                _sources.Add(source);
+            }
+        }
+
+        private static bool IsNear(int3 cell, float3 eye){
+            return math.distancesq(cell + new float3(0.5f), eye) <= Farthest * Farthest;
+        }
+
+        // Read before the edit: a big one takes the light of its chunks away until it is worked out again
+        private uint LightAround(int3 cell, uint own){
+            uint light = own;
+            foreach (int3 side in Around)
+                if (_world.TryGetLight(cell + side, out ushort l)) light = Brighter(light, l);
+            return light;
         }
 
         /// <summary>The crumbs of what <see cref="Note" /> saw fly, and those that lay on it fall on.</summary>
@@ -174,21 +234,26 @@ namespace Engine.Scripts.Render{
             DropOld();
             if (_count == 0){
                 _epoch = Time.timeAsDouble;
-                _bounds = new Bounds((float3)_broken[0].cell, Vector3.zero);
+                _bounds = new Bounds((float3)_broken[0].Cell, Vector3.zero);
             }
 
             DropRested();
-            Burst(_broken[0].cell, _broken[0].id, PerBlock);
             int rest = PerRest;
-            for (int i = 1; i < _broken.Count && rest >= Fewest; i++)
-                rest -= Burst(_broken[i].cell, _broken[i].id, math.clamp(rest / (_broken.Count - i), Fewest, PerBlock));
+            for (int i = 0; i < _sources.Count; i++){
+                if (i == 0) Burst(_sources[0], PerBlock);
+                else if (rest >= Fewest) rest -= Burst(_sources[i], math.clamp(rest / (_sources.Count - i), Fewest, PerBlock));
+            }
+
             _broken.Clear();
+            _sources.Clear();
         }
 
         private static VoxelRegistry Registry => DataImporter.Instance.VoxelRegistry;
 
         /// <summary>The crumbs of one voxel, at most <paramref name="most" />.</summary>
-        private int Burst(int3 cell, ushort id, int most){
+        private int Burst(in Broken broken, int most){
+            int3 cell = broken.Cell;
+            ushort id = broken.Id;
             VoxelRegistry registry = Registry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             Voxel.VoxelDef def = defs[id];
@@ -201,15 +266,18 @@ namespace Engine.Scripts.Render{
             int count = math.max((int)math.round(PerBlock * math.sqrt(size.x * size.y * size.z)), Fewest);
             count = math.min(count, math.min(most, plant ? PerBlock / 2 : PerBlock));
 
-            uint light = def.LightEmission;
-            bool inLiquid = false;
+            bool wet = false, dryAbove = false;
             for (int i = 0; i < 6; i++){
                 int3 next = cell + Around[i];
                 bool known = _world.TryGetVoxel(next, out ushort neighbour);
                 _open[i] = known && IsOpen(registry.CollisionShapes, neighbour);
-                if (known && (defs[neighbour].Liquid || defs[neighbour].InLiquid != 0)) inLiquid = true;
-                if (_world.TryGetLight(next, out ushort l)) light = Brighter(light, l);
+                bool liquid = known && (defs[neighbour].Liquid || defs[neighbour].InLiquid != 0);
+                wet |= liquid;
+                if (i == 2) dryAbove = _open[2] && !liquid;
             }
+
+            // A block on the shore or over the water has a liquid beside or under it, but breaks in the open air
+            bool inLiquid = broken.ToLiquid || wet && !dryAbove;
 
             Random random = new(++_seed * 7919u + 13u);
             int start = MakeRoom(count);
@@ -224,7 +292,7 @@ namespace Engine.Scripts.Render{
                 if (inLiquid) velocity *= 0.8f;
 
                 Crumb crumb = new(){
-                    Position = cell + from, Velocity = velocity, Start = Now, Birth = Now, Light = light, Size = edge,
+                    Position = cell + from, Velocity = velocity, Start = Now, Birth = Now, Light = broken.Light, Size = edge,
                     Turns = random.NextUInt() & 3u, Yaw = random.NextFloat(2f * math.PI),
                     Life = Life * random.NextFloat(1f - LifeSpread, 1f + LifeSpread) * (inLiquid ? WaterLife : 1f),
                     Pair = PairOf(registry, def, random.NextUInt(faces)), InLiquid = inLiquid ? 1f : 0f
@@ -348,10 +416,7 @@ namespace Engine.Scripts.Render{
             return top;
         }
 
-        /// <summary>
-        ///     Crumbs whose ground was broken fall on: those that lie there from where they lie, those still in the air come
-        ///     down lower on the same way.
-        /// </summary>
+        /// <summary>Crumbs whose ground was broken fall on, those that lie there and those still in the air.</summary>
         private void DropRested(){
             float now = Now;
             bool changed = false;
@@ -360,18 +425,8 @@ namespace Engine.Scripts.Render{
                 Crumb crumb = _crumbs[slot];
                 float2 at = crumb.LandsAt;
                 if (crumb.Floor <= NoFloor || !LiesOnBroken(new float3(at.x, crumb.Floor - 0.01f, at.y))) continue;
-                float half = 0.5f * crumb.Size;
-                bool lies = crumb.InLiquid <= 0f && now - crumb.Start >= crumb.Land;
-                if (lies){
-                    crumb.Position = new float3(at.x, crumb.Floor + half, at.y);
-                    crumb.Velocity = 0f;
-                    crumb.Yaw += YawTurn;
-                    crumb.Start = now;
-                }
-
-                crumb.Floor = FloorUnder(at, (int)math.floor(crumb.Floor - 0.01f));
-                if (crumb.InLiquid <= 0f) crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
-                if (lies) crumb.Spin = math.min(crumb.Land, crumb.Life);
+                if (crumb.InLiquid > 0f) crumb.Floor = FloorUnder(at, (int)math.floor(crumb.Floor - 0.01f));
+                else FallOn(ref crumb, at, now);
                 _crumbs[slot] = crumb;
                 changed = true;
             }
@@ -379,13 +434,46 @@ namespace Engine.Scripts.Render{
             if (changed) Upload(_first, _count);
         }
 
+        // Up and down a crumb stays on the curve it is on; only its way to the side changes, from where it is now, or the
+        // longer fall would carry it into the side of the hole
+        private void FallOn(ref Crumb crumb, float2 at, float now){
+            float half = 0.5f * crumb.Size;
+            if (now - crumb.Start >= crumb.Land){
+                crumb.Position = new float3(at.x, crumb.Floor + half, at.y);
+                crumb.Velocity = 0f;
+                crumb.Yaw += YawTurn;
+                crumb.Start = now;
+                crumb.Land = 0f;
+                crumb.Spin = 0f;
+            }
+
+            bool lay = crumb.Spin <= 0f;
+            float flown = now - crumb.Start, left = crumb.Land - flown;
+            float2 here = crumb.Position.xz + crumb.Velocity.xz * flown, cell = math.floor(at);
+            // To where it was going, but inside the hole with all of it
+            float2 to = math.clamp(at, cell + half, cell + 1f - half);
+            crumb.Floor = FloorUnder(to, (int)math.floor(crumb.Floor - 0.01f));
+            crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
+            float2 speed = (to - here) / math.max(crumb.Land - flown, 0.02f);
+            if (math.any(math.floor(here + speed * left) != cell)){
+                // From beside the hole it would come over it too late: straight down where it is
+                speed = 0f;
+                crumb.Floor = FloorUnder(here, (int)math.floor(crumb.Position.y + crumb.Velocity.y * flown - 0.5f * Gravity * flown * flown));
+                crumb.Land = Fall(crumb.Position.y - crumb.Floor - half, crumb.Velocity.y);
+            }
+
+            crumb.Position.xz = here - speed * flown;
+            crumb.Velocity.xz = speed;
+            if (lay) crumb.Spin = math.min(crumb.Land, crumb.Life);
+        }
+
         /// <summary>How far a crumb turns about the vertical while it turns over; BreakCrumbs.shader holds the same (CRUMB_YAW).</summary>
         private const float YawTurn = 1.2f;
 
         private bool LiesOnBroken(float3 point){
             int3 cell = (int3)math.floor(point);
-            foreach ((int3 broken, ushort _) in _broken)
-                if (broken.Equals(cell)) return true;
+            foreach (Broken broken in _broken)
+                if (broken.Cell.Equals(cell)) return true;
             return false;
         }
 
