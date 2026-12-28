@@ -265,7 +265,7 @@ namespace Engine.Tests.PlayMode{
             world.ChunkLightChanged += FailOnce;
             world.ChunkManager.LightJobReading = before + world.ChunkManager.LightJobReading + after;
             try{
-                foreach (int2 chunk in four) ExpectAnotherTry(chunk);
+                foreach (int2 _ in four) LogAssert.Expect(LogType.Error, new Regex("Chunk .* failed, it is tried again")); // in any order
                 foreach (int2 chunk in four) Assert.IsTrue(world.ChunkManager.UnloadChunk(chunk));
                 yield return WaitFor(() => lost.Count == 4 && world.Scheduler.Idle, "the chunks were not lit again");
                 Assert.Greater(whileUnloading, 0, "the case this test is for: light lost inside the unload of another chunk");
