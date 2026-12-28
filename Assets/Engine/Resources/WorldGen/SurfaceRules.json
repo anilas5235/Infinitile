@@ -366,7 +366,7 @@
                     ]
                   }
                 },
-                { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.05 } }] }, "then": { "block": "@moss_block" } }
+                { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.3 } }] }, "then": { "block": "@moss_block" } }
               ]
             }
           },
