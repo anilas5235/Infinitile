@@ -9,6 +9,8 @@ using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.World;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.LowLevel;
 using PlayerLoopPhases = UnityEngine.PlayerLoop;
@@ -63,6 +65,7 @@ namespace Engine.Scripts.Diagnostics{
             internal sbyte Stage;
             internal int FramesCut, Collections, StoreGrows, Waiting, InFlight;
             internal int DataQueue, LightQueue, MeshQueue;
+            internal int Reached, Came, Went; // partitions the view comes to; those that were not and no longer are among them
         }
 
         /// <summary>One frame of <see cref="FrameTimingManager" />, which hands it out some frames late.</summary>
@@ -89,6 +92,11 @@ namespace Engine.Scripts.Diagnostics{
         private int _rowCount, _timingCount, _current; // the row being filled, -1 before the first
         private long _phaseStart, _partStart;
         private int _phase;
+
+        // What the view came to in the row before
+        private uint[] _reachedBits = Array.Empty<uint>();
+        private int2 _reachedOrigin;
+        private int _reachedWidth; // 0: nothing was left out
 
         /// <param name="capacity">Most frames of one measurement; later ones are counted, not kept.</param>
         internal FrameTrace(int capacity){
@@ -129,6 +137,7 @@ namespace Engine.Scripts.Diagnostics{
             _rowCount = _timingCount = Lost = 0;
             _current = -1;
             _phase = -1;
+            _reachedWidth = 0;
             _phases.Clear();
             // written once, so the first frames do not pay for memory the system has not handed out yet
             Array.Clear(_rows, 0, _rows.Length);
@@ -249,10 +258,44 @@ namespace Engine.Scripts.Diagnostics{
                 row.StoreGrows = renderer.IntervalStoreGrowCount;
                 row.Waiting = renderer.PendingBuildCount;
                 row.InFlight = renderer.InFlightBuildCount;
+                ReadReached(renderer, ref row);
             }
 
             if (_frameTiming) ReadTiming();
             _rowCount++;
+        }
+
+        private void ReadReached(VoxelWorldRenderer renderer, ref Row row){
+            if (!renderer.TryGetReachedBits(out NativeArray<uint>.ReadOnly bits, out int2 origin, out int width)){
+                _reachedWidth = 0;
+                return;
+            }
+
+            renderer.GetReachedPartitions(out row.Reached, out int _);
+            if (_reachedBits.Length != bits.Length) _reachedBits = new uint[bits.Length]; // once per world
+            if (_reachedWidth == width) (row.Came, row.Went) = CountChanges(_reachedBits, _reachedOrigin, bits, origin, width);
+            bits.CopyTo(_reachedBits);
+            _reachedOrigin = origin;
+            _reachedWidth = width;
+        }
+
+        /// <summary>
+        ///     The partitions that came to a set and that left it, over the chunk columns that lie in both squares. A square
+        ///     has <paramref name="width" /> columns to a side, one uint each, x · width + z from its origin.
+        /// </summary>
+        internal static (int came, int went) CountChanges(uint[] before, int2 beforeOrigin, NativeArray<uint>.ReadOnly now,
+            int2 nowOrigin, int width){
+            int2 shift = nowOrigin - beforeOrigin;
+            int came = 0, went = 0;
+            for (int x = math.max(0, -shift.x); x < math.min(width, width - shift.x); x++)
+            for (int z = math.max(0, -shift.y); z < math.min(width, width - shift.y); z++){
+                uint current = now[x * width + z], was = before[(x + shift.x) * width + z + shift.y];
+                if (current == was) continue;
+                came += math.countbits(current & ~was);
+                went += math.countbits(was & ~current);
+            }
+
+            return (came, went);
         }
 
         private void ReadTiming(){
@@ -276,7 +319,8 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>
         ///     Writes the rows as CSV; empty cells are 0. The counters that only grow (cut frames, collections, store
-        ///     grows) are written as the row's own share. A frame of the frame timing stats goes to the row that starts
+        ///     grows) are written as the row's own share. The clock is the system's at the row's start, in ticks as Windows
+        ///     stamps its own recordings, so that these can be laid beside the rows. A frame of the frame timing stats goes to the row that starts
         ///     where Unity stamped it.
         /// </summary>
         internal void Write(string path){
@@ -285,7 +329,7 @@ namespace Engine.Scripts.Diagnostics{
             using StreamWriter file = new(path, false, new UTF8Encoding(false), 1 << 16);
             StringBuilder line = new(2048);
             line.Append("phase,frame,seconds,ms,x,stage,cut,gc,store_grows,builds_waiting,builds_in_flight,data_queue," +
-                        "light_queue,mesh_queue,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
+                        "light_queue,mesh_queue,reached,reached_came,reached_went,clock,cpu_ms,main_ms,main_wait_ms,render_ms,gpu_ms,submit_at,present_at,done_at");
             foreach (Type phase in LoopPhases) line.Append(",loop ").Append(phase.Name);
             foreach (Type part in LoopParts) line.Append(",loop ").Append(part.DeclaringType?.Name).Append('.').Append(part.Name);
             for (int c = 0; c < (int)StageCount.Length; c++) line.Append(",n ").Append((StageCount)c);
@@ -294,6 +338,7 @@ namespace Engine.Scripts.Diagnostics{
             file.WriteLine(line);
 
             int cpuRows = 0, gpuRows = 0;
+            long ahead = SystemClockAhead();
             for (int i = 0; i < _rowCount; i++){
                 Row row = _rows[i], before = i > 0 ? _rows[i - 1] : row;
                 line.Clear();
@@ -310,6 +355,10 @@ namespace Engine.Scripts.Diagnostics{
                 Cell(line, row.DataQueue);
                 Cell(line, row.LightQueue);
                 Cell(line, row.MeshQueue);
+                Cell(line, row.Reached);
+                Cell(line, row.Came);
+                Cell(line, row.Went);
+                line.Append(',').Append(row.Start + ahead);
                 Timing timing = timingOf[i] >= 0 ? _timings[timingOf[i]] : default;
                 if (timing.Cpu > 0f) cpuRows++;
                 if (timing.Gpu > 0f) gpuRows++;
