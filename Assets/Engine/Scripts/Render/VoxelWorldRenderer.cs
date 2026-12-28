@@ -80,6 +80,8 @@ namespace Engine.Scripts.Render{
         private RenderBufferManager _cutoutBufferManager;
 
         private GpuCuller _culler;
+        private ViewWalk _viewWalk; // made when it is first needed
+        private ReachedPartitions _reached; // of the game camera's last unfrozen frame
         private Camera _statsCamera; // the game camera whose page counts GetCullingStats reports
         private RenderBufferManager[] _layers; // fixed array for per-frame loops
 
@@ -89,6 +91,9 @@ namespace Engine.Scripts.Render{
 
         [Tooltip("Skips solid pages whose face directions all face away from the camera; the image must not change.")]
         [SerializeField] private bool cullBackFacePages = true;
+
+        [Tooltip("Leaves out the partitions no view from the game camera can come to; the image must not change. Initialised from RendererSettings.cullUnreachable.")]
+        [SerializeField] private bool cullUnreachable;
 
         [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
         [SerializeField] private bool freezeCulling;
@@ -107,6 +112,22 @@ namespace Engine.Scripts.Render{
         ///     on). Off draws them and lets the rasteriser drop their back faces; the image must not change.
         /// </summary>
         public bool CullBackFacePages{ get => cullBackFacePages; set => cullBackFacePages = value; }
+
+        /// <summary>
+        ///     Leaves out the partitions no view from the game camera can come to (with <see cref="GpuCulling" /> on), see
+        ///     <see cref="RendererSettings.cullUnreachable" />. Off draws them; the image must not change.
+        /// </summary>
+        public bool CullUnreachable{ get => cullUnreachable; set => cullUnreachable = value; }
+
+        /// <summary>
+        ///     Partitions the game camera's view comes to of all those in the square the walk looks at, the ones not loaded yet
+        ///     included; false while nothing is left out for it.
+        /// </summary>
+        public bool GetReachedPartitions(out int reached, out int all){
+            reached = _reached.Bits != null ? _viewWalk.Reached : 0;
+            all = _reached.Width * _reached.Width * PartitionsPerChunk;
+            return _reached.Bits != null;
+        }
 
         /// <summary>
         ///     Keeps the last unfrozen frustum of the game camera and culls every camera with it, so you can
@@ -206,7 +227,7 @@ namespace Engine.Scripts.Render{
                 if (_pointBuilderHandlers != null)
                     foreach (PointBuilderHandler handler in _pointBuilderHandlers)
                         buildSlotBytes += handler?.GpuBytes ?? 0L;
-                long otherBytes = (_culler?.GpuBytes ?? 0L) + (_copyPointsHandler?.GpuBytes ?? 0L);
+                long otherBytes = (_culler?.GpuBytes ?? 0L) + (_viewWalk?.GpuBytes ?? 0L) + (_copyPointsHandler?.GpuBytes ?? 0L);
                 DataImporter importer = DataImporter.Instance;
                 if (importer && importer.VoxelRegistry != null) otherBytes += importer.VoxelRegistry.GpuBytes;
                 return new GpuMemory(
@@ -288,6 +309,7 @@ namespace Engine.Scripts.Render{
 
             _culler = new GpuCuller(rSettings.pageCulling);
             GpuCulling = rSettings.gpuCulling;
+            CullUnreachable = rSettings.cullUnreachable;
 
             VoxelRegistry voxelRegistry = DataImporter.Instance.VoxelRegistry;
             _pointBuilderHandlers = new PointBuilderHandler[_maxInFlight];
@@ -371,6 +393,11 @@ namespace Engine.Scripts.Render{
         private void LateUpdate(){
             if (_isDestroyed) return;
             _culler.ReleaseStaleCameras(Time.frameCount);
+            RebuildBuffers();
+        }
+
+        /// <summary>Hands the GPU the counts and boxes of the pages that changed.</summary>
+        private void RebuildBuffers(){
             if (!_buffersRebuildPending) return;
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.RenderRebuildBuffers.Auto();
@@ -446,6 +473,9 @@ namespace Engine.Scripts.Render{
                     SafeDispose(handler);
             }
 
+            _reached = default;
+            SafeDispose(_viewWalk);
+            _viewWalk = null;
             SafeDispose(_culler); // per-camera lists before the buffers they point at
             SafeDispose(_solidBufferManager);
             SafeDispose(_transparentBufferManager);
@@ -522,7 +552,11 @@ namespace Engine.Scripts.Render{
             // voxels, so it gets no cull state, buffers or dispatches.
             if ((cam.cullingMask & 1) == 0) return;
 
+            // A camera drawn by a script before LateUpdate: the new points are there already, and the old counts and boxes
+            // do not belong to them any more
+            RebuildBuffers();
             CameraCullState state = _culler.BeginCamera(cam, FreezeCulling, Time.frameCount);
+            state.Reached = ReachedFor(cam, state);
             CullingParameters parameters = BuildCullingParameters();
 
             for (int l = 0; l < _layers.Length; l++)
@@ -530,6 +564,22 @@ namespace Engine.Scripts.Render{
             if (DrawClouds) _clouds?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
+        }
+
+        /// <summary>
+        ///     The partitions to draw for a camera: only the game's own leaves any out, and while culling is frozen every
+        ///     camera draws what that one kept.
+        /// </summary>
+        private ReachedPartitions ReachedFor(Camera cam, CameraCullState state){
+            bool on = CullUnreachable && GpuCulling;
+            if (!on) _reached = default;
+            if (FreezeCulling) return _reached;
+            if (cam.cameraType != CameraType.Game || !cam.CompareTag("MainCamera")) return default;
+            _reached = default;
+            // an orthographic view does not come from one point
+            if (!on || cam.orthographic || world.ChunkManager == null) return default;
+            _viewWalk ??= new ViewWalk(_settings.Chunk.LoadDistance);
+            return _reached = _viewWalk.Update(cam, state.Planes, world.ChunkManager, DataImporter.Instance.VoxelRegistry.ViewTable);
         }
 
         /// <summary>

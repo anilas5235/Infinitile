@@ -272,5 +272,7 @@ namespace Engine.Scripts.Utils{
         public static readonly int MaxDistanceSqNameID = Shader.PropertyToID("_MaxDistanceSq");
         public static readonly int CullBackFacesNameID = Shader.PropertyToID("_CullBackFaces");
         public static readonly int FacingViewpointNameID = Shader.PropertyToID("_FacingViewpoint");
+        public static readonly int ReachedPartitionsNameID = Shader.PropertyToID("_ReachedPartitions");
+        public static readonly int ReachedWindowNameID = Shader.PropertyToID("_ReachedWindow");
     }
 }

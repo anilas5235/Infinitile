@@ -76,7 +76,11 @@ git fetch && git switch --detach origin/master      # in a clean worktree of its
 python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
 ```
 
-- Run it in the background. It takes one slot and about 36 min (16 for the tests, 20 for the benchmarks) plus the window part.
+- Run it in the background. It takes one slot and about 30 min for the tests, 4 min for the benchmarks and 7 min for the window part.
+- **The benchmarks and the window part with the gates are timing** and come last. The script then writes `timing` on its
+  line, so nobody new starts, and waits up to 60 min until no other line is taken and no other Unity runs; it prints for
+  whom it waits. Sessions that hold a line may finish. What found no place stands in the log line as "not started", and
+  the line is then PARTIAL, not RED. The owner's go for a timing (`editor-queue-timing`) is still yours to get first.
   `--window` opens an Editor window for that last part and takes the focus, so use it only when nobody sits at the PC;
   without it the log line says PARTIAL.
 - **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last

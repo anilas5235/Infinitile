@@ -80,6 +80,7 @@ namespace Engine.Scripts.Diagnostics{
             internal readonly int[] Skip = new int[Layers];
             internal readonly float[] MaxDistance = new float[Layers];
             internal bool NoClouds;
+            internal bool? CullUnreachable; // null: as shipped
             internal float RenderScale = 1f;
             internal bool Shot;
         }
@@ -287,6 +288,10 @@ namespace Engine.Scripts.Diagnostics{
                     v.NoClouds = true;
                 }),
                 V("render scale 0.5", v => v.RenderScale = 0.5f),
+                V("partitions out of reach drawn", v => v.CullUnreachable = false),
+                V("partitions out of reach left out", v => v.CullUnreachable = true, true),
+                V("partitions out of reach left out, again", v => v.CullUnreachable = true),
+                V("partitions out of reach drawn, again", v => v.CullUnreachable = false),
                 V("base (drift check)")
             };
         }
@@ -488,6 +493,7 @@ namespace Engine.Scripts.Diagnostics{
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             float shippedScale = urp ? urp.renderScale : 1f;
+            bool shippedCull = VoxelWorld.Instance.Settings.Renderer.cullUnreachable;
             List<CullingLayerStats> stats = new();
             using ProfilerRecorder drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             using ProfilerRecorder setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
@@ -499,6 +505,7 @@ namespace Engine.Scripts.Diagnostics{
                 }
 
                 renderer.DrawClouds = !variant.NoClouds;
+                renderer.CullUnreachable = variant.CullUnreachable ?? shippedCull;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
@@ -561,6 +568,7 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             renderer.DrawClouds = true;
+            renderer.CullUnreachable = shippedCull;
             if (urp) urp.renderScale = shippedScale;
             if (!FrameTimingManager.IsFeatureEnabled())
                 _text.AppendLine("  (frame timing stats are off in this build: no GPU or CPU thread times)");

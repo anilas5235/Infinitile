@@ -11,6 +11,9 @@ namespace Engine.Scripts.Render{
     public struct FrustumPlanes{
         public const int Count = 6;
 
+        /// <summary>The index of the near plane.</summary>
+        internal const int Near = 4;
+
         public float4 P0, P1, P2, P3, P4, P5;
 
         public float4 this[int i]{

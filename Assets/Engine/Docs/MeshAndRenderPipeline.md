@@ -20,7 +20,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
    a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Each
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
    shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
@@ -2170,7 +2170,7 @@ in the goal run is in `ChunkPipeline.md`, "Measuring" (AD-385).
   semicolons) or `-renderprobe-list <file>` (a shot list, as the shot runner takes; `Docs/Tools/shots/render-poses.json`
   holds six places) measures there instead of at the stand pose. One world; the player stands in spectator mode with
   the HUD hidden and the clock standing, so the liquid the camera is in, the fog and the clouds are the game's. Each
-  place waits until the world round it is built. Nine variants: each layer off, the clouds off, everything of the
+  place waits until the world round it is built. Nine variants (four more since 1.35): each layer off, the clouds off, everything of the
   voxels off, half render scale, and the base twice. The view is set again in every frame, so the mouse cannot turn
   it. A list with a field of view of its own is refused. The probe ends with the reason in its file when something
   throws or when the run takes longer than all its waits together.
@@ -2243,3 +2243,43 @@ base for leaving out what the camera cannot reach, and it changes no picture.
   the mesh of a neighbour late, during a big fill and after a reload. `FrameTraceWorldTests`: the same
   comparison for every chunk of the game's world, the bits of shipped voxels, and a block broken and placed at a partition border.
   `ReachCount_AtTheRenderPoses_Report` (explicit) counts what the walks leave out at the six places.
+
+# Version 1.35 (Leaving Out What the View Cannot Reach)
+
+## Description
+
+A walk from the camera through the joined sides of the partitions (1.34) finds those a view can come to, and the page
+culling leaves out the rest: caves under the feet, the land behind a cave wall. The picture stays the same to the pixel.
+It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRenderer.CullUnreachable` switches it.
+
+- **The walk** (`ViewWalkKernel`, AD-402). A straight view never turns back along an axis, so there is one walk for each of
+  the eight octants of directions. Each goes over the chunk columns away from the camera once; everything that can lead into
+  a column is known when it comes up. The 16 partitions of a column are done together, a bit each, so the work is
+  bounded and there is no queue. It stays inside the pyramid of the view and starts with the sides the camera's own cell
+  reaches. From above the world it comes in through the top.
+- **What it goes through** (`ViewWalk`). A square of chunk columns around the camera, as wide as the loaded area.
+  `ChunkManager.ViewLinksChanged` names every chunk whose links, or whether they count, may have changed; it and the four
+  beside it are read again before the next walk. The walk runs again only when the view or a link has changed.
+- **Not known carries on.** A partition whose links do not count yet (a late mesh, an edit, a chunk that is not loaded) may
+  lack a face, and one sees through the rock there. So everything behind it in the view counts as reached too. While much of the
+  view is loading, little is left out. A partition that never held a voxel is plainly open.
+- **What reaches out.** A partition that was not reached is still drawn when something in it reaches over a side, an edge
+  or a corner into one that was. The air above the world counts as reached.
+- **When nothing is left out.** The eye or the near plane is in rock (its near faces are cut away), the eye is below the
+  world, or the camera is orthographic. Only the camera tagged MainCamera leaves anything out; the Scene view, other
+  cameras and the shadow list draw everything. With the culling frozen, every camera draws what the game's camera kept.
+- **The culling.** The result is one `uint` per chunk column, a bit per partition (`_ReachedPartitions`); `CullPages` finds
+  the partition from the middle of the page's box. Pages outside the square are drawn.
+- **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
+  per place: partitions out of reach drawn, left out, left out, drawn. The profiler marker is `Voxel.Render.Walk`.
+- **Tests.** `ViewWalkTests`: the walk against a plain search over random links, the kept links against links read anew while
+  chunks, blocks and meshes change, the near plane in rock. `ViewWalkWorldTests`: the same frame drawn with and without the
+  walk and compared pixel by pixel, in a cave while it loads, all round, while digging and filling, and on a flight through rock.
+  `AtManyPlaces_ThePictureIsTheSame_Report` (explicit, on request) does so at draw distance 12 at the six places, on a dive
+  through the surface of the sea, and at the top and the bottom of the world with blocks built and dug there.
+- **What "the same" means there.** The distance of every pixel must be equal to the bit. The colours cannot be asked for that:
+  where two faces at the same distance meet at an edge, the one drawn last wins, and the culling lists the pages in no fixed
+  order. Two drawings of the same frame differ in up to some dozens of pixels without the walk too. The test draws such a frame eight times
+  each way and lets a pixel pass when any of them agree, and at most eight others per frame.
+- **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
+  camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
