@@ -1198,9 +1198,8 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   GrassFTallDry and GrassFTallJungle are one GrassFTall. Their tiles are gone from `make_tiles.py`.
 - **Icons and tools.** `Voxel.DisplayTint` is the default layer colour / 0.70 for a tinted voxel;
   `DisplaySideTint` is white when the overlay carries the tint. `BlockIcon.Set` takes a side tint and an overlay
-  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The world-gen
-  preview colours tinted voxels the same way (`PreviewSlice.ColorOf`); the voxel inspector shows `biomeTint` and,
-  when set, `biomeTintMask`.
+  drawn over both side faces, so a grass icon shows green on the top and on the band and brown dirt. The voxel
+  inspector shows `biomeTint` and, when set, `biomeTintMask`.
 - **Tests.** `BiomeTintTests` (palette defaults and config order; tint map size and slot wrap; the pixel layout per
   layer, the linear 4 × 4 mean and the defaults; ensure/forget/new palette; every slice of a written chunk read back
   from the GPU; no allocation; the face rule and the icon tints; tint words and mask slices of the registry, the
