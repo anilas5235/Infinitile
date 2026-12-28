@@ -126,7 +126,7 @@
       "then": {
         "sequence": [
           { "name": "frozen_bank_cliff", "if": { "all": [{ "top_above_water": [0, 4] }, { "steep": 3 }] }, "then": { "block": "@rock", "cover": "@snow_layer", "cover_max": 2 } },
-          { "name": "frozen_bank_sand", "if": { "all": [{ "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
+          { "name": "frozen_bank_sand", "if": { "all": [{ "wide_water": 3 }, { "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
           { "name": "frozen_bank_ground", "then": { "block": "@under", "cover": "@snow_layer", "cover_max": 2 } }
         ]
       }
@@ -257,12 +257,12 @@
           },
           {
             "name": "shore_sand",
-            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "near_water", { "top_above_water": [0, 2] }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "not": { "steep": 3 } }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] },
+            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "near_water", { "top_above_water": [0, 2] }, { "wide_water": 3 }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "not": { "steep": 3 } }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] },
             "then": { "block": "@beach" }
           },
           {
             "name": "beach",
-            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "beach_band", "near_water", { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] },
+            "if": { "all": [{ "stone_depth_above": 2 }, "dry", "beach_band", "near_water", { "wide_water": 3 }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] },
             "then": { "block": "@beach" }
           },
           {

@@ -449,17 +449,15 @@ namespace Engine.Scripts.WorldGen.Flora{
                     classes[i] = FloraVoxelClass.InWater;
             }
 
-            // The voxels; leaves with air on a side are outer leaves, but one that a plant hangs from never becomes a hole.
+            // The voxels; leaves with air on a side are outer leaves, but one that something rests on never becomes a hole.
+            bool[] outerLeaves = OuterLeaves(t, classes);
             for (int y = 0; y < t.SizeY; y++)
             for (int z = 0; z < t.SizeZ; z++)
             for (int x = 0; x < t.SizeX; x++){
                 int c = t.CellAt(x, y, z);
                 if (c == 0) continue;
                 byte cls = classes[c - 1];
-                bool outer = cls == FloraVoxelClass.Leaves && !Plant(t, classes, x, y - 1, z) &&
-                             (Air(t, classes, x - 1, y, z) || Air(t, classes, x + 1, y, z) ||
-                              Air(t, classes, x, y - 1, z) || Air(t, classes, x, y + 1, z) ||
-                              Air(t, classes, x, y, z - 1) || Air(t, classes, x, y, z + 1));
+                bool outer = outerLeaves[t.Index(x, y, z)];
                 int3 offset = new(x - t.AnchorX, y - t.Ground, z - t.AnchorZ);
                 _voxels.Add(new TemplateVoxel{ Offset = offset, Palette = palette[c - 1], Class = cls, Outer = outer ? (byte)1 : (byte)0 });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
@@ -533,6 +531,97 @@ namespace Engine.Scripts.WorldGen.Flora{
         private static bool Air(PlantTemplate t, byte[] classes, int x, int y, int z){
             int c = t.CellAt(x, y, z);
             return c == 0 || classes[c - 1] == FloraVoxelClass.Air;
+        }
+
+        /// <summary>
+        ///     The leaves that may become holes (DEC-1222): those with air on a side, without the ones the look of the crown
+        ///     rests on. Kept are a leaf with a plant hanging under it, a leaf on top of a log, the leaf a tip sits on (a leaf
+        ///     that touches nothing else), and as many more as it takes for every leaf to have a way over kept leaves to a
+        ///     log, corners included: whatever else is left out, no part of the crown is loose.
+        /// </summary>
+        private static bool[] OuterLeaves(PlantTemplate t, byte[] classes){
+            bool[] outer = new bool[t.Cells.Length];
+            int[] steps = new int[t.Cells.Length]; // steps to the next log + 1; 0 for a cell no way leads to
+            List<int3> way = new();
+            int lowestLeaves = int.MaxValue;
+            for (int y = 0; y < t.SizeY; y++)
+            for (int z = 0; z < t.SizeZ; z++)
+            for (int x = 0; x < t.SizeX; x++){
+                int c = t.CellAt(x, y, z);
+                byte cls = c == 0 ? FloraVoxelClass.Air : classes[c - 1];
+                if (cls == FloraVoxelClass.Solid){
+                    steps[t.Index(x, y, z)] = 1;
+                    way.Add(new int3(x, y, z));
+                }
+
+                if (cls != FloraVoxelClass.Leaves) continue;
+                lowestLeaves = math.min(lowestLeaves, y);
+                bool open = false;
+                for (int i = 0; i < FaceNeighbours; i++) open |= Air(t, classes, x + Around[i].x, y + Around[i].y, z + Around[i].z);
+                outer[t.Index(x, y, z)] = open && !Plant(t, classes, x, y - 1, z) && !Solid(t, classes, x, y - 1, z);
+            }
+
+            // A bush without a log stands on its lowest leaves.
+            if (way.Count == 0 && lowestLeaves != int.MaxValue)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++)
+                    if (Leaf(t, classes, x, lowestLeaves, z) != 0){
+                        steps[t.Index(x, lowestLeaves, z)] = 1;
+                        way.Add(new int3(x, lowestLeaves, z));
+                    }
+
+            for (int i = 0; i < way.Count; i++){
+                int next = steps[t.Index(way[i].x, way[i].y, way[i].z)] + 1;
+                foreach (int3 d in Around){
+                    int3 n = way[i] + d;
+                    if (Leaf(t, classes, n.x, n.y, n.z) == 0 || steps[t.Index(n.x, n.y, n.z)] != 0) continue;
+                    steps[t.Index(n.x, n.y, n.z)] = next;
+                    way.Add(n);
+                }
+            }
+
+            foreach (int3 p in way){
+                if (Leaf(t, classes, p.x, p.y, p.z) == 0) continue;
+                int touching = 0, held = -1;
+                for (int i = 0; i < FaceNeighbours; i++){
+                    int3 n = p + Around[i];
+                    if (Air(t, classes, n.x, n.y, n.z) || Plant(t, classes, n.x, n.y, n.z)) continue;
+                    touching++;
+                    held = t.Index(n.x, n.y, n.z);
+                }
+
+                if (touching == 1) outer[held] = false;
+            }
+
+            foreach (int3 p in way){
+                int step = steps[t.Index(p.x, p.y, p.z)];
+                if (step == 1) continue;
+                int first = -1;
+                bool kept = false;
+                foreach (int3 d in Around){
+                    int3 n = p + d;
+                    if (!t.InGrid(n.x, n.y, n.z)) continue;
+                    int cell = t.Index(n.x, n.y, n.z);
+                    if (steps[cell] != step - 1) continue;
+                    if (first < 0) first = cell;
+                    if (kept = !outer[cell]) break;
+                }
+
+                if (!kept) outer[first] = false;
+            }
+
+            return outer;
+        }
+
+        /// <summary>The 26 cells around one: the six at its faces first, then those at its edges, then at its corners.</summary>
+        private static readonly int3[] Around = Enumerable.Range(0, 27).Select(i => new int3(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1))
+            .Where(d => math.any(d != 0)).OrderBy(d => math.csum(math.abs(d))).ToArray();
+
+        private const int FaceNeighbours = 6;
+
+        private static bool Solid(PlantTemplate t, byte[] classes, int x, int y, int z){
+            int c = t.CellAt(x, y, z);
+            return c != 0 && classes[c - 1] == FloraVoxelClass.Solid;
         }
 
         /// <summary>Whether the cell holds a plant (hanging moss), not leaves or a solid block.</summary>

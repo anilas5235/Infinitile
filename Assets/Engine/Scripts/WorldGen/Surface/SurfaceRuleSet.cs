@@ -181,8 +181,15 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>).</summary>
+    /// <summary>
+    ///     wide_water: the column lies at a lake or a wide river, not at a narrow one (the flora's <c>OnlyAtWideWater</c>);
+    ///     <c>{"wide_water": 3}</c> asks for a number of wet probes of its own within the same 16 blocks (1 … 64), so a small
+    ///     one leaves out only puddles.
+    /// </summary>
     public sealed class WideWaterCondition : RuleCondition{
+        /// <summary>The wet probes asked for; 0 takes the flora's number.</summary>
+        public int Probes;
+
         public override RuleCondition Clone(){
             return (WideWaterCondition)MemberwiseClone();
         }
@@ -972,6 +979,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "near_water": {
                         // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
+                        break;
+                    }
+                    case "wide_water": {
+                        if (v is double probes && probes >= 1 && probes <= 64) return new WideWaterCondition{ Probes = (int)probes };
                         break;
                     }
                     case "water_edge": {

@@ -299,8 +299,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                             rule);
                     case WaterEdgeCondition edge:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WaterEdge, A = edge.Distance }), 0, t, f, rule);
-                    case WideWaterCondition:
-                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
+                    case WideWaterCondition wide:
+                        return Leaf(RuleNodeKind.Flag,
+                            Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = wide.Probes > 0 ? wide.Probes : Density.FloraPass.WideWaterProbes }), 0, t, f,
+                            rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);
