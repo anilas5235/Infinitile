@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Engine.Editor.WorldGen{
     /// <summary>
-    ///     Graph mode of the preview: compiles the noise graph (the shipped one or a chosen JSON file), lists the
+    ///     The Graph outputs tab of the preview: compiles the noise graph (the shipped one or a chosen JSON file), lists the
     ///     validator messages, the program sizes and the work counters, and draws every output. 2D outputs are top
     ///     views of the framed region (exact values at every sample); 3D outputs are a vertical x–y slice through the
     ///     centre of the view at one sample per block. Colours run from blue (negative) through grey to red
@@ -21,7 +21,6 @@ namespace Engine.Editor.WorldGen{
     public partial class WorldGenerationPreviewWindow{
         private const double GraphRebuildDelaySeconds = 0.15;
 
-        [SerializeField] private bool _graphView;
         [SerializeField] private TextAsset _graphFile;
 
         private GraphCompileResult _graphCompile;
@@ -48,20 +47,21 @@ namespace Engine.Editor.WorldGen{
             public int2 Origin;
             public int Extent, Seed, Compile;
 
+            /// <summary>The settings asset with its dirty count, which every edit and undo changes, and the asked rebuilds.</summary>
+            public int Settings, Asked;
+
             public bool Equals(GraphViewKey o){
-                return Origin.Equals(o.Origin) && Extent == o.Extent && Seed == o.Seed && Compile == o.Compile;
+                return Origin.Equals(o.Origin) && Extent == o.Extent && Seed == o.Seed && Compile == o.Compile &&
+                       Settings == o.Settings && Asked == o.Asked;
             }
         }
 
-        private int _graphCompileVersion;
+        private int _graphCompileVersion, _askedRebuilds;
 
-        /// <summary>The graph toggle of the view toolbar.</summary>
-        private void DrawGraphToggle(){
-            bool on = EditorGUILayout.ToggleLeft("Graph outputs", _graphView, GUILayout.Width(105f));
-            if (on != _graphView){
-                _graphView = on;
-                if (on) _layoutView = false;
-            }
+        /// <summary>Draws the views anew, also when nothing they are built from has changed.</summary>
+        private void RebuildViews(){
+            _askedRebuilds++;
+            Repaint();
         }
 
         private void DrawGraphViews(){
@@ -101,7 +101,7 @@ namespace Engine.Editor.WorldGen{
                     EditorGUILayout.BeginHorizontal();
                     for (int col = 0; col < columns; col++){
                         int i = row * columns + col;
-                        if (i < flat.Count) DrawView(GraphViewTitle(flat[i]), flat[i].Texture, true, 300f);
+                        if (i < flat.Count) DrawView(GraphViewTitle(flat[i]), flat[i].Texture, 300f);
                         else GUILayout.Space(304f);
                     }
 
@@ -150,10 +150,14 @@ namespace Engine.Editor.WorldGen{
             _graphCompileVersion++;
         }
 
-        /// <summary>Rebuilds the textures once the framed region has stayed put for a moment (panning is a drag).</summary>
+        /// <summary>Rebuilds the textures once the framed region and the settings have stayed put for a moment (panning is a drag, so is a slider).</summary>
         private void RebuildGraphViewsIfDue(CompiledNoiseGraph graph){
             (int2 origin, int extent) = FramedRegion();
-            GraphViewKey key = new(){ Origin = origin, Extent = extent, Seed = Seed, Compile = _graphCompileVersion };
+            WorldGenSettings settings = WorldGenSettings;
+            GraphViewKey key = new(){
+                Origin = origin, Extent = extent, Seed = Seed, Compile = _graphCompileVersion,
+                Settings = settings ? settings.GetInstanceID() * 31 + EditorUtility.GetDirtyCount(settings) : 0, Asked = _askedRebuilds
+            };
             if (_graphViews.Count > 0 && key.Equals(_graphBuiltKey)) return;
 
             double now = EditorApplication.timeSinceStartup;
