@@ -150,8 +150,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Sets many voxels at once (e.g. a console fill): a few go through <see cref="SetVoxel" /> one by one, more
-        ///     relight their chunks once instead of one light edit per voxel (see <c>ChunkManager.SetVoxels</c>). Cells
+        ///     Sets many voxels at once (e.g. a console fill): a few are one light edit per chunk, more
+        ///     leave the light to the light job (see <c>ChunkManager.SetVoxels</c>). Cells
         ///     whose chunk is not loaded are skipped.
         /// </summary>
         /// <returns>The number of voxels set.</returns>
@@ -538,8 +538,8 @@ namespace Engine.Scripts.World{
             return true;
         }
 
-        private Predicate<ushort> _isGround;
-        private ushort _iceOnWater;
+        private Func<ushort, ushort, bool> _isGround;
+        private ushort _ice;
 
         /// <summary>
         ///     Puts what the loaded chunk holds into the noise graph's <paramref name="sample" />: the chunk job's biomes, which
@@ -553,7 +553,7 @@ namespace Engine.Scripts.World{
             byte hard = chunk.VoxelData.GetBiome(local.x, local.y), surface = chunk.VoxelData.GetSurfaceBiome(local.x, local.y);
             if (hard != byte.MaxValue) sample.HardBiome = sample.DominantMaterialBiome = hard;
             if (surface != byte.MaxValue) sample.SurfaceSource = surface;
-            _iceOnWater = ice;
+            _ice = ice;
             int top = chunk.VoxelData.TopOf(local.x, local.y, _isGround ??= IsGround);
             if (top < 0) return;
             sample.ColumnHeight = top;
@@ -561,11 +561,12 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     A block of the ground: earth or rock that carries plants, so no tree, no plant, no water, no loose stone, and neither the
-        ///     ice on water nor a layer of snow.
+        ///     A block of the ground: earth or rock that carries plants, so no tree, no plant, no water, no loose stone, and no layer
+        ///     of snow. Ice counts as a glacier's, but not on a liquid (<paramref name="below" />), where it is a frozen lake or sea.
         /// </summary>
-        private bool IsGround(ushort id){
-            return id != _iceOnWater && DataImporter.Instance && DataImporter.Instance.VoxelRegistry.TryGet(id, out Voxel voxel) &&
+        private bool IsGround(ushort id, ushort below){
+            return DataImporter.Instance && DataImporter.Instance.VoxelRegistry is{ } registry && registry.TryGet(id, out Voxel voxel) &&
+                   (id != _ice || VoxelPlacement.LiquidIn(registry, below) == 0) &&
                    voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone && voxel.PlantGround != VoxelPlantGround.None &&
                    voxel.layers <= 1;
         }
