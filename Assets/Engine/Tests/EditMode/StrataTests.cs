@@ -246,8 +246,9 @@ namespace Engine.Tests.EditMode{
             }
 
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
-            // The strata rules alone: the bodies and ribbons cut the deep slate and have their own tests below.
+            // The strata rules alone: the bodies, ribbons and ponds cut the ground and have their own tests below.
             with.Strata = StrataWith(false, false);
+            with.Strata.Ponds.Chance = 0f;
             long changed = 0;
             Dictionary<ushort, long> written = new();
             List<string> failures = new();
