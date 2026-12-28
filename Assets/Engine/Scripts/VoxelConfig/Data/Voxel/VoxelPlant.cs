@@ -76,7 +76,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
     /// <summary>How much of the wind a plant takes (<see cref="VoxelPlant.sway" />).</summary>
     public enum VoxelPlantSway : byte{
-        /// <summary>It stands still: stones, crystals, mushrooms, corals, everything flat on a wall or the ground.</summary>
+        /// <summary>It stands still: stones, crystals, mushrooms, corals, hanging roots, everything flat on a wall or the ground.</summary>
         None = 0,
 
         /// <summary>It bends as its height says.</summary>

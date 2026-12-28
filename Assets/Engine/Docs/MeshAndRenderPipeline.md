@@ -2295,7 +2295,7 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
   No plant has numbers of its own; a new one only gets a mark.
 - **The mark.** `VoxelPlant.sway`: `None`, `Yes`, or `Stiff` for wood (the dead bush moves like the lower half of a plant twice as high). The rest is
   read from the asset: `support` says standing or hanging, the water variant says swell. Models, vines, moss on walls, lily pads,
-  petals, cactus and the torch have no mark and stand still.
+  petals, cactus and the torch have no mark and stand still; so do the hanging roots, which are wood (DEC-1212).
 - **Pieces of a stacked plant** (AD-419). Two neighbouring pieces must work out the same place for the corners they share, so every
   piece needs its distance to the hold and to the free end. `PointBuilder.compute` counts them (`plant_pieces`), 7 at most each way; beyond the
   prepared box it reads on in the chunk's own interval list. Both distances stop at 7 in the shader too, on both sides of a joint alike.

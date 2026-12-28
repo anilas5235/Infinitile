@@ -43,7 +43,7 @@ namespace Engine.Tests.EditMode{
             }, found[PlantWindKind.Standing], "standing in the wind");
             CollectionAssert.AreEquivalent(new[]{ "Kelp", "KelpTop", "Seagrass", "SeagrassMedium", "SeagrassSmall", "SeagrassTall" },
                 found[PlantWindKind.InWater], "in the swell");
-            CollectionAssert.AreEquivalent(new[]{ "HangingMoss", "HangingMossBase", "HangingMossTip", "HangingRoots", "HangingRootsBase", "HangingRootsTip" },
+            CollectionAssert.AreEquivalent(new[]{ "HangingMoss", "HangingMossBase", "HangingMossTip" },
                 found[PlantWindKind.Hanging], "hanging in the wind");
         }
 
@@ -164,9 +164,9 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(new float3(PlantSwayMax, 0f, PlantSwayMax), math.round((still.Min - swaying.Min) * 1000f) / 1000f);
         }
 
-        /// <summary>Switched off, far away and in the dark nothing moves at all; under water the dark does not matter.</summary>
+        /// <summary>Switched off and far away nothing moves at all; in the dark only the swell under water.</summary>
         [Test]
-        public void SwitchedOff_FarAwayAndInCaves_NothingMoves(){
+        public void SwitchedOff_AndFarAway_NothingMoves(){
             List<Place> places = new(), dark = new();
             for (int i = 0; i < 300; i++){
                 Place place = new(new float3(i, 60f, i * 3), new float3(0f, Kinds[i % 3] == PlantWindKind.Hanging ? 0f : 1f, 0f), Kinds[i % 3], 0, 0);
@@ -220,7 +220,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("ReedsTall", "ReedsTallTop", 12, 5, PlantWindKind.Standing)]
         [TestCase("Kelp~Water", "KelpTop~Water", 20, 9, PlantWindKind.InWater)]
         [TestCase("HangingMoss", "HangingMossTip", 5, 2, PlantWindKind.Hanging)]
-        [TestCase("HangingRoots", "HangingRootsTip", 16, 8, PlantWindKind.Hanging)]
+        [TestCase("HangingMoss", "HangingMossTip", 16, 8, PlantWindKind.Hanging)]
         public void Pieces_AreCountedAcrossThePartitionBorder(string middle, string tip, int length, int below, PlantWindKind kind){
             const int border = 2 * PartitionHeight;
             int3 lowest = new(5, border - below, 9);
@@ -248,6 +248,64 @@ namespace Engine.Tests.EditMode{
                 int fromHold = hangs ? length - 1 - i : i;
                 Assert.AreEqual((kind, math.min(fromHold, 7), math.min(length - 1 - fromHold, 7)), read[lowest.y + i], $"piece {fromHold} of {length}");
             }
+        }
+
+        /// <summary>
+        ///     Every swaying voxel, its variants in water included, through both shaders: the point builder marks each of its
+        ///     quads, and the vertex stage moves its free end by what the points say. Under the open sky all of them move, in a
+        ///     cave only those under water.
+        /// </summary>
+        [TestCase(15)]
+        [TestCase(0)]
+        public void EverySwayingVoxel_MovesInItsLight(int sky){
+            Dictionary<int3, ushort> planted = new();
+            for (int i = 1; i < _registry.GetVoxelGenData().VoxelRenderDefs.Length; i++){
+                if (_registry.Plants.WindKindOf((ushort)i) == PlantWindKind.None) continue;
+                int3 cell = new(1 + planted.Count % 15 * 2, PartitionHeight + 5, 1 + planted.Count / 15 * 2);
+                planted[cell] = (ushort)i;
+                _manager.SetVoxel((ushort)i, cell);
+            }
+
+            Assert.Less(planted.Keys.Max(c => c.z), ChunkWidth, "all of them fit into the chunk");
+            ILookup<int3, Point> points = Points(1, (ushort)(sky << 12)).ToLookup(p => p.Cell);
+            List<Place> places = new();
+            List<int3> cells = new();
+            foreach ((int3 cell, ushort id) in planted){
+                PlantWindKind kind = _registry.Plants.WindKindOf(id);
+                Assert.IsNotEmpty(points[cell], $"{NameOf(id)} is drawn");
+                foreach (Point p in points[cell]){
+                    Assert.AreEqual(kind, p.Wind.Item1, $"{NameOf(id)}: the mark on each quad");
+                    Assert.AreEqual((uint)sky, p.Sky, $"{NameOf(id)}: its light");
+                    cells.Add(cell);
+                    places.Add(new Place(cell, new float3(0.5f, kind == PlantWindKind.Hanging ? 0f : 1f, 0.5f), p.Wind.Item1, p.Wind.Item2, p.Wind.Item3, p.Sky));
+                }
+            }
+
+            float[] most = new float[places.Count];
+            for (int t = 0; t < 20; t++){
+                float4[] sways = Probe(places, t * 1.3, 0f, 1e6f);
+                for (int i = 0; i < most.Length; i++) most[i] = math.max(most[i], math.length(sways[i].xyz));
+            }
+
+            for (int i = 0; i < most.Length; i++){
+                string name = NameOf(planted[cells[i]]);
+                if (sky == 0 && places[i].Kind != (uint)PlantWindKind.InWater) Assert.AreEqual(0f, most[i], $"{name} stands still in a cave");
+                else Assert.Greater(most[i], 0.05f, $"{name} moves");
+            }
+
+            TestContext.WriteLine($"{planted.Count} voxels, {places.Count} quads: " + string.Join(", ", planted.Values.Select(NameOf)));
+        }
+
+        /// <summary>Roots are wood: no point of a hanging strand carries the wind, also under the open sky.</summary>
+        [Test]
+        public void HangingRoots_StandStill(){
+            const int top = PartitionHeight + 9;
+            Set(new int3(5, top, 9), "HangingRootsBase");
+            Set(new int3(5, top - 1, 9), "HangingRoots");
+            Set(new int3(5, top - 2, 9), "HangingRootsTip");
+            Point[] points = Points(1);
+            CollectionAssert.AreEquivalent(new[]{ top - 2, top - 1, top }, points.Select(p => p.Cell.y).Distinct(), "all three pieces are drawn");
+            foreach (Point p in points) Assert.AreEqual((PlantWindKind.None, 0, 0), p.Wind, $"at {p.Cell}");
         }
 
         [Test]
@@ -390,24 +448,31 @@ namespace Engine.Tests.EditMode{
             public int CellY => (int)_position.y;
             public int CellX => (int)math.round(_position.x); // shifted by at most 1/6
 
+            public int3 Cell => (int3)math.round(_position); // shifted sideways and down by less than half a block
+            public uint Sky => _packed.y & 0xF;
+
             public (PlantWindKind, int, int) Wind => ((PlantWindKind)(_packed.z >> 15 & 1u | (_packed.x >> 30 & 1u) << 1),
                 (int)(_packed.z >> 8 & 7u), (int)(_packed.z >> 11 & 7u));
 
             public ulong Hash => math.hash(math.asuint(_position)) | (ulong)math.hash(_packed) << 32;
         }
 
+        private string NameOf(ushort id){
+            return (_registry.TryGet(id, out Voxel voxel) ? voxel.name : $"voxel {id}") + (_registry.DryOf(id) != id ? "~" : "");
+        }
+
         private ulong Hash(int partition){
             return Points(partition).Aggregate(0UL, (sum, p) => sum + p.Hash); // the threads write in any order
         }
 
-        /// <summary>The plants' points of a partition of chunk (0, 0), built from the voxels the chunk manager holds, in full light.</summary>
-        private Point[] Points(int partition){
+        /// <summary>The plants' points of a partition of chunk (0, 0), built from the voxels the chunk manager holds, all in one light (full sky light).</summary>
+        private Point[] Points(int partition, ushort lit = 0xF000){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             using ChunkIntervalStore store = new(64, 32, shader);
             using PointBuilderHandler handler = new(shader, _registry.VoxelRenderDefBuffer, _registry.QuadTexPairBuffer, _registry.QuadBuffer);
             IntervalRange air = default, light = default, main = default;
             UploadWhole(store, ref air, 0);
-            UploadWhole(store, ref light, 0xF000);
+            UploadWhole(store, ref light, lit);
             Assert.IsTrue(_manager.TryGetChunk(int2.zero, out Chunk chunk));
             store.Upload(ref main, chunk.VoxelData.Data);
             Dictionary<int2, IntervalRange> voxels = new(), lights = new();
