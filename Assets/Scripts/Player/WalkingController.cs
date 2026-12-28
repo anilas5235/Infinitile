@@ -1,10 +1,11 @@
 ﻿using Engine.Scripts.Controls;
+using Engine.Scripts.World.Collision;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Player{
     /// <summary>
-    ///     Character controller that handles grounded walking, sprinting, sneaking and jumping with the player's
+    ///     Character controller that handles walking, sprinting, sneaking, jumping and swimming with the player's
     ///     <see cref="PlayerBody" />.
     /// </summary>
     [RequireComponent(typeof(PlayerBody))]
@@ -18,6 +19,30 @@ namespace Player{
         ///     Speed in units per second while sneaking.
         /// </summary>
         [Range(0.1f, 100f)] public float sneakSpeed = 2f;
+
+        /// <summary>
+        ///     Speed in units per second while swimming upright, and the limit while wading.
+        /// </summary>
+        [Tooltip("Speed while swimming upright in water, and the limit while wading, in blocks a second")]
+        [Range(0.1f, 100f)] public float swimSpeed = 3f;
+
+        /// <summary>
+        ///     Speed in units per second while swimming lying down, along the view.
+        /// </summary>
+        [Tooltip("Speed along the view while swimming lying down, in blocks a second")]
+        [Range(0.1f, 100f)] public float sprintSwimSpeed = 5.5f;
+
+        /// <summary>
+        ///     Speed in units per second up and down in water.
+        /// </summary>
+        [Tooltip("Speed up and down in water, in blocks a second")]
+        [Range(0.1f, 100f)] public float diveSpeed = 3f;
+
+        /// <summary>
+        ///     Speed in units per second at which an upright swimmer sinks without a key.
+        /// </summary>
+        [Tooltip("Speed at which the player sinks in water without a key, in blocks a second")]
+        [Range(0f, 10f)] public float sinkSpeed = 0.5f;
 
         /// <summary>
         ///     Jump height in world units.
@@ -38,14 +63,22 @@ namespace Player{
 
         private PlayerBody _body;
 
+        private bool _ahead; // it sprints forward, lying also without the key
+        private bool _crouchHeld; // the button itself, also where it switches sneaking
         private bool _jumpInput;
         private Vector2 _moveInput;
         private bool _sneakInput;
         private bool _sprintInput;
+        private bool _swam;
 
         private void Update(){
+            bool swims = _body.Swims;
+            // Down is held, never switched: someone who gets into the water does not go on sinking
+            if (swims && !_swam && ControlSettings.SwitchSneak) _sneakInput = false;
+            _swam = swims;
+            bool ahead = _ahead = BodySizes.Ahead(_ahead, _body.Stance, _sprintInput, ControlSettings.SwitchSprint, _moveInput.y);
             // Without room to stand up the body stays low and slow, but only the key holds it back at an edge
-            bool sneaks = _body.Sneak(_sneakInput);
+            BodyStance stance = _body.Hold(_sneakInput, ahead);
             float speedModifier = _sprintInput ? 1.5f : 1.0f;
 
             // Create movement vector relative to camera orientation
@@ -58,8 +91,13 @@ namespace Player{
             // Create movement direction
             Vector3 moveDirection = forward * _moveInput.y + right * _moveInput.x;
 
-            Vector3 speed = moveDirection.normalized * (sneaks ? sneakSpeed : moveSpeed * speedModifier);
-            _body.Walk(new Vector2(speed.x, speed.z), _jumpInput, jumpHeight, gravity, Time.deltaTime, _sneakInput);
+            moveDirection.Normalize();
+            Vector3 speed = moveDirection * (stance != BodyStance.Standing ? sneakSpeed : moveSpeed * speedModifier);
+            Vector3 view = targetCamera ? targetCamera.transform.forward : forward;
+            Vector3 along = (view * _moveInput.y + right * _moveInput.x).normalized;
+            SwimSpeeds speeds = new(){ Upright = swimSpeed, Lying = sprintSwimSpeed, Vertical = diveSpeed, Sinking = sinkSpeed };
+            BodySwim swim = speeds.For(ahead && stance == BodyStance.Lying, along, new Vector2(moveDirection.x, moveDirection.z), _jumpInput, _crouchHeld);
+            _body.WalkOrSwim(new Vector2(speed.x, speed.z), _jumpInput, jumpHeight, gravity, Time.deltaTime, _sneakInput && !swims, swim);
             isGrounded = _body.Grounded;
         }
 
@@ -86,6 +124,7 @@ namespace Player{
 
         // Someone who takes off sneaking does not land sneaking
         private void OnDisable(){
+            _ahead = false;
             if (ControlSettings.SwitchSneak) _sneakInput = false;
         }
 
@@ -102,6 +141,7 @@ namespace Player{
         }
 
         private void OnCrouchCanceled(InputAction.CallbackContext context){
+            _crouchHeld = false;
             _sneakInput = HoldOrSwitch.After(_sneakInput, false, ControlSettings.SwitchSneak);
         }
 
@@ -131,11 +171,13 @@ namespace Player{
 
         /// <summary>
         ///     Input System callback for crouch: the player sneaks while it is held, or it switches sneaking
-        ///     (<see cref="ControlSettings.SwitchSneak" />). In flight the same button goes down and switches nothing.
+        ///     (<see cref="ControlSettings.SwitchSneak" />). In flight and in water the same button goes down while it is
+        ///     held and switches nothing.
         /// </summary>
         /// <param name="value">Button state indicating whether sneak is active.</param>
         public void OnCrouch(InputValue value){
-            if (ControlSettings.SwitchSneak && !isActiveAndEnabled) return;
+            _crouchHeld = value.isPressed;
+            if (ControlSettings.SwitchSneak && (!isActiveAndEnabled || _body.Swims)) return;
             _sneakInput = HoldOrSwitch.After(_sneakInput, value.isPressed, ControlSettings.SwitchSneak);
         }
     }
