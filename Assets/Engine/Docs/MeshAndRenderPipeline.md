@@ -10,7 +10,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 1. **Chunk data on the GPU.** The voxel and light interval lists of every loaded chunk live in one paged buffer,
    the `ChunkIntervalStore` (Version 1.5).
 2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
-   requests the GPU build; partitions without voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
+   requests the GPU build; partitions without voxels are not built (Versions 1.8, 1.9). Partitions that an edit at their
+   common border changed are built and drawn together (1.36). `PointBuilderHandler` decompresses only the box that the point builder
    reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
    box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
@@ -22,7 +23,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.36). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.37). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -504,12 +505,13 @@ only unpacked and interpolated, so day and night never re-propagate anything.
   distance is the draw distance + 3, so the outermost drawn chunks can be lit. A partition is meshed only when its
   chunk and the 8 neighbours are lit. Unloading a chunk invalidates the lit neighbours that read it.
 - **Edits.** `SetVoxel` runs `LightEditJob` synchronously, after any job that reads those chunks has
-  completed. Per channel it uses the two-queue method in a box of edit ± 16:
-  - a removal BFS clears the light that may have come through the edited voxel;
-  - light is then re-propagated from the border, the edited voxel's neighbours and the cleared voxels' own sources.
+  completed. All voxels an edit changes in one chunk go through one job (AD-427). Per channel it uses the two-queue method in a
+  box of the edits ± 16, up to the height limit of the light job:
+  - a removal BFS clears the light that may have come through the edited voxels;
+  - light is then re-propagated from the border, the edited voxels' neighbours and the cleared voxels' own sources.
 
   Partitions whose light changed are remeshed. The result equals a full recomputation (tested over 500 random
-  edits).
+  edits, and for groups).
 - **GPU light.** The renderer uploads each chunk's light intervals into the shared interval store, like the
   voxel data (two lists per chunk, see Version 1.5). `PointBuilder.compute` decompresses the voxel ids (`BuildPrep`), then
   ORs the light into the upper 16 bits of the same uint (`BuildPrepLight`). A neighbour lookup therefore fetches
@@ -594,6 +596,7 @@ created at start-up. A list longer than the pool's default length (8 intervals p
 runtime, and with it a managed allocation. Every pooled buffer was as large as that default, whatever its chunk
 needed.
 
+- **Staging.** A Burst job writes a list in the store's format before the upload (AD-428).
 - **Store.** `ChunkIntervalStore` holds every list in one structured `uint2` buffer of 512-element pages (4 KB).
   A list is the header (interval count, last end) followed by its (value, exclusive end) nodes, as before.
 - **Pages.** `IntervalPages` hands out the pages; a list's pages need not be adjacent.
@@ -2299,7 +2302,56 @@ It ships **off** (`RendererSettings.cullUnreachable`); at run time `VoxelWorldRe
 - **Page tables at the draw.** New points go to the GPU in `Update`, the counts and boxes of their pages in `LateUpdate`. A
   camera drawn by a script in between (the console's `shot`) showed new points by old counts, with holes. `Draw` now hands the tables over first.
 
-# Version 1.36 (Plants in the Wind)
+# Version 1.36 (Both Sides of a Border Change in One Frame)
+
+## Description
+
+An edit in the outermost layer of a partition changes two meshes: the edited one loses or gets a block, and the one beside it
+gets or loses the face behind that block. A block in an edge changes three, one in a corner four. Until now each was built when a build slot was
+free and drawn when its own read-back came, so with busy slots the edited partition could be drawn some frames before the other.
+The face between them was missing for that time, and one looked through the ground into the caves (DEC-1249). A placed block had the
+same gap when the partition beside it came first.
+
+- **Who belongs together.** `ChunkManager.ReMeshPartitions` notes for both partitions the side they share (`Chunk.SwapSides`, a bit
+  per side), unless the one beside holds no voxel. The note stays until one of the two is built from the new voxels, and it does not
+  matter who asked for that build: a build that was waiting for another reason, such as light, sees the edit too and takes its
+  partner along.
+- **Start.** `VoxelWorldRenderer` takes the next partition of its list with its partners and their partners, and starts them all in
+  the same frame, from the same voxels. A partner that the mesh stage has not asked for yet joins, and its remesh flag is
+  consumed. While too few slots are free, or an older build of one of them still runs, nothing else starts, so the group cannot starve.
+- **End.** Their results are copied in the frame in which the last read-back is there. One result is not dropped because
+  a newer build of its partition waits already, as it is for a single build: the others need it.
+- **A read-back that is done has to be looked at at once.** Unity gives a finished request up after a frame, and from then on it says it has
+  failed. `PointBuilderHandler.IsReadBackDone` therefore keeps the answer the first time, so the counts can wait for the group.
+- **Nothing waits for ever.** A build waits only for builds that run, never for one that is still to be started. One whose read-back
+  fails counts as ended: the others are drawn, and it is built again. One whose partition is released leaves its group.
+- **Edits that overlap.** A second edit at the same partitions waits until the first group is drawn and starts in that frame. The results
+  of the first are drawn too, so a held button cannot push the picture back again and again.
+- **More than the build slots** (AD-433). A mesh shows every edit made so far, so edits whose builds still wait tie more and more
+  partitions together, and all of them can be more than there are slots (3 at draw distance 4, 4 at 6, 5 at 8, 8 at 12). They then follow each
+  other in an order in which no face is ever missing. `Chunk.SwapAfter` notes for each side whether the partition there may be drawn later:
+  the wall behind a broken block comes before the block goes, and a placed block comes before the wall behind it goes. For that moment
+  there is one face too many, and the block of the old mesh hides it. `VoxelWorldRenderer.CollectSwapGroup` takes partitions that need none
+  outside their own number, and a later group is never drawn before an earlier one.
+- **What is left.** Only partitions that all need each other have to change in one frame. Two of them do when blocks were edited on
+  both sides of their border before either was built, or when a block that is not air took the place of another that is not air. One
+  sees through for some frames only when more partitions than there are slots are tied like that: one block that replaces
+  another (such as water or a plant) in the very corner of a partition, at draw distance 4; edits in 4 partitions (at draw distance 4, in 5 at 6, in 6 at 8)
+  on both sides of each border between them or round in a ring, all made before the first is drawn; and a fill over that many partitions.
+  Breaking a block, or placing one in the air, never shows a hole by itself, at any draw distance. A fill of more than some frames'
+  work (`ChunkManager.RefreshVoxels`) notes nothing, and its partitions are drawn one after the other.
+- **Light is not part of it.** Partitions whose light alone changed (up to 27 for one block) are still drawn one after the other. No
+  face is missing then; for some frames the shade differs a little along the border.
+- **The view walk** (1.35) was not the cause: it is off as shipped, and it holds a partition open until both sides are drawn
+  (`ChunkViewLinks.Settled`). The page culling works on the box of the partition, which no edit changes.
+- **Cost.** No more builds than before, mostly fewer: a partner is not built twice. The edit itself sets two bits. A list with room for the group is kept and used again.
+- **Tests.** `BorderSwapTests` (PlayMode): break and place at all six sides, in a corner, and the first block of a partition of air,
+  with one free build slot and with all; every frame it asks which mesh shows the edit, and measures in a picture how far one sees. The
+  same with three build slots, with an edge and a corner. Six partitions tied together by five edits, 40 edits at the borders of
+  the same partitions, one every 1, 3 or 9 frames, a build of a group that fails, a chunk unloaded under one, and no managed memory for the
+  start and the end of a group.
+
+# Version 1.37 (Plants in the Wind)
 
 ## Description
 
@@ -2321,17 +2373,20 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
   on the GPU got one more word, `Wind`: the kind, the extra blocks of a plant drawn higher than its cell, and a number shared by the pieces of one plant.
 - **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
   water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
-  plants, and hours of play cost no smoothness. In air the sky light of the plant scales the sway: none in caves.
+  plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
   It fades out between 48 and 80 blocks from the camera.
+- **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
+  joint is off by up to 0.017 blocks. At one light, all joints fit.
 - **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay
   exact. `VoxelViewTable` counts a swaying voxel as reaching out of its cell on all four sides, and `ViewWalkKernel.FrustumMargin` covers the
   random offset and the sway together.
 - **Edits.** A break changes the counts of pieces up to 7 blocks away, also over the border of a partition. `ChunkManager` then flags the partition above or
-  below as well, but only when the same plant goes on into it (AD-420).
+  below as well, but only when the same plant goes on into it (AD-420). The two change in one frame, as at a border (1.36), but in no order
+  (`SwapAfter` stays empty): whichever comes first, no face is missing, only the joint is off by up to some hundredths of a block.
 - **The switch.** Settings, Video, "Wind" (`settings.wind`, on as shipped, DEC-1211). Off, `_VoxelWind.x` is 0 and the shader leaves out the waves.
   Nothing is rebuilt when it changes.
 - **Cost.** None that shows: on against off in one player build at six places (view from above, meadow, savanna, reeds, reef, kelp; draw distance 12,
   RX 6900 XT, 2026-12-28), at most 0.01 ms of GPU time per frame, median and p95, with up to 0.02 ms between two rows of the same kind.
 - **Tests.** `PlantWindTests` (EditMode): which voxels sway, the rule in numbers, the shader's own functions run by a small compute shader (joints of plants of 1 to 24
   pieces, the largest shift against the bounds, off, far away, in the dark), the counted pieces over a partition border, and every edit of a stem
-  against what the points say. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.
+  against what the points say, and that both partitions change in one frame. `PlantWindWorldTests` (PlayMode): the switch in the menu by pictures, the standing game, the page boxes.

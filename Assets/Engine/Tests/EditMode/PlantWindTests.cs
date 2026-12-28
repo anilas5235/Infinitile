@@ -356,6 +356,40 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, tooFar, "edits out of reach leave the other partition alone");
         }
 
+        /// <summary>
+        ///     An edit two blocks away from the border changes how the pieces on both sides sway, so both partitions are drawn from the
+        ///     same frame on, or the joint would jump. No face is at stake, so neither has to come first.
+        /// </summary>
+        [TestCase("ReedsTall")]
+        [TestCase("HangingMoss")]
+        public void Edits_ChangeBothPartitionsInOneFrame(string piece){
+            const int border = 2 * PartitionHeight, up = 1 << 2, down = 1 << 3; // sides in the order of ChunkManager.SwapDirections
+            int3 below = new(0, 1, 0), above = new(0, 2, 0);
+            int3 At(int y) => new(5, y, 9);
+            for (int y = border - 6; y < border + 6; y++) Set(At(y), piece);
+            foreach (int y in new[]{ border - 3, border + 2 })
+            foreach (string now in new[]{ null, piece }){
+                Edit(y, now);
+                Assert.AreEqual((up, down), (_manager.SwapSides(below), _manager.SwapSides(above)), $"{piece} at {y}: both change together");
+                Assert.AreEqual((0, 0), (_manager.SwapAfter(below), _manager.SwapAfter(above)), $"{piece} at {y}: in no order");
+            }
+
+            Edit(border - 1, null);
+            Assert.AreEqual((up, down), (_manager.SwapSides(below), _manager.SwapSides(above)));
+            Assert.AreEqual((up, 0), (_manager.SwapAfter(below), _manager.SwapAfter(above)), "a block at the border keeps its order");
+
+            for (int y = border - 6; y < border + 6; y++) Set(At(y), "Stone");
+            Edit(border - 3, null);
+            Assert.AreEqual((0, 0), (_manager.SwapSides(below), _manager.SwapSides(above)), "no plant, no partner");
+            return;
+
+            void Edit(int y, string name){
+                _manager.BuildStarted(below);
+                _manager.BuildStarted(above);
+                Set(At(y), name);
+            }
+        }
+
         /// <summary>A plant of one voxel or a block near the border costs no further rebuild, nor does a gap in the stem.</summary>
         [Test]
         public void Edits_AwayFromAStem_RebuildOnlyTheirOwn(){

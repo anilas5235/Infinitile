@@ -46,8 +46,13 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal Action LightJobReading;
 
-        /// <summary>Raised after a voxel changed, with its world position and previous id.</summary>
-        internal Action<int3, ushort> VoxelEdited;
+        /// <summary>
+        ///     Raised after voxels of one chunk changed, with the chunk's position and each voxel's world position and previous id. The
+        ///     list is reused: read it at once.
+        /// </summary>
+        internal Action<int2, List<(int3 position, ushort old)>> VoxelsEdited;
+
+        private readonly List<(int3 position, ushort old)> _edits = new();
 
         /// <summary>Raised when a lit chunk lost its light and must be lit again.</summary>
         internal Action OnLightInvalidated;
@@ -337,7 +342,9 @@ namespace Engine.Scripts.World{
         ///     above and below know their place in it, so theirs is flagged too (<see cref="ReMeshPlant" />).
         /// </summary>
         /// <param name="blockPosition">World block position that changed.</param>
-        private void ReMeshPartitions(int3 blockPosition){
+        /// <param name="wasAir">Whether it is known to have held air: the partitions beside it can only lose faces.</param>
+        /// <param name="isAir">Whether it holds air now: the partitions beside it can only get faces.</param>
+        private void ReMeshPartitions(int3 blockPosition, bool wasAir, bool isAir){
             int3 pCoords = GetPartitionCoords(blockPosition);
             _reMeshPartitions.Add(pCoords);
             _version++;
@@ -351,28 +358,28 @@ namespace Engine.Scripts.World{
             int3 localPos = GetPartitionLocalVoxelCoords(pCoords, blockPosition);
             switch (localPos.x % PartitionWidth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Left);
+                    ReMeshTogether(pCoords, 1, wasAir, isAir);
                     break;
                 case MaxXPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Right);
+                    ReMeshTogether(pCoords, 0, wasAir, isAir);
                     break;
             }
 
             switch (localPos.z % PartitionDepth){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Backward);
+                    ReMeshTogether(pCoords, 5, wasAir, isAir);
                     break;
                 case MaxZPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Forward);
+                    ReMeshTogether(pCoords, 4, wasAir, isAir);
                     break;
             }
 
             switch (localPos.y % PartitionHeight){
                 case MinPartitionPosXYZ:
-                    ReMeshNeighbour(pCoords + Int3Down);
+                    ReMeshTogether(pCoords, 3, wasAir, isAir);
                     break;
                 case MaxYPartitionPos:
-                    ReMeshNeighbour(pCoords + Int3Up);
+                    ReMeshTogether(pCoords, 2, wasAir, isAir);
                     break;
             }
 
@@ -382,7 +389,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     Flags the partition below (<paramref name="step" /> −1) or above (1) an edited block when a swaying stacked plant
         ///     goes on from the block into it, at most <see cref="WindPiecesMax" /> blocks away: how far a piece sways follows
-        ///     from the pieces around it, so without this the plant would open at the partition border.
+        ///     from the pieces around it, so without this the plant would open at the partition border. The two are drawn from the
+        ///     same frame on (<see cref="ReMeshTogether" />), but in no order: no face is missing whichever comes first.
         /// </summary>
         private void ReMeshPlant(Chunk chunk, int3 blockPosition, int step){
             int inPartition = blockPosition.y % PartitionHeight;
@@ -398,18 +406,76 @@ namespace Engine.Scripts.World{
                 stack = next;
             }
 
-            _reMeshPartitions.Add(GetPartitionCoords(blockPosition) + new int3(0, step, 0));
+            ReMeshTogether(GetPartitionCoords(blockPosition), step > 0 ? 2 : 3, true, true);
         }
 
         /// <summary>
         ///     Flags a partition that borders an edited block. One without a voxel is left alone: the edit changes
         ///     none of its faces, because it has none.
         /// </summary>
-        private void ReMeshNeighbour(int3 partition){
-            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return;
+        /// <returns>True when it was flagged.</returns>
+        private bool ReMeshNeighbour(int3 partition){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk) || !chunk.VoxelData.PartitionHasVoxels(partition.y)) return false;
             _reMeshPartitions.Add(partition);
             chunk.ViewLinks.WriteNextTo(partition.y, _version);
             ViewLinksChanged?.Invoke(partition.xz);
+            return true;
+        }
+
+        /// <summary>
+        ///     Flags the partition over <paramref name="side" /> of the edited one, and notes that the two change together: with
+        ///     only one of the new meshes drawn, the face between them can be missing (DEC-1249). A broken block may not be gone
+        ///     before the face behind it is there; a placed one has to be there before the face behind it goes.
+        /// </summary>
+        private void ReMeshTogether(int3 edited, int side, bool wasAir, bool isAir){
+            int3 beside = edited + SwapDirections[side];
+            if (!ReMeshNeighbour(beside) || !_chunks.TryGetValue(edited.xz, out Chunk chunk)) return;
+            Chunk next = _chunks[beside.xz];
+            byte there = (byte)(1 << side), back = (byte)(1 << (side ^ 1));
+            chunk.SwapSides[edited.y] |= there;
+            next.SwapSides[beside.y] |= back;
+            if (!wasAir) chunk.SwapAfter[edited.y] |= there;
+            if (!isAir) next.SwapAfter[beside.y] |= back;
+        }
+
+        /// <summary>The way to the partition over each side, in the order of <c>FaceDirections</c>; the opposite of side s is s ^ 1.</summary>
+        internal static readonly int3[] SwapDirections ={ Int3Right, Int3Left, Int3Up, Int3Down, Int3Forward, Int3Backward };
+
+        /// <summary>
+        ///     The sides of a partition, a bit each in the order of <see cref="SwapDirections" />, over which an edit changed it and
+        ///     the partition there since they were last built: their new meshes have to be drawn from the same frame on.
+        /// </summary>
+        internal int SwapSides(int3 partition){
+            return _chunks.TryGetValue(partition.xz, out Chunk chunk) ? chunk.SwapSides[partition.y] : 0;
+        }
+
+        /// <summary>Those of the <see cref="SwapSides" /> over which the partition there may not be drawn later than this one.</summary>
+        internal int SwapAfter(int3 partition){
+            return _chunks.TryGetValue(partition.xz, out Chunk chunk) ? chunk.SwapAfter[partition.y] : 0;
+        }
+
+        /// <summary>
+        ///     The renderer starts the build of a partition from the voxels as they are now, together with those it changes with.
+        ///     A remesh flag from an edit it has seen is consumed, so the partition is not built twice.
+        /// </summary>
+        internal void BuildStarted(int3 partition){
+            _reMeshPartitions.Remove(partition);
+            ForgetSwap(partition);
+        }
+
+        /// <summary>No partition waits for this one any more: it is being built, or it cannot be.</summary>
+        internal void ForgetSwap(int3 partition){
+            if (!_chunks.TryGetValue(partition.xz, out Chunk chunk)) return;
+            for (int sides = chunk.SwapSides[partition.y]; sides != 0; sides &= sides - 1){
+                int side = math.tzcnt(sides);
+                int3 beside = partition + SwapDirections[side];
+                if (!_chunks.TryGetValue(beside.xz, out Chunk next)) continue;
+                next.SwapSides[beside.y] &= (byte)~(1 << (side ^ 1));
+                next.SwapAfter[beside.y] &= (byte)~(1 << (side ^ 1));
+            }
+
+            chunk.SwapSides[partition.y] = 0;
+            chunk.SwapAfter[partition.y] = 0;
         }
 
         /// <summary>The renderer has the chunk's voxels as they are now.</summary>
@@ -527,9 +593,9 @@ namespace Engine.Scripts.World{
             CompleteReadersOf(chunkPos);
             ushort oldVoxel = chunk.VoxelData.GetVoxel(blockPos);
             bool result = chunk.VoxelData.SetVoxel(blockPos, voxelId);
-            if (result) VoxelEdited?.Invoke(position, oldVoxel); // light follows every edit
+            if (result) RaiseEdited(chunkPos, position, oldVoxel); // light follows every edit
             if (remesh && result){
-                ReMeshPartitions(position);
+                ReMeshPartitions(position, oldVoxel == 0, voxelId == 0);
                 OnChunkChange?.Invoke(chunk);
             }
             else if (result) OpenLinks(chunk, blockPos, 1);
@@ -537,7 +603,13 @@ namespace Engine.Scripts.World{
             return result;
         }
 
-        /// <summary>Edits up to this many voxels one by one, with the incremental light edit; more relight their chunks.</summary>
+        private void RaiseEdited(int2 chunkPos, int3 position, ushort oldVoxel){
+            _edits.Clear();
+            _edits.Add((position, oldVoxel));
+            VoxelsEdited?.Invoke(chunkPos, _edits);
+        }
+
+        /// <summary>Edits up to this many voxels light their surroundings at once, on the main thread; more leave it to the light job.</summary>
         internal const int BulkEditLightThreshold = 64;
 
         /// <summary>
@@ -554,8 +626,8 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Sets many voxels, e.g. a console fill. Up to <see cref="BulkEditLightThreshold" /> go through
-        ///     <see cref="SetVoxel" /> (incremental light per voxel); a bigger edit writes the voxels, flags their
+        ///     Sets many voxels, e.g. a falling plant or a console fill. Up to <see cref="BulkEditLightThreshold" /> are written
+        ///     chunk by chunk, with one incremental light edit and one upload per edited chunk; a bigger edit writes the voxels, flags their
         ///     partitions for remeshing and invalidates the light of the edited chunks and their neighbours, so the
         ///     light job lights them again once instead of one light edit per voxel. Cells in chunks that are not
         ///     loaded, or with Y outside the chunk, are skipped.
@@ -564,9 +636,13 @@ namespace Engine.Scripts.World{
         internal int SetVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
             int set = 0;
             if (writes.Count <= BulkEditLightThreshold){
-                foreach ((int3 position, ushort id) in writes)
-                    if (TryGetVoxel(position, out _) && SetVoxel(id, position))
-                        set++;
+                _groupChunks.Clear();
+                for (int i = 0; i < writes.Count; i++){ // no foreach: it allocates on the interface
+                    int2 chunkPos = GetChunkCoords(writes[i].position);
+                    if (!_groupChunks.Contains(chunkPos)) _groupChunks.Add(chunkPos);
+                }
+
+                foreach (int2 chunkPos in _groupChunks) set += SetGroup(chunkPos, writes);
                 return set;
             }
 
@@ -579,7 +655,7 @@ namespace Engine.Scripts.World{
                 // the readers of a chunk are completed before its first write
                 if (edited.Add(chunkPos)) CompleteReadersOf(chunkPos);
                 if (!chunk.VoxelData.SetVoxel(blockPos, id)) continue;
-                ReMeshPartitions(position);
+                ReMeshPartitions(position, false, id == 0); // what was there is not looked up for so many
                 set++;
             }
 
@@ -592,6 +668,32 @@ namespace Engine.Scripts.World{
             }
 
             return set;
+        }
+
+        private readonly List<int2> _groupChunks = new(); // of the current SetVoxels call; reused
+
+        /// <summary>
+        ///     Sets the voxels of <paramref name="writes" /> that lie in one chunk. The light of the chunk is exact again before the
+        ///     next chunk of the group is written.
+        /// </summary>
+        private int SetGroup(int2 chunkPos, IReadOnlyList<(int3 position, ushort id)> writes){
+            if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return 0;
+            CompleteReadersOf(chunkPos);
+            _edits.Clear();
+            for (int i = 0; i < writes.Count; i++){
+                (int3 position, ushort id) = writes[i];
+                int3 blockPos = GetLocalVoxelCoords(position);
+                if (blockPos.y < 0 || blockPos.y >= ChunkHeight || math.any(GetChunkCoords(position) != chunkPos)) continue;
+                ushort old = chunk.VoxelData.GetVoxel(blockPos);
+                if (chunk.VoxelData.SetVoxel(blockPos, id)) _edits.Add((position, old));
+            }
+
+            if (_edits.Count == 0) return 0;
+            VoxelsEdited?.Invoke(chunkPos, _edits);
+            foreach ((int3 position, ushort old) in _edits)
+                ReMeshPartitions(position, old == 0, chunk.VoxelData.GetVoxel(GetLocalVoxelCoords(position)) == 0);
+            OnChunkChange?.Invoke(chunk);
+            return _edits.Count;
         }
 
         /// <summary>Chunks written by the current <see cref="WriteColumns" /> call; reused.</summary>

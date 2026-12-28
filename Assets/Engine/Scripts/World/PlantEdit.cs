@@ -382,6 +382,7 @@ namespace Engine.Scripts.World{
             if (!Read(cell, out ushort id) || _plants.SupportOf(id) == VoxelSupport.None) return;
             int3 hold = cell + _plants.ToHolder(id);
             bool held = true;
+            _group.Clear();
             if (hold.Equals(changed)) held = IsHeld(id, cell);
             else if (old != 0 && _registry.DryOf(old) == _registry.DryOf(id)){
                 // It may have been held by the one that went, unless a block holds it, also where only the generator sets it
@@ -390,7 +391,12 @@ namespace Engine.Scripts.World{
                     held = IsHeld(id, cell) || !Read(hold, out ushort holder) || _plants.HolderOf(holder) != VoxelHolder.None;
             }
 
-            if (!held) BreakOff(cell, id);
+            if (held) return;
+            // Nothing holds any of the group that was looked at, so it breaks off as a whole: looking again for each cell that
+            // goes would cost the square of its size. A kept cell can stop the break halfway, so there it goes cell by cell.
+            if (Keep == null && _group.Count > 1)
+                foreach (int3 member in _group) BreakOff(member, id);
+            else BreakOff(cell, id);
         }
 
         private void BreakOff(int3 cell, ushort id){

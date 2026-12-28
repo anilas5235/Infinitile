@@ -169,6 +169,9 @@ namespace Engine.Scripts.Render{
 
         private InFlightBuild[] _inFlightBuilds;
         private PartitionBuildRequest[] _buildRequests; // one reusable request per in-flight slot
+        private const int MaxSwapChain = 32; // partitions looked at when they do not all fit into the build slots
+        private readonly List<int3> _swapGroup = new(MaxSwapChain), _swapChain = new(MaxSwapChain); // of the builds that start now; reused
+        private int _lastGroup;
         private bool _isDestroyed;
         private int _maxInFlight = 1;
 
@@ -730,42 +733,117 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     Starts pending partition builds up to the max in-flight limit.
+        ///     Starts pending partition builds up to the max in-flight limit. Partitions an edit changed together
+        ///     (<see cref="ChunkManager.SwapSides" />) start in one frame, from the same voxels, and wait for each other at the end
+        ///     (<see cref="CompleteFinishedPartitionBuilds" />). While not enough slots are free for them, nothing else starts.
         /// </summary>
         private void StartPendingPartitionBuilds(){
             if (_pointBuilderHandlers == null || _pointBuilderHandlers.Length == 0) return;
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildDispatch.Auto();
-            for (int i = 0; i < _maxInFlight; i++){
-                if (_inFlightBuilds[i].Active) continue;
-                if (!TryDequeuePendingBuild(out int3 partition)) break;
-
-                if (IsBuildInFlight(partition)){
-                    EnqueuePartitionBuild(partition);
+            int free = _maxInFlight - InFlightBuildCount;
+            int left = _pendingBuilds.Count; // of those that were queued before now
+            while (left > 0 && free > 0){
+                int3 partition = _pendingBuilds.Peek();
+                if (!_pendingBuildSet.Contains(partition)){ // released or built with another since it was queued
+                    _pendingBuilds.Dequeue();
+                    left--;
                     continue;
                 }
 
-                PartitionBuildRequest request = _buildRequests[i];
-                request.Reset(partition);
-                request.CollectLists(_voxelLists, _lightLists);
+                bool swap = CollectSwapGroup(partition);
+                if (swap && (_swapGroup.Count > free || IsAnyBuildInFlight(_swapGroup))) break;
 
-                // A chunk of the 3 x 3 neighbourhood was unloaded since the request; the relight re-requests the build.
-                if (!request.IsValid) continue;
-
-                EnsureBiomeTint(PartitionToChunkPos(partition));
-
-                PointBuilderHandler handler = _pointBuilderHandlers[i];
-                try{
-                    handler.BuildPoints(request, _intervalStore);
-                }
-                catch (Exception e){
-                    VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {partition}: {e}");
-                    continue;
+                if (_swapGroup.Contains(partition)){ // otherwise it still waits for those that start before it
+                    _pendingBuilds.Dequeue();
+                    left--;
+                    if (!swap && IsBuildInFlight(partition)){
+                        _pendingBuilds.Enqueue(partition);
+                        continue;
+                    }
                 }
 
-                _inFlightBuilds[i] = new InFlightBuild(partition, handler, world.ChunkManager?.BuildVersion(PartitionToChunkPos(partition)) ?? -1);
-                StageClock.Add(StageCount.BuildsStarted, 1);
+                _lastGroup++;
+                foreach (int3 member in _swapGroup)
+                    if (TryStartBuild(member, swap, member.Equals(partition))) free--;
             }
+        }
+
+        /// <summary>
+        ///     Fills <see cref="_swapGroup" /> with a partition and those that change in the same frame, over their own partners
+        ///     too. When these are more than there are build slots, it takes some of them that may be drawn before the rest: none
+        ///     of them needs one that is not among them (<see cref="ChunkManager.SwapAfter" />). The partition itself may then
+        ///     have to wait. Only when more than fit all need each other are they cut anywhere.
+        /// </summary>
+        /// <returns>Whether they have to be drawn in one frame, or before others: not for a partition without partners.</returns>
+        private bool CollectSwapGroup(int3 partition){
+            if (CollectSwap(partition, false, _swapGroup, _maxInFlight)) return _swapGroup.Count > 1;
+            CollectSwap(partition, true, _swapChain, MaxSwapChain);
+            foreach (int3 first in _swapChain)
+                if (CollectSwap(first, true, _swapGroup, _maxInFlight)) return true;
+            CollectSwap(partition, true, _swapGroup, _maxInFlight);
+            return true;
+        }
+
+        /// <summary>
+        ///     A partition with its partners and theirs, or only with those that may not be drawn later than it. A partner that is not
+        ///     active has no mesh yet and is left out.
+        /// </summary>
+        /// <returns>False when there are more than <paramref name="most" />.</returns>
+        private bool CollectSwap(int3 partition, bool onlyNeeded, List<int3> into, int most){
+            into.Clear();
+            into.Add(partition);
+            ChunkManager manager = world.ChunkManager;
+            if (manager == null) return true;
+            for (int i = 0; i < into.Count; i++){
+                for (int sides = onlyNeeded ? manager.SwapAfter(into[i]) : manager.SwapSides(into[i]); sides != 0; sides &= sides - 1){
+                    int3 beside = into[i] + ChunkManager.SwapDirections[math.tzcnt(sides)];
+                    if (into.Contains(beside) || !world.IsBuilt(beside)) continue;
+                    if (into.Count == most) return false;
+                    into.Add(beside);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Starts one build in a free slot; false when a chunk beside it is not there, then nobody waits for it.</summary>
+        /// <param name="partition">The partition.</param>
+        /// <param name="swap">Whether it is drawn together with the others of its group, and before later ones.</param>
+        /// <param name="requested">Whether its turn has come; one that only joins keeps its place when it cannot be built.</param>
+        private bool TryStartBuild(int3 partition, bool swap, bool requested){
+            if (requested) _pendingBuildSet.Remove(partition);
+            int slot = 0;
+            while (_inFlightBuilds[slot].Active) slot++;
+
+            PartitionBuildRequest request = _buildRequests[slot];
+            request.Reset(partition);
+            request.CollectLists(_voxelLists, _lightLists);
+
+            // A chunk of the 3 x 3 neighbourhood was unloaded since the request; the relight re-requests the build.
+            if (!request.IsValid){
+                world.ChunkManager?.ForgetSwap(partition);
+                return false;
+            }
+
+            EnsureBiomeTint(PartitionToChunkPos(partition));
+
+            PointBuilderHandler handler = _pointBuilderHandlers[slot];
+            try{
+                handler.BuildPoints(request, _intervalStore);
+            }
+            catch (Exception e){
+                VoxelEngineLogger.Error<VoxelWorldRenderer>($"Error updating partition {partition}: {e}");
+                world.ChunkManager?.ForgetSwap(partition);
+                return false;
+            }
+
+            _pendingBuildSet.Remove(partition);
+            _requestedPartitions.Add(partition);
+            world.ChunkManager?.BuildStarted(partition);
+            _inFlightBuilds[slot] = new InFlightBuild(partition, handler, world.ChunkManager?.BuildVersion(PartitionToChunkPos(partition)) ?? -1, _lastGroup, swap);
+            StageClock.Add(StageCount.BuildsStarted, 1);
+            return true;
         }
 
         /// <summary>
@@ -790,16 +868,6 @@ namespace Engine.Scripts.Render{
 
         private int _biomeTintVersion = int.MinValue;
 
-        private bool TryDequeuePendingBuild(out int3 partition){
-            while (_pendingBuilds.Count > 0){
-                partition = _pendingBuilds.Dequeue();
-                if (_pendingBuildSet.Remove(partition)) return true; // otherwise released since it was queued
-            }
-
-            partition = default;
-            return false;
-        }
-
         private bool IsBuildInFlight(int3 partition){
             for (int i = 0; i < _inFlightBuilds.Length; i++){
                 InFlightBuild build = _inFlightBuilds[i];
@@ -809,8 +877,25 @@ namespace Engine.Scripts.Render{
             return false;
         }
 
+        private bool IsAnyBuildInFlight(List<int3> partitions){
+            foreach (int3 partition in partitions)
+                if (IsBuildInFlight(partition)) return true;
+            return false;
+        }
+
         /// <summary>
-        ///     Completes finished partition builds and applies their results.
+        ///     Whether the point counts of a build are read back, and those of all swap groups up to its own: an earlier one may have
+        ///     faces that this one needs.
+        /// </summary>
+        private bool MayBeDrawn(in InFlightBuild asked){
+            if (!asked.Handler.IsReadBackDone) return false;
+            foreach (InFlightBuild build in _inFlightBuilds)
+                if (build.Active && build.Swap && build.Group <= asked.Group && !build.Handler.IsReadBackDone) return false;
+            return true;
+        }
+
+        /// <summary>
+        ///     Completes finished partition builds and applies their results, those of a swap group all in one frame.
         /// </summary>
         private void CompleteFinishedPartitionBuilds(){
             using StageMarker.Scope _ = VoxelProfilerMarkers.PointBuildComplete.Auto();
@@ -819,7 +904,7 @@ namespace Engine.Scripts.Render{
             for (int i = 0; i < _maxInFlight; i++){
                 InFlightBuild build = _inFlightBuilds[i];
                 if (!build.Active) continue;
-                if (!build.Handler.IsReadBackDone) continue;
+                if (!MayBeDrawn(build)) continue;
 
                 _inFlightBuilds[i] = default;
 
@@ -835,7 +920,8 @@ namespace Engine.Scripts.Render{
                         continue;
                     }
 
-                    if (_pendingBuildSet.Contains(build.Partition)) continue;
+                    // A newer build is coming; but the others of a swap group are drawn now and need this one
+                    if (!build.Swap && _pendingBuildSet.Contains(build.Partition)) continue;
 
                     using (VoxelProfilerMarkers.PointBuildCopy.Auto())
                         _copyPointsHandler.CopyJob(build.Handler, build.Partition, pointCounts);
@@ -918,6 +1004,9 @@ namespace Engine.Scripts.Render{
 
             _requestedPartitions.Remove(partition);
             _pendingBuildSet.Remove(partition);
+            // The result of a build that still runs is from before the release: a newer request replaces it
+            for (int i = 0; i < _maxInFlight; i++)
+                if (_inFlightBuilds[i].Active && _inFlightBuilds[i].Partition.Equals(partition)) _inFlightBuilds[i] = _inFlightBuilds[i].Alone();
             world.ChunkManager?.PartitionReleased(partition);
 
             bool changed = false;
@@ -953,17 +1042,32 @@ namespace Engine.Scripts.Render{
             /// <summary>The last write to the voxels the build sees.</summary>
             public readonly int Version;
 
+            /// <summary>Builds that started together have the same number, later ones a higher one.</summary>
+            public readonly int Group;
+
+            /// <summary>Whether the builds of the group are drawn from the same frame on, and later groups not before them.</summary>
+            public readonly bool Swap;
+
             /// <summary>
             ///     Initializes a new instance of the InFlightBuild class.
             /// </summary>
             /// <param name="partition">The partition position.</param>
             /// <param name="handler">The point builder handler; its read-back state tells when the build is done.</param>
             /// <param name="version">The last write the build sees (<see cref="ChunkManager.BuildVersion" />).</param>
-            public InFlightBuild(int3 partition, PointBuilderHandler handler, int version){
+            /// <param name="group">The number of the builds it started with.</param>
+            /// <param name="swap">Whether these are drawn together.</param>
+            public InFlightBuild(int3 partition, PointBuilderHandler handler, int version, int group, bool swap){
+                Group = group;
+                Swap = swap;
                 Version = version;
                 Active = true;
                 Partition = partition;
                 Handler = handler;
+            }
+
+            /// <summary>The same build, which no other waits for.</summary>
+            public InFlightBuild Alone(){
+                return new InFlightBuild(Partition, Handler, Version, Group, false);
             }
         }
     }

@@ -4,8 +4,10 @@
 #include "../VoxelCommon.hlsl"
 
 // The sway of a plant's corner. It depends on the plant's column, the corner's place in the plant and the time alone, so
-// all quads and pieces of one plant agree at every corner they share, in every pass. Sideways only: no gap to the
-// ground, no change at the water line. Values and phases come from VoxelWind.cs.
+// all quads and pieces of one plant agree at the corners they share, in every pass. One exception: in air the sky light of
+// the piece's own cell counts too, so where it falls by a level from one piece to the next (under a crown, at the edge of
+// a cave) their joint is off by up to 0.017 blocks. Sideways only: no gap to the ground, no change at the water line.
+// Values and phases come from VoxelWind.cs.
 
 float4 _VoxelWind; // x = 1 on, 0 off; y = most a hanging plant's end goes; z = distance without movement; w = 1 / fade length
 float4 _VoxelWindRule; // way of the free end of a plant one block high and its fall per further block, in air (xy) and water (zw)
@@ -67,7 +69,8 @@ float3 plant_sway(const uint4 packed, const float3 position, const float3 corner
     if (kind == WIND_IN_WATER) push = wind_water(position.xz, rest.y);
     else
     {
-        // Under the open sky only: half the wind at sky light 7, none in caves (a plant has one light for all corners)
+        // Under the open sky only: half the wind at sky light 7, none in caves. All corners of a piece have the light of its
+        // cell; the pieces of a stacked plant may differ by a level (see the top)
         const float sky = (float)(packed.y & 0xF);
         push = wind_air(position.xz) * saturate((sky - 3.0f) / 8.0f);
     }
