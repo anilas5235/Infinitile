@@ -22,7 +22,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, off as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). Materials and passes per layer:
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). The bounds Unity gets for these draws
+   lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the

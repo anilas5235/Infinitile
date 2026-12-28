@@ -159,6 +159,7 @@ namespace Engine.Scripts.Commands{
             if (chunks < control.MinDrawDistance || chunks > control.MaxDrawDistance)
                 return CommandResult.Fail($"<chunks> must be {range}, not {chunks}.");
             if (chunks == control.DrawDistance) return CommandResult.Ok($"Draw distance is {chunks} chunks already.");
+            if (!control.CanDrawAt(chunks)) return CommandResult.Fail($"The graphics card cannot hold draw distance {chunks}.");
             if (!control.SetDrawDistance(chunks)) return CommandResult.Fail("The world could not be built again.");
             context.Console?.StopEdit();
             context.Console?.Undo.Clear(); // the player holds itself until the ground is back

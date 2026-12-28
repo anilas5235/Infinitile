@@ -629,6 +629,13 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(console.Submit("draw 2.5"));
             Assert.AreEqual("<chunks> must be a whole number, not '2.5'.", LastLine(console));
 
+            _world.LargestDrawDistance = 16;
+            console.Submit("setvoxel 0 20 0 std:stone");
+            Assert.IsFalse(console.Submit("draw 17"));
+            Assert.AreEqual("The graphics card cannot hold draw distance 17.", LastLine(console));
+            Assert.AreEqual(12, _world.DrawDistance);
+            Assert.AreEqual(1, console.Undo.Count, "the world is still there, and so are its undo steps");
+
             console.World = new BareWorld();
             Assert.IsFalse(console.Submit("draw"));
             Assert.AreEqual("This world has no draw distance.", LastLine(console));
@@ -842,6 +849,12 @@ namespace Engine.Tests.EditMode{
             public int DrawDistance{ get; private set; } = 8;
             public int MinDrawDistance => 2;
             public int MaxDrawDistance => 32;
+
+            public int LargestDrawDistance{ get; set; } = 32;
+
+            public bool CanDrawAt(int chunks){
+                return chunks <= LargestDrawDistance;
+            }
 
             public bool SetDrawDistance(int chunks){
                 DrawDistance = chunks;

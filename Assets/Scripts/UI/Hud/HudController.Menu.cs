@@ -48,6 +48,7 @@ namespace UI{
         private Label _menuStoreEstimate;
         private bool _menuOpen, _settingsPageOpen;
         private int _pickedDraw;
+        private string _drawError; // why the last change of the draw distance failed, until something is picked
 
         /// <summary>The Esc menu is open (either page).</summary>
         public bool MenuOpen => _menuOpen;
@@ -236,6 +237,7 @@ namespace UI{
 
             _drawTileRow.SetEnabled(world);
             _pickedDraw = current;
+            _drawError = null;
             RefreshDrawTiles();
             RefreshDisplaySettings();
             RefreshVideoSettings();
@@ -243,23 +245,36 @@ namespace UI{
 
         private void PickDrawDistance(int distance){
             _pickedDraw = distance;
+            _drawError = null;
             RefreshDrawTiles();
         }
 
         private void RefreshDrawTiles(){
             for (int i = 0; i < _drawTiles.Count; i++) _drawTiles[i].EnableInClassList("t--on", _drawChoices[i] == _pickedDraw);
             VoxelWorld world = VoxelWorld.Instance;
-            _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance);
+            _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance && VoxelWorld.CanDrawAt(_pickedDraw));
             RefreshStoreEstimate();
         }
 
-        /// <summary>The GPU interval store now and at the picked draw distance, from the store's own sizing.</summary>
+        /// <summary>
+        ///     The GPU interval store now and at the picked draw distance, from the store's own sizing; or that the graphics
+        ///     card cannot hold the picked one, or that the last change failed.
+        /// </summary>
         private void RefreshStoreEstimate(){
             if (_menuStoreEstimate == null) return;
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             if (!world || !renderer || _pickedDraw <= 0){
                 _menuStoreEstimate.text = "";
+                return;
+            }
+
+            string refused = _drawError ?? (VoxelWorld.CanDrawAt(_pickedDraw)
+                ? null
+                : $"Your graphics card does not have enough memory for draw distance {_pickedDraw}.");
+            _menuStoreEstimate.EnableInClassList("estimate--refused", refused != null);
+            if (refused != null){
+                _menuStoreEstimate.text = refused;
                 return;
             }
 
@@ -271,16 +286,21 @@ namespace UI{
 
         /// <summary>
         ///     Builds the world again at the picked draw distance around the player, who is frozen in place until the
-        ///     ground under them is built again (the player listens to the world for that). The choice is
-        ///     saved for the next start.
+        ///     ground under them is built again (the player listens to the world for that). The choice is saved for the next
+        ///     start once the world has it; when it failed, the menu says so.
         /// </summary>
         private void ApplyMenuDrawDistance(){
             VoxelWorld world = VoxelWorld.Instance;
             int picked = _pickedDraw;
             if (!world || picked <= 0 || picked == world.DrawDistance) return;
-            GameSettings.DrawDistance = picked;
-            world.ChangeDrawDistance(picked);
+            bool changed = world.ChangeDrawDistance(picked);
+            if (changed) GameSettings.DrawDistance = picked;
             RefreshSettings();
+            if (!changed){
+                _drawError = $"Draw distance {picked} did not work. It is {world.DrawDistance} again.";
+                RefreshStoreEstimate();
+            }
+
             _nextRefresh = 0f;
         }
 

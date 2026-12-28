@@ -45,7 +45,8 @@ destroyed.
 
 - **Before the world is built:** `VoxelWorld.RequestedDrawDistance` (static, 0 = the asset's) is the distance the
   next world is built with. The game sets it from the player's saved choice before the scene loads. Tests and the
-  goal run set `AutomatedRun.Active`, and the world then ignores the request.
+  goal run set `AutomatedRun.Active`, and the world then ignores the request. Whatever is asked for, the world takes the
+  largest distance up to it that the graphics card can hold, and logs a warning when it had to go lower.
 - **While the world runs:** `VoxelWorld.ChangeDrawDistance(n)` (1 to 32) builds the world again in the running
   scene. It completes the running batches, evicts every chunk through the normal events, makes the chunk store,
   the chunk and partition pool and the schedulers anew, raises `DrawDistanceRebuilding`
@@ -54,6 +55,11 @@ destroyed.
   the player is missing until the first chunks are built: the game holds the player meanwhile
   (`PlayerManager.HoldUntilGrounded`), unless that ground is too far below to be built. The same distance
   returns false and rebuilds nothing.
+- **When it does not work.** `VoxelWorld.CanDrawAt` compares the interval store at a distance, the largest buffer, with the
+  largest buffer the graphics card allows. A distance that does not fit returns false before anything is torn down. If the
+  building fails for another reason, the world is torn down once more and built at the old distance; that is false too,
+  and `DrawDistanceChanged` comes with the old distance, since the edits are gone. The game saves the player's choice only
+  after a true.
 
 ## Scheduling
 

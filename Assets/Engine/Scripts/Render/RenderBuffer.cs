@@ -17,11 +17,14 @@ namespace Engine.Scripts.Render{
     /// </summary>
     internal class RenderBuffer : IDisposable{
         /// <summary>
-        ///     Points are already in world space, so the draw bounds only have to be large enough to never cull. Every
+        ///     The bounds of every draw for a camera at <paramref name="eye" />. Points are already in world space, so they
+        ///     only have to be large enough to never cull; they go with the camera, as the world has no edge. Every
         ///     layer has the same bounds, so URP cannot sort the transparent layers by distance; the material render
         ///     queues order them (foliage before liquids).
         /// </summary>
-        private static readonly Bounds DrawBounds = new(Vector3.zero, Vector3.one * 100000);
+        internal static Bounds DrawBoundsAt(Vector3 eye){
+            return new Bounds(eye, Vector3.one * 100000);
+        }
 
         private readonly PageAllocator _pages;
         private bool _shouldDraw;
@@ -135,20 +138,22 @@ namespace Engine.Scripts.Render{
             if (!_shouldDraw) return;
 
             BufferCullLists lists = state.GetLists(this);
+            Vector3 eye = cam.transform.position;
+            Bounds bounds = DrawBoundsAt(eye);
 
             culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled,
-                cam.transform.position, maxDistance, parameters.CullBackFaces && state.CanCullBackFaces,
+                eye, maxDistance, parameters.CullBackFaces && state.CanCullBackFaces,
                 state.FacingViewpoint, state.Reached);
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
                 if ((skipMaterials & (1 << i)) == 0)
-                    Graphics.DrawProceduralIndirect(materials[i], DrawBounds, MeshTopology.Triangles,
+                    Graphics.DrawProceduralIndirect(materials[i], bounds, MeshTopology.Triangles,
                         culler.QuadIndices, lists.Main.Args, 0, cam, lists.Main.PropertyBlock, ShadowCastingMode.Off,
                         parameters.Shadows);
 
             if (!parameters.Shadows) return;
             culler.Cull(this, lists.Shadow, state.Planes, parameters.ShadowExtrusion, parameters.CullingEnabled);
-            Graphics.DrawProceduralIndirect(materials[0], DrawBounds, MeshTopology.Triangles, culler.QuadIndices,
+            Graphics.DrawProceduralIndirect(materials[0], bounds, MeshTopology.Triangles, culler.QuadIndices,
                 lists.Shadow.Args, 0, cam, lists.Shadow.PropertyBlock, ShadowCastingMode.ShadowsOnly, true);
         }
 
