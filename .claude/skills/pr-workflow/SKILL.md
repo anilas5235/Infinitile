@@ -45,7 +45,7 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
 
 - Every commit message ends with the trailer line:
   ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
   ```
   It names the model that did the work. Take the exact line from your brief or system reminder.
 - Every PR description ends with:
