@@ -378,8 +378,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(9 * 9 + slopePoints, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points, plus the slope's 11 × 11");
             // The per-column outputs (blend_border and the four rule outputs left, ice_wobble, rock_mix and ground_mix with two octaves each, patch_mix with its two warp noises) add their noise samples on each of the chunk's 32 × 32 columns.
             const int columnSamples = 15;
-            // The unfeatured surface's 2D samples per slope point (the placement's point program), measured: three of them are the karst galleries' level, path and width, which the dolines' placement reads there too.
-            const int slopeSamples = 38;
+            // The unfeatured surface's 2D samples per slope point (the placement's point program), measured: three of them are the karst galleries' level, path and width, which the dolines' placement reads there too, two the swamps' pools.
+            const int slopeSamples = 40;
             Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32 + slopeSamples * slopePoints, region.Counters.NoiseSamples2D);
             Assert.Greater(region.Counters.NoiseSamples3D, 0, "the terrain density is 3D (N3)");
         }

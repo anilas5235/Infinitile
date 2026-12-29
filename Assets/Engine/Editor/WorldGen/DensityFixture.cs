@@ -152,7 +152,7 @@ namespace Engine.Editor.WorldGen{
         ///     more): the shafts of the dolines nearest the origin, and chunks with rooted trees over a mossy cave. Fixed, so a
         ///     world without the hints times the same chunks. Outside the six-class mean.
         /// </summary>
-        public static readonly int2[] Dolines ={ new int2(-92, -37), new int2(-97, -17), new int2(-99, -30), new int2(26, -106), new int2(79, 74), new int2(13, 133), new int2(129, 46), new int2(9, 139) };
+        public static readonly int2[] Dolines ={ new int2(-92, -37), new int2(-97, -17), new int2(-99, -30), new int2(26, -106), new int2(25, -139), new int2(13, 133), new int2(129, 46), new int2(9, 139) };
 
         /// <inheritdoc cref="Dolines" />
         public static readonly int2[] RootedTrees ={ new int2(53, -112), new int2(53, -107), new int2(53, -110), new int2(52, -111), new int2(52, -110), new int2(55, -110), new int2(54, -112), new int2(54, -108) };

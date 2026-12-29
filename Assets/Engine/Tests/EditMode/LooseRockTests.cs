@@ -97,14 +97,15 @@ namespace Engine.Tests.EditMode{
             _worldGen.Dispose();
         }
 
-        /// <summary>Pieces on a chunk's edge and corner, inside a chunk, over water, and a flying island wider than a chunk: gone, for every chunk that sees them.</summary>
+        /// <summary>Pieces on a chunk's edge and corner, inside a chunk, over water, a ledge whose foot is gone in the belt round a swamp, and a flying island wider than a chunk: gone, for every chunk that sees them.</summary>
         [TestCase(1337, 15552, 176, -15112, 1)]
         [TestCase(1337, 3748, 184, -1652, 1)]
         [TestCase(1337, -772, 152, 268, 1)]
         [TestCase(1337, -12768, 152, 728, 1)]
-        [TestCase(1337, 2176, 144, -3680, 1)]
+        [TestCase(4711, -1696, 160, -6500, 1)]
         [TestCase(90210, -4564, 144, -2648, 1)]
-        [TestCase(90210, -10784, 160, 2768, 1)]
+        [TestCase(90210, -1444, 144, 5828, 1)]
+        [TestCase(4711, -327, 160, 3370, 1)]
         [TestCase(4711, -11048, 160, -10720, 1)]
         [TestCase(4711, -5372, 136, 13440, 2)]
         public void Piece_IsGone_ForEveryChunk(int seed, int x, int y, int z, int reach){
@@ -117,9 +118,9 @@ namespace Engine.Tests.EditMode{
             AssertBiomeMapsAgree(probes);
         }
 
-        /// <summary>A block that touches its hill only across a cell, a wide ledge with trees on a leaning foot and a natural bridge: no point near them is dropped, and they still hang over air.</summary>
+        /// <summary>A block that touches its hill only across a cell, a wide overhang and a natural bridge: no point near them is dropped, and they still hang over air.</summary>
         [TestCase(1337, -3228, 1852, 1)]
-        [TestCase(4711, -327, 3370, 100)]
+        [TestCase(4711, 7456, -14396, 100)]
         [TestCase(4711, -7206, -3995, 100)]
         public void RockWithAWayDown_Stays(int seed, int x, int z, int columns){
             using ProbeMap probes = Region(seed, x, z, 1, out _);
