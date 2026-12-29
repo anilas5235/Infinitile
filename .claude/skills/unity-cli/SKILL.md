@@ -36,7 +36,9 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
   or `--pid <pid>`.
 - `unity status` lists every Editor (port, project, version, PID). **Do not call it while a PlayMode run is
   going**: with older packages it logged an error that failed `GpuCullingTests`. Use `Get-Process Unity` to see
-  which Editors are up, and read `MainWindowTitle`, which names the worktree.
+  which Editors are up, and read `MainWindowTitle`, which names the worktree. The list also holds `unity.exe`
+  helpers that are no Editors: import workers (`AssetImportWorker` in their command line) and the CLI's sign-in
+  helper (`--internal-auth-broker-serve`), which stays after a `unity` command. Leave them alone.
 - Command names changed with pipeline 1.0.0 (`test run`, `capture game_view`, `editor invoke_menu`,
   `editor.playmode start`). The CLI still maps several old names (`recompile`, `recompile_status`, `eval`).
   With an Editor connected, `unity cmd --query <word>` searches the commands and
@@ -81,9 +83,10 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
    reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
    `Get-Process "Unity Hub"`. Start it plainly, minimized:
-   `Start-Process "shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub" -WindowStyle Minimized`, then check
-   `Get-Process` again. The Hub is an app package: there is no `Unity Hub.exe` under `C:\Program Files` any more. Do not pass `--headless`: since 2026-12-05 the Hub reads it as a CLI call and exits at once ("'true' is
-   not a Hub command" in `%APPDATA%\UnityHub\logs\info-log.json`).
+   `Start-Process "$env:LOCALAPPDATA\Microsoft\WindowsApps\unityhub.exe" -WindowStyle Minimized`, then check
+   `Get-Process` again. The Hub is a Store app: there is no `Unity Hub.exe` under `C:\Program Files` any more, but
+   the process is still called "Unity Hub". Do not pass `--headless`: since 2026-12-05 the Hub reads it as a CLI
+   call and exits at once ("'true' is not a Hub command" in `%APPDATA%\UnityHub\logs\info-log.json`).
 2. Open (PowerShell, Windows path):
    `unity open "N:\…\<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile N:\…\<worktree>\Logs\editor.log"`.
    From Git Bash, the log path must be a Windows path too. Unity gets `-logFile` inside one `--args` string,
