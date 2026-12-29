@@ -8,6 +8,7 @@ leaves_* tiles are generated but not in the project (the leaf voxels use the *_t
 import sys, os, colorsys, random, math
 from collections import Counter
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
+import make_tint_tiles
 
 ROOT, OUT = sys.argv[1], sys.argv[2]
 K = os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles')
@@ -295,7 +296,7 @@ tiles['moss_block_side'] = inner_shapes(recolour(load('leaves'), ALL, 74, .66, .
 _leaf_litter = inner_shapes(recolour(load('leaves'), ALL, 100, .62, .52), 43, 5, 11, 15,
                             [(118, 140, 52, 255), (88, 104, 40, 255), (140, 128, 60, 255)], (3, 5), (.75, 1.0))
 tiles['leaf_litter_top_tint'] = tint_grey(_leaf_litter)
-tiles['dirt_litter_tint'] = Image.open(os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived/dirt_grass_tint.png')).convert('RGBA')
+tiles['dirt_litter_tint'], _ = make_tint_tiles.soft_edge(*make_tint_tiles.grey(load('dirt_grass'), make_tint_tiles.GREEN))
 print('Jungle LitterColor (mean of the L1 tile):', mean_colour(_leaf_litter))
 # Rock types: granite pale pink-grey (tour round 7: a saturated red read as Badlands terracotta), diorite light grey,
 # andesite mid grey, each with Kenney-size squares in clear lighter and darker tones (the ±12 % round was too plain);
@@ -2261,7 +2262,7 @@ for _n, _m in (('rock_stones', False), ('rock_moss_stones', True)): tiles[_n] = 
 # Soils (DEC-1253…1255): the dirt in three more colours, one fixed colour each and never tinted, so they can be built
 # with side by side: wet humus (dark), iron-rich (red), bleached (grey). Every pixel is the colour times its brightness
 # against the dirt's mean, so the dirt's shapes stay and all four read as one family. The grass sides are the earth of
-# the grass side tint tile in the same colour; they share one mask, soil_grass_tint_overlay. Rejected: a dark grey
+# the grass side tint tile in the same colour; they share its mask, dirt_grass_tint_overlay. Rejected: a dark grey
 # without brown (purple, melts into mud), an orange red (today's dirt), a darker red (laterite), a stronger red (red
 # sandstone), a tan grey (loess).
 SOILS = {'dark': ((100.524, 80.827, 67.397), 1.0), 'red': ((148.099, 85.488, 55.351), 1.0),
@@ -2280,21 +2281,15 @@ def soil(im, col, k, keep=None):
     return o
 
 
-_grass_side, _grass_band = (Image.open(os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived', n + '.png')).convert('RGBA')
-                            for n in ('dirt_grass_tint', 'dirt_grass_tint_overlay'))
-# The mask reaches one pixel into the soil at 0.6 strength: small mip levels average the grey grass edge with the soil but
-# tint it only by the mask's share, which leaves a pale line under the grass. At full strength that pixel is a dark line
-# close up. The soil under it is a little lighter for the same reason.
-_band_a = _grass_band.getchannel('A'); _ring = ImageChops.subtract(_band_a.filter(ImageFilter.MaxFilter(3)), _band_a)
-tiles['soil_grass_tint_overlay'] = _grass_band.copy()
-tiles['soil_grass_tint_overlay'].putalpha(ImageChops.add(_band_a, _ring.point(lambda a: round(a * .6))))
+_grass_side, _grass_band = make_tint_tiles.grey(load('dirt_grass'), make_tint_tiles.GREEN)
 for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}'] = soil(load('dirt'), col, k).convert('RGBA')
     side = soil(_grass_side, col, k, _grass_band)
-    side.paste(side.point(lambda c: min(255, round(c * 1.15))), mask=_ring.point(lambda a: 255 if a > 5 else 0))
-    tiles[f'dirt_{n}_grass_tint'] = side.convert('RGBA')
+    tiles[f'dirt_{n}_grass_tint'], _ = make_tint_tiles.soft_edge(side.convert('RGBA'), _grass_band)
 # Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
 tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
+# The needle litter lies only on the grey soil: its fringe stays, the earth under it is grey.
+tiles['dirt_grey_litter'] = soil(tiles['dirt_litter'], *SOILS['grey'], _grass_band).convert('RGBA')
 # Moss on the red soil: the first picture of dirt_moss again, with its fringe, on red earth.
 tiles['dirt_red_moss'] = soil(recolour(load('dirt_grass'), GREEN, 74, .66, .66), *SOILS['red'], _grass_band).convert('RGBA')
 # Coarse dirt in the soils: the pebbles of coarse_dirt in tones for each soil, a little lighter than the dark and the red

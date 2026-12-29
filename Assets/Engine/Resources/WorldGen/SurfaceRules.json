@@ -29,9 +29,12 @@
     "dark_rock": "std:StoneGrey",
     "litter": "std:Litter",
     "coarse_dirt": "std:DirtCoarse",
+    "coarse_dirt_red": "std:DirtCoarseRed",
     "mud": "std:Mud",
     "moss": "std:Moss",
+    "moss_red": "std:MossDirtRed",
     "leaf_litter": "std:LitterLeaves",
+    "leaf_litter_red": "std:LitterLeavesDirtRed",
     "peat": "std:Peat",
     "clay": "std:Clay",
     "gravel": "std:Gravel",
@@ -308,7 +311,8 @@
                 { "name": "bank_mud", "if": { "all": [{ "biome": ["Jungle", "CloudForest"] }, { "near_water": 6 }, { "not": { "shore": { "rim": 15, "width": 15, "inland": -0.095, "open": 0.5 } } }] }, "then": { "block": "@mud" } },
                 { "name": "bank_swamp_belt", "if": { "all": [{ "not": { "biome": "Swamp" } }, { "noise_threshold": { "name": "swamp_weight", "min": 0.75, "wobble": "patch_mix", "by": 0.35 } }] }, "then": { "sequence": [{ "name": "bank_swamp_belt_top", "if": "floor", "then": { "block": "@swamp_grass" } }, { "name": "bank_swamp_belt_under", "then": { "block": "@swamp_earth" } }] } },
                 { "name": "bank_lip_gravel", "if": { "all": [{ "biome": ["Taiga", "Mountain", "CloudForest"] }, { "steep": 2 }] }, "then": { "block": "@gravel" } },
-                { "name": "bank_lip", "if": { "all": [{ "biome": ["Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest", "Savanna"] }, { "steep": 2 }] }, "then": { "block": "@coarse_dirt" } }
+                { "name": "bank_lip", "if": { "all": [{ "biome": ["Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest"] }, { "steep": 2 }] }, "then": { "block": "@coarse_dirt" } },
+                { "name": "bank_lip_savanna", "if": { "all": [{ "biome": "Savanna" }, { "steep": 2 }] }, "then": { "block": "@coarse_dirt_red" } }
               ]
             }
           },
@@ -353,11 +357,11 @@
             "then": {
               "sequence": [
                 { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "BirchForest", "AutumnForest", "Jungle", "Plains", "CherryGrove", "Savanna", "Swamp", "Taiga"] }] }, "then": { "block": "@rock" } },
-                { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss" } },
+                { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss_red" } },
                 { "name": "ground_moss_cloud", "if": { "all": [{ "biome": "CloudForest" }, { "not": { "y_above": { "y": 200, "wobble": "tree_line_wobble" } } }, { "noise_threshold": { "name": "patch_mix", "max": -0.31 } }] }, "then": { "block": "@moss" } },
-                { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter" } },
+                { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter_red" } },
                 { "name": "ground_leaves_autumn", "if": { "all": [{ "biome": "AutumnForest" }, { "noise_threshold": { "name": "patch_mix", "min": 0.49 } }] }, "then": { "block": "@leaf_litter" } },
-                { "name": "ground_coarse", "if": { "all": [{ "biome": "Savanna" }, { "noise_threshold": { "name": "patch_mix", "min": 0.55 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@coarse_dirt" } },
+                { "name": "ground_coarse", "if": { "all": [{ "biome": "Savanna" }, { "noise_threshold": { "name": "patch_mix", "min": 0.55 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@coarse_dirt_red" } },
                 {
                   "name": "ground_swamp",
                   "if": { "all": [{ "biome": "Swamp" }, { "top_above_water": [0, 2] }, { "water_edge": 3 }] },

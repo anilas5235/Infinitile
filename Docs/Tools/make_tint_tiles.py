@@ -8,7 +8,7 @@ Usage: python Docs/Tools/make_tint_tiles.py <project root> <out dir> [--preview 
 Writes the tiles to <out dir>; copy them into KenneyDerived. With --preview it also writes _palette.png: one row per
 biome, today's tiles next to the grey tiles tinted with the palette's colours."""
 import sys, os, colorsys, json
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 # Linear-light mean of the tinted pixels of every tint tile; VoxelShaderCommon.hlsl TINT_GREY_MEAN must match.
 TINT_GREY_MEAN = 0.70
@@ -78,12 +78,22 @@ def grey(im, mask, like=None):
     return out, m
 
 
+def soft_edge(side, band):
+    """The grass side and its mask with a soft edge: the mask reaches one pixel into the earth at 0.6 strength. Small mip levels
+    average the grey grass edge with the earth but tint it only by the mask's share, which leaves a pale line under the grass. At
+    full strength that pixel is a dark line close up. The earth under it is a little lighter for the same reason."""
+    a = band.getchannel('A'); ring = ImageChops.subtract(a.filter(ImageFilter.MaxFilter(3)), a)
+    side, mask = side.copy(), band.copy(); mask.putalpha(ImageChops.add(a, ring.point(lambda v: round(v * .6))))
+    side.paste(side.point(lambda c: min(255, round(c * 1.15))), mask=ring)
+    return side, mask
+
+
 def tiles(root):
     k = os.path.join(root, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles')
     load = lambda n: Image.open(os.path.join(k, n + '.png')).convert('RGBA')
     t = {}
     t['grass_top_tint'], _ = grey(load('grass_top'), ANY)  # Grass tops
-    t['dirt_grass_tint'], t['dirt_grass_tint_overlay'] = grey(load('dirt_grass'), GREEN)  # Grass sides
+    t['dirt_grass_tint'], t['dirt_grass_tint_overlay'] = soft_edge(*grey(load('dirt_grass'), GREEN))  # Grass sides
     # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall (grass3,
     # one voxel on the tall cross), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds, ReedsTall, ReedsTallTop.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
