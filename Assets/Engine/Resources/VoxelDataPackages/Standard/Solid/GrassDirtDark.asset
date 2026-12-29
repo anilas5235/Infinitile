@@ -20,7 +20,7 @@ MonoBehaviour:
   alwaysRenderAllFaces: 0
   depthFadeDistance: -1
   biomeTint: 1
-  biomeTintMask: {fileID: 2800000, guid: 70dda035be414ef4a9390d4ebf1d5065, type: 3}
+  biomeTintMask: {fileID: 2800000, guid: b029bb5f048c4d83963e64ad89083e12, type: 3}
   glow: 0
   postProcess:
     postProcessColor: {r: 0, g: 0, b: 0, a: 0}

@@ -557,8 +557,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(VoxelBiomeTint.Litter, LoadVoxel("Solid/LitterLeaves").biomeTint);
             Assert.AreEqual(LoadVoxel("Solid/Grass").biomeTintMask, LoadVoxel("Solid/LitterLeaves").biomeTintMask);
 
-            // The soils: grass and litter take the same colours, and one mask serves all four sides
-            Texture2D soilMask = LoadVoxel("Solid/GrassDirtDark").biomeTintMask;
+            // The soils: grass and litter take the same colours, and the mask of the grass serves all sides
+            Texture2D soilMask = LoadVoxel("Solid/Grass").biomeTintMask;
             Assert.IsNotNull(soilMask);
             foreach (string soil in new[]{ "Dark", "Red", "Grey" }){
                 Assert.AreEqual(VoxelBiomeTint.Grass, LoadVoxel("Solid/GrassDirt" + soil).biomeTint, soil);
@@ -585,14 +585,15 @@ namespace Engine.Tests.EditMode{
             VoxelDataPackage package = AssetDatabase.LoadAssetAtPath<VoxelDataPackage>($"{Standard}/Standard.asset");
             Assert.IsNotNull(package);
             Assert.IsTrue(package.voxel.All(v => v), "no missing voxel in the package list");
-            Voxel grass = LoadVoxel("Solid/Grass");
-            foreach (string biome in new[]{ "Savanna", "Jungle", "Taiga", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }){
-                Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
-                Assert.AreEqual(grass, asset.TopBlock, biome + " grows the one tinted grass");
-            }
-
-            // The Swamp's grass stands on dark earth (DEC-1198); its tint is the same.
-            Assert.AreEqual(LoadVoxel("Solid/GrassDirtDark"), AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/Swamp.asset").TopBlock, "Swamp");
+            // The soil under the grass differs by biome (DEC-1253), the grass itself is one tinted block per soil
+            foreach ((string soil, string[] biomes) in new[]{
+                         ("Grass", new[]{ "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }),
+                         ("GrassDirtRed", new[]{ "Savanna", "Jungle" }), ("GrassDirtGrey", new[]{ "Taiga" }), ("GrassDirtDark", new[]{ "Swamp" })
+                     })
+                foreach (string biome in biomes){
+                    Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
+                    Assert.AreEqual(LoadVoxel("Solid/" + soil), asset.TopBlock, biome + " grows the tinted grass of its soil");
+                }
         }
 
         [Test]
@@ -631,11 +632,11 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Assets_OverlayAlphaIsOnOrOff(){
+        public void Assets_OverlayAlphaIsOnOffOrTheSoftEdge(){
             foreach (string path in new[]{ "Solid/Grass" }){
                 Texture2D overlay = LoadVoxel(path).biomeTintMask;
                 Color32[] pixels = SourcePixels(overlay);
-                Assert.That(pixels.All(p => p.a is 0 or 255), overlay.name + ": the shader tints or does not");
+                Assert.That(pixels.All(p => p.a is 0 or 153 or 255), overlay.name + ": the shader tints or does not, and the edge in the earth takes 0.6");
                 Assert.That(pixels.Any(p => p.a == 0) && pixels.Any(p => p.a == 255), overlay.name);
             }
         }
