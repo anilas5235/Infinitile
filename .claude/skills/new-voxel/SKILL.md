@@ -1,6 +1,6 @@
 ---
 name: new-voxel
-description: "Recipe for adding or redrawing voxels (blocks) in Infinitile, from \"we need a new voxel\" to an owner-approved PR: Kenney-style tile art with Docs/Tools/make_tiles.py, the voxel asset and Standard.asset wiring, review sheets (voxel_review_sheet.py), the in-game test wall, the tests a new voxel touches (PointBuildTests hash, id snapshot, category), and the process rules (own sub-session, own PR, the owner judges every look). Load it whenever a session is asked to make, redraw, review or wire a voxel, block, tile or block texture (ores, strata, rocks, fossils, cave blocks, plants, leaves), or when a phase finds it needs a block that does not exist yet."
+description: "Recipe for adding or redrawing voxels (blocks) in Infinitile, from \"we need a new voxel\" to an owner-approved PR: Kenney-style tile art with Docs/Tools/make_tiles.py, the voxel asset and Standard.asset wiring, review sheets (voxel_review_sheet.py), the in-game test wall, the tests a new voxel touches (PointBuildTests hash, id snapshot, category), and the process rules (own sub-session, own PR, the owner judges every look). Load it whenever a session is asked to make, redraw, review or wire a voxel, block, tile or block texture (ores, strata, rocks, fossils, cave blocks, plants, leaves), or when a phase finds it needs a block that does not exist yet. For something that moves in place (wind, flowing lava) load `new-animation`, for small things that fly (crumbs, smoke, rain) `new-particles`."
 ---
 
 # New voxel
