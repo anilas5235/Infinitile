@@ -51,26 +51,23 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
         /// <summary>The box at the climate point <paramref name="p" /> (5 values), −1 when the layout has no box.</summary>
         public readonly int Lookup(float* p){
-            return Lookup(p, -1);
-        }
-
-        /// <summary>
-        ///     The same box, found sooner when <paramref name="start" />, any box of this lookup or −1, is near
-        ///     <paramref name="p" />: the box of the column before. The start never changes the result: a gap takes the first of
-        ///     all boxes in the order of <see cref="Better" />, and the start is one of them.
-        /// </summary>
-        public readonly int Lookup(float* p, int start){
             if (BoxCount == 0) return -1;
             int cell = 0;
             for (int d = 0; d < BiomeBox.Parameters; d++) cell += Interval(d, p[d]) * Axes[10 + d];
             int c = Cells[cell];
             if (c >= 0) return c;
             int2 gap = Gaps[-c - 1];
-            int best = start;
-            float bestDistance = start < 0 ? float.PositiveInfinity : DistanceSq(start, p);
+            // No early end per box: that was slower than four parameters at once, and its speed changed between starts of
+            // the program (DEC-1263).
+            float* min = (float*)BoxMin.GetUnsafeReadOnlyPtr(), max = (float*)BoxMax.GetUnsafeReadOnlyPtr();
+            float4 four = *(float4*)p;
+            float fifth = p[4];
+            int best = -1;
+            float bestDistance = float.PositiveInfinity;
             for (int i = gap.x; i < gap.x + gap.y; i++){
                 int box = GapBoxes[i];
-                if (Farther(box, p, bestDistance, out float distance)) continue;
+                float distance = DistanceSq(min + box * BiomeBox.Parameters, max + box * BiomeBox.Parameters, four, fifth);
+                if (distance > bestDistance) continue;
                 if (best < 0 || Better(box, distance, best, bestDistance)){
                     best = box;
                     bestDistance = distance;
@@ -146,34 +143,31 @@ namespace Engine.Scripts.WorldGen.Biomes{
             return true;
         }
 
-        /// <summary>Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order.</summary>
+        /// <summary>
+        ///     Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order. The casts are
+        ///     needed: without them managed code keeps more digits than Burst and decides ties in another way.
+        /// </summary>
         public readonly float DistanceSq(int box, float* p){
             float sum = 0f;
             for (int d = 0; d < BiomeBox.Parameters; d++){
                 float v = p[d], lo = BoxMin[box * 5 + d], hi = BoxMax[box * 5 + d];
-                float g = v < lo ? lo - v : v > hi ? v - hi : 0f;
-                sum += g * g;
+                float g = v < lo ? (float)(lo - v) : v > hi ? (float)(v - hi) : 0f;
+                sum = (float)(sum + (float)(g * g));
             }
 
             return sum;
         }
 
         /// <summary>
-        ///     Whether <paramref name="box" /> is farther from <paramref name="p" /> than <paramref name="limit" />: stops at the
-        ///     parameter that takes the sum over it. Otherwise <paramref name="distance" /> has the bits of
-        ///     <see cref="DistanceSq" />, and an equal distance is not farther, because <see cref="Better" /> decides ties.
+        ///     <see cref="DistanceSq(int,float*)" /> of the box with these five bounds, the first four parameters at once. The
+        ///     sum runs in parameter order, so it has the same bits and ties stay ties.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private readonly bool Farther(int box, float* p, float limit, out float distance){
-            distance = 0f;
-            for (int d = 0; d < BiomeBox.Parameters; d++){
-                float v = p[d], lo = BoxMin[box * 5 + d], hi = BoxMax[box * 5 + d];
-                float g = v < lo ? lo - v : v > hi ? v - hi : 0f;
-                distance += g * g;
-                if (distance > limit) return true;
-            }
-
-            return false;
+        private static float DistanceSq(float* min, float* max, float4 four, float fifth){
+            float4 g = math.max(math.max(*(float4*)min - four, four - *(float4*)max), 0f);
+            float e = math.max(math.max(min[4] - fifth, fifth - max[4]), 0f);
+            g *= g;
+            return (float)((float)((float)((float)(g.x + g.y) + g.z) + g.w) + (float)(e * e));
         }
 
         /// <summary>
@@ -222,10 +216,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
         /// <summary>Managed convenience for tests and tools: the box at <paramref name="p" />.</summary>
         public readonly int Lookup(float[] p){
             fixed (float* f = p) return Lookup(f);
-        }
-
-        public readonly int Lookup(float[] p, int start){
-            fixed (float* f = p) return Lookup(f, start);
         }
 
         public readonly int BruteForce(float[] p){
