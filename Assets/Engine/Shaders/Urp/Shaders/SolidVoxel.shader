@@ -100,6 +100,8 @@
             #pragma fragment frag
             // Caustics on faces under water (RendererSettings.caustics)
             #pragma multi_compile _ VOXEL_CAUSTICS
+            // Colours what lies beyond a distance limit (DetailLimits.Marked)
+            #pragma multi_compile_fragment _ VOXEL_DETAIL_MARK
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -137,7 +139,11 @@
                 float3 light = calc_voxel_light(IN.packed, IN.faceUv, IN.shade, caustics);
 
                 // --- Final colour ---
-                return half4(apply_horizon_fog(ao_color.rgb * light, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), 1);
+                float3 color = ao_color.rgb * light;
+                #if defined(VOXEL_DETAIL_MARK)
+                color = mark_caustics(color, IN.positionWS, IN.caustics.w);
+                #endif
+                return half4(apply_horizon_fog(color, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), 1);
             }
             ENDHLSL
         }
