@@ -53,3 +53,15 @@ commit. A run with `--only`, `--no-everyday` or `--passes 1` is a try too: its r
 
 The result file goes to master in a pull request of its own or with the change it measures. The newest one on master is the
 last accepted run, and the next run is compared with it. The raw files stay in the run folder.
+
+## Runs so far
+
+A result file holds the numbers only. This makes the page that explains them, with the change against the run before:
+`python Docs/Tools/perf_report.py report Docs/Performance/runs/<file>.json --html <page.html>`. In the file every value
+stands once per pass, so two numbers far apart mean an unsure row. `rows` are the chunks (`generation`, `light` and
+`points` in ms per chunk, on one worker thread), `places` the frame times of the tour, `goal` the goal run, `everyday`
+the everyday benchmarks.
+
+| Run | What it showed |
+|---|---|
+| [2026-12-29, 5264ebf7](runs/2026-12-29-5264ebf7.json) | The first whole run, so nothing to compare yet. All 61 places under 8.33 ms at p95, the slowest 4.30 ms (flight over the cloud forest). A mean chunk of the six classes: generation 7.4 ms, light 2.8 ms. Yellow: cinder cones 16.1 ms and volcano pipes 12.4 ms per chunk, cause not measured yet; light differs by 10 to 12 % between the passes in seven rows |
