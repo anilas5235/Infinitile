@@ -6026,6 +6026,7 @@
       "node": "preliminary_surface",
       "placement": true
     },
+    "swamp_weight": "swamp_weight",
     "temperature": {
       "node": "temperature_island",
       "placement": true

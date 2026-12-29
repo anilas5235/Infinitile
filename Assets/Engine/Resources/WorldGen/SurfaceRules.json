@@ -211,6 +211,11 @@
             }
           },
           {
+            "name": "swamp_bed_edge",
+            "if": { "all": ["floor", { "water_depth": [1, 255] }, { "not": { "biome": ["FrozenOcean", "DeepFrozenOcean", "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef"] } }, { "noise_threshold": { "name": "swamp_weight", "min": 0.75, "wobble": "patch_mix", "by": 0.35 } }] },
+            "then": { "block": "@mud" }
+          },
+          {
             "name": "floor_disk",
             "if": { "all": [{ "stone_depth_above": 1 }, { "water_depth": [1, 255] }] },
             "then": {
