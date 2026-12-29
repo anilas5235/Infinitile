@@ -44,13 +44,14 @@ A pattern needs sections 2, 4 (time, switch, cameras), 5 and 6; section 3 is for
 
 - **World space, not the tile's own uv**, or every block shows a seam. Tops take x and z, sides their horizontal axis and y [code:
   `TransparentVoxel.shader`].
-- **Take the gradients before the scroll** and before any branch, and pass them on (`SAMPLE_..._GRAD`). Else the mip level flickers.
+- **Take the gradients before the scroll** and before any branch, and pass them on (`SAMPLE_..._GRAD`). Else the mip level flickers. The sharp texel lookup needs one too: `voxel_tex_uv_wrap` takes the `fwidth` from outside.
 - **Two samples of one tile, turned and scaled against each other**: tops of liquids 37° and 0.77, caustics turned, 1.27 times smaller, drifting the
   other way. With both along the axes the water beat visibly every 4 blocks [seen].
 - **How the two are joined decides the look.** The liquids take the mean: soft, and half the contrast. The caustics take the darker of the two and then
   cut it into two flat steps: crisp, and it fits the tiles. A mean blurs hard forms, so do not expect plates or veins from it.
-- **Calm it in the distance**, or it shimmers. Only the tops of tinted water do so today (down to 40 % at 80 blocks), and only they have the waves and
-  the slow change of contrast; everything else in `TransparentVoxel.shader` runs for lava too.
+- **Calm it in the distance**, or it shimmers. A new movement gets its distance in `DetailLimits`, a multiple of 32, fades out before it and
+  ends in the mean of what it showed, never in a jump; `detail mark on` in the console shows where. Liquids go plain by 64 blocks, caustics by 128. Tops of
+  tinted water also calm down on the way there, and only they have the waves and the slow change of contrast; everything else in `TransparentVoxel.shader` runs for lava too.
 - **The scroll offset** grows for ever. Wrap it in C#, in double, at the tile's period (1 block for a tile of the voxels; for the turned sample
   the offset is added after the turn, so it wraps there too), and hand over the offsets. The shipped patterns multiply `_Time.y`: fine for hours, not exact for days.
 - **Which way?** All tops of a liquid drift the same way in the world, all sides run down. That is calm water. Something that visibly *flows* would then
@@ -153,9 +154,9 @@ If a corner's bits depend on neighbours, an edit changes points that it did not 
 - **A distance limit from the start**, for every animation in the world, with a fade before it. A subtle movement cannot be seen far away, so it is not
   worked out there (owner: „können wir uns die mühe sparen"), and a cut-out edge that moves by parts of a pixel shimmers. Choose it by where the largest shift
   falls under a pixel or two: the smaller the movement, the nearer.
-  - Plants stand still from 128 blocks on (`VoxelWind.PlantsFrom`), fading from 77. It was 80 as built; in the running game the owner asked for 128, above all
+  - Plants stand still from 128 blocks on (`DetailLimits`), fading from 77. It was 80 as built; in the running game the owner asked for 128, above all
     for the tall grass of the savanna (DEC-1216).
-  - Leaves stand still from 64 on, fading from 48 (`FarLeaves`, DEC-1214). Limits are multiples of 32, the side of a partition.
+  - Leaves stand still from 64 on, fading from 48 (DEC-1214). Liquids are plain from 64 on, caustics from 128 (DEC-1217). All limits stand in `DetailLimits`, multiples of 32, the side of a partition; `detail` in the console changes them.
   - It saves the waves in the vertex stage, behind a branch, and that is little: the wind measured at most 0.01 ms (plants up to 80 blocks, leaves up to 64). **The gain is in what stillness allows:** far leaves
     are also drawn closed and without the faces between them, 0.06 to 0.41 ms of the graphics card saved (DEC-1215). `is_far_leaf` decides for a whole partition, by the same
     limit, in the forward and the depth pass alike, and nothing is built anew.

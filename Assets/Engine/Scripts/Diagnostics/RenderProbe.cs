@@ -85,7 +85,8 @@ namespace Engine.Scripts.Diagnostics{
             internal bool NoClouds;
             internal bool? CullUnreachable; // null: as shipped
             internal bool Wind = true;
-            internal float LeafFar = FarLeaves.DefaultFrom; // FarLeaves.From; 0: far leaves as near ones, still from there on
+            internal readonly List<(Detail Part, float Blocks)> Limits = new(); // other than shipped
+            internal bool LeavesOpen; // far leaves as near ones, still beyond their limit
             internal bool Smoke = true;
             internal float RenderScale = 1f;
             internal bool Shot;
@@ -306,10 +307,19 @@ namespace Engine.Scripts.Diagnostics{
                 V("wind on", shot: true),
                 V("wind on, again"),
                 V("wind off, again", v => v.Wind = false),
-                V("leaf far off", v => v.LeafFar = 0f, true),
-                V("leaf far 64", v => v.LeafFar = 64f, true),
-                V("leaf far 96", v => v.LeafFar = 96f, true),
-                V("leaf far off, again", v => v.LeafFar = 0f),
+                V("leaf far off", v => v.LeavesOpen = true, true),
+                V("leaf far 64", v => v.Limits.Add((Detail.Leaves, 64f)), true),
+                V("leaf far 96", v => v.Limits.Add((Detail.Leaves, 96f)), true),
+                V("leaf far off, again", v => v.LeavesOpen = true),
+                V("plants moving to 96", v => v.Limits.Add((Detail.Plants, 96f))),
+                V("plants moving to 128", v => v.Limits.Add((Detail.Plants, 128f)), true),
+                V("plants moving to 128, again", v => v.Limits.Add((Detail.Plants, 128f))),
+                V("plants moving to 96, again", v => v.Limits.Add((Detail.Plants, 96f))),
+                V("liquids and caustics without limit", v => NoLimit(v, Detail.Liquids | Detail.Caustics), true),
+                V("liquids to 64", v => NoLimit(v, Detail.Caustics)),
+                V("caustics to 128", v => NoLimit(v, Detail.Liquids)),
+                V("liquids to 64, caustics to 128", null, true),
+                V("liquids and caustics without limit, again", v => NoLimit(v, Detail.Liquids | Detail.Caustics)),
                 V("smoke off", v => v.Smoke = false),
                 V("smoke on", shot: true),
                 V("smoke on, again"),
@@ -322,6 +332,8 @@ namespace Engine.Scripts.Diagnostics{
             };
             if (_only != null) variants.RemoveAll(v => !v.Name.Contains(_only, StringComparison.OrdinalIgnoreCase));
             return variants;
+
+            static void NoLimit(Variant v, Detail parts) => v.Limits.Add((parts, DetailLimits.None));
 
             static void Turn(Variant v, bool cull){
                 v.Turning = true;
@@ -534,6 +546,7 @@ namespace Engine.Scripts.Diagnostics{
             using ProfilerRecorder drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             using ProfilerRecorder setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
 
+            DetailLimits.Marked = false; // the colours are a shader variant of their own
             foreach (Variant variant in variants){
                 for (int l = 0; l < Layers; l++){
                     renderer.DiagnosticSkipMaterials[l] = variant.Skip[l];
@@ -543,7 +556,9 @@ namespace Engine.Scripts.Diagnostics{
                 renderer.DrawClouds = !variant.NoClouds;
                 renderer.CullUnreachable = variant.CullUnreachable ?? shippedCull;
                 VoxelWind.On = variant.Wind;
-                SetFarLeaves(variant.LeafFar);
+                DetailLimits.Reset();
+                foreach ((Detail part, float blocks) in variant.Limits) DetailLimits.Set(part, blocks);
+                FarLeaves.Closed = !variant.LeavesOpen;
                 renderer.DrawSmoke = variant.Smoke;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
@@ -609,15 +624,11 @@ namespace Engine.Scripts.Diagnostics{
             renderer.DrawClouds = true;
             renderer.DrawSmoke = true;
             renderer.CullUnreachable = shippedCull;
-            SetFarLeaves(FarLeaves.DefaultFrom);
+            DetailLimits.Reset();
+            FarLeaves.Closed = true;
             if (urp) urp.renderScale = shippedScale;
             if (!FrameTimingManager.IsFeatureEnabled())
                 _text.AppendLine("  (frame timing stats are off in this build: no GPU or CPU thread times)");
-        }
-
-        private static void SetFarLeaves(float from){
-            FarLeaves.Closed = from > 0f;
-            FarLeaves.From = from > 0f ? from : FarLeaves.DefaultFrom;
         }
 
         private static string Ms(List<float> values, float quantile){

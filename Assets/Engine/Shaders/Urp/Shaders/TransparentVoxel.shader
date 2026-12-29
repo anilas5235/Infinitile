@@ -259,6 +259,8 @@
             #pragma target 4.5
             #pragma vertex   vert_volume
             #pragma fragment frag
+            // Colours what lies beyond a distance limit (DetailLimits.Marked)
+            #pragma multi_compile_fragment _ VOXEL_DETAIL_MARK
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
@@ -335,26 +337,26 @@
             }
 
             // The liquid's texture pattern: two samples in world space scrolling in two directions (on the sides
-            // both run down), averaged. Gradients from the unscrolled coordinates, so the mip level stays steady.
-            float4 liquid_pattern(const float3 positionWS, const float3 normal, const uint tex, const float speed)
+            // both run down), averaged. dx, dy: gradients of the unscrolled coordinates uv, so the mip level stays steady and it
+            // can run inside a branch.
+            float4 liquid_pattern(const float2 uv, const float2 dx, const float2 dy, const float3 normal, const uint tex, const float speed)
             {
-                const float2 uv = world_uv(positionWS, normal);
-                const float2 dx = ddx(uv);
-                const float2 dy = ddy(uv);
                 const float t = _Time.y * speed;
                 const bool top = is_horizontal(normal);
                 const float2 flow_a = top ? float2(0.8f, 0.35f) : float2(0.0f, 1.0f);
                 const float2 flow_b = top ? float2(-0.45f, -0.9f) : float2(0.15f, 0.6f);
-                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t), tex, dx, dy);
+                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t, abs(dx) + abs(dy)), tex, dx, dy);
                 // On a top, the second sample turns by 37° and scales by 0.77 when the tiling is broken up, so the
                 // two patterns no longer line up on the block grid (axis-aligned, they beat every 4 blocks)
                 const float turn = top ? _VoxelLiquidWaves.z : 0.0f;
                 const float2x2 r = float2x2(1.0f - 0.2014f * turn, -0.6018f * turn,
                                             0.6018f * turn, 1.0f - 0.2014f * turn); // cos/sin 37° at turn 1
                 const float scale_b = lerp(0.75f, 0.77f, turn);
+                const float2 dx_b = mul(r, dx) * scale_b;
+                const float2 dy_b = mul(r, dy) * scale_b;
+                const float2 uv_b = mul(r, uv) * scale_b + flow_b * t + 0.37f;
                 const float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures,
-                                                            voxel_tex_uv_wrap(mul(r, uv) * scale_b + flow_b * t + 0.37f),
-                                                            tex, mul(r, dx) * scale_b, mul(r, dy) * scale_b);
+                                                            voxel_tex_uv_wrap(uv_b, abs(dx_b) + abs(dy_b)), tex, dx_b, dy_b);
                 return 0.5f * (a + b);
             }
 
@@ -364,29 +366,36 @@
                 const uint tex = get_tex_index(IN.packed);
                 const VolumeFog liquid = _VoxelVolumeFog[get_volume_fog(IN.packed)];
 
-                // --- Pattern: the scrolling world-space texture around its mean colour ---
-                const float4 pattern = liquid_pattern(IN.positionWS, IN.normal, tex, liquid.flowSpeed);
-                const float3 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_Textures, sampler_Textures, float2(0.5f, 0.5f),
-                                                               tex, 16).rgb; // the last mip: the texture's mean
+                // --- Pattern: the scrolling world-space texture around its mean colour. It and the waves go over into a plain
+                // surface before the liquids' limit ---
+                const float detail = detail_fade(IN.positionWS, GetCameraPositionWS(), _VoxelDetail.z, _VoxelDetailFade.z);
+                const float2 uv = world_uv(IN.positionWS, IN.normal);
+                const float2 dx = ddx(uv);
+                const float2 dy = ddy(uv);
+                const float4 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_Textures, sampler_Textures, float2(0.5f, 0.5f),
+                                                               tex, 16); // the last mip: the texture's mean
+                float4 pattern = mean;
+                [branch] if (detail > 0.0f)
+                    pattern = lerp(mean, liquid_pattern(uv, dx, dy, IN.normal, tex, liquid.flowSpeed), detail);
                 const bool water_top = liquid.biomeTint > 0.5f && IN.normal.y > 0.5f;
                 float3 albedo;
                 if (liquid.biomeTint > 0.5f)
                 {
                     // the biome colour carries the pattern's light and dark as a luminance ratio; on a top the
-                    // pattern's contrast varies slowly over about 23 blocks and calms to 40 % by 80 blocks away,
+                    // pattern's contrast varies slowly over about 23 blocks and calms with the distance, before it ends at the liquids' limit,
                     // so the repeating tile no longer reads as a grid
                     float strength = liquid.patternStrength;
-                    if (water_top && _VoxelLiquidWaves.z > 0.0f)
+                    if (water_top && _VoxelLiquidWaves.z > 0.0f && detail > 0.0f)
                     {
                         const float patch = value_noise(IN.positionWS.xz / 23.0f + _Time.y * 0.02f);
                         const float far = saturate(length(IN.positionWS - GetCameraPositionWS()) / 80.0f);
                         strength *= lerp(1.0f, (0.35f + 1.1f * patch) * lerp(1.0f, 0.4f, far), _VoxelLiquidWaves.z);
                     }
-                    const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
+                    const float k = Luminance(pattern.rgb) / max(Luminance(mean.rgb), 1e-3f);
                     albedo = IN.waterColor * (1.0f + (k - 1.0f) * strength);
                 }
                 else
-                    albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;
+                    albedo = mean.rgb + (pattern.rgb - mean.rgb) * liquid.patternStrength;
                 albedo *= liquid.tint;
 
                 // --- AO, light, glow, face shade (as the other voxels, by the face uv) ---
@@ -399,9 +408,9 @@
                 // --- Waves: on a water top the swells' slope tilts the normal, which shades the surface against the
                 // sky and the sun (light flanks facing the light, dark ones away) and feeds the Fresnel term below ---
                 float3 surface_normal = IN.normal;
-                if (water_top && _VoxelLiquidWaves.x > 0.0f)
+                [branch] if (water_top && _VoxelLiquidWaves.x > 0.0f && detail > 0.0f)
                 {
-                    const float2 slope = wave_slope(IN.positionWS.xz, _Time.y * _VoxelLiquidWaves.y);
+                    const float2 slope = wave_slope(IN.positionWS.xz, _Time.y * _VoxelLiquidWaves.y) * detail;
                     surface_normal = normalize(float3(-slope.x, 1.0f, -slope.y));
                     const float3 sun = _VoxelSunDirection.y > 0.0f ? _VoxelSunDirection.xyz : float3(0.6f, 0.8f, 0.0f);
                     color *= 1.0f + _VoxelLiquidWaves.x * 2.0f * (dot(surface_normal, sun) - sun.y);
@@ -416,7 +425,7 @@
                     const float3 to_point = IN.positionWS - GetCameraPositionWS();
                     const float3 view = normalize(to_point);
                     // The wave pattern, -1 to 1 around its mean, bends the window's edge and shades the mirror
-                    const float wave = clamp(Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f) - 1.0f, -1.0f, 1.0f);
+                    const float wave = clamp(Luminance(pattern.rgb) / max(Luminance(mean.rgb), 1e-3f) - 1.0f, -1.0f, 1.0f);
                     const float k = 1.0f + wave * liquid.patternStrength * 0.5f;
                     alpha = saturate(alpha * _VoxelLiquidWindow.w);
                     const float fade = _VoxelLiquidWindow.x;
@@ -460,6 +469,9 @@
                 }
 
                 clip(alpha - 0.001f);
+                #if defined(VOXEL_DETAIL_MARK)
+                color = mark_detail(color, MARK_LIQUIDS, 1.0f - detail);
+                #endif
                 return half4(apply_horizon_fog(color, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), alpha);
             }
             ENDHLSL
