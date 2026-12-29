@@ -1,8 +1,7 @@
 # new-particles reference
 
-Paths from `Assets/Engine/`, S = `Shaders/Urp/Shaders/`. From the root of the repository: the reasons in `Docs/WorldGenV2/defaults-risks.html` (AD-416, AD-417; AD-418
-with PR #302), the picks in `Docs/Decisions.html` (DEC-1200…1205; DEC-1206 and 1207 with PR #302), the items in `Docs/GameSpec.html`: GAME-30 crumbs, GAME-33 torches,
-GAME-38 effects in the world. The full description: `Docs/MeshAndRenderPipeline.md` here, version 1.38 for the crumbs, 1.39 on the branch for the smoke.
+Paths from `Assets/Engine/`, S = `Shaders/Urp/Shaders/`. From the root of the repository: the reasons in `Docs/WorldGenV2/defaults-risks.html` (AD-416…418), the picks in `Docs/Decisions.html` (DEC-1200…1207), the items in `Docs/GameSpec.html`: GAME-30 crumbs, GAME-33 torches,
+GAME-38 effects in the world. The full description: `Docs/MeshAndRenderPipeline.md` here, version 1.38 for the crumbs, 1.39 for the smoke.
 
 ## Crumbs of broken blocks
 
@@ -32,9 +31,9 @@ once per run of equal voxels. The columns of the world it asked about are rememb
 Ending: one without ground in reach dies before it has fallen as far as was searched. It turns over by whole quarter turns, so it lies flat. It shrinks towards
 its lower side, so it does not float.
 
-## Smoke of the deep sea's chimneys (PR #302, not merged)
+## Smoke of the deep sea's chimneys
 
-| Piece | Where, on `claude/chimney-smoke` |
+| Piece | Where |
 |---|---|
 | search, choice, draw | `Scripts/Render/ChimneySmoke.cs`: `Look`, `Forget`, `Update(eye)`, `Draw(cam)`; `FindTips` in Burst |
 | form and movement | S`ChimneySmoke.shader` |
@@ -48,6 +47,7 @@ its lower side, so it does not float.
 | height, radius | 8 to 15 blocks, 0.62 to 1.05, by the height of the chimney; ends 2 blocks under the surface |
 | a new plume | grows in over 3 s |
 | search | 2 chunks per frame |
+| cost in a player | at most 0.01 ms on the graphics card at five places; search 0.092 ms at p95 while loading |
 
 Known and left: now and then the order of two puffs jumps, since each is a flat card; the owner was shown it. From above the smoke is darker (0.4), or it looks like
 a pale cloud before the dark ground. The glow at the mouth fades square by square; per puff, whole puffs glowed.

@@ -2258,6 +2258,44 @@ def loose_stones(stones, mossy):
 for _n, _m in (('rock_stones', False), ('rock_moss_stones', True)): tiles[_n] = loose_stones(box_shapes.STONES['LooseStones'], _m)
 
 
+# Soils (DEC-1253…1255): the dirt in three more colours, one fixed colour each and never tinted, so they can be built
+# with side by side: wet humus (dark), iron-rich (red), bleached (grey). Every pixel is the colour times its brightness
+# against the dirt's mean, so the dirt's shapes stay and all four read as one family. The grass sides are the earth of
+# the grass side tint tile in the same colour; they share one mask, soil_grass_tint_overlay. Rejected: a dark grey
+# without brown (purple, melts into mud), an orange red (today's dirt), a darker red (laterite), a stronger red (red
+# sandstone), a tan grey (loess).
+SOILS = {'dark': ((100.524, 80.827, 67.397), 1.0), 'red': ((148.099, 85.488, 55.351), 1.0),
+         'grey': ((168.432, 149.524, 127.865), .9)}
+
+
+def soil(im, col, k, keep=None):
+    """The dirt's shapes in the colour col (k: contrast); the pixels visible in keep stay as they are."""
+    lum = lambda c: .299 * c[0] + .587 * c[1] + .114 * c[2]
+    px = list(load('dirt').convert('RGB').get_flattened_data()); mean = sum(map(lum, px)) / len(px)
+    o = im.convert('RGB'); po = o.load(); pk = keep.load() if keep else None
+    for y in range(o.height):
+        for x in range(o.width):
+            if pk and pk[x, y][3]: continue
+            f = 1 + (lum(po[x, y]) / mean - 1) * k; po[x, y] = tuple(max(0, min(255, round(c * f))) for c in col)
+    return o
+
+
+_grass_side, _grass_band = (Image.open(os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived', n + '.png')).convert('RGBA')
+                            for n in ('dirt_grass_tint', 'dirt_grass_tint_overlay'))
+# The mask reaches one pixel into the soil at 0.6 strength: small mip levels average the grey grass edge with the soil but
+# tint it only by the mask's share, which leaves a pale line under the grass. At full strength that pixel is a dark line
+# close up. The soil under it is a little lighter for the same reason.
+_band_a = _grass_band.getchannel('A'); _ring = ImageChops.subtract(_band_a.filter(ImageFilter.MaxFilter(3)), _band_a)
+tiles['soil_grass_tint_overlay'] = _grass_band.copy()
+tiles['soil_grass_tint_overlay'].putalpha(ImageChops.add(_band_a, _ring.point(lambda a: round(a * .6))))
+for n, (col, k) in SOILS.items():
+    tiles[f'dirt_{n}'] = soil(load('dirt'), col, k).convert('RGBA')
+    side = soil(_grass_side, col, k, _grass_band)
+    side.paste(side.point(lambda c: min(255, round(c * 1.15))), mask=_ring.point(lambda a: 255 if a > 5 else 0))
+    tiles[f'dirt_{n}_grass_tint'] = side.convert('RGBA')
+# Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
+tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
