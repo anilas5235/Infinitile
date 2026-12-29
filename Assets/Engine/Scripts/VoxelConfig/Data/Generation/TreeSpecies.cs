@@ -43,18 +43,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
         Arm
     }
 
-    /// <summary>An inclusive integer range; a value is rolled uniformly from [Min, Max].</summary>
-    [Serializable]
-    public struct IntRange{
-        public int Min;
-        public int Max;
-
-        public IntRange(int min, int max){
-            Min = min;
-            Max = max;
-        }
-    }
-
     /// <summary>One variant of a <see cref="TreeSpecies" />. All ranges are inclusive.</summary>
     [Serializable]
     public class TreeVariant{

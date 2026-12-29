@@ -224,7 +224,7 @@ namespace Engine.Tests.EditMode{
                 string text = $"seed {seed}, circle {(int2)centre} radius {radius:0}, best at ({place.At.x}, {place.Top}, {place.At.y}): {columns} columns, {t}";
                 TestContext.WriteLine(text);
                 Assert.Greater(t.Water, 0, text);
-                Assert.Greater(t.Lowest, _configs[seed].Caves.GeodeMaxY + ChunkJob.GeodeReach, "SeamProbe knows no river, so none may run beside a geode: " + text);
+                Assert.Greater(t.Lowest, _configs[seed].Caves.GeodeMaxY + ChunkPasses.GeodeReach, "SeamProbe knows no river, so none may run beside a geode: " + text);
                 // Where the level steps, a dam does.
                 if (t.Levels.Count > 1) Assert.Greater(t.Dams, 0, text);
                 if (t.Faults > 0) bad.Add(text);
