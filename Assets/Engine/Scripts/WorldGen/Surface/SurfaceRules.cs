@@ -219,6 +219,9 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>Column ints of the interior graph's y tests (at most <see cref="SurfaceRules.MaxInteriorThresholds" />).</summary>
         public int ThresholdStart, ThresholdCount;
 
+        /// <summary>Where the beaches of the biome's <c>shore</c> rules end at the latest, in continentalness (<see cref="Density.ShorePass" />); −∞ without one, ∞ when one has no end.</summary>
+        public float BeachInland;
+
         public byte HasRules;
     }
 
@@ -246,9 +249,6 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>Lattice slot of the continentalness (−1 when the graph lacks it): the bank flora's inland test (DEC-785).</summary>
         public int ContinentalnessSlot;
-
-        /// <summary>The furthest inland a shore flag's beach ends (<see cref="ColumnFlagKind.Shore" />), in continentalness; −∞ without one.</summary>
-        public float BeachInland;
 
         public float Lapse, LapseFrom, SnowTemperature, IceTemperature, TreeTemperature, TreeLineFloor;
 
@@ -310,7 +310,7 @@ namespace Engine.Scripts.WorldGen.Surface{
             return new SurfaceRules{
                 Biomes = new NativeArray<BiomeRules>(0, allocator), Nodes = new NativeArray<RuleNode>(0, allocator), Actions = new NativeArray<SurfaceAction>(0, allocator),
                 Flags = new NativeArray<ColumnFlagDef>(0, allocator), Ints = new NativeArray<ColumnIntDef>(0, allocator), Outputs = new NativeArray<RuleOutput>(0, allocator),
-                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, ContinentalnessSlot = -1, BeachInland = float.NegativeInfinity, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1, RiverIceWobble = -1
+                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, ContinentalnessSlot = -1, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1, RiverIceWobble = -1
             };
         }
 

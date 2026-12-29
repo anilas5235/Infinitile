@@ -163,7 +163,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                     CheckInterior(interior, start);
                     _biomes[id] = new BiomeRules{
                         Root = root, Interior = interior, RAbove = above, RBelow = below, ThresholdStart = start, ThresholdCount = _thresholds.Count - start,
-                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1
+                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1,
+                        BeachInland = BeachInland(root)
                     };
                     FullNodes[id] = Reachable(root).Count;
                 }
@@ -685,6 +686,14 @@ namespace Engine.Scripts.WorldGen.Surface{
                     Error(null, $"The interior plan needs {count} y thresholds; at most {SurfaceRules.MaxInteriorThresholds} are allowed.", "interior");
             }
 
+            /// <summary>The largest <c>inland</c> of the shore tests a biome's full graph can reach: a test another biome's rules ask is compiled, but not reached.</summary>
+            private float BeachInland(int root){
+                float inland = float.NegativeInfinity;
+                foreach (int n in Reachable(root))
+                    if (_nodes[n].Kind == RuleNodeKind.Flag && _flags[_nodes[n].A].Kind == ColumnFlagKind.Shore) inland = math.max(inland, _flags[_nodes[n].A].C);
+                return inland;
+            }
+
             private List<int> Reachable(int root){
                 List<int> found = new();
                 HashSet<int> seen = new();
@@ -782,9 +791,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.TemperatureSlot = TemperatureSlot();
                 r.PreliminarySurfaceSlot = PreliminarySlot();
                 r.ContinentalnessSlot = LatticeSlot(GraphOutputs.Continentalness);
-                r.BeachInland = float.NegativeInfinity;
-                foreach (ColumnFlagDef f in _flags)
-                    if (f.Kind == ColumnFlagKind.Shore) r.BeachInland = math.max(r.BeachInland, f.C);
                 r.IceWobble = Output(_set.Climate.IceWobble);
                 if (!float.IsNaN(_set.Climate.SeaIceTemperature)){
                     r.SeaIce = 1;

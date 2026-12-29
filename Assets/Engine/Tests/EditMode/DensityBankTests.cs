@@ -798,27 +798,73 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The trees a beach chunk decides for its ring equal the owning chunk's, although the width of a beach on the far side
-        ///     depends on water past the chunk's padded biome map (<see cref="ShorePass.Ensure{TPrograms}" />).
+        ///     depends on water past the chunk's padded biome map: the wet columns it computes there
+        ///     (<see cref="ShorePass.Ensure{TPrograms}" />) are those of the chunks that own them.
         /// </summary>
         [Test]
         public void Ring_BeachDecisionsEqualTheOwningChunks(){
+            const int side = ShoreMap.Side, margin = ShoreMap.Margin, near = DensityLayout.BiomePadding;
             List<string> failures = new();
-            long anchors = 0, ringAnchors = 0, tiles = 0;
+            long anchors = 0, ringAnchors = 0;
             int asked = 0;
+            int[] far = new int[2];
             foreach (int2 coast in _coasts)
                 for (int k = 0; k < 9; k++){
                     int2 centre = coast + new int2(k % 3 - 1, k / 3 - 1);
-                    long here = Probe(centre).Counters.Biomes.ShoreTiles;
-                    if (here == 0) continue;
+                    DensityProbeResult p = Probe(centre);
+                    if (p.Counters.Biomes.ShoreTiles == 0) continue;
                     asked++;
-                    tiles += here;
                     CompareRing(centre, _ => true, failures, ref anchors, ref ringAnchors);
+                    for (int z = -margin; z < side - margin; z++)
+                    for (int x = -margin; x < side - margin; x++){
+                        int wet = p.ShoreWet[(z + margin) * side + x + margin];
+                        bool inside = math.min(x, z) >= -near && math.max(x, z) < Size + near;
+                        if (inside || wet == 2) continue;
+                        int2 owner = Owner(x, z, out int lx, out int lz);
+                        far[wet]++;
+                        if (Probe(centre + owner).PaddedWetAt(lx, lz) != (wet == 1)) failures.Add($"chunk {centre}, column ({x}, {z}): wet {wet}, its chunk says otherwise");
+                    }
                 }
 
-            TestContext.WriteLine($"beach chunks {asked} of {9 * _coasts.Count}, tiles {tiles}, anchors: centre chunks {anchors}, rings {ringAnchors}");
-            Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
+            TestContext.WriteLine($"beach chunks {asked} of {9 * _coasts.Count}, far columns dry {far[0]}, wet {far[1]}; anchors: centre chunks {anchors}, rings {ringAnchors}");
+            Assert.IsEmpty(failures, $"{failures.Count} differ:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(asked, 3, "beach chunks whose ring reads further");
+            Assert.Greater(math.min(far[0], far[1]), 1000, "land and water in the far columns");
             Assert.Greater(ringAnchors, 0, "trees in their rings");
+        }
+
+        /// <summary>
+        ///     Beaches end with the coast band but in Desert and Badlands, where they go on along lakes and rivers. So a chunk
+        ///     further inland never computes far water flags for the trees of its ring.
+        /// </summary>
+        [Test]
+        public void InlandChunks_ReadNoFarWater(){
+            HashSet<int> dry = new();
+            int coast = 0;
+            for (int i = 0; i < _worldGen.Biomes.Length; i++){
+                string name = _layout.NameOf(i);
+                float inland = _worldGen.SurfaceRules.Biomes[i].BeachInland;
+                if (name is "Desert" or "Badlands"){
+                    dry.Add(i);
+                    Assert.AreEqual(float.PositiveInfinity, inland, name);
+                }
+                else{
+                    // −∞: a biome with a list of its own and no beach in it.
+                    Assert.LessOrEqual(inland, CoastEdge, name);
+                    if (!float.IsInfinity(inland)) coast++;
+                }
+            }
+
+            Assert.Greater(coast, 10, "biomes with a beach at the coast");
+            int chunks = 0;
+            foreach (int2 river in _rivers){
+                DensityProbeResult p = Probe(river);
+                if (p.PaddedHard.Any(id => dry.Contains(id))) continue;
+                chunks++;
+                Assert.AreEqual(0, p.Counters.Biomes.ShoreTiles, $"river chunk {river}");
+            }
+
+            Assert.Greater(chunks, 3, "river chunks outside the deserts");
         }
     }
 }

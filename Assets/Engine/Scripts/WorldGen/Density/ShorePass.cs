@@ -42,6 +42,15 @@ namespace Engine.Scripts.WorldGen.Density{
             };
         }
 
+        /// <summary>For tests: every column, [z][x]: 0 dry, 1 wet, 2 not computed.</summary>
+        public readonly void CopyTo(byte* columns){
+            for (int z = 0; z < Side; z++)
+            for (int x = 0; x < Side; x++){
+                bool known = Made != 0 && (Known >> z / Tile * Tiles + x / Tile & 1) != 0;
+                columns[z * Side + x] = known ? (byte)(Wet[2 * z + (x >> 6)] >> (x & 63) & 1) : (byte)2;
+            }
+        }
+
         public void Free(Allocator allocator){
             UnsafeUtility.Free(Wet, allocator);
             UnsafeUtility.Free(Shore, allocator);
@@ -223,10 +232,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 m.Known |= 1ul << tz * ShoreMap.Tiles + tx;
         }
 
-        /// <summary>Whether a beach rule may hold at chunk column (x, z), by its continentalness alone.</summary>
-        internal static bool MayReach(in SurfaceRules rules, float* lattice, int x, int z){
-            if (float.IsNegativeInfinity(rules.BeachInland)) return false;
-            return rules.ContinentalnessSlot < 0 || SurfacePass.Lattice(lattice, rules.ContinentalnessSlot, x, z) < rules.BeachInland + EndWobble;
+        /// <summary>Whether a beach rule of <paramref name="biome" /> may hold at chunk column (x, z), by its continentalness alone.</summary>
+        internal static bool MayReach(in SurfaceRules rules, float* lattice, byte biome, int x, int z){
+            if (!rules.HasRulesFor(biome)) return false;
+            float inland = rules.Biomes[biome].BeachInland;
+            if (float.IsInfinity(inland)) return inland > 0f;
+            return SurfacePass.Lattice(lattice, rules.ContinentalnessSlot, x, z) < inland + EndWobble;
         }
 
         /// <summary>

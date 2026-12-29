@@ -97,7 +97,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         The cave, water skin and aquifer passes need not ask: no cell a loose group touches has a standing rock point, so
     ///         all of it is air afterwards and nothing there is left to carve, seal or keep.
     ///     </para>
-    ///     Allocated with the first point in doubt, or when <see cref="ShorePass" /> asks for another chunk's lattice; few chunks need either.
+    ///     Allocated with the first point in doubt, or when the trees round a chunk at a beach need another chunk's lattice (<see cref="ShorePass.Ensure{TPrograms}" />); few chunks need either.
     /// </summary>
     internal unsafe struct LooseRock{
         /// <summary>Grid columns round the chunk where its own lattice is exact: its outermost points lack the slope channel and features may be missing there.</summary>
