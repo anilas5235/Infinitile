@@ -53,7 +53,7 @@ indexed in [Docs/README.md](README.md): which doc for what, and where new text g
 | Process docs | this file, [Docs/README.md](README.md), [Docs/Releases.md](Releases.md), [Docs/Tools/README.md](Tools/README.md), the skills in [.claude/skills](../.claude/skills) | how work is done, released, and which tools exist |
 | Progress | the PR description, then the spec once merged | what a task built, proved and left open |
 | Benchmarks | [Assets/Engine/Tests/Performance/Baselines](../Assets/Engine/Tests/Performance/Baselines) | recorded baselines (the 28f1 ones are the reference since PR #78); ABBA comparisons go into the PR description, accepted costs become a DEC. Results of the full performance suite (every biome and feature): [Docs/Performance/runs](Performance/runs), one file per run |
-| Memory | `C:\Users\nikla\.claude\projects\N--UnityProjects-voxel-game\memory\` | the coordinator's notes per phase or topic (`<topic>-<date>.md`: owner picks, PR numbers, accepted costs, what is owed), plus tooling and feedback notes; indexed in `MEMORY.md` |
+| Memory | `%USERPROFILE%\.claude\projects\<project>\memory\` | the coordinator's notes per phase or topic (`<topic>-<date>.md`: owner picks, PR numbers, accepted costs, what is owed), plus tooling and feedback notes; indexed in `MEMORY.md` |
 
 How the specs are written (owner picks, 2026-12-09):
 

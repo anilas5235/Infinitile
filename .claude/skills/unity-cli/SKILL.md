@@ -132,7 +132,7 @@ unity cmd recompile_status 2>&1 | grep -q "compilationFailed: false" || echo "CO
 `unity cmd eval -- '<C#>; return "ok";'` (1.0.0 name: `unity cmd script eval --code '…'`) runs on the main thread
 and has a 5 s limit ("Main thread operation timed out after 5000ms"). Use it only for short reads and Play-mode
 set-up, such as moving the camera, hiding the HUD or reading a column. World-scale loops (even 16 000
-`SampleCore` calls) do not fit, so write an EditMode test for those. Keep each eval short. The CLI gives up after
+column samples) do not fit, so write an EditMode test for those. Keep each eval short. The CLI gives up after
 30 s.
 
 ## Burst traps
@@ -142,7 +142,7 @@ set-up, such as moving the camera, hiding the HUD or reading a column. World-sca
   After you add or change Burst code, grep for `Burst error`. Direct-call methods must not return structs and must
   not take `bool` (mark bool fields `[MarshalAs(UnmanagedType.U1)]`).
 - **Stale Burst after a CLI recompile.** This hits after struct layout changes (`WorldGenConfig`, `BiomeDef`,
-  `ChunkColumn` and other job structs), and after a failed compile round. The Burst job keeps running the OLD
+  `CaveConfig` and other job structs), and after a failed compile round. The Burst job keeps running the OLD
   method body. Typical symptoms: garbage indices, `IndexOutOfRange` inside jobs, dozens of unrelated failures, a
   stale test count, or `Burst internal compiler error … Failed to resolve field` in the log. Fix it in this order:
   1. Confirm it: run the failing tests with Burst off
