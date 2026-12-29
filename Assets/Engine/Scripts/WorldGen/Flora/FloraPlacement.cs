@@ -179,44 +179,10 @@ namespace Engine.Scripts.WorldGen.Flora{
             return distanceSq <= r * r;
         }
 
-        /// <summary>The tree variant (index into <c>cfg.TreeVariants</c>) of a candidate of rule <paramref name="rule" />, -1 for other species.</summary>
-        public static int Variant(int x, int z, int rule, in WorldGenConfig cfg){
-            int tree = cfg.FloraRules[rule].Tree;
-            return tree < 0 ? -1 : TreeShape.PickVariant(x, z, cfg, tree);
-        }
-
-        /// <summary>Spacing radius of a multi-block candidate: its template set's, its tree variant's, or r_tree for structures and stacks.</summary>
-        public static int SpacingRadius(int x, int z, int rule, in WorldGenConfig cfg){
+        /// <summary>Spacing radius of a multi-block candidate: its template set's, or r_tree for stacks.</summary>
+        public static int SpacingRadius(int rule, in WorldGenConfig cfg){
             int set = cfg.FloraRules[rule].TemplateSet;
-            if (set >= 0) return cfg.Templates.Sets[set].Spacing;
-            int variant = Variant(x, z, rule, cfg);
-            return variant < 0 ? cfg.TreeSpacingRadius : cfg.TreeVariants[variant].SpacingRadius;
-        }
-
-        /// <summary>
-        ///     The highest voxel of the multi-block plant of rule <paramref name="rule" /> anchored at (x, z), above the
-        ///     block over the anchor's top block: a tree's <see cref="TreeShape.TopOffset" />, a structure's highest
-        ///     voxel, a stack's rolled height − 1.
-        /// </summary>
-        public static int TopOffset(int x, int z, int rule, in WorldGenConfig cfg){
-            FloraRuleDef d = cfg.FloraRules[rule];
-            int top;
-            if (d.TemplateSet >= 0)
-                top = TemplateShape.TopOffset(TemplateShape.Pick(x, z, cfg.Seed, cfg.Templates.Sets[d.TemplateSet], cfg.Templates), cfg.Templates);
-            else if (d.Tree >= 0){
-                int variant = TreeShape.PickVariant(x, z, cfg, d.Tree);
-                TreeVariantDef v = cfg.TreeVariants[variant];
-                top = TreeShape.TopOffset(x, z, TreeShape.Roll(x, z, cfg.Seed, variant, v), v, cfg.Seed);
-            }
-            else if (d.Structure >= 0){
-                FloraStructureDef structure = cfg.FloraStructures[d.Structure];
-                top = 0;
-                for (int i = structure.Start; i < structure.Start + structure.Count; i++)
-                    top = math.max(top, cfg.FloraVoxels[i].Offset.y);
-            }
-            else top = StackHeight(x, z, cfg, d) - 1;
-
-            return top;
+            return set >= 0 ? cfg.Templates.Sets[set].Spacing : cfg.TreeSpacingRadius;
         }
 
         /// <summary>Height of a stacked voxel species at its anchor, in [MinStackHeight, MaxStackHeight].</summary>

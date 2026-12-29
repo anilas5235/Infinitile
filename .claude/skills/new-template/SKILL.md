@@ -87,19 +87,13 @@ in [reference.md](reference.md). In short:
 ## 3. Candidates
 
 **Generated** (DEC-507): make many, so the review can choose.
-- **Trees, bushes, boulders, logs, cacti:** the Editor menu **Infinitile/Flora/Generate Template Candidates**
-  (`Assets/Engine/Editor/WorldGen/TemplateCandidates.cs`). It builds every variant of every `TreeSpecies` asset
-  (`Standard/Trees/*.asset`) with `TreeShape` for at least 4 seeds (12 per kind at least), leaf noise off, bare
-  branch ends trimmed, identical shapes skipped, and writes `<Species>_v<variant>c<n>.json` plus a
-  `<Species>Candidates.set.json` to `Templates/_Candidates/<Species>/` (172 candidates of 18 kinds on 2026-12-05).
-  Needs an Editor slot (`unity cmd eval` the static `TemplateCandidates.GenerateAll()`, or the menu).
-  - **Move `_Candidates` out of `Assets/` right after** (into the notes folder `roundN/candidates/`) and never
-    commit it: inside `Resources` the candidates load as package templates and clash with the picks' names.
-- **A kind with no `TreeSpecies`** gets a generator script of its own in `Docs/Tools/` (Python, no Editor), seeded
-  and deterministic, that writes the same JSON. S3b's `reef_candidates.py` grows reef heads from Minecraft's
-  warm-ocean coral rules, keeps only shapes whose blocks all join the ground, dedups over the 8 orientations and
-  takes twelve per family across the size range. *(Ships with the S3b PR, commit 5914af9; not on master on
-  2026-12-09.)*
+- **Every kind** gets a generator script of its own in `Docs/Tools/` (Python, no Editor), seeded
+  and deterministic, that writes the template JSON into the notes folder (`roundN/candidates/`). Never into `Assets/`:
+  inside `Resources` the candidates load as package templates and clash with the picks' names. Start from the script of
+  the nearest kind: `cherry_`, `cloudtree_`, `pine_`, `palm_`, `deadtree_`, `sea_boulder_`, `iceberg_` or
+  `reef_candidates.py`. The first trees, bushes, boulders and logs came from v1's tree builder, which is gone (DEC-1243).
+  `reef_candidates.py` grows reef heads from Minecraft's warm-ocean coral rules, keeps only shapes whose blocks
+  all join the ground, dedups over the 8 orientations and takes twelve per family across the size range.
 - Name generated candidates by their source (`<Kind>_v<variant>c<n>`, S3b used letters plus the seed, `t388`,
   `c252`), so a review can point at one.
 
@@ -218,13 +212,9 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
    voxel references for colour or wood looks. Then `Probability` (per column, cumulative per biome), the density
    noise and influence, and the ground flags: `StopsAtTreeLine` + `RequiresSoil` for trees, bushes and fallen logs
    (a test checks it), `MinHeightAboveWater` and `RequiresWaterGround` for plants under water.
-   - **A rule still needs exactly one species field** (`FloraRule.IsValid`): all 37 shipped template rules keep
-     their v1 `SpeciesTree` (v1 still grows it until V7, AD-153). With a set wired, the density builder marks the
-     rule multi-block (anchor spacing) whatever the species and ignores the species shape; `SpeciesStructure` also
-     gives the rule "any solid ground". A density tree or structure rule without a usable set places nothing
-     (DEC-512).
-   - **A new kind with no v1 species:** S3b plans `SpeciesStructure` + `TemplateSet` for the reef rules, to be
-     confirmed in the S3b PR. Follow what that PR ships.
+   - **A rule names a `SpeciesVoxel`, a `TemplateSet`, or both** (`FloraRule.IsValid`, DEC-1243). A template rule needs
+     only the set. With a usable set the builder marks the rule multi-block (anchor spacing) and the voxel does not
+     grow. A rule with nothing but an unusable set places nothing and keeps its share of the roll (DEC-512).
    - One set, several rules: FallenLog oak and birch and BoulderRed red and clay are two rules each with the odds
      halved; autumn oaks, golden birches and larches are leaf swaps of the Oak, Birch and Spruce sets (S1c).
    - Edit the YAML by hand or through the Inspector. If an Editor save re-serialises other rules, keep only your
@@ -244,7 +234,7 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
 ## 8. Tests
 
 Run what `python Docs/Tools/select_tests.py` names (`unity-tests`), on the merged head (origin/master merged in). Template
-JSON and biome assets count as world generation: all plain EditMode tests, the slow flora tests, PlayMode.
+JSON and biome assets count as world generation: all plain EditMode tests, slow world tests, PlayMode.
 
 | Test | Guards | Breaks when |
 |---|---|---|
@@ -252,11 +242,11 @@ JSON and biome assets count as world generation: all plain EditMode tests, the s
 | `PlantTemplateTests.PackageTemplateNames_AreUnique` | one file per name per package | a copy left in `_Candidates`, two kinds using one name |
 | `PlantTemplateTests.PackageTemplates_LogEndsDoNotFaceAir` | end grain in every template with leaves | a lying log end or a high upright log top faces air |
 | `PlantTemplateTests.PackageTemplates_TrunksAreStraight` | no corner-only upright logs under the crown, a 1 × 1 or 2 × 2 trunk | a twin stem joined at a corner, a 1 × 2 or L trunk |
-| `DensityTemplateFloraTests` (runs twice: shipped sets, and a test set on every tree and structure rule) | ring decisions equal the owning chunk's, only flora and template voxels written, determinism | a stamp change, a set that differs per chunk |
+| `DensityTemplateFloraTests` (runs twice: shipped sets, and a test set on every template rule) | ring decisions equal the owning chunk's, only flora and template voxels written, determinism | a stamp change, a set that differs per chunk |
 | `DataImporterTests.ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry` | ≥ 11 sets, reach + spacing = padding ≤ ring, every palette id resolves | an unknown voxel in a wired set, fewer sets |
 | `DataImporterTests.ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil` | tree rules carry both flags; **counts tree rules (25)** | you add or split a tree rule: update the count and its comment |
 | `DataImporterTests.ShippedWorldGenSettings_TaigaTreesAreSpruces`, `…_FallenLogsAreOfTheBiomesTrees` | the species per biome | a new species in the Taiga, a log of a wood the biome lacks |
-| `TreeShapeTests.DensityConfig_TreeAndStructureRulesWithoutASet_PlaceNothing` | DEC-512 | a change to the rule builder |
+| `FloraConfigBuilderTests` | DEC-512: a broken set, a rule without a species | a change to the rule builder |
 
 - T2 failed once on the tree-rule count (18 → 20 after the FallenLog split), S1c once on the Taiga species (the
   larch counted Spruce twice). Both were test constants; fix them in the same PR and say so.

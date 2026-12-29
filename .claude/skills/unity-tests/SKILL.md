@@ -152,9 +152,6 @@ Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Edi
 - The benchmarks have parts of their own, explicit too: `PerfDetail` and `PerfFull` (`SystemOverview.md`). They are timing:
   only with the owner's go (`editor-queue-timing`).
 
-DEC-72 ("flora tests without caves") was made for the old generator's flora tests; only `FloraFixture` still switches the
-caves off. Ask the coordinator before a new flora test relies on that.
-
 Order of work: edit → recompile → EditMode → PlayMode → slow tests → play-test and screenshots, so hangs and crashes hit
 as late as possible. Run PlayMode tests in an Editor that has not just held a manual Play session.
 

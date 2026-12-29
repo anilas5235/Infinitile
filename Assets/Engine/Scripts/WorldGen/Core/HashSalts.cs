@@ -10,7 +10,7 @@ namespace Engine.Scripts.WorldGen.Core{
         // 0x3C8E6913, 0x5EA08B15, 0x7B3D5E26, 0x4D9F7A14, 0x8E1B4D2D, 0xE739140E, 0x3C91A7D4, 0x9E2F60B3,
         // 0xC3E5071B, 0xD4F6182C, 0xE507293D, 0xF6183A4E, 0x07294B5F, 0xB3C5D7E9, 0xC4D6E8FA, 0xD5E7F90B,
         // 0x183A5C60, 0x294B6D71, 0x3A5C7E82, 0x4B6D8F93, 0x5C7EA0A4, 0xB2E40600, 0x6D8FB1B5, 0x92E4CF09,
-        // 0xA3F5D00A, 0xC517F20C, 0xD628030D, 0xB406E10B.
+        // 0xA3F5D00A, 0xC517F20C, 0xD628030D, 0xB406E10B, 0x3C8E6915, 0x4D9F7A16 (and the 41 after it), 0x5EA08B17, 0x6FB19C18.
 
         // --- Noise gradients, one per noise instance -------------------------------------------------------------
 
@@ -49,24 +49,6 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Height of a stacked voxel species such as a cactus 1–3 high.</summary>
         public const uint FloraStackHeight = 0x2B7D5812u;
-
-        /// <summary>Weighted variant pick of a tree species at its anchor column.</summary>
-        public const uint TreeVariant = 0x3C8E6915u;
-
-        /// <summary>Base salt of the shape rolls of a tree: roll i (a range or a direction) uses <see cref="TreeShape" />.</summary>
-        private const uint TreeShapeBase = 0x4D9F7A16u;
-
-        /// <summary>Salt of shape roll <paramref name="i" /> of a tree at its anchor column. Distinct for every i.</summary>
-        public static uint TreeShape(int i){
-            return TreeShapeBase + (uint)i;
-        }
-
-        // --- Per-voxel random decisions ---------------------------------------------------------------------------
-        /// <summary>Hole, bump or hang of a crown voxel at its world position.</summary>
-        public const uint Crown = 0x5EA08B17u;
-
-        /// <summary>Main or alternative leaf voxel of a crown voxel at its world position.</summary>
-        public const uint CrownLeafMix = 0x6FB19C18u;
 
         // --- Caves -----------------------------------------------------------------------------------------------
         /// <summary>Bedrock or not at y 1.</summary>

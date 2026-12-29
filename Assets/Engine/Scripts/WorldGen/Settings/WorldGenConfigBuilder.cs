@@ -66,14 +66,14 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (b == 0 && cfg.DensityStoneVoxel == 0) cfg.DensityStoneVoxel = cfg.Biomes[0].stoneBlock;
                 }
 
-                // Flora rules, species, structures.
+                // Flora rules and template sets.
                 uint palmBiomes = 0;
                 if (settings.Volcano?.PalmBiomes != null)
                     for (int b = 0; b < active.Count && b < 32; b++)
                         if (settings.Volcano.PalmBiomes.Contains(active[b]))
                             palmBiomes |= 1u << b;
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    true, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes, inLiquidOf);
+                    settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes, inLiquidOf);
                 cfg.FloraSparseBiomes = 0;
                 if (settings.Volcano?.SparseBiomes != null)
                     for (int b = 0; b < active.Count && b < 32; b++)

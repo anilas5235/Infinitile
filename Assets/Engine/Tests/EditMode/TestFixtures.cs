@@ -9,7 +9,6 @@ using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Tests.EditMode{

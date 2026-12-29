@@ -131,7 +131,7 @@ The world generator. The shipped one is the v2 density generator (`WorldGenSetti
 - `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex noise; the DistanceBlend kernel
 - `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, the feature rows `FeatureType`), `BiomeSet`,
   the Burst mirror `WorldGenConfig`, canonical JSON
-- Left from the v1 height-field generator, which is gone (DEC-137): the parametric trees (`TreeShape`). Its history is in
+- The v1 height-field generator is gone (DEC-137, DEC-1243). Its history is in
   `Docs/Archive/WorldGenerationPipeline-v1.md`.
 
 ### `Commands`

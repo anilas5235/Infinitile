@@ -11,8 +11,7 @@ namespace Engine.Editor.WorldGen{
     ///     World-generation preview: the tuning window of the density generator, with two tabs over one framed region.
     ///     Graph outputs shows every output of the noise graph and the density cross-section
     ///     (WorldGenerationPreviewWindow.Graph.cs, .Density.cs), Layout the biome boxes (WorldGenerationPreviewWindow.Layout.cs).
-    ///     The left column has the seed, the inspectors of the <see cref="WorldGenSettings" /> and of the biomes, and the tree
-    ///     species gallery.
+    ///     The left column has the seed and the inspectors of the <see cref="WorldGenSettings" /> and of the biomes.
     /// </summary>
     public partial class WorldGenerationPreviewWindow : EditorWindow{
         private const int ViewResolution = 512;
@@ -54,7 +53,6 @@ namespace Engine.Editor.WorldGen{
         private void OnDisable(){
             Undo.undoRedoPerformed -= Repaint;
             DestroyEditors();
-            DisposeGallery();
             DisposeGraphView();
             DisposeLayout();
         }
@@ -91,7 +89,6 @@ namespace Engine.Editor.WorldGen{
                     DrawToolbar();
                     DrawSettingsPanel();
                     DrawBiomePanel();
-                    DrawGalleryPanel();
                     EditorGUILayout.EndScrollView();
                 }
                 EditorGUILayout.EndVertical();

@@ -61,8 +61,6 @@ MonoBehaviour:
     DepthRange: {x: 0, y: 0}
   FloraRules:
   - SpeciesVoxel: {fileID: 11400000, guid: adeb115a333554e4199040f2126c76cc, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     Probability: 0.005
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -71,8 +69,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 11400000, guid: 7d70a9befae6460eb69514c9661cc35f, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     Probability: 0.004
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -81,8 +77,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: c73c2f7daa34413885de5c63d4e01264, type: 2}
     TemplateSet: {fileID: 4900000, guid: 90179ddfabb9425888e5e07bc042913b, type: 3}
     TemplateSwaps: []
     Probability: 0.0025
@@ -93,8 +87,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.12
@@ -120,8 +112,6 @@ MonoBehaviour:
     TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
     TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 466912d6d4209014096d5dcfcf466b37, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.12
@@ -145,8 +135,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.2
@@ -170,8 +158,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.08
@@ -197,8 +183,6 @@ MonoBehaviour:
     TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
     TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.02
@@ -224,8 +208,6 @@ MonoBehaviour:
     TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
     TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 466912d6d4209014096d5dcfcf466b37, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.03
@@ -249,8 +231,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.12
@@ -276,8 +256,6 @@ MonoBehaviour:
     TallVoxel: {fileID: 11400000, guid: 8358db7b936c4a6f8a12e6f397f46c63, type: 2}
     TallTopVoxel: {fileID: 11400000, guid: b029dfe93ff04e3f82a3ed19ddc41142, type: 2}
   - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.1
@@ -301,8 +279,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 83ab9e9b61f2918449f313873a4e5be6, type: 2}
     TemplateSet: {fileID: 4900000, guid: 96231c1ff66c434596e0ead9c7a78b5c, type: 3}
     TemplateSwaps: []
     Probability: 1
@@ -327,8 +303,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.03

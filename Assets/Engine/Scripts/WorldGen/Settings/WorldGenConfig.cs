@@ -71,13 +71,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         public Engine.Scripts.WorldGen.Surface.SurfaceRules SurfaceRules;
 
         // --- Flora -------------------------------------------------------------------------------------------------
-        /// <summary>r_tree: spacing radius of structure and stack species (default 3); tree variants have their own.</summary>
+        /// <summary>r_tree: spacing radius of stacks (default 3); template sets have their own.</summary>
         public int TreeSpacingRadius;
 
         /// <summary>Largest horizontal reach of a multi-block species from its anchor column (canopy, branches, lean).</summary>
         public int FloraReach;
 
-        /// <summary>Largest spacing radius of any multi-block species (<see cref="TreeSpacingRadius" /> or a variant's).</summary>
+        /// <summary>Largest spacing radius of any multi-block species (<see cref="TreeSpacingRadius" /> or a template set's).</summary>
         public int FloraSpacingMax;
 
         /// <summary>
@@ -112,18 +112,6 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>Flora rules of every active biome, addressed by <c>BiomeDef.floraRuleStart/floraRuleCount</c>. Owned.</summary>
         [ReadOnly] public NativeArray<FloraRuleDef> FloraRules;
-
-        /// <summary>Structure species, indexed by <see cref="FloraRuleDef.Structure" />. Owned.</summary>
-        [ReadOnly] public NativeArray<FloraStructureDef> FloraStructures;
-
-        /// <summary>Voxels of every structure in <see cref="FloraStructures" />. Owned.</summary>
-        [ReadOnly] public NativeArray<FloraVoxel> FloraVoxels;
-
-        /// <summary>Tree species, indexed by <see cref="FloraRuleDef.Tree" />. Owned.</summary>
-        [ReadOnly] public NativeArray<TreeSpeciesDef> TreeSpecies;
-
-        /// <summary>Variants of every species in <see cref="TreeSpecies" />. Owned.</summary>
-        [ReadOnly] public NativeArray<TreeVariantDef> TreeVariants;
 
         /// <summary>The template plants (§11.5), indexed by <see cref="FloraRuleDef.TemplateSet" />. Owned.</summary>
         public PlantTemplateConfig Templates;
@@ -190,10 +178,6 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (Biomes.IsCreated) Biomes.Dispose();
             if (MaterialTaps.IsCreated) MaterialTaps.Dispose();
             if (FloraRules.IsCreated) FloraRules.Dispose();
-            if (FloraStructures.IsCreated) FloraStructures.Dispose();
-            if (FloraVoxels.IsCreated) FloraVoxels.Dispose();
-            if (TreeSpecies.IsCreated) TreeSpecies.Dispose();
-            if (TreeVariants.IsCreated) TreeVariants.Dispose();
             Templates.Dispose();
             if (VoxelClasses.IsCreated) VoxelClasses.Dispose();
             if (PlantGround.IsCreated) PlantGround.Dispose();

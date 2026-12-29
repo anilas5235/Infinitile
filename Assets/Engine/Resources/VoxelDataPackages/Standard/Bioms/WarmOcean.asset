@@ -44,8 +44,6 @@ MonoBehaviour:
     DepthRange: {x: 0, y: 0}
   FloraRules:
   - SpeciesVoxel: {fileID: 11400000, guid: 077d42e5f9ea4b779fd908ad9e9dea11, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.024
@@ -62,8 +60,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 4df77e7ded614241ac8e6ec5a1edcdb1, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.024
@@ -80,8 +76,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 0c63bcf41b32462ba945657d3c4a342c, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.02
@@ -98,8 +92,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: d78daaae4bf14584af43f0b373527e9f, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.012
@@ -116,8 +108,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 3f4af973f69c427aaaef09cae7f03649, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.012
@@ -134,8 +124,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: b95be9fd53ba477099da75fe1e66a236, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.008
@@ -152,8 +140,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: c568d46dbee848859ccdae0639c7b65a, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.006
@@ -170,8 +156,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 23f73b7f5db94dd3956dde6dc556083b, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.005
@@ -188,8 +172,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 6f4757311c3b4546a00306d292ddd345, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.003
@@ -206,8 +188,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 4900000, guid: 4049e928fda94afdad22ffac81c6cce1, type: 3}
     TemplateSwaps: []
     Probability: 0.0002

@@ -212,7 +212,7 @@ twice (#102 waited for #103).
 | `DataImporterTests.StandardPackage_RegistersEveryVoxelWithUniqueIds` | a duplicate name or id, a null entry | fix the asset or list |
 | `VoxelVariantTests.StandardPackage_BaseIdsMatchSnapshot` | an existing voxel was renamed, removed or moved | append only; update `StandardOrder` only for an owner-approved rename |
 | `PointBuildTests.BuildPoints_MatchesRecordedPoints` (partition 3 hash) | the texture ids of the first 63 base voxels change | re-record the hash in the same PR, with a comment saying why |
-| `DataImporterTests.ShippedWorldGenSettings_*`, `FloraFixture` | a voxel is wired into biomes or flora | phase session's job; keep them green if you touch them |
+| `DataImporterTests.ShippedWorldGenSettings_*` | a voxel is wired into biomes or flora | phase session's job; keep them green if you touch them |
 
 **When the PointBuildTests hash changes:** the test hashes the GPU points of the first 63 base voxels
 (`RecordedBaseCount`), texture ids included. Appended voxels with new tiles leave it **unchanged** (PR #102: 20 new
