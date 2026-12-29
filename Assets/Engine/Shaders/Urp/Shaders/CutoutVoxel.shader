@@ -55,7 +55,7 @@
             uint4 packed : TEXCOORD1; // PointData.packed, layout in VoxelCommon.hlsl
             float2 faceUv : TEXCOORD7; // corner AO and light blend (VoxelVertexData.faceUv)
             float3 positionWS : TEXCOORD2; // horizon fog
-            float2 shade : TEXCOORD3; // face shade seen from the front, from the back
+            float3 shade : TEXCOORD3; // xy = face shade seen from the front, from the back; z = 1: a far leaf, no holes
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
             nointerpolation uint tintMask : TEXCOORD5; // mask slice, TINT_NO_MASK = the whole face
             float4 caustics : TEXCOORD6; // xyz = face normal, w = caustics weight (caustics_weight)
@@ -72,13 +72,17 @@
             // point (it collapses to a point and is not rasterised).
             if (_VoxelPass > 2.5f && !get_cutout(v.packed)) return o;
 
-            o.positionCS = TransformObjectToHClip(v.positionOS);
+            // Far away the faces between leaf blocks collapse to a point. A value, no early return: with a second one in here
+            // the compiler lost the texture coordinate.
+            const float shown = v.farLeaf && get_leaf_inner(v.packed) ? 0.0f : 1.0f;
+
+            o.positionCS = TransformObjectToHClip(v.positionOS) * shown;
             o.uv = v.uv;
             o.faceUv = v.faceUv;
             o.packed = v.packed;
             o.positionWS = TransformObjectToWorld(v.positionOS);
             // Faces are drawn from both sides (inside a crown the shared faces are seen from behind)
-            o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
+            o.shade = float3(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal), v.farLeaf ? 1.0f : 0.0f);
             o.tint = 1.0f;
             o.tintMask = TINT_NO_MASK;
             o.caustics = float4(v.normal, caustics_weight(v.packed, v.normal));
@@ -94,10 +98,15 @@
             return o;
         }
 
-        // The texture sample; pixels below the cut-off are discarded.
+        // The texture sample; pixels below the cut-off are discarded, on a far leaf they are drawn a little darker.
         float4 sample_cutout(const Varyings IN)
         {
-            const float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
+            float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
+            if (IN.shade.z > 0.5f)
+            {
+                albedo.rgb *= lerp(_VoxelFarLeaves.z, 1.0f, saturate(albedo.a));
+                return albedo;
+            }
             clip(albedo.a * get_surface_alpha(IN.packed) - _Cutoff);
             return albedo;
         }

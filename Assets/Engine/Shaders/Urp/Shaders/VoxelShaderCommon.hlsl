@@ -20,6 +20,9 @@ struct VoxelVertexData
     float2 faceUv;
     uint4 packed;
     float3 normal; // the quad's normal, for the face shade
+    #ifdef VOXEL_PLANTS
+    bool farLeaf; // is_far_leaf
+    #endif
 };
 
 // How far the surface of a liquid sits below the top of its top block (VoxelRenderConstants.LiquidSurfaceDrop).
@@ -59,6 +62,9 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         v.faceUv = 0;
         v.packed = 0;
         v.normal = 0;
+        #ifdef VOXEL_PLANTS
+        v.farLeaf = false;
+        #endif
         return v;
     }
 
@@ -99,7 +105,10 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
     #ifdef VOXEL_PLANTS
     // The cut-out shader draws plants and leaves, never a liquid
-    corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
+    const bool leaf = get_cutout(p.packed);
+    v.farLeaf = leaf && is_far_leaf(p.position, _WorldSpaceCameraPos);
+    if (leaf) corner += leaf_sway(p.packed, p.position + corner, cornerID, _WorldSpaceCameraPos);
+    else corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
     #else
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;

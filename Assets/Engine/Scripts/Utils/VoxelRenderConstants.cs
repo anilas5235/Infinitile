@@ -54,6 +54,13 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         public const float PlantSwayMax = 0.26f;
 
+        /// <summary>
+        ///     Largest shift by the wind, in blocks along x and along z, of a corner of a leaf block
+        ///     (<see cref="Render.VoxelWind" />, <c>LeafWindTests</c>). Every page box has more room than that at its sides
+        ///     (<see cref="PlantOffsetMax" />), so nothing grows by it.
+        /// </summary>
+        public const float LeafSwayMax = 0.035f;
+
         #region Mirrored in Shaders/Urp/VoxelGpuConstants.hlsl (GpuConstantsTests compares them)
 
         /// <summary>
@@ -216,6 +223,9 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelWindRuleNameID = Shader.PropertyToID("_VoxelWindRule");
         public static readonly int VoxelWindPhaseNameID = Shader.PropertyToID("_VoxelWindPhase");
         public static readonly int VoxelWindWaterPhaseNameID = Shader.PropertyToID("_VoxelWindWaterPhase");
+
+        /// <summary>Global Vector: from where on leaves are far away (Render.FarLeaves, VoxelWind.hlsl).</summary>
+        public static readonly int VoxelFarLeavesNameID = Shader.PropertyToID("_VoxelFarLeaves");
 
         // Caustics on faces under water (VoxelCaustics, VoxelShaderCommon.hlsl)
         public static readonly int VoxelCausticsTexNameID = Shader.PropertyToID("_VoxelCausticsTex");
