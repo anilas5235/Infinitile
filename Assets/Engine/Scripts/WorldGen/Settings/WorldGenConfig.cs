@@ -39,7 +39,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>B_mat in blocks (DistanceBlend only; the material-stage DistortedBoundary is a one-hot warp).</summary>
         public float MaterialBlendWidth;
 
-        /// <summary>Wavelength in blocks of the border noise of the surface pick (<c>SurfacePick.PickPatchy</c>); 0 = white noise.</summary>
+        /// <summary>Wavelength in blocks of the border noise of the surface pick; 0 = white noise.</summary>
         public float MaterialBorderWavelength;
 
         /// <summary>σ_mat in normalised parameter units (method 4).</summary>
@@ -105,7 +105,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float HeightMin;
         public float HeightMax;
 
-        /// <summary>Band below <see cref="HeightMax" /> of the soft limit (<see cref="Height.HeightLimit" />); 0 clamps hard.</summary>
+        /// <summary>Band below <see cref="HeightMax" /> of the soft limit; 0 clamps hard.</summary>
         public float HeightSoftBand;
         public float PeakWavelength;
 
@@ -124,13 +124,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>Run the snow and ice overrides after terrain fill.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool EnableClimateOverrides; // blittable for the Burst direct calls
 
-        // --- Snow, ice, strata and beaches (SurfaceCover) ----------------------------------------------------------
+        // --- Snow, ice, strata and beaches -------------------------------------------------------------------------
         public float FreezeTemperature;
         public float SnowLineHeight;
         public float SnowLineNoiseAmplitude;
         public float SnowLineNoiseWavelength;
 
-        /// <summary>Tree line in blocks (<c>SurfaceCover.TreeLine</c>); 0 = none.</summary>
+        /// <summary>Tree line in blocks; 0 = none.</summary>
         public float TreeLineHeight;
 
         public float TreeLineNoiseAmplitude;

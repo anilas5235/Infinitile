@@ -281,13 +281,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
             /// <summary>Top block of a beach column and the two blocks under it; 0 without a registry.</summary>
             public ushort beachBlock;
 
-            /// <summary>Top block of dry columns in dense forest (<c>SurfaceCover.IsForestFloor</c>); 0 = none.</summary>
+            /// <summary>Top block of dry columns in dense forest; 0 = none.</summary>
             public ushort forestFloorBlock;
 
             /// <summary>Tree density factor from which the forest floor block lies.</summary>
             public float forestFloorDensity;
 
-            /// <summary>Top block of dry columns below the tree line (<c>SurfaceCover.IsMeadow</c>); 0 = none, or no registry.</summary>
+            /// <summary>Top block of dry columns below the tree line; 0 = none, or no registry.</summary>
             public ushort meadowBlock;
 
             /// <summary>1 when the biome has a meadow block: its dry columns below the tree line are soil.</summary>
@@ -351,22 +351,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
             ///     biome whose rules sum above 1, so they take no room from the other plants away from the water. 0 for none.
             /// </summary>
             public int floraShoreRules;
-
-            /// <summary>
-            ///     Block of strata band number <paramref name="band" /> (<c>SurfaceCover.StrataBand</c>, any integer):
-            ///     the palette repeats from the bottom up.
-            /// </summary>
-            public readonly ushort StrataBlockOf(int band){
-                if (strataCount <= 1) return strataBlock;
-                int i = band % strataCount;
-                if (i < 0) i += strataCount;
-                return i switch{
-                    0 => strataBlock,
-                    1 => strataBlock1,
-                    2 => strataBlock2,
-                    _ => strataBlock3
-                };
-            }
 
             public void Dispose(){ }
         }
