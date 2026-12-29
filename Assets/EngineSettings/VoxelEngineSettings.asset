@@ -27,6 +27,7 @@ MonoBehaviour:
     crumbColours: {fileID: 7200000, guid: 89da5129673c42c9936876c078e3f6aa, type: 3}
     crumbShader: {fileID: 4800000, guid: 60300179554e4c7d8dd5f013a8649bbf, type: 3}
     smokeShader: {fileID: 4800000, guid: 7896a45c05694958b70654800c703d3d, type: 3}
+    borderShader: {fileID: 4800000, guid: 218598c558d14de599737028400d24cf, type: 3}
     skyMaterial: {fileID: 2100000, guid: 55b32681e862f0d45b961d65ad529abc, type: 2}
     cloudMaterial: {fileID: 2100000, guid: 32ebd6ec361f40ef9a1277e6326edcc5, type: 2}
     clouds: 1

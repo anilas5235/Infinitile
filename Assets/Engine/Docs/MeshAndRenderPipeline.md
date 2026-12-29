@@ -38,6 +38,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
    Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38). The deep sea's chimneys smoke: one
    instanced draw while one is near (1.39).
+   For looking at the engine, `borders chunks` and `borders partitions` in the console draw their borders round the camera as
+   lines (`WorldBorders`, one draw; off, it holds nothing): 4 chunks or 2 partitions to each side, or as many as a number behind says.
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -54,7 +56,7 @@ new thing that is drawn:
 | after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
 | before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
 | Transparent | liquids | queue 3000 |
-| Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
+| Transparent+1 | the outline of the targeted voxel; the borders of chunks and partitions (console `borders`) | queue 3001, `TargetOutline.shader`, `WorldBorders.shader` |
 | Transparent+2 | blended particles, over water and outline | queue 3002, nothing yet |
 | after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
