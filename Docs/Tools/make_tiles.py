@@ -2290,10 +2290,12 @@ for n, (col, k) in SOILS.items():
 tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
 # The needle litter lies only on the grey soil: its fringe stays, the earth under it is grey.
 tiles['dirt_grey_litter'] = soil(tiles['dirt_litter'], *SOILS['grey'], _grass_band).convert('RGBA')
-# Coarse dirt in the red soil: the pebbles of coarse_dirt, darker and warmer, because on the darker soil the light ones
-# stand in columns on a large area.
-tiles['dirt_coarse_red'] = inner_shapes(recolour(tiles['dirt_red'], ALL, None, .97, .96), 31, 5, 11, 15,
-                                        [(140, 120, 108, 255), (116, 94, 82, 255), (150, 130, 116, 255)], (4, 4), (1.0, 1.0))
+# Coarse dirt in the soils: the pebbles of coarse_dirt in tones for each soil, a little lighter than the dark and the red
+# one (much lighter ones stand in columns on a large area), darker than the grey one (light ones melt into it).
+for n, pebbles in {'dark': [(122, 108, 96, 255), (84, 68, 57, 255), (134, 120, 106, 255)],
+                   'red': [(140, 120, 108, 255), (116, 94, 82, 255), (150, 130, 116, 255)],
+                   'grey': [(132, 120, 110, 255), (114, 103, 95, 255), (144, 132, 121, 255)]}.items():
+    tiles[f'dirt_coarse_{n}'] = inner_shapes(recolour(tiles[f'dirt_{n}'], ALL, None, .97, .96), 31, 5, 11, 15, pebbles, (4, 4), (1.0, 1.0))
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
