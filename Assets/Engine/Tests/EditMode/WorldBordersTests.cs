@@ -46,11 +46,14 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Chunks_StandOnSixteenCorners_FourOfThemTheOwn(){
+        public void Chunks_StandOnSixteenCorners_FourOfThemTheOwn_JoinedByTwoNets(){
             List<WorldBorders.Line> lines = Fill(BorderMode.Chunks, new int3(2, 4, 1));
             List<WorldBorders.Line> own = lines.FindAll(l => l.From.w == (float)WorldBorders.LineKind.Own);
             Assert.AreEqual(4, own.Count);
-            Assert.AreEqual(12, lines.FindAll(l => l.From.w == (float)WorldBorders.LineKind.Neighbour).Count);
+            List<WorldBorders.Line> round = lines.FindAll(l => l.From.w == (float)WorldBorders.LineKind.Neighbour);
+            Assert.AreEqual(12, round.FindAll(l => l.From.y != l.To.y).Count, "corners");
+            foreach (float y in new[]{ 128f, 160f })
+                Assert.AreEqual(8, round.FindAll(l => l.From.y == y && l.To.y == y).Count, $"the net at {y}: four lines each way");
             foreach (WorldBorders.Line line in own){
                 Assert.That(line.From.x, Is.EqualTo(64f).Or.EqualTo(96f));
                 Assert.That(line.From.z, Is.EqualTo(32f).Or.EqualTo(64f));
