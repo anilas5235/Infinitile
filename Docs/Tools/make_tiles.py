@@ -2289,6 +2289,8 @@ tiles['soil_grass_tint_overlay'].putalpha(_grass_band.getchannel('A').filter(Ima
 for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}'] = soil(load('dirt'), col, k).convert('RGBA')
     tiles[f'dirt_{n}_grass_tint'] = soil(_grass_side, col, k, _grass_band).convert('RGBA')
+# Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
+tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
