@@ -2462,6 +2462,8 @@ shader in `RendererSettings.smokeShader`, without it nothing smokes).
   them right.
 - **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation. The marker `Voxel.Render.SmokeSearch`
   times the search, only in frames that search; the render probe draws every place with and without the smoke (`smoke off`, `smoke on`).
+  Measured in a player: at most 0.01 ms on the graphics card beside and above a vent field; the search 0.092 ms at p95 of the
+  frames that search while the world loads (0.93 ms the longest single one), none once the player stands and the world is built.
 
 `ChimneySmokeTests` (EditMode) covers the search, `VentTests` that every chimney of a field smokes, `ChimneySmokeTests` (PlayMode)
 edits, the limits, regenerating, the picture and allocations.
