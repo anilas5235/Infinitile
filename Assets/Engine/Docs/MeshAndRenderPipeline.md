@@ -2535,5 +2535,6 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
 - **The console command `detail`** shows and sets them: `detail leaves 96`, `detail all none`, `detail reset`. `detail mark on` colours what lies beyond its limit: leaves
   red, plants blue, liquids orange, caustics magenta, and leaves that lose their wind but are not far yet yellow. The colours are behind the keyword
   `VOXEL_DETAIL_MARK`: off, the shaders in use have no instruction of it. It doubles the fragment variants of the three voxel shaders' forward passes.
-- **Render probe:** `plants moving to 96` and `128`, `liquids and caustics without limit`, `liquids to 64`, `caustics to 128`, both. Not measured yet.
+- **Render probe:** `plants moving to 96` and `128`, `liquids and caustics without limit`, `liquids to 64`, `caustics to 128`, both. Not measured: plants to 128 are estimated at about 0.03 ms of GPU time (to 80 the wind measured at most 0.01 ms), and the limits
+  of liquids and caustics only leave out samples, all under the 0.2 ms from which on a timing is worth it (DEC-1163). The rows ride along with the next build.
 - **Tests.** `DetailCommandTests`, and `LeafWindTests` and `PlantWindTests` for what the shader makes of the limits.
