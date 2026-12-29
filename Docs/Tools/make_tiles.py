@@ -2295,6 +2295,10 @@ for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}_grass_tint'] = side.convert('RGBA')
 # Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
 tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
+# Coarse dirt in the red soil: the pebbles of coarse_dirt, darker and warmer, because on the darker soil the light ones
+# stand in columns on a large area.
+tiles['dirt_coarse_red'] = inner_shapes(recolour(tiles['dirt_red'], ALL, None, .97, .96), 31, 5, 11, 15,
+                                        [(140, 120, 108, 255), (116, 94, 82, 255), (150, 130, 116, 255)], (4, 4), (1.0, 1.0))
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
