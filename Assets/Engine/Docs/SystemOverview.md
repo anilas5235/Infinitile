@@ -26,17 +26,39 @@ decisions (DEC-xxx) are in [`Docs/Decisions.html`](../../../Docs/Decisions.html)
 The project is organized around a voxel world that is split into chunks and partitions.
 The runtime flow is roughly:
 
-1. World and scheduler state are initialized.
-2. Chunk data is generated or updated.
-3. Partitions are queued for their geometry.
-4. Render buffers are filled with GPU-friendly point data.
-5. The renderer draws the world through compute-shader-driven global buffers.
+1. **Generate.** A job per chunk computes terrain, caves, rock, surface and plants. A chunk depends only on the seed, its
+   position and the settings, so neighbours fit together without reading each other.
+2. **Light.** Once the 3 x 3 chunks around a chunk have their voxels, a job spreads sky and block light.
+3. **Upload.** Voxels and light go to the GPU as compressed runs in one paged buffer (`ChunkIntervalStore`).
+4. **Build.** A compute shader writes one point per visible face of a partition; partitions without voxels are skipped.
+5. **Copy.** The points move into the pages of four global buffers: solid, transparent, foliage and leaves.
+6. **Cull and draw.** The visible pages of each camera feed indirect draws, and the vertex shader expands each point into a quad.
+
+An edit updates the light in place and sends the partitions it touches through steps 3 to 6 again.
 
 The important idea is that the systems are decoupled:
 - `VoxelWorld` owns world state and events.
 - `VoxelEngineScheduler` coordinates work between the data, light, and mesh stages.
 - `VoxelWorldRenderer` owns GPU-side render data and draw submission.
 - `DataImporter` loads voxel definitions and builds registries used by both world generation and rendering.
+
+## Folders of the repository
+
+```
+Assets/
+├── Engine/             # The engine
+│   ├── Docs/           # These documents
+│   ├── Editor/         # Inspectors, world generation preview, performance suite, player builds
+│   ├── Resources/      # Voxels, biomes, models, templates, noise graph, surface rules
+│   ├── Scripts/        # The runtime code, folder by folder below
+│   ├── Shaders/        # Compute and render shaders
+│   └── Tests/          # EditMode, PlayMode and performance tests
+├── EngineSettings/     # Settings assets: engine, world generation, biome set
+├── Scenes/             # The game scene
+├── Scripts/            # Game code outside the engine: player and UI
+└── InputSystem_Actions.inputactions  # Input bindings
+Docs/                   # Specifications, decisions, measurements, tools
+```
 
 ## Main folders and responsibilities
 
@@ -145,6 +167,9 @@ The in-game console (`CommandConsole`, `CommandRegistry`, one `ConsoleCommand` p
 Measurement support: `GoalRunner` and `GoalRunRig` (the goal run, see `ChunkPipeline.md`, "Measuring"),
 `AutomatedRun`, `FrameTimeStats`, `PipelineStages`, `FrameTrace` (a row per frame of the goal run), `RenderProbe` with
 `ProbePose` (what each layer costs at a place) and `ReachCount` (see `MeshAndRenderPipeline.md`, 1.25 and 1.32).
+
+### `Shots`
+Screenshots from a JSON list of places (`ShotList`, `ShotRunner`), started by the console command `shots`.
 
 ### `ThirdParty`
 The priority queue of the job state handlers (`JobStateHandler`).
