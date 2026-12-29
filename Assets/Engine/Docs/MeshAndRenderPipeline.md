@@ -2539,7 +2539,7 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
 
 ## Description
 
-Before, a switch could hold the game camera's frustum and make every camera cull with it, to look at what was culled from outside. It was reached
-by keys in the Scene view, a check-box and a gizmo, nobody used it, and it is gone with all three (DEC-1188). `GpuCuller.BeginCamera` now always takes the camera's
+Before, a switch could hold the game camera's frustum and make every camera cull with it, to look at what was culled from outside. It had
+keys in the Scene view, a check-box and a gizmo, and is gone with all three (DEC-1188). `GpuCuller.BeginCamera` now always takes the camera's
 own planes and viewpoint. `GpuCulling` stays as a check-box and for the measurements. What the culling leaves out is checked by tests, not by eye:
 `GpuCullingTests` against the C# reference, `ViewWalkWorldTests` by drawing alone what the walk leaves out.

@@ -5,8 +5,8 @@
     python Docs/Tools/quiet_unity.py --editor -logFile C:/x/editor.log
     python Docs/Tools/quiet_unity.py --unity "D:/Unity/6000.3.28f1/Editor/Unity.exe" -quit -logFile C:/x/other.log
 
---minutes, --editor and --unity (another Unity.exe than the Hub's for this project's version) come first, all other arguments go to Unity. -batchmode and the -projectPath of this worktree are
-added when they are missing. --editor starts a whole Editor with its window, which nobody can see: for `unity cmd`.
+--minutes, --editor and --unity (another Unity.exe than the Hub's for this project's version) come first, all other
+arguments go to Unity. -batchmode and the -projectPath of this worktree are added when they are missing. --editor starts a whole Editor with its window, which nobody can see: for `unity cmd`.
 It waits for Unity and gives back its exit code. When this script is stopped, its Unity is stopped too.
 
 Why: with -batchmode Unity opens a console window of its own. That window is hidden and still becomes the foreground
