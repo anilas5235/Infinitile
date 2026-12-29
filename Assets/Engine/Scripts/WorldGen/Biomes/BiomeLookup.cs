@@ -51,18 +51,27 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
         /// <summary>The box at the climate point <paramref name="p" /> (5 values), −1 when the layout has no box.</summary>
         public readonly int Lookup(float* p){
+            return Lookup(p, -1);
+        }
+
+        /// <summary>
+        ///     The same box, found sooner when <paramref name="start" />, any box of this lookup or −1, is near
+        ///     <paramref name="p" />: the box of the column before. The start never changes the result: a gap takes the first of
+        ///     all boxes in the order of <see cref="Better" />, and the start is one of them.
+        /// </summary>
+        public readonly int Lookup(float* p, int start){
             if (BoxCount == 0) return -1;
             int cell = 0;
             for (int d = 0; d < BiomeBox.Parameters; d++) cell += Interval(d, p[d]) * Axes[10 + d];
             int c = Cells[cell];
             if (c >= 0) return c;
             int2 gap = Gaps[-c - 1];
-            int best = -1;
-            float bestDistance = 0f;
+            int best = start;
+            float bestDistance = start < 0 ? float.PositiveInfinity : DistanceSq(start, p);
             for (int i = gap.x; i < gap.x + gap.y; i++){
                 int box = GapBoxes[i];
-                float distance = DistanceSq(box, p);
-                if (best < 0 || Better(box, distance, best, bestDistance)) {
+                if (Farther(box, p, bestDistance, out float distance)) continue;
+                if (best < 0 || Better(box, distance, best, bestDistance)){
                     best = box;
                     bestDistance = distance;
                 }
@@ -150,6 +159,24 @@ namespace Engine.Scripts.WorldGen.Biomes{
         }
 
         /// <summary>
+        ///     Whether <paramref name="box" /> is farther from <paramref name="p" /> than <paramref name="limit" />: stops at the
+        ///     parameter that takes the sum over it. Otherwise <paramref name="distance" /> has the bits of
+        ///     <see cref="DistanceSq" />, and an equal distance is not farther, because <see cref="Better" /> decides ties.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private readonly bool Farther(int box, float* p, float limit, out float distance){
+            distance = 0f;
+            for (int d = 0; d < BiomeBox.Parameters; d++){
+                float v = p[d], lo = BoxMin[box * 5 + d], hi = BoxMax[box * 5 + d];
+                float g = v < lo ? lo - v : v > hi ? v - hi : 0f;
+                distance += g * g;
+                if (distance > limit) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         ///     Whether every point in the box [<paramref name="lo" />, <paramref name="hi" />] takes box
         ///     <paramref name="box" />: it lies inside the box by the bounds margin, and no box of a later source overlaps
         ///     it (the uniform-cell test of §6.3).
@@ -195,6 +222,10 @@ namespace Engine.Scripts.WorldGen.Biomes{
         /// <summary>Managed convenience for tests and tools: the box at <paramref name="p" />.</summary>
         public readonly int Lookup(float[] p){
             fixed (float* f = p) return Lookup(f);
+        }
+
+        public readonly int Lookup(float[] p, int start){
+            fixed (float* f = p) return Lookup(f, start);
         }
 
         public readonly int BruteForce(float[] p){
