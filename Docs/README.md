@@ -65,4 +65,6 @@ New text never goes into the archive or a stub.
 | `playtest-screenshots` | Play mode from the shell, shots, world tours, moving the camera |
 | `new-voxel` | making, redrawing or reviewing a voxel and its tiles |
 | `new-voxel-model` | giving a voxel a 3D shape (a JSON box model), or fixing bleeding, slits or flicker on one |
+| `new-animation` | movement in the shaders without a change of voxels: wind, water, lava, light patterns; filming and measuring it |
+| `new-particles` | small things that fly: crumbs, smoke, sparks, rain, falling leaves |
 | `new-template` | making, reviewing or wiring a template (trees, bushes, reefs, icebergs) |

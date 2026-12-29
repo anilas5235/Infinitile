@@ -42,6 +42,7 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker PointBuildComplete = new("Voxel.PointBuild.Complete");
         internal static readonly StageMarker RenderRelease = new("Voxel.Render.Release");
         internal static readonly StageMarker BiomeTintUpload = new("Voxel.GpuUpload.BiomeTint");
+        internal static readonly StageMarker SmokeSearch = new("Voxel.Render.SmokeSearch"); // only in frames that search
 
         // The three steps of a stage's turn (JobStateHandler.Update), whatever the stage
         internal static readonly StageMarker SchedulerCollect = new("Voxel.Scheduler.Collect");

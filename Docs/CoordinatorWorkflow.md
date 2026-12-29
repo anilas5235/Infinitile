@@ -168,6 +168,7 @@ before the step, do not work from this summary.
 | Tests | `Docs/Tools/select_tests.py` picks a PR's tests from its files and says what to repeat after a merge from master; everything else runs once a day on master, one line per run in `<notes>/daily-tests.md`; known noise such as "Found N leak(s)" | `unity-tests` |
 | Play mode and shots | spectator mode, console `tp` / `locate`, HUD off, frozen daylight, `unity cmd capture game_view`; UI and in-game behaviour are the owner's to verify | `playtest-screenshots` |
 | Voxels | own sub session and PR; Kenney tile style; review sheets and the in-game test wall; the owner judges every look | `new-voxel`; a 3D shape: also `new-voxel-model` |
+| Movement and particles | options and films first, an agent looks before the owner, nothing built before the pick; calm, one PR per effect, cost by render probe | `new-animation`, `new-particles` |
 | Templates | own sub session and PR; candidates, review sheets, checks, wiring, garden | `new-template` |
 
 Rules that sit in no skill:

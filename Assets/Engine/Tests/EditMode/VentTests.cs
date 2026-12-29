@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.Render;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -311,8 +312,10 @@ namespace Engine.Tests.EditMode{
                 Assert.That(count, Is.InRange(VentShapes.ChimneysMin, VentShapes.ChimneysMax));
                 Dictionary<int3, int> spires = new();
                 Dictionary<int2, int> ground = new();
+                List<int3> smoke = new();
                 foreach (int2 origin in Chunks(f.Centre, f.Radius)){
                     using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin);
+                    smoke.AddRange(ChimneySmokeTests.Tips(p.Voxels, cfg.VentDress.Chimney, cfg.WaterVoxel).Select(t => t.Top + new int3(origin.x, 0, origin.y)));
                     for (int c = 0; c < N * N; c++){
                         int2 w = origin + new int2(c / N, c % N);
                         int top = p.Heightmap[c];
@@ -386,6 +389,17 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < count; i++) Assert.GreaterOrEqual(heights[i], (int)(.75f * chimneys[i].Height), $"{At(seed, f)}: the chimney at {chimneys[i].At} is short");
                 Assert.GreaterOrEqual(heights[main], VentShapes.MainMin, $"{At(seed, f)}: the main chimney");
                 Assert.GreaterOrEqual(summits.Count, count, $"{At(seed, f)}: two chimneys are one");
+                // Every chimney has smoke of its own, the tallest first, and hardly anything else smokes (ChimneySmoke)
+                List<int3> free = new(smoke);
+                foreach (VentShapes.Chimney m in chimneys.OrderByDescending(m => m.Height)){
+                    int3[] own = free.Where(t => math.distance(t.xz, m.At) <= 4f).OrderByDescending(t => t.y).ToArray();
+                    Assert.IsNotEmpty(own, $"{At(seed, f)}: the chimney at {m.At} has no smoke");
+                    free.Remove(own[0]);
+                }
+
+                foreach (int3 t in smoke) Assert.IsTrue(chimneys.Any(m => math.distance(t.xz, m.At) <= VentShapes.ChimneyMargin), $"{At(seed, f)}: smoke at {t}, off the chimneys");
+                Assert.That(smoke.Count, Is.InRange(count, ChimneySmoke.MostPlumes), $"{At(seed, f)}: plumes");
+                TestContext.WriteLine($"{smoke.Count} plumes");
                 Assert.Greater(magma, 40, $"{At(seed, f)}: too little magma to see");
                 Assert.Greater(worms, 20, $"{At(seed, f)}: too few worms to see");
             }

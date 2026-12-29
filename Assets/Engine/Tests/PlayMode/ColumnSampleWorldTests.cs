@@ -1,7 +1,6 @@
 using System.Collections;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
-using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -27,33 +26,33 @@ namespace Engine.Tests.PlayMode{
             while (!world.TryGetColumnBiome(at.x, at.y, out biome) && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.IsTrue(world.TryGetColumnBiome(at.x, at.y, out biome), "the focus chunk is loaded");
 
-            Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out ColumnSample sample));
-            Assert.AreEqual(biome, sample.HardBiome);
-            int ground = sample.ColumnHeight;
+            Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out ColumnInfo column));
+            Assert.AreEqual(biome, column.Biome);
+            int ground = column.Ground;
             Assert.AreNotEqual(0, world.GetVoxel(new int3(at.x, ground, at.y)), "the ground is a block");
 
             int3 raised = new(at.x, ground + 40, at.y), log = raised + new int3(0, 1, 0);
             try{
                 Set(world, raised, "Stone");
                 Set(world, log, "LogOak");
-                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
-                Assert.AreEqual(raised.y, sample.ColumnHeight, "the new stone is the ground, the log on it is not");
+                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out column));
+                Assert.AreEqual(raised.y, column.Ground, "the new stone is the ground, the log on it is not");
 
                 Stack(world, raised, "Water", "Water", "Ice", "SnowLayer");
-                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
-                Assert.AreEqual(raised.y, sample.ColumnHeight, "a frozen lake with snow on it: its bed");
+                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out column));
+                Assert.AreEqual(raised.y, column.Ground, "a frozen lake with snow on it: its bed");
 
                 Stack(world, raised, "Ice", "Ice", "Ice", "SnowLayer");
-                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
-                Assert.AreEqual(raised.y + 3, sample.ColumnHeight, "a glacier with snow on it: its ice");
+                Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out column));
+                Assert.AreEqual(raised.y + 3, column.Ground, "a glacier with snow on it: its ice");
             }
             finally{
                 Stack(world, raised, null, null, null, null);
                 Set(world, raised, null);
             }
 
-            Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out sample));
-            Assert.AreEqual(ground, sample.ColumnHeight, "and back");
+            Assert.IsTrue(world.TrySampleColumn(at.x, at.y, out column));
+            Assert.AreEqual(ground, column.Ground, "and back");
         }
 
         /// <summary>The shipped noise graph has fitting generated code, and the goal run's result file says so (DEC-1240).</summary>

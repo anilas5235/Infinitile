@@ -42,7 +42,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // … and the cave biomes of the 8³ cells (§10.19).
             NativeArray<byte> biomes = new(2 * DensityLayout.Columns + CaveBiomes.Cells, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             int airFrom = DensityChunk.Generate(default(TPrograms), Terrain, Config.WorldGen, position * ChunkWidth, voxels, biomes, ref counters);
-            ChunkJob.WriteToChunkData(voxels, out ChunkVoxelData data, airFrom);
+            ChunkPasses.WriteToChunkData(voxels, out ChunkVoxelData data, airFrom);
             if (Config.WorldGen.Layout.HasBoxes){
                 data.CreateBiomes();
                 data.CreateSurfaceBiomes();
@@ -371,8 +371,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             bool p6 = worldGen.Caves.Enabled;
             int3 at = new(origin.x, 0, origin.y);
             if (p6){
-                ChunkJob.PlaceObsidian(voxels, worldGen);
-                ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+                ChunkPasses.PlaceObsidian(voxels, worldGen);
+                ChunkPasses.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
             }
 
             // P6b (§10.10): the strata over the rock hosts, before the veins and ores that cut them.
@@ -383,10 +383,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (layout && terrain.Geology.IsCreated && p6) oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
 
             if (p6){
-                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
+                ChunkPasses.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
                     layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null, layout && terrain.Geology.IsCreated ? b.FaultDistance : null);
-                ChunkJob.PlaceGeodes(programs, voxels, at, worldGen, airFrom - 1, terrain, code, b.Lattice, (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b), ref counters);
-                ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
+                ChunkPasses.PlaceGeodes(programs, voxels, at, worldGen, airFrom - 1, terrain, code, b.Lattice, (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b), ref counters);
+                ChunkPasses.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
                 Strata.RestoreOreFree(voxels, ref oreFree);
             }
@@ -432,7 +432,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P8c (§10.19): what stands and hangs in the caves, on the finished ground and never over water, lava or a plant.
             if (p6) CaveDecor.Run(voxels, worldGen, terrain, origin, ref b, airFrom - 1, ref counters.Caves);
 
-            ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
+            ChunkPasses.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
             if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
             return airFrom;
         }
