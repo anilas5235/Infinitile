@@ -27,6 +27,9 @@ or less than 6 GB are free. Between its runs it waits up to 10 min for a place.
 `--line` takes only a line that is FREE and not kept for another session (`NEXT: …`), or already yours, and reads it back, because two sessions
 can write at the same moment. Without `--line` you write the line yourself. If you stop the script, free the line and
 tell the session that waits; also check that its Unity is gone (`Get-Process Unity`).
+**Do not end a run by force while its import workers are busy** (the start, an import): they can hang while Windows ends them and
+go on eating processor time. On 2026-12-29 three did, 2.6 cores together, and neither `Stop-Process` nor `taskkill` helped, only the
+owner as administrator. Let the import finish, or stop the script between two of its runs.
 
 | The PR changes | What the script picks | About, with the Editor start |
 |---|---|---|
@@ -248,7 +251,7 @@ if it does not.
 | `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
 | Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
 | `PipelineThroughputTests` frame count over its limit (887 > 860, 889 > 860) or flight mesh share under 0.5 (0.42) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
-| An allocation test fails with a stray GC allocation in the first run after a compile | Cause unknown; it did not come back on the repeat | Repeat the test once. If it fails again, it is real: "Ad-hoc checks" says how to find it |
+| An allocation test fails with a stray GC allocation in the first run after a compile (seen in `BiomeTintTests.TintMap_WritesChunksWithoutAllocating`, on master too) | Cause unknown; it did not come back on the repeat | Repeat the test once. If it fails again, it is real: "Ad-hoc checks" says how to find it |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
 | `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |
