@@ -23,7 +23,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways the plants in the wind (1.37). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.40). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -38,6 +38,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
    Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38). The deep sea's chimneys smoke: one
    instanced draw while one is near (1.39).
+   For looking at the engine, `borders chunks` and `borders partitions` in the console draw their borders round the camera as
+   lines (`WorldBorders`, one draw; off, it holds nothing): 4 chunks or 2 partitions to each side, or as many as a number behind says.
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -54,7 +56,7 @@ new thing that is drawn:
 | after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
 | before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
 | Transparent | liquids | queue 3000 |
-| Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
+| Transparent+1 | the outline of the targeted voxel; the borders of chunks and partitions (console `borders`) | queue 3001, `TargetOutline.shader`, `WorldBorders.shader` |
 | Transparent+2 | blended particles, over water and outline | queue 3002, nothing yet |
 | after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
@@ -2383,7 +2385,7 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
   water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
   plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
-  It fades out between 48 and 80 blocks from the camera.
+  It fades out between 77 and 128 blocks from the camera (DEC-1216; 48 and 80 before 1.40). `VoxelWind.PlantsFrom` changes the 128 while the game runs; the fade takes the last 40 %.
 - **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
   joint is off by up to 0.017 blocks. At one light, all joints fit.
 - **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay
@@ -2468,3 +2470,42 @@ shader in `RendererSettings.smokeShader`, without it nothing smokes).
 
 `ChimneySmokeTests` (EditMode) covers the search, `VentTests` that every chimney of a field smokes, `ChimneySmokeTests` (PlayMode)
 edits, the limits, regenerating, the picture and allocations.
+
+# Version 1.40 (Leaves in the Wind)
+
+## Description
+
+Leaf blocks move a little in the wind: every cut-out block (`Voxel.alphaCutout`, 13 kinds), without a mark or a number on the asset. Drawing only, as
+with the plants (1.37); collision and picking stay at the resting shape. Decisions DEC-1213 to DEC-1215, rules AD-421.
+
+- **Movement** (`leaf_sway`, `wind_leaves` in `VoxelWind.hlsl`). Two small swings and the gust of the plants, sideways only, 0.03 blocks at a push of 1, at most
+  0.035. It is worked out from the corner's resting place and the time alone. Faces that meet in a corner rest in the same place, so they go the
+  same way and no slit opens, over partitions and chunks too. Light must not scale it, as it does for the plants: the faces of one corner have different light. So leaves
+  in a dark place move as well. It fades out between 48 and 64 blocks (two chunks) from the camera (DEC-1214);
+  corners at rest skip the waves in a real branch. The point build costs the same near and far: what a chunk's points say holds until its next build.
+- **Far leaves** (`FarLeaves`, `is_far_leaf` in `VoxelWind.hlsl`; DEC-1215). A partition whose whole box lies beyond the limit, 64 blocks, draws its leaves closed (a
+  hole takes the leaf's colour at 0.9 of its brightness), without the faces between leaf blocks, and still. The vertex stage decides, in the forward and the depth pass
+  alike, and nothing is built anew. The wind fades out against the same limit, so nothing moves on the border of a far partition. A point carries in `packed.x` bit 30, the
+  liquid step's, whether its face lies between two leaf blocks of its partition (`is_leaf_inner`); a face between two partitions stays, since the other side may be near.
+  The "Wind" switch has no say in it. `FarLeaves.From` and `FarLeaves.Closed` change it while the game runs; the render probe compares them (`leaf far`).
+- **Corners that stand still.** A corner with anything but air and leaves in one of the eight cells round it (wood, ground, water, snow, moss that hangs from the leaves)
+  stays where it is, since the face or the plant there does. `PointBuilder.compute` finds them (`still_corners`: 18 cells per leaf face, all in the prepared box) and
+  writes a bit per corner into `packed.z` bits 8-11, the fog slot, which leaves have no use for. A point stays at 28 bytes.
+- **Edits.** An edit changes the still corners of leaves that touch it only at an edge or a corner. The light rebuilds their partition only if it changes, and a flower
+  changes none, so `ChunkManager.ReMeshLeaves` flags those partitions, only where there are leaves. They may follow some frames later; until then a leaf there is
+  open by at most 0.035 blocks.
+- **Bounds.** Nothing grows: every page box has `PlantOffsetMax` (0.167) at its sides, and the walk through the view has `FrustumMargin`. A corner moves only where
+  all eight cells are see-through, so what it leans over is never behind a wall.
+- **The outline** of a targeted leaf block goes with it (`outline_sway` in `TargetOutline.hlsl`, which calls `leaf_sway` itself). It lies on the
+  block's faces, so a frame at rest would vanish behind them, edge by edge. `VoxelEditor` asks `VoxelWorld.StillCorners` each frame which of the
+  eight corners stand still. The frame round a plant is the box one clicks at, not its faces, and stays at rest.
+- **The switch** is the same "Wind" as for the plants. Off, the leaves are drawn at rest; the bits stay in the points and nothing is rebuilt.
+- **Cost** (2026-12-29, one player build at draw distance 12, five places: forest, crowns, autumn and jungle from above, high in the sky). The
+  wind, on against off: at most +0.01 ms of GPU time. Far leaves, closed from 64 blocks on against open everywhere: 0.06, 0.32, 0.23, 0.22 and
+  0.41 ms saved; from 96 on 0.03, 0.22, 0.22, 0.14 and 0.41 ms. The point build of a closed forest takes 0.13 ms longer per chunk (4.63 to 4.76 ms,
+  eight starts of the Editor), the benchmark's chunk with every kind of block scattered 0.16 ms; a mountain chunk nothing that shows in the
+  spread of 0.09 ms.
+- **Tests.** `LeafWindTests` (EditMode): the still corners against the eight cells in a random crown of all kinds with wood, ground, water, snow and plants where eight
+  partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, every edit at a corner, an edge
+  and a side against what the points say, and that the outline of a leaf block takes the way of its corners. Far leaves: which faces are marked as inner, that a partition turns far
+  as a whole and nothing on its border moves by then, and the fade without a step. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.

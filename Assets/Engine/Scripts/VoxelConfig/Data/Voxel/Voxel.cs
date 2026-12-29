@@ -65,6 +65,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         /// <summary>
         ///     Draws the voxel with a hard alpha edge (each pixel either drawn or not) in the cut-out pass with the
         ///     opaque blocks, instead of blending it. Only for the transparent layer; two such full cubes share one face.
+        ///     Such a block moves a little in the wind (<see cref="Render.VoxelWind" />).
         /// </summary>
         [Tooltip("Hard alpha edge, drawn with the opaque blocks (leaves); transparent layer only")]
         public bool alphaCutout;

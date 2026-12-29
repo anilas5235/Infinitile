@@ -182,6 +182,14 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Which corners of the leaf block at <paramref name="cell" /> stand still in the wind, a bit each at x + 2y + 4z; all
+        ///     eight (0xFF) for any other voxel.
+        /// </summary>
+        public uint StillCorners(int3 cell){
+            return ChunkManager?.StillCorners(cell) ?? 0xFFu;
+        }
+
+        /// <summary>
         ///     Sets many voxels at once (e.g. a console fill): a few are one light edit per chunk, more
         ///     leave the light to the light job (see <c>ChunkManager.SetVoxels</c>). Cells
         ///     whose chunk is not loaded are skipped.
@@ -279,6 +287,7 @@ namespace Engine.Scripts.World{
         private void ConstructEngineComponents(){
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
+            ChunkManager.IsLeaves = DataImporter.Instance.VoxelRegistry.IsLeaves;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
 

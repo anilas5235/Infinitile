@@ -61,6 +61,7 @@ namespace Player{
 
         private static readonly int OutlineColorId = Shader.PropertyToID("_Color");
         private static readonly int OutlineWidthId = Shader.PropertyToID("_Width");
+        private static readonly int OutlineStillId = Shader.PropertyToID("_StillCorners");
 
         /// <summary>The break button is held.</summary>
         public bool Breaking => _break.Held;
@@ -141,6 +142,8 @@ namespace Player{
 
             _outlineMaterial.SetColor(OutlineColorId, outlineColor);
             _outlineMaterial.SetFloat(OutlineWidthId, outlineWidth);
+            // The frame of a leaf block goes with it in the wind
+            _outlineMaterial.SetFloat(OutlineStillId, floats ? 0xFFu : VoxelWorld.Instance.StillCorners(hit.Cell));
             RenderParams rp = new(_outlineMaterial){
                 camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false
