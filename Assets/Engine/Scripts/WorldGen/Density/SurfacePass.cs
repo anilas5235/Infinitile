@@ -873,7 +873,7 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static float ShoreWidth(float low, float continentalness, float rim, float width, float inland, float by, float noise){
             float inside = inland - continentalness + ShoreEndWobble * noise;
             if (inside <= 0f) return 0f;
-            float full = math.saturate(low - math.max(noise, 0f)) * math.saturate(inside / ShoreFade);
+            float full = math.saturate(low - ShoreLowWobble * math.max(noise, 0f)) * math.saturate(inside / ShoreFade);
             return math.lerp(rim, width, full) - by * noise * math.lerp(ShoreRimWobble, 1f, full);
         }
 
@@ -980,7 +980,10 @@ namespace Engine.Scripts.WorldGen.Density{
         internal const float ShoreEndWobble = 0.012f;
 
         /// <summary>The part of the wobble a narrow rim gets.</summary>
-        internal const float ShoreRimWobble = 0.4f;
+        internal const float ShoreRimWobble = 0.25f;
+
+        /// <summary>How much the noise takes from the low ground, which moves the line between a wide beach and a rim.</summary>
+        internal const float ShoreLowWobble = 0.5f;
 
         /// <summary>
         ///     The noise that moves the edges of the sand, −1 to ½, about 11 blocks long. The fine octave stays small: at full

@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The width without noise: the rim in raised ground, the full width at low ground, the rim again where the band ends and
-        ///     nothing beyond. The noise moves a full beach's edge by several blocks, a rim's by about two at most, and the end too.
+        ///     nothing beyond. The noise moves a full beach's edge by several blocks, a rim's by about one, and the end too.
         /// </summary>
         [Test]
         public void TheNoise_MovesTheEdgeAndTheEnd(){
@@ -86,8 +86,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Rim, W(1f, Inland - 1e-5f, 0f), 0.05f);
             Assert.AreEqual(0f, W(1f, Inland, 0f));
             Assert.That(W(2f, coast, -0.35f) - W(2f, coast, 0.35f), Is.InRange(3f, 6f), "a full beach");
-            Assert.Less(W(1f, coast, 0.35f), W(2f, coast, 0.35f) - 2f, "the change to the rim moves too");
-            Assert.That(W(0f, coast, -0.35f) - W(0f, coast, 0.35f), Is.InRange(1f, 2f), "a rim");
+            Assert.Less(W(1f, coast, 0.35f), W(2f, coast, 0.35f) - 1f, "the change to the rim moves too");
+            Assert.That(W(0f, coast, -0.35f) - W(0f, coast, 0.35f), Is.InRange(0.8f, 1.5f), "a rim");
             Assert.Greater(W(1f, Inland + 0.001f, 0.35f), 0f, "the band ends further inland");
             Assert.AreEqual(0f, W(1f, Inland - 0.001f, -0.35f), "and nearer the water");
         }
