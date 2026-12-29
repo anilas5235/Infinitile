@@ -202,6 +202,101 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>Small boxes on a grid of quarters in the full five parameters: distances from points on a grid of eighths are exact, so some of them are truly equal.</summary>
+        private static BiomeLayout TiedLayout(int seed){
+            System.Random r = new(seed);
+            BiomeLayout layout = Make(("A", false), ("B", false), ("C", false), ("D", false));
+            for (int i = 0; i < 24; i++){
+                BiomeBox box = new();
+                for (int d = 0; d < P; d++){
+                    int a = r.Next(-4, 4);
+                    box.SetRange(d, new Vector2(a * 0.25f, (a + 1) * 0.25f));
+                }
+
+                layout.AddBox(r.Next(4), 0, "tied", box);
+            }
+
+            return layout;
+        }
+
+        private static float[] EighthsPoint(System.Random r){
+            float[] p = new float[P];
+            for (int d = 0; d < P; d++) p[d] = r.Next(-12, 13) * 0.125f;
+            return p;
+        }
+
+        /// <summary>How many boxes are equally near to <paramref name="point" />, nearer than all others; 0 inside a box.</summary>
+        private static unsafe int Nearest(BiomeLookup lookup, float[] point){
+            fixed (float* p = point){
+                int nearest = lookup.BruteForce(p), equal = 0;
+                if (lookup.Contains(nearest, p)) return 0;
+                float distance = lookup.DistanceSq(nearest, p);
+                for (int b = 0; b < lookup.BoxCount; b++)
+                    if (lookup.DistanceSq(b, p) == distance)
+                        equal++;
+                return equal;
+            }
+        }
+
+        [Test]
+        public void Lookup_AnyStartBox_EqualsBruteForce_TiesToo([NUnit.Framework.Range(0, 3)] int seed){
+            BiomeLayout layout = TiedLayout(seed);
+            BiomeLookup lookup = Compile(layout);
+            try{
+                System.Random r = new(seed + 77);
+                int ties = 0;
+                for (int i = 0; i < 4000; i++){
+                    float[] p = EighthsPoint(r);
+                    int expected = lookup.BruteForce(p);
+                    if (Nearest(lookup, p) > 1) ties++;
+                    for (int start = -1; start < lookup.BoxCount; start++){
+                        int actual = lookup.Lookup(p, start);
+                        if (expected != actual) Assert.AreEqual(expected, actual, $"start {start}, point {string.Join(", ", p)}");
+                    }
+                }
+
+                Assert.Greater(ties, 50, "points with two or more nearest boxes");
+            }
+            finally{
+                lookup.Dispose();
+            }
+        }
+
+        /// <summary>The land lookup as the biome pass asks it: each point starts with the box of the point before. No order of the points changes a box.</summary>
+        [Test]
+        public void Lookup_ShippedLand_IsTheSameInEveryOrderOfTheColumns(){
+            BiomeLayout layout = Shipped();
+            BiomeLayoutData data = BiomeLayoutData.Create(layout, null, Allocator.Persistent);
+            try{
+                System.Random r = new(23);
+                const int count = 8000;
+                float[][] points = new float[count][];
+                int[] expected = new int[count];
+                int gaps = 0;
+                for (int i = 0; i < count; i++){
+                    points[i] = i % 4 == 0 ? EighthsPoint(r) : RandomPoint(r, layout);
+                    // Half of them in an ocean's climate, where the pass asks the land lookup.
+                    if (i % 2 == 0) points[i][BiomeBox.Continentalness] = -0.2f - 1.1f * (float)r.NextDouble();
+                    expected[i] = data.Land.BruteForce(points[i]);
+                    if (Nearest(data.Land, points[i]) > 0) gaps++;
+                }
+
+                Assert.Greater(gaps, count / 4, "points outside every land box");
+                int[] forward = Enumerable.Range(0, count).ToArray();
+                int[][] orders ={ forward, forward.Reverse().ToArray(), forward.OrderBy(_ => r.Next()).ToArray(), forward.OrderBy(i => expected[i]).ToArray() };
+                for (int o = 0; o < orders.Length; o++){
+                    int box = -1;
+                    foreach (int i in orders[o]){
+                        box = data.Land.Lookup(points[i], box);
+                        if (box != expected[i]) Assert.AreEqual(expected[i], box, $"order {o}, point {string.Join(", ", points[i])}");
+                    }
+                }
+            }
+            finally{
+                data.Dispose();
+            }
+        }
+
         /// <summary>
         ///     Swamps lie only in their own mild and humid climate: a river that ends in flat land keeps the biome of the land
         ///     around it instead of turning into a strip of swamp water.
