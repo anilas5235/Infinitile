@@ -348,8 +348,7 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>
         ///     The pre-filter intervals of the multi-block rules of biome <paramref name="def" /> without density noise:
-        ///     the rules' own intervals. A biome with density noise adds none; the pre-filter computes its intervals
-        ///     per column instead (<see cref="FloraPlacement.MayBeMultiBlock" />).
+        ///     the rules' own intervals. A biome with density noise adds none, its intervals differ per column.
         /// </summary>
         private static void AddMultiBlockIntervals(List<FloraRuleDef> rules, in Biome.BiomeDef def, List<float2> intervals){
             if (def.floraDensity != 0) return;

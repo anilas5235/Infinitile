@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
-using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
@@ -1203,8 +1202,8 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     The flora biome: v1's dithered pick (<see cref="SurfacePick.Pick" />) over the column's blend, whose biomes
-        ///     come in id order, so the sums and the pick are the same.
+        ///     The flora biome: a dithered pick over the column's blend, the first biome in id order whose running weight exceeds
+        ///     Hash01 (<see cref="HashSalts.FloraBiome" />) times Σ w.
         /// </summary>
         private static int Pick(int x, int z, uint seed, int4 ids, float4 w){
             float sum = 0f;

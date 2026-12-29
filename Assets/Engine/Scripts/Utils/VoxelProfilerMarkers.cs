@@ -10,7 +10,7 @@ namespace Engine.Scripts.Utils{
         internal static readonly StageMarker SchedulerLight = new("Voxel.Scheduler.Light");
         internal static readonly StageMarker SchedulerMesh = new("Voxel.Scheduler.Mesh");
 
-        // Data generation (ChunkScheduler / ChunkJob)
+        // Data generation (ChunkScheduler / DensityChunkJob)
         internal static readonly StageMarker DataGenSchedule = new("Voxel.DataGen.Schedule");
         internal static readonly StageMarker DataGenComplete = new("Voxel.DataGen.Complete");
 

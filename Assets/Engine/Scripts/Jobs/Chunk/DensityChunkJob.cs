@@ -20,9 +20,9 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.Jobs.Chunk{
     /// <summary>
-    ///     The chunk job of the v2 density generator (WorldGen v2 §2), beside <see cref="ChunkJob" />: P1 and P4's terrain
+    ///     The chunk job of the density generator (WorldGen v2 §2): P1 and P4's terrain
     ///     from the noise graph (<see cref="DensityPasses" />), the biomes and the blend (<see cref="BiomePasses" />),
-    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />); the bottom layer as in v1. The chunk keeps its hard
+    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />); the bottom layer last. The chunk keeps its hard
     ///     biome per column (§6.8).
     /// </summary>
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
