@@ -2261,7 +2261,7 @@ for _n, _m in (('rock_stones', False), ('rock_moss_stones', True)): tiles[_n] = 
 # Soils (DEC-1253…1255): the dirt in three more colours, one fixed colour each and never tinted, so they can be built
 # with side by side: wet humus (dark), iron-rich (red), bleached (grey). Every pixel is the colour times its brightness
 # against the dirt's mean, so the dirt's shapes stay and all four read as one family. The grass sides are the earth of
-# the grass side tint tile in the same colour; they share dirt_grass_tint_overlay as their mask. Rejected: a dark grey
+# the grass side tint tile in the same colour; they share one mask, soil_grass_tint_overlay. Rejected: a dark grey
 # without brown (purple, melts into mud), an orange red (today's dirt), a darker red (laterite), a stronger red (red
 # sandstone), a tan grey (loess).
 SOILS = {'dark': ((100.524, 80.827, 67.397), 1.0), 'red': ((148.099, 85.488, 55.351), 1.0),
@@ -2282,6 +2282,10 @@ def soil(im, col, k, keep=None):
 
 _grass_side, _grass_band = (Image.open(os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived', n + '.png')).convert('RGBA')
                             for n in ('dirt_grass_tint', 'dirt_grass_tint_overlay'))
+# The mask reaches one pixel into the soil: small mip levels average the grey grass edge with the soil but tint it only by
+# the mask's share, which leaves a pale line under the grass on a dark soil.
+tiles['soil_grass_tint_overlay'] = _grass_band.copy()
+tiles['soil_grass_tint_overlay'].putalpha(_grass_band.getchannel('A').filter(ImageFilter.MaxFilter(3)))
 for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}'] = soil(load('dirt'), col, k).convert('RGBA')
     tiles[f'dirt_{n}_grass_tint'] = soil(_grass_side, col, k, _grass_band).convert('RGBA')
