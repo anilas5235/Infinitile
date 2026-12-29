@@ -171,7 +171,7 @@ namespace Engine.Scripts.Commands{
 
     /// <summary>
     ///     Finding places in the generated world without generating chunks: implemented by
-    ///     worlds that can (the density generator); <see cref="LocateCommand" /> looks for it on the world.
+    ///     worlds that can; <see cref="LocateCommand" /> looks for it on the world.
     /// </summary>
     public interface ICommandLocator{
         /// <summary>What can be found: the world's biome names, and "peak".</summary>

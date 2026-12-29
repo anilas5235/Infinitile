@@ -236,7 +236,7 @@ categories (see `SystemOverview.md`, "Assemblies").
 | Caves | `DensityCaveTests`, `DensityAquiferTests`, `DensityWaterSkinTests`, `CanyonTests`, `CaveCarverTests`, `CaveLocatorTests` |
 | Geology, ores | `GeologyLayerTests`, `FaultTests`, `FeatureListTests`, `StrataTests`, `OreRegionTests` |
 | Flora | `DensityFloraTests`, `DensityTemplateFloraTests`, `PlantTemplateTests`, `FloraDensityFactorTests` |
-| Reports (explicit) | `WorldReportTests`, `DensityLookReportTests`, `DensityCaveReportTests`, `DensityFloraReportTests`, `DensityHallSpotsReportTests` |
+| Reports (explicit) | `WorldReportTests`, `DensityLookReportTests`, `DensityCaveReportTests`, `DensityFloraReportTests` |
 
 ## Tools
 

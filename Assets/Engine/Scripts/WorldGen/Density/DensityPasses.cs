@@ -179,7 +179,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     [cell column]: 1 where any pass carved a voxel (air, lava, later water or seal rock), so the surface pass's
-        ///     cut (<see cref="SurfacePass" />) visits only those columns. Cleared by <see cref="DensityChunk" /> before the caves.
+        ///     cut (<see cref="SurfacePass" />) visits only those columns. Cleared by <c>DensityChunk</c> before the caves.
         /// </summary>
         public byte* CutCells;
 

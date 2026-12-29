@@ -20,8 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     The surface rules of WorldGen v2 (§7, §8) on the shipped graph, layout and rule file with real voxel
     ///     ids: the validator's errors and warnings, the merge of the test mod's rule file, the interior plan against full
     ///     evaluation on every voxel, the snow line and tree line formulas, ice only at y 123 below T_ice, no snow or ice
-    ///     in never-snow biomes, and the v1 surface behaviour on built columns (the ports of BeachTests,
-    ///     SurfaceCoverTests and UnderwaterTopBlockTests: beach band, shallow sand, underwater top, steep and alpine rock,
+    ///     in never-snow biomes, and the surfaces of built columns (beach band, shallow sand, underwater top, steep and alpine rock,
     ///     meadow below the tree line, the under layers, snow over all).
     /// </summary>
     [Category(TestAreas.Terrain)]
@@ -1008,12 +1007,12 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The shipped rule order on a column's top run, written out (§7.4, the v1 surfaces as rules): what the top
+        ///     The shipped rule order on a column's top run, written out (§7.4): what the top
         ///     voxel and the four under it must be. Beach band and dense forest depend on noise the test does not see,
         ///     so a beach or forest-floor top is accepted where the rule could fire, and otherwise the order goes on.
         /// </summary>
         [Test]
-        public void TopRuns_FollowTheV1SurfaceOrder(){
+        public void TopRuns_FollowTheSurfaceOrder(){
             Dictionary<string, int> seen = new();
             void Count(string what){
                 seen.TryGetValue(what, out int n);

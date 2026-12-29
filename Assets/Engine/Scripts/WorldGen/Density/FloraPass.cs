@@ -55,7 +55,7 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     P8, the flora (§11.4): v1's flora rules and shapes on the v2 terrain. Every chunk decides the multi-block
+    ///     P8, the flora (§11.4): the biomes' flora rules on the finished ground. Every chunk decides the multi-block
     ///     candidates of its columns and of the ring around it (chunk ± <c>FloraPadding</c>) the same way, from the
     ///     uncut terrain (<see cref="FloraRing" />), the blend and the surface rules' top block, so the anchors and the
     ///     plants that cross a chunk border are the same on both sides. Single-block plants stay in their column and read

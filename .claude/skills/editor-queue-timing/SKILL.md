@@ -111,7 +111,8 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   against the 28f1 baselines in `Assets/Engine/Tests/Performance/Baselines/`.
 - If you cannot check out a branch for its own baseline, say so in the PR. Every accepted regression gets a
   `DEC-nn` with the measured percentage. Unmeasured cost is not accepted cost.
-- New generation passes go after `PrepareChunkMaps`, never inside it (once −35 %).
+- New generation passes go into a method of their own, never into an existing big pass (extra code in one once slowed
+  it by 35 %).
 
 ## The full performance suite
 
