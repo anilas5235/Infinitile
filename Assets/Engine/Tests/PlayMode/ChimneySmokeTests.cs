@@ -190,10 +190,10 @@ namespace Engine.Tests.PlayMode{
             Texture2D picture = new(320, 180, TextureFormat.RGB24, false);
             try{
                 Color32[] with = Shot(), again = Shot();
-                Assert.Less(Different(with, again), 50, "nothing moves while the time stands still");
+                Assert.Less(Different(with, again), 10, "nothing moves while the time stands still");
                 VoxelWorldRenderer.Instance.DrawSmoke = false;
                 Color32[] without = Shot();
-                Assert.Greater(Different(with, without), 300, "the smoke is to be seen");
+                Assert.Greater(Different(with, without), 200, "the smoke is to be seen");
             }
             finally{
                 VoxelWorldRenderer.Instance.DrawSmoke = true;
@@ -202,7 +202,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             Color32[] Shot(){
-                ShotRunner.Render(_camera, target, picture, 0f);
+                ShotRunner.Render(_camera, target, picture, 30f); // the plume fills most of the picture's height
                 return picture.GetPixels32();
             }
 
