@@ -189,7 +189,6 @@ namespace Engine.Scripts.WorldGen.Density{
             float* hi = stackalloc float[P];
             float* column = stackalloc float[P];
             bool hasLand = layout.Land.BoxCount > 0;
-            int land = -1;
 
             for (int cz = 0; cz < cells; cz++)
             for (int cx = 0; cx < cells; cx++){
@@ -254,9 +253,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         // Dry-column rule (§6.5): a water biome on a dry column takes the nearest land box.
                         if (hasLand && b.Wet[i] == 0 && layout.Water.Contains(id)){
                             if (!computed) Interpolate(c00, c10, c01, c11, tx, tz, column);
-                            // An ocean climate can be near many land boxes; the box of the column before rules most of them out.
-                            land = layout.Land.Lookup(column, land);
-                            id = layout.Land.BoxBiome[land];
+                            id = layout.Land.BiomeAt(column);
                             counters.DrySubstitutes++;
                         }
 
