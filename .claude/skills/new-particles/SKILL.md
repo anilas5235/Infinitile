@@ -11,8 +11,7 @@ description: "Recipe for small things that fly, fall or rise on their own in Inf
 
 Paths in the text are from `Assets/Engine/` (`Scripts/…`, `Shaders/…`, `Tests/…`), those with `Docs/Decisions.html`, `Docs/Tools/…` or `Docs/WorldGenV2/…` from the root of the repository.
 
-Marks: **[code]** read in the code, **[seen]** seen in films or by a test, **[idea]** nobody has built it here yet, **[open]** the smoke of PR #302: not
-merged, its cost not measured. Look at the PR before you rely on such a line.
+Marks: **[code]** read in the code, **[seen]** seen in films or by a test, **[idea]** nobody has built it here yet.
 
 ## 1. Is this the right tool?
 
@@ -38,7 +37,7 @@ Pick the family first; it decides nearly everything after it.
 | state | one entry per particle, written **once** at the event | one entry per **source**; the particles are numbers | none, or what little says where it may fall |
 | place | start + speed + time, in the shader | source + number + seed + time | a grid cell of the world + number + time |
 | ends | its life is over | the source is gone | outside the box round the eye |
-| shipped | `BreakCrumbs` | `ChimneySmoke` [open] | nothing yet [idea] |
+| shipped | `BreakCrumbs` | `ChimneySmoke` | nothing yet [idea] |
 
 All three: **the vertex shader works out where a particle is from the time alone.** No particle is written per
 frame, no compute pass runs per frame, nothing is read back. At most the short list of the nearest sources goes up each frame. A particle whose time is over puts all its corners in one point.
@@ -72,8 +71,8 @@ Beside the rules in process.md:
   with a piece of the tile looked good too; the owner took the cheaper ones („ich find beide ok. Tendenz zu B"). Take the colour of **one covered
   texel**: a mean near a tile's edge made gold beige, and only even areas lost the thin veins of magma. Darken it as an open face of the
   block is, or the pieces are paler than their block [seen].
-- **Forms:** cubes for solid matter. For smoke, flat puffs of coarse squares (1/6 block) in three plain tones, hard cut (DEC-1206
-  [open]). Of the first looks the cubes were „zu Würfelig" and the plain flat puffs „schon gut, passt nicht so 100% in die voxel welt"; the pick is the way between.
+- **Forms:** cubes for solid matter. For smoke, flat puffs of coarse squares (1/6 block) in three plain tones, hard cut (DEC-1206).
+  Of the first looks the cubes were „zu Würfelig" and the plain flat puffs „schon gut, passt nicht so 100% in die voxel welt"; the pick is the way between.
 - **They leave by shrinking**, not by fading. Crumbs lie for a moment first („etwas länger liegen", about 2 s in all, DEC-1202).
 - **Of edits, only breaking by hand shows any**: none for placing, none for fills or the console (DEC-1203, DEC-1204).
 
@@ -136,10 +135,10 @@ private and made for the cell just broken.
   **A new draw distance** releases and creates all render resources, yours as well.
 - An effect is an ornament: without its shader it is left out, and if its start fails, that is logged and the world runs without. The constructor disposes what it had made
   and throws on, or buffers leak that no field holds.
-- C# and HLSL hold the same struct and constants. Name the partner in a comment on both sides. Both
-  effects have only that. Better: a test method of its own in `GpuConstantsTests`, as `PlantOffsets_MatchTheShader`; the big table there reads whole numbers only.
+- C# and HLSL hold the same struct and constants. Name the partner in a comment on both sides, and give the effect
+  its methods in `GpuConstantsTests` (section 7); the big table there reads whole numbers only.
 
-## 5. Finding the sources in the voxels [open]
+## 5. Finding the sources in the voxels
 
 A source is found in the **voxels**, not in the generator: then a chimney the player built smokes, and a broken one stops.
 
@@ -165,7 +164,7 @@ it is 1.2 ms:
 - The first `Draw` for a game camera draws one invisible instance in front of the eye, so that the shader is compiled for the graphics card.
 
 Which of the three was the cold one was never separated. Test it as `FirstBreak_FindsEverythingReady` does, and time the first use apart from the rest. An effect that starts by itself has the same hitch: warm it
-up too. The smoke has no warm-up; whether it needs one is not measured [open].
+up too. The smoke has no warm-up; its first draw was never timed apart.
 
 ## 7. Tests and cost
 
@@ -176,9 +175,10 @@ up too. The smoke has no warm-up; whether it needs one is not measured [open].
 | no garbage per frame and per event | `FlyingCrumbs_AllocateNothing` (`Is.Not.AllocatingGCMemory`, after a warm run) |
 | stands still with the time | `Crumbs_StandStillWhileTheTimeDoes` |
 | world change, teleport, failed start | `Crumbs_DoNotOutliveTheirWorld`, `Teleport_ClearsTheCrumbs_…`, `FailedStart_LeavesNothingBehind` |
-| the search: found, broken, covered, too many | EditMode, `ChimneySmokeTests` on small made-up chunks [open] |
+| the search: found, broken, covered, too many | EditMode, `ChimneySmokeTests` on small made-up chunks; `VentTests`: every chimney of a real field smokes |
 | it is in the picture at all | two pictures with the effect on and off differ. Without a window no camera renders by itself: `ShotRunner.Render` |
-| the shader compiles | a case in `RenderDataTests.VoxelShader_CompilesWithoutErrors`; crumbs and smoke still lack theirs |
+| the shader compiles | a case in `RenderDataTests.VoxelShader_CompilesWithoutErrors` with the shader's name |
+| struct and constants agree in C# and HLSL | `GpuConstantsTests`: `ParticleStructs_LieAsInTheShader`, `CrumbsConstants_MatchTheShaders`, `SmokeConstants_MatchTheShader` |
 
 Files in `Scripts/Render/**` and `Shaders/**` already run the areas Engine and PlayMode, so a new effect needs no new rule for them. EditMode tests take
 `[Category(TestAreas.Engine)]`, PlayMode tests no category. A PlayMode test that builds a world again is slow: `[Explicit(PlayModeTestTiers.SlowReason),
@@ -187,13 +187,14 @@ Category(PlayModeTestTiers.Slow)]`; `[SlowTest]` exists in EditMode only (`unity
 **Cost** (how to measure: process.md, section 6):
 
 - An event: an explicit report test. Limit 0.5 ms of the main thread at p95. Stone 0.41 ms, in the only Unity on the PC; grass with a tall plant on it 0.54 ms
-  beside other Unitys, so no counted number; the owner accepted it (DEC-1207 [open]). Find the dear step before you make one cheaper: it was the search for the
+  beside other Unitys, so no counted number; the owner accepted it (DEC-1207). Find the dear step before you make one cheaper: it was the search for the
   ground, not the colour passes.
 - Drawing: a switch (`DrawSmoke`) and four rows in `RenderProbe`. The worst place is right beside the source, where few puffs fill the screen. Limit of the smoke 0.3 ms
-  on the graphics card; not measured yet [open].
+  on the graphics card; it costs at most 0.01 ms.
 - What is always there and everywhere (weather, leaves): take the limits of the wind, 0.10 ms fine, up to 0.25 ms the owner decides. The smoke's limit is for one
   place.
-- Searching while chunks load: a marker (`Voxel.Render.SmokeSearch`), limit 0.2 ms per frame at p95; nothing once the world stands.
+- Searching while chunks load: a marker (`Voxel.Render.SmokeSearch`), limit 0.2 ms per frame at p95; nothing once the world stands. The smoke: 0.092 ms at
+  p95 of the frames that search, 0.93 ms the longest one, none afterwards.
 
 ## 8. What the reviewer checks first
 
