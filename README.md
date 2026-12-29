@@ -1,6 +1,6 @@
-﻿# Infinitile
+# Infinitile
 
-A high-performance voxel engine built in Unity with procedurally generated terrain, in-game voxel editing, and GPU-driven rendering using compute shaders.
+Infinitile is a voxel game and engine built in Unity. It generates a Minecraft-scale world around the player as they move, lets them build and dig in it, and draws it from GPU buffers without Unity meshes.
 
 ## Download
 
@@ -8,132 +8,148 @@ You can download Windows x64 and Linux x64 builds from the
 [Releases](https://github.com/anilas5235/Infinitile/releases) page. [Docs/Releases.md](Docs/Releases.md) describes how
 releases are made.
 
-## Project Overview
+The game has a creative mode only. Worlds are not saved yet: changes to blocks are lost when their area unloads or the game closes. Your settings, key bindings and inventory are kept.
 
-This is a modern voxel engine that demonstrates scalable world generation and rendering architecture. The engine generates infinite procedural terrain with caves, ores, and structures, allows real-time voxel placement and destruction, and renders the world using a hybrid approach combining CPU-side world management with GPU-driven point rendering and global buffers.
+## Features
 
-### Key Features
+### World
 
-- **Procedural World Generation** — Noise-based terrain generation with caves, ores, and vegetation
-- **In-Game Voxel Editing** — Place and destroy voxels in real-time with responsive chunk updates
-- **GPU-Driven Rendering** — Compute shader-based point mesh generation and meshless global buffer rendering
-- **Optimized Job System** — Parallel chunk generation and mesh building using Unity Burst jobs
-- **Scalable Architecture** — Three-layer design (World / Jobs / Render) for separation of concerns and easy extension
+- **Terrain**: a 3D density generator driven by a data-defined noise graph, in a world 512 blocks high, with mountains, overhangs, rivers, canyons, ponds, snow and sea ice.
+- **Biomes**: 13 on land and 11 in the sea, from desert and jungle to swamp, cloud forest, cherry grove, coral reef and frozen ocean. Shores depend on the climate, and red, dark and grey soils replace the brown earth where they fit.
+- **Caves**: connected cave systems with giant halls, ravines and still lakes, and mossy, karst, ice and volcanic cave biomes. There are also crystal geodes, lava tubes, and sea caves with surf caves, blue holes and grottos.
+- **Geology**: tilted rock layers, deep slate, ore veins, and ores that match the rock around them.
+- **Volcanoes**: large volcanoes with craters and lava, cinder cones, volcanic islands, coloured hot springs, and smoking vent fields in the deep sea.
+- **Plants**: trees, bushes, cacti and coral reefs built from templates, and mushrooms, corals and other plants with real 3D shapes.
 
-### Technology Stack
+### Look
 
-- **Engine**: Unity 6000+ with Universal Render Pipeline (URP)
-- **Rendering**: Compute shaders, vertex pulling, global buffers, indirect rendering
-- **Optimization**: Burst-compiled job system, native collections, minimal GC allocations
-- **Input**: New Input System
+- Sun, moon and stars over a day and night cycle, clouds with height, and mist in the cloud forest
+- Block light and sky light with soft corners; water swallows light with depth and by colour, with moving light patterns on shallow floors
+- Grass, flowers and leaves that move in the wind, crumbs from broken blocks, and smoke over the deep-sea vents
+- Grass, leaves and water tinted by biome
+
+### Play
+
+- Walking, sprinting, sneaking (you do not fall off edges), swimming and diving, flying, and a spectator mode
+- Movement and collision run directly on the voxel data, without Unity physics
+- Placing and breaking blocks one by one or with the button held, including slabs, stairs and turned blocks
+- An inventory with categories and search, a hotbar and a backpack
+- A console with commands for teleporting, finding biomes and landmarks, filling and copying areas, undo, templates, time and more (`help` lists them)
+- Settings for graphics, draw distance and controls; the keys can be changed
+
+| Key | Action |
+|---|---|
+| W A S D, mouse | Move, look |
+| Space | Jump; twice to start or stop flying; up in water and in flight |
+| Left Shift / Left Ctrl | Sprint / sneak, or down in water and in flight |
+| Left / right / middle mouse button | Break / place / pick a block |
+| 1–9, mouse wheel | Hotbar |
+| E, T, Esc | Inventory, console, menu |
+| G, F3 | Switch between walking, flying and spectator; information panels |
+
+## Performance
+
+The goal is 120 frames per second for at least 95 % of all frames (8.33 ms per frame at p95).
+
+The last full run, on 2026-12-29, visited 61 places in a player build, covering every biome and the special features. It ran at 1920 × 1080 with a draw distance of 12 chunks (384 blocks):
+
+| What | Frame time at p95 |
+|---|---|
+| Slowest of the 61 places (over the cloud forest) | 4.3 ms |
+| Fast flight, 80 blocks per second | 3.4 ms |
+| Standing still | 3.6 ms |
+
+The machine had an AMD Ryzen 7 5800X, a Radeon RX 6900 XT and 32 GB of memory, with Windows 11 and Direct3D 11. The numbers are in [Docs/Performance](Docs/Performance/README.md), with a guide to running the suite.
+
+## Technology
+
+- **Engine**: Unity 6000.3 with the Universal Render Pipeline (URP)
+- **Computation**: Burst-compiled jobs on native memory, within a main-thread time budget per frame
+- **Rendering**: compute shaders, vertex pulling, paged global buffers, indirect draws
+- **UI and input**: UI Toolkit and the Input System
 
 ## Architecture
 
-The engine is organized around three core layers:
+The engine has three layers. The game code (player and UI) sits on top of them.
 
-### 1. World Layer
+### World
 
-Owns chunk data, partition state, and world events. Provides high-level APIs for voxel queries and edits without exposing job or render complexity.
+Owns the loaded chunks and offers voxel queries, edits and world events. A chunk is a column of 32 × 512 × 32 voxels, split into 16 partitions of 32³.
 
-**Key Classes**: `VoxelWorld`, `ChunkManager`, `ChunkPool`
+**Key classes**: `VoxelWorld`, `ChunkManager`, `ChunkPool`, `VoxelBoxMover` (collision)
 
-### 2. Job Layer
+### Jobs
 
-Turns generation requests and edit operations into background work. Schedules and manages parallel jobs for chunk data generation and lighting, and requests the geometry of partitions from the renderer.
+Turns the area around the player into background work in three stages: voxel data, light, and the geometry requests.
 
-**Key Classes**: `VoxelEngineScheduler`, `ChunkScheduler`, `LightScheduler`, `PartitionBuilder`
+**Key classes**: `VoxelEngineScheduler`, `ChunkScheduler`, `DensityChunkJob`, `LightScheduler`, `PartitionBuilder`
 
-### 3. Render Layer
+### Render
 
-Manages GPU-side render data, global buffers, and draw submission. Converts partition data into points and indices for compute shader-driven rendering.
+Builds the geometry on the GPU, keeps it in global buffers and draws only what can be seen. It skips geometry outside the view, faces that point away from the camera, and partitions that no line of sight can reach, such as closed caves.
 
-**Key Classes**: `VoxelWorldRenderer`, `RenderBufferManager`, `PointBuilderHandler`, `CopyPointsHandler`
+**Key classes**: `VoxelWorldRenderer`, `ChunkIntervalStore`, `PointBuilderHandler`, `RenderBufferManager`, `GpuCuller`, `ViewWalk`
+
+## Data Flow
+
+1. **Generate**: a job per chunk computes terrain, caves, rock, surface and plants. Each chunk depends only on the seed, its position and the settings, so neighbours fit together without reading each other.
+2. **Light**: once the 3 × 3 chunks around a chunk have their voxels, a job spreads sky light and block light. Edits update the light in place.
+3. **Upload**: voxels and light go to the GPU as compressed runs in one paged buffer.
+4. **Build**: a compute shader writes one point per visible face of a partition. Partitions without voxels are skipped.
+5. **Copy**: the points move into the pages of four global buffers: solid, transparent, foliage and leaves.
+6. **Cull and draw**: each camera's visible pages feed indirect draws, and the vertex shader expands every point into a quad.
+
+An edit goes through the same path for the partitions it touches.
 
 ## Project Structure
 
 ```
 Assets/
-├── Engine/                    # Core engine code (production)
-│   ├── Docs/                  # Pipeline documentation (see below)
-│   ├── Editor/                # Editor tooling (inspectors, world generation preview, render debugging)
+├── Engine/                    # The engine
+│   ├── Docs/                  # How the engine works (see below)
+│   ├── Editor/                # Inspectors, world generation preview, performance suite, player builds
+│   ├── Resources/             # Voxels, biomes, models, templates, noise graph, surface rules
 │   ├── Scripts/
-│   │   ├── Data/              # Chunk voxel and light data
-│   │   ├── Inventory/         # Player block inventory model (hotbar + backpack, save by block name)
-│   │   ├── Jobs/              # Schedulers and job definitions
-│   │   ├── Render/            # GPU rendering pipeline (Post/: underwater fog, post-processing)
-│   │   ├── Settings/          # Engine settings and configuration
-│   │   ├── ThirdParty/        # Third-party libraries and utilities
-│   │   ├── Utils/             # Math, logging, and shared helpers
-│   │   ├── VoxelConfig/       # Voxel definitions and registries
-│   │   ├── World/             # VoxelWorld, chunk store (ChunkManager) and pool (ChunkPool)
-│   │   └── WorldGen/          # World generator: sampler, noise, biomes, height, blending, flora
-│   ├── Resources/             # Voxel data packages and runtime assets
-│   ├── Shaders/               # Compute shaders and render shaders
+│   │   ├── Commands/          # The console and its commands
+│   │   ├── Controls/          # Key table and key names
+│   │   ├── Data/              # Voxel and light data of a chunk
+│   │   ├── Diagnostics/       # Measuring runs and frame times
+│   │   ├── Inventory/         # Block inventory
+│   │   ├── Jobs/              # Schedulers and jobs: chunk data, light, geometry requests
+│   │   ├── Render/            # GPU buffers, culling, sky, clouds, wind, particles (Post/: water fog, glass)
+│   │   ├── Settings/          # Engine settings
+│   │   ├── Shots/             # Screenshot lists
+│   │   ├── ThirdParty/        # Priority queue
+│   │   ├── Utils/             # Constants, collections, logging
+│   │   ├── VoxelConfig/       # Voxel, biome and model definitions, registries
+│   │   ├── World/             # VoxelWorld, chunk store, voxel ray, collision
+│   │   └── WorldGen/          # Noise graph, density, biomes, surface, caves, geology, flora
+│   ├── Shaders/               # Compute and render shaders
 │   └── Tests/                 # EditMode, PlayMode and performance tests
-├── EngineSettings/            # Configurable engine settings (world size, generation params)
-├── Scenes/                    # Game scenes
-├── Scripts/                   # Game-specific scripts (not part of the engine)
-│   ├── Player/                # Player controller and voxel editor
-│   └── UI/                    # HUD, Esc menu and the inventory (E), inventory save (PlayerPrefs)
-├── Settings/                  # Project settings
-├── TextMesh Pro/              # TextMesh Pro assets and resources
+├── EngineSettings/            # Settings assets: engine, world generation, biome set
+├── Scenes/                    # The game scene
+├── Scripts/                   # Game code outside the engine
+│   ├── Player/                # Player, movement, camera, block editing
+│   └── UI/                    # HUD, menu, inventory, console, controls page
 └── InputSystem_Actions.inputactions  # Input bindings
 
-ProjectSettings/              # Unity project configuration
-Packages/                     # Unity package dependencies
+Docs/                          # Specifications, decisions, measurements, tools
 ```
-
-**Note**: Code in `Assets/Scripts/` is game-specific and not part of the core engine. The engine itself is located entirely within `Assets/Engine/`.
-
-## Data Flow
-
-The engine follows a consistent pipeline for world updates:
-
-1. **World Generation Phase**
-   - Chunk Scheduler queues new or dirty chunks
-   - Parallel chunk jobs generate voxel data using noise and feature passes
-   - Chunk data is registered in the world
-
-2. **Light Phase**
-   - Light jobs compute the light of chunks whose 3 x 3 neighbourhood has voxel data
-   - Voxel edits update the light incrementally
-
-3. **Mesh Generation Phase**
-   - World publishes partition build requests for the GPU
-
-4. **Rendering Phase**
-   - A compute shader builds each partition's points from the uploaded chunk voxel and light data
-   - The points are copied into paged global render buffers
-   - Per-camera page culling feeds indirect draw calls that pull the vertices from the buffers
-
-This decoupled design means each layer can scale independently without tight coupling.
 
 ## Documentation
 
-For detailed information on how the engine works, read the pipeline documentation:
+How the engine works today:
 
-1. **[System Overview](Assets/Engine/Docs/SystemOverview.md)** — High-level architecture, folder layout, and core systems
-2. **[World Generation Pipeline](Assets/Engine/Docs/WorldGenerationPipeline.md)** — Procedural terrain generation stages
-3. **[Chunk Pipeline](Assets/Engine/Docs/ChunkPipeline.md)** — Chunk lifecycle and edit flow
-4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)** — Partition builds and GPU rendering (its "Current state" section first)
+1. **[System Overview](Assets/Engine/Docs/SystemOverview.md)**: folders and core systems
+2. **[Chunk Pipeline](Assets/Engine/Docs/ChunkPipeline.md)**: the life of a chunk, scheduling, light and edits
+3. **[World Generation Pipeline](Assets/Engine/Docs/WorldGenerationPipeline.md)**: the generator, pass by pass
+4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)**: geometry and rendering on the GPU (read "Current state" first)
+5. **[Player Movement](Assets/Engine/Docs/PlayerMovement.md)**: walking, sneaking, swimming and collision
 
-Which document holds what, and where new decisions and as-built text go, is indexed in
-[Docs/README.md](Docs/README.md). The specifications live in `Docs/`, outside `Assets` so Unity does not import
-them: the world generation spec [Docs/WorldGenV2/](Docs/WorldGenV2/index.html), the engine rules [Docs/EngineSpec.html](Docs/EngineSpec.html) (rules
-R1–R8, performance, culling, lighting, rotated voxels) and the decision register [Docs/Decisions.html](Docs/Decisions.html).
-The old v1 world generation spec is archived as [Docs/Archive/WorldGenSpec-v1.html](Docs/Archive/WorldGenSpec-v1.html).
-
-Game features for later (game mechanics, worlds and saving, content, polish, UI, audio and input) are collected in
-[Docs/GameSpec.html](Docs/GameSpec.html). They wait until the owner schedules them; the focus is terrain-first world
-generation and the engine core (decision of 2026-11-17).
-
-How the owner and the coordinating agent organise a spec phase (roles, branches, briefs, Editor rules, proofs) is
-in [Docs/CoordinatorWorkflow.md](Docs/CoordinatorWorkflow.md).
-
-Each document includes visual diagrams showing data flow and component interactions.
+[Docs/README.md](Docs/README.md) is the index of everything else: the [world generation spec](Docs/WorldGenV2/index.html), the [engine spec](Docs/EngineSpec.html), the [plans for the game](Docs/GameSpec.html) and the [register of decisions](Docs/Decisions.html).
 
 ## License
 
-MIT License — See [LICENSE](LICENSE) file for details.
+MIT License. See the [LICENSE](LICENSE) file for details.
 
 **Provided as-is with no support.** Do what you want with it, but please provide attribution.
