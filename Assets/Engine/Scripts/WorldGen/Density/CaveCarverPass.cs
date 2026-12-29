@@ -34,7 +34,7 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z;
-                ceiling[c] = (short)(terrain.SlopeInput != 0 && !SurfaceOpen(b.SurfaceSlope, b.Lattice, terrain.River, x, z) ? b.Heightmap[c] - CaveCarver.SurfaceGateDepth : H);
+                ceiling[c] = (short)(terrain.SlopeInput != 0 && !SurfaceOpen(b.SurfaceSlope, b.Lattice, terrain.River, terrain.Swamp, x, z) ? b.Heightmap[c] - CaveCarver.SurfaceGateDepth : H);
             }
 
             byte* island = stackalloc byte[N * N];
@@ -133,7 +133,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 lo = math.min(lo, q);
                 hi = math.max(hi, q);
                 if (carved[i] != 0 || roof > 0 && top < waterLevel && q.y > top - roof) continue;
-                if (slope != null && q.y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(slope, b.Lattice, terrain.River, q.x, q.z)) continue;
+                if (slope != null && q.y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(slope, b.Lattice, terrain.River, terrain.Swamp, q.x, q.z)) continue;
                 if (islands > 0 && q.y > top - IslandRoof && UnderIsland(discs, islands, chunk.x + q.x, chunk.y + q.z)) continue;
                 open[left++] = i;
             }
@@ -162,11 +162,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Whether the carver may open the top of chunk column (x, z) (AD-266): the surface slope, bilinear from the
         ///     lattice like every lattice value, reaches <see cref="CaveCarver.SurfaceGateSlope" />, and no river runs there
-        ///     (slot <paramref name="river" />, −1 without rivers). A pure function of the column, so the chunk and its
+        ///     and no swamp lies there (slots <paramref name="river" /> and <paramref name="swamp" />, −1 without them). A pure function of the column, so the chunk and its
         ///     neighbours' flora queries agree.
         /// </summary>
-        private static bool SurfaceOpen(float* slope, float* lattice, int river, int x, int z){
-            return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope && (river < 0 || SurfacePass.Lattice(lattice, river, x, z) <= 0f);
+        private static bool SurfaceOpen(float* slope, float* lattice, int river, int swamp, int x, int z){
+            return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope && (river < 0 || SurfacePass.Lattice(lattice, river, x, z) <= 0f) &&
+                   (swamp < 0 || SurfacePass.Lattice(lattice, swamp, x, z) < CaveCarver.SurfaceGateSwamp);
         }
 
         /// <summary>Tests the ellipsoids against the queries the roof rules, the surface gate and the island rule leave open, with <see cref="ChunkSink.Carve" />'s bounds.</summary>

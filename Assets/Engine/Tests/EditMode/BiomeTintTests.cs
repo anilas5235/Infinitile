@@ -586,10 +586,13 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(package);
             Assert.IsTrue(package.voxel.All(v => v), "no missing voxel in the package list");
             Voxel grass = LoadVoxel("Solid/Grass");
-            foreach (string biome in new[]{ "Savanna", "Jungle", "Swamp", "Taiga", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }){
+            foreach (string biome in new[]{ "Savanna", "Jungle", "Taiga", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }){
                 Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
                 Assert.AreEqual(grass, asset.TopBlock, biome + " grows the one tinted grass");
             }
+
+            // The Swamp's grass stands on dark earth (DEC-1198); its tint is the same.
+            Assert.AreEqual(LoadVoxel("Solid/GrassDirtDark"), AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/Swamp.asset").TopBlock, "Swamp");
         }
 
         [Test]

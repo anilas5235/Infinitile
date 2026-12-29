@@ -188,11 +188,11 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     A canyon's path ends at the first sampled step within this many blocks of water (the preliminary surface
-        ///     below the water level or a river weight of at least <see cref="CanyonRiverWet" />); 0: canyons ignore water.
+        ///     below the water level, or a river or swamp weight of at least <see cref="CanyonRiverWet" />); 0: canyons ignore water.
         /// </summary>
         public int CanyonWaterDistance;
 
-        /// <summary>River weight from which a probe counts as river water.</summary>
+        /// <summary>River or swamp weight from which a probe counts as wet.</summary>
         public float CanyonRiverWet;
 
         /// <summary>A canyon whose path ends before this many steps is not carved.</summary>

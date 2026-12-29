@@ -333,7 +333,7 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < 60000; i++){
                     float[] p = RandomPoint(r, layout);
                     p[BiomeBox.Continentalness] = -0.18f + 0.9f * (float)r.NextDouble();
-                    p[BiomeBox.Erosion] = 0.4f + 0.6f * (float)r.NextDouble();
+                    p[BiomeBox.Erosion] = 0.3f + 0.7f * (float)r.NextDouble();
                     if (i % 2 == 0) p[BiomeBox.Weirdness] = 0.05f * (2f * (float)r.NextDouble() - 1f);
                     bool climate = p[BiomeBox.Temperature] is >= -0.087f and < 0.28f && p[BiomeBox.Humidity] >= 0.28f;
                     int box = lookup.Lookup(p);

@@ -588,6 +588,19 @@ float3 biome_tint_color(const float3 positionWS, const uint layer)
     return sum * 0.25f;
 }
 
+// The water colour at a world position (DEC-1196): 16 bilinear taps eight blocks apart, so the colour of one water body
+// blends over about 40 blocks between biomes. For the vertices; too many taps for a pixel.
+float3 biome_water_color(const float3 positionWS)
+{
+    float3 sum = 0.0f;
+    for (int i = 0; i < 16; i++)
+    {
+        const float2 xz = positionWS.xz + float2((i & 3) * 8 - 12, (i >> 2) * 8 - 12);
+        sum += SAMPLE_TEXTURE2D_ARRAY_LOD(_VoxelBiomeTint, sampler_linear_repeat, xz * _VoxelBiomeTintParams.x, BIOME_TINT_WATER, 0).rgb;
+    }
+    return sum * (1.0f / 16.0f);
+}
+
 // The cave layer of the map (CaveWaterTint): one byte per cave biome cell, a chunk per slot, y contiguous;
 // _VoxelBiomeTintParams.z = map size in chunks, 0 without the layer. _VoxelCaveWater: the water colour of each cave
 // biome, a = how much of the surface water's colour it replaces.

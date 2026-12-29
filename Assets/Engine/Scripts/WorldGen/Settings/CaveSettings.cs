@@ -295,7 +295,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0, 32)]
         public int CanyonWaterDistance = 16;
 
-        [Tooltip("River weight from which the canyons' water test counts a probe as river water (the river bed rule uses 0.3).")]
+        [Tooltip("River or swamp weight from which the canyons' water test counts a probe as wet (the river bed rule uses 0.3).")]
         [Range(0f, 1f)]
         public float CanyonRiverWet = .3f;
 

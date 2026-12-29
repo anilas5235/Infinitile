@@ -373,12 +373,20 @@
         "a": 0.5,
         "b": {
           "a": {
-            "a": "cave_slope_closed",
-            "b": "cave_mouth_band",
-            "op": "mul"
+            "a": {
+              "a": "cave_slope_closed",
+              "b": "cave_mouth_band",
+              "op": "mul"
+            },
+            "b": {
+              "a": "cave_river_closed",
+              "b": "cave_mouth_band",
+              "op": "mul"
+            },
+            "op": "max"
           },
           "b": {
-            "a": "cave_river_closed",
+            "a": "cave_swamp_closed",
             "b": "cave_mouth_band",
             "op": "mul"
           },
@@ -462,6 +470,16 @@
     "cave_surface_slope": {
       "channel": "surface_slope",
       "op": "feature"
+    },
+    "cave_swamp_closed": {
+      "a": 2,
+      "b": {
+        "from": 0.3,
+        "in": "swamp_weight",
+        "op": "smoothstep",
+        "to": 0.6
+      },
+      "op": "mul"
     },
     "cave_threshold": {
       "a": {
@@ -3895,7 +3913,7 @@
       "op": "add"
     },
     "surface_mountain_island": {
-      "a": "surface_mountain",
+      "a": "swamp_surface",
       "b": 0,
       "op": "lerp",
       "t": {
@@ -3904,6 +3922,114 @@
         "op": "smoothstep",
         "to": 0.3
       }
+    },
+    "swamp_floor": {
+      "a": {
+        "a": 128.25,
+        "b": {
+          "a": 1.8,
+          "b": {
+            "from": -0.1,
+            "in": "swamp_pool",
+            "op": "smoothstep",
+            "to": -0.7
+          },
+          "op": "mul"
+        },
+        "op": "add"
+      },
+      "b": {
+        "a": {
+          "a": 4.8,
+          "b": {
+            "from": -0.02,
+            "in": "swamp_pool",
+            "op": "smoothstep",
+            "to": 0.5
+          },
+          "op": "mul"
+        },
+        "b": {
+          "from": 0.98,
+          "in": "swamp_weight",
+          "op": "smoothstep",
+          "to": 1
+        },
+        "op": "mul"
+      },
+      "op": "sub"
+    },
+    "swamp_pool": {
+      "noise": "swamp_pools",
+      "op": "fbm"
+    },
+    "swamp_surface": {
+      "a": "surface_mountain",
+      "b": {
+        "a": "surface_mountain",
+        "b": "swamp_floor",
+        "op": "lerp",
+        "t": {
+          "a": 0.97,
+          "b": "swamp_weight",
+          "op": "mul"
+        }
+      },
+      "op": "min"
+    },
+    "swamp_weight": {
+      "a": {
+        "a": {
+          "a": {
+            "a": {
+              "a": {
+                "from": -0.22,
+                "in": "temperature_value",
+                "op": "smoothstep",
+                "to": -0.05
+              },
+              "b": {
+                "a": 1,
+                "b": {
+                  "from": 0.25,
+                  "in": "temperature_value",
+                  "op": "smoothstep",
+                  "to": 0.41
+                },
+                "op": "sub"
+              },
+              "op": "mul"
+            },
+            "b": {
+              "from": 0.15,
+              "in": "humidity_value",
+              "op": "smoothstep",
+              "to": 0.315
+            },
+            "op": "mul"
+          },
+          "b": {
+            "from": 0.1,
+            "in": "erosion_value",
+            "op": "smoothstep",
+            "to": 0.35
+          },
+          "op": "mul"
+        },
+        "b": {
+          "from": -0.2,
+          "in": "continentalness_lifted",
+          "op": "smoothstep",
+          "to": -0.15
+        },
+        "op": "mul"
+      },
+      "b": {
+        "a": 1,
+        "b": "feature_land",
+        "op": "sub"
+      },
+      "op": "mul"
     },
     "temperature_island": {
       "a": "temperature_value",
@@ -4871,18 +4997,30 @@
     },
     "terrain_noise_weight": {
       "a": {
-        "from": -32,
-        "in": {
-          "a": "y",
-          "b": "preliminary_surface",
+        "a": {
+          "from": -32,
+          "in": {
+            "a": "y",
+            "b": "preliminary_surface",
+            "op": "sub"
+          },
+          "op": "smoothstep",
+          "to": -16
+        },
+        "b": {
+          "a": 1,
+          "b": "feature_fade_noise",
           "op": "sub"
         },
-        "op": "smoothstep",
-        "to": -16
+        "op": "mul"
       },
       "b": {
         "a": 1,
-        "b": "feature_fade_noise",
+        "b": {
+          "a": 0.95,
+          "b": "swamp_weight",
+          "op": "mul"
+        },
         "op": "sub"
       },
       "op": "mul"
@@ -5576,6 +5714,14 @@
       "octaves": 1,
       "wavelength": 48
     },
+    "swamp_pools": {
+      "amplitude": 1,
+      "gain": 0.3,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 2,
+      "wavelength": 34
+    },
     "temperature": {
       "amplitude": 1,
       "gain": 0.5,
@@ -5898,6 +6044,7 @@
       "node": "preliminary_surface",
       "placement": true
     },
+    "swamp_weight": "swamp_weight",
     "temperature": {
       "node": "temperature_island",
       "placement": true

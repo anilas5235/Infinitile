@@ -171,11 +171,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Dry columns 0–1 above the water within the rules' near-water distance: inland (continentalness above the coast
-        ///     band) outside Desert, Badlands and the frozen banks no sand; in Jungle and Swamp within the mud strip mud; on the
+        ///     band) outside Desert, Badlands and the frozen banks no sand; in Jungle within the mud strip mud; on the
         ///     sea shores of the coast band sand on most flat shore columns.
         /// </summary>
         [Test]
-        public void Banks_SandOnlyOnSeaShores_MudInJungleAndSwamp(){
+        public void Banks_SandOnlyOnSeaShores_MudInJungle(){
             int sand = _ids.ByName("std:Sand"), redSand = _ids.ByName("std:SandRed"), mud = _ids.ByName("std:Mud");
             int surfaceY = _worldGen.WaterLevel - 1;
             List<string> failures = new();
@@ -197,7 +197,7 @@ namespace Engine.Tests.EditMode{
                         if (Named(biome, "Desert", "Badlands")) continue;
                         inland[name] = inland.TryGetValue(name, out int n) ? n + 1 : 1;
                         if (block == sand || block == redSand) failures.Add($"{where}: sand on an inland bank");
-                        if (Named(biome, "Jungle", "Swamp") && NearWet(p, x, z, MudStrip)){
+                        if (Named(biome, "Jungle") && NearWet(p, x, z, MudStrip)){
                             muddy[name] = muddy.TryGetValue(name, out int m) ? m + 1 : 1;
                             if (block != mud) failures.Add($"{where}: no mud in the strip along the water");
                         }
@@ -310,6 +310,124 @@ namespace Engine.Tests.EditMode{
             Assert.That((float)twoAbove / inWater, Is.InRange(0.1f, 0.4f), "about a quarter reaches two blocks above the water");
             Assert.That((float)onLand / math.max(1, onLand + edgeShort), Is.InRange(0.18f, 0.5f), "about a third at the edge is tall");
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
+        }
+
+        /// <summary>Two flat swamp chunks, then swamps where a hill was lowered to the water.</summary>
+        private static readonly int2[] LoweredSwampChunks ={ new(62, 27), new(63, 35), new(198, -112), new(199, -112), new(198, -111), new(455, -219), new(455, -218), new(456, -219) };
+
+        /// <summary>
+        ///     The swamp is flat, wet ground at the water (DEC-1193, DEC-1195): no higher than the hummocks, with pools, whose bed is
+        ///     mud or peat; mud and peat on the ground lie at the water and at most one block above it. Moss is a small minority,
+        ///     and no side that shows is brown earth or rock.
+        /// </summary>
+        [Test]
+        public void Swamp_LiesAtTheWater_WithMudOnlyThere(){
+            const int highest = 7, highestMud = 1;
+            int mud = _ids.ByName("std:Mud"), peat = _ids.ByName("std:Peat"), swamp = _layout.IdOf("Swamp"), surfaceY = _worldGen.WaterLevel - 1;
+            int moss = _ids.ByName("std:Moss"), dry = 0, mossy = 0;
+            int[] wrongSides ={ _ids.ByName("std:Grass"), _ids.ByName("std:Dirt"), _ids.ByName("std:DirtCoarse"), _ids.ByName("std:Stone") };
+            int[] wrongBeds = { _ids.ByName("std:Sand"), _ids.ByName("std:Clay"), _ids.ByName("std:Gravel"), _ids.ByName("std:Stone"), _ids.ByName("std:Dirt") };
+            List<string> failures = new();
+            int[] columns = new int[highest + 2], patches = new int[highest + 2];
+            int pools = 0;
+            foreach (int2 chunk in SwampChunks.Concat(LoweredSwampChunks)){
+                DensityProbeResult p = Probe(chunk);
+                for (int col = 0; col < Size * Size; col++){
+                    if (p.Surface[col] != swamp) continue;
+                    int above = p.Heightmap[col] - surfaceY, block = p.Voxels[col * Height + p.Heightmap[col]];
+                    string where = $"chunk {chunk}, column ({col / Size}, {col % Size}): {_ids.Name(block)} {above} above the water";
+                    if (above < 0){
+                        pools++;
+                        if (wrongBeds.Contains(block)) failures.Add(where + ", in a bed");
+                        continue;
+                    }
+
+                    int row = math.min(above, highest + 1);
+                    columns[row]++;
+                    if (above > highest) failures.Add(where + ", too high for a swamp");
+                    dry++;
+                    if (block == moss) mossy++;
+                    for (int d = 0, drop = math.min(Drop(p, col), 4); d < drop; d++)
+                        if (p.Voxels[col * Height + p.Heightmap[col] - d] is var side && wrongSides.Contains(side)) failures.Add($"{where}, {_ids.Name(side)} shows {d} below the top");
+                    if (block != mud && block != peat) continue;
+                    patches[row]++;
+                    if (above > highestMud) failures.Add(where + ", not at the water");
+                }
+            }
+
+            TestContext.WriteLine($"moss on {mossy} of {dry} dry columns");
+            TestContext.WriteLine($"blocks above the water 0…{highest} and higher: columns {string.Join(" ", columns)}; mud or peat {string.Join(" ", patches)}; under water {pools}");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(pools, 1000, "the swamps hold pools");
+            Assert.Less(mossy * 8, dry, "moss is a small minority");
+            Assert.Greater(patches[0] + patches[1], 100, "mud and peat lie at the water");
+        }
+
+        /// <summary>Two swamps of the shipped world whose ground was lowered into a canyon and into caves.</summary>
+        private static readonly int2[] CaveUnderSwamp ={ new(344, -21), new(197, -114) };
+
+        /// <summary>
+        ///     No cave, canyon or carved tunnel opens the ground of a swamp: the graph shuts the cave mouths, the canyons end
+        ///     before it as before water, and the cave carver keeps the top blocks.
+        /// </summary>
+        [Test]
+        public void Swamp_HasNoHoleInItsGround(){
+            int swamp = _layout.IdOf("Swamp"), columns = 0, carved = 0;
+            List<string> failures = new();
+            foreach (int2 at in CaveUnderSwamp)
+            for (int cx = -2; cx <= 2; cx++)
+            for (int cz = -2; cz <= 2; cz++){
+                DensityProbeResult p = Probe(at + new int2(cx, cz));
+                for (int col = 0; col < Size * Size; col++){
+                    if (p.Surface[col] != swamp) continue;
+                    columns++;
+                    int top = p.Heightmap[col];
+                    // A pond's water or bank lies up to two blocks under the ground it was dug into.
+                    int ground = top;
+                    while (ground > 0 && p.Voxels[col * Height + ground] == 0) ground--;
+                    if (top - ground > 2) failures.Add($"chunk {at + new int2(cx, cz)}, column ({col / Size}, {col % Size}): open from y {top} down to {ground}");
+                    for (int y = top - 40; y < top - 20; y++)
+                        if (p.Solid[col * Height + y] >= 2) carved++;
+                }
+            }
+
+            TestContext.WriteLine($"{columns} swamp columns, {failures.Count} open, {carved} carved voxels 20 to 40 below");
+            Assert.Greater(columns, 10000, "the chunks hold swamp");
+            Assert.Greater(carved, 0, "there are caves further down");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+        }
+
+        /// <summary>How much lower the lowest direct neighbour column inside the chunk lies.</summary>
+        private static int Drop(DensityProbeResult p, int col){
+            int x = col / Size, z = col % Size, top = p.Heightmap[col], low = top;
+            if (x > 0) low = math.min(low, p.Heightmap[col - Size]);
+            if (x < Size - 1) low = math.min(low, p.Heightmap[col + Size]);
+            if (z > 0) low = math.min(low, p.Heightmap[col - 1]);
+            if (z < Size - 1) low = math.min(low, p.Heightmap[col + 1]);
+            return top - low;
+        }
+
+        /// <summary>
+        ///     The belt over which the land falls to the swamp ends inside the swamp's climate box (DEC-1195): no swamp stays on a
+        ///     hill, and no pool lies outside. Fails when the box moves and the graph's swamp_weight does not.
+        /// </summary>
+        [Test]
+        public void LoweredGround_FitsTheSwampsClimateBox(){
+            const int side = 320, step = 96;
+            int swamp = _layout.IdOf("Swamp"), count = 0, high = 0, max = 0;
+            float2[] at = new float2[side * side];
+            for (int i = 0; i < at.Length; i++) at[i] = new float2(i % side - side / 2, i / side - side / 2) * step;
+            using BiomeColumns c = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, DensityFixture.Seed, at, true, true, _worldGen.WaterLevel);
+            for (int i = 0; i < at.Length; i++){
+                if (c.Biome[i] != swamp || c.Wet[i] != 0) continue;
+                count++;
+                max = math.max(max, c.Top[i]);
+                if (c.Top[i] > _worldGen.WaterLevel + 9) high++;
+            }
+
+            TestContext.WriteLine($"{count} dry swamp columns, the highest at y {max}, {high} more than 9 above the water level");
+            Assert.Greater(count, 300, "the sample holds swamp");
+            Assert.Less(high, count / 100 + 1, "the swamp lies at the water");
         }
 
         /// <summary>
