@@ -98,7 +98,7 @@ Shader "Hidden/Engine/WorldBorders"
 
             half4 frag(const Varyings i) : SV_Target
             {
-                return half4(i.colour, lerp(0.9f, 0.15f, saturate(length(i.away) / _BorderReach)));
+                return half4(i.colour, lerp(0.9f, 0.35f, saturate(length(i.away) / _BorderReach)));
             }
             ENDHLSL
         }

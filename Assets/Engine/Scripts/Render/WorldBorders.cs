@@ -12,7 +12,7 @@ namespace Engine.Scripts.Render{
     public enum BorderMode{
         Off,
 
-        /// <summary>The chunk of the camera with a grid of 8 blocks on its sides, and the corners of the chunks round it.</summary>
+        /// <summary>The chunk of the camera with a grid of 8 blocks on its sides, and the corners of the chunks round it, joined below and above the camera.</summary>
         Chunks,
 
         /// <summary>The partitions round the camera, its own one stronger, and the corners of their chunks.</summary>
@@ -143,21 +143,23 @@ namespace Engine.Scripts.Render{
             int bottom = math.max(low.y - up * PartitionHeight, 0), top = math.min(low.y + (up + 1) * PartitionHeight, ChunkHeight);
             int3 origin = new(low.x, 0, low.z);
 
-            if (mode == BorderMode.Chunks){
+            // A net of the borders at each partition plane; round chunks only at the floor and the ceiling of the camera's partition
+            int first = -rings * ChunkWidth, last = (rings + 1) * ChunkWidth;
+            bool chunks = mode == BorderMode.Chunks;
+            for (int y = chunks ? low.y : bottom; y <= (chunks ? low.y + PartitionHeight : top); y += PartitionHeight)
+            for (int s = first; s <= last; s += ChunkWidth){
+                LineKind kind = chunks ? LineKind.Neighbour : LineKind.Partition;
+                Add(origin + new int3(first, y, s), origin + new int3(last, y, s), kind);
+                Add(origin + new int3(s, y, first), origin + new int3(s, y, last), kind);
+            }
+
+            if (chunks){
                 for (int side = 0; side < 4; side++){
                     int3 a = origin + Corner(side), b = origin + Corner(side + 1), way = (b - a) / ChunkWidth;
                     for (int s = GridStep; s < ChunkWidth; s += GridStep) Add(a + way * s, a + way * s + new int3(0, ChunkHeight, 0), LineKind.Grid);
                     for (int y = bottom; y <= top; y += GridStep) Add(a + new int3(0, y, 0), b + new int3(0, y, 0), LineKind.Grid);
                 }
             }
-
-            int first = -rings * ChunkWidth, last = (rings + 1) * ChunkWidth;
-            if (mode == BorderMode.Partitions)
-                for (int y = bottom; y <= top; y += PartitionHeight)
-                for (int s = first; s <= last; s += ChunkWidth){
-                    Add(origin + new int3(first, y, s), origin + new int3(last, y, s), LineKind.Partition);
-                    Add(origin + new int3(s, y, first), origin + new int3(s, y, last), LineKind.Partition);
-                }
 
             for (int x = first; x <= last; x += ChunkWidth)
             for (int z = first; z <= last; z += ChunkWidth){
