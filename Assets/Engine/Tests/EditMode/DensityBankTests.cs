@@ -317,13 +317,15 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The swamp is flat, wet ground at the water (DEC-1193, DEC-1195): no higher than the hummocks, with pools, whose bed is
-        ///     mud or peat; mud and peat on the ground lie at the water and at most one block above it.
+        ///     mud or peat; mud and peat on the ground lie at the water and at most one block above it. Moss is a small minority,
+        ///     and no side that shows is brown earth or rock.
         /// </summary>
         [Test]
         public void Swamp_LiesAtTheWater_WithMudOnlyThere(){
             const int highest = 7, highestMud = 1;
             int mud = _ids.ByName("std:Mud"), peat = _ids.ByName("std:Peat"), swamp = _layout.IdOf("Swamp"), surfaceY = _worldGen.WaterLevel - 1;
-            int grass = _ids.ByName("std:Grass");
+            int moss = _ids.ByName("std:Moss"), dry = 0, mossy = 0;
+            int[] wrongSides ={ _ids.ByName("std:Grass"), _ids.ByName("std:Dirt"), _ids.ByName("std:DirtCoarse"), _ids.ByName("std:Stone") };
             int[] wrongBeds = { _ids.ByName("std:Sand"), _ids.ByName("std:Clay"), _ids.ByName("std:Gravel"), _ids.ByName("std:Stone"), _ids.ByName("std:Dirt") };
             List<string> failures = new();
             int[] columns = new int[highest + 2], patches = new int[highest + 2];
@@ -343,37 +345,21 @@ namespace Engine.Tests.EditMode{
                     int row = math.min(above, highest + 1);
                     columns[row]++;
                     if (above > highest) failures.Add(where + ", too high for a swamp");
-                    if (block == grass && p.Rise[col] < 4 && ShowsASide(p, col)) failures.Add(where + ", shows its dirt side");
+                    dry++;
+                    if (block == moss) mossy++;
+                    for (int d = 0, drop = math.min(Drop(p, col), 4); d < drop; d++)
+                        if (p.Voxels[col * Height + p.Heightmap[col] - d] is var side && wrongSides.Contains(side)) failures.Add($"{where}, {_ids.Name(side)} shows {d} below the top");
                     if (block != mud && block != peat) continue;
                     patches[row]++;
                     if (above > highestMud) failures.Add(where + ", not at the water");
                 }
             }
 
-            int edges = 0, missed = 0;
-            foreach (int2 chunk in LoweredSwampChunks)
-            foreach (int2 next in new int2[]{ new(1, 0), new(0, 1) }){
-                if (!LoweredSwampChunks.Contains(chunk + next)) continue;
-                DensityProbeResult p = Probe(chunk), q = Probe(chunk + next);
-                for (int i = 0; i < Size; i++){
-                    int a = next.x == 1 ? (Size - 1) * Size + i : i * Size + Size - 1, c = next.x == 1 ? i : i * Size;
-                    Count(p, a, q.Heightmap[c]);
-                    Count(q, c, p.Heightmap[a]);
-                }
-            }
-
-            void Count(DensityProbeResult r, int col, int beside){
-                int top = r.Heightmap[col];
-                if (r.Surface[col] != swamp || beside >= top || top < surfaceY || r.Rise[col] >= 4) return;
-                edges++;
-                if (r.Voxels[col * Height + top] == grass) missed++;
-            }
-
-            TestContext.WriteLine($"steps across chunk borders {edges}, {missed} of them show a dirt side");
-            Assert.LessOrEqual(missed * 5, edges, "the smooth ground finds the steps across a chunk border");
+            TestContext.WriteLine($"moss on {mossy} of {dry} dry columns");
             TestContext.WriteLine($"blocks above the water 0…{highest} and higher: columns {string.Join(" ", columns)}; mud or peat {string.Join(" ", patches)}; under water {pools}");
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(pools, 1000, "the swamps hold pools");
+            Assert.Less(mossy * 8, dry, "moss is a small minority");
             Assert.Greater(patches[0] + patches[1], 100, "mud and peat lie at the water");
         }
 
@@ -411,11 +397,14 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
         }
 
-        /// <summary>Whether a direct neighbour column inside the chunk lies lower (the rules' step_edge).</summary>
-        private static bool ShowsASide(DensityProbeResult p, int col){
-            int x = col / Size, z = col % Size, top = p.Heightmap[col];
-            return x > 0 && p.Heightmap[col - Size] < top || x < Size - 1 && p.Heightmap[col + Size] < top ||
-                   z > 0 && p.Heightmap[col - 1] < top || z < Size - 1 && p.Heightmap[col + 1] < top;
+        /// <summary>How much lower the lowest direct neighbour column inside the chunk lies.</summary>
+        private static int Drop(DensityProbeResult p, int col){
+            int x = col / Size, z = col % Size, top = p.Heightmap[col], low = top;
+            if (x > 0) low = math.min(low, p.Heightmap[col - Size]);
+            if (x < Size - 1) low = math.min(low, p.Heightmap[col + Size]);
+            if (z > 0) low = math.min(low, p.Heightmap[col - 1]);
+            if (z < Size - 1) low = math.min(low, p.Heightmap[col + 1]);
+            return top - low;
         }
 
         /// <summary>

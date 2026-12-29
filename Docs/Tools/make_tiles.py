@@ -2295,6 +2295,8 @@ for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}_grass_tint'] = side.convert('RGBA')
 # Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
 tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
+# Moss grows on wet ground, where the soil is dark: its sides show the dark soil.
+tiles['dirt_moss'] = soil(tiles['dirt_moss'], *SOILS['dark'], _grass_band).convert('RGBA')
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))

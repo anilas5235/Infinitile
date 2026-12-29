@@ -36,7 +36,7 @@ MonoBehaviour:
   facing: 0
   topBottom: 0
   top: {fileID: 2800000, guid: ae6042b0d0f746a1a965d7f566a5b633, type: 3}
-  bottom: {fileID: 2800000, guid: 4defb2e3e81d73c4fb50b28143077e8f, type: 3}
+  bottom: {fileID: 2800000, guid: ea17a934b61b45fc93a8d81aee2a94a0, type: 3}
   front: {fileID: 0}
   back: {fileID: 0}
   right: {fileID: 0}

@@ -573,9 +573,6 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
-                case ColumnFlagKind.StepEdge:
-                    value = StepDown(col.Heights, b.Lattice, rules.PreliminarySurfaceSlot, col.X, col.Z) >= d.A;
-                    break;
                 case ColumnFlagKind.FrozenRiver:
                     value = RiverIceCold(rules, ref col, ref b, DensityLayout.WetnessY(worldGen.WaterLevel));
                     break;
@@ -747,28 +744,6 @@ namespace Engine.Scripts.WorldGen.Density{
             if (z > h.Z0) top = math.max(top, h.At(x, z - 1));
             if (z < h.Z1) top = math.max(top, h.At(x, z + 1));
             return top - self;
-        }
-
-        /// <summary>
-        ///     How much lower the lowest direct neighbour column (x ± 1, z ± 1) lies, 0 when none is lower. The heights of
-        ///     another chunk are not known: across the chunk border the smooth ground (preliminary_surface,
-        ///     <paramref name="surfaceSlot" /> of <paramref name="lattice" />) says how far the terrain falls, which is close where
-        ///     the terrain noise is weak. A column without terrain has 0.
-        /// </summary>
-        internal static int StepDown(in HeightView h, float* lattice, int surfaceSlot, int x, int z){
-            int self = h.At(x, z);
-            if (self < 0) return 0;
-            int drop = self - math.min(math.min(x > h.X0 ? h.At(x - 1, z) : self, x < h.X1 ? h.At(x + 1, z) : self),
-                math.min(z > h.Z0 ? h.At(x, z - 1) : self, z < h.Z1 ? h.At(x, z + 1) : self));
-            if (x == h.X0) drop = math.max(drop, Fall(-1, 0));
-            if (x == h.X1) drop = math.max(drop, Fall(1, 0));
-            if (z == h.Z0) drop = math.max(drop, Fall(0, -1));
-            if (z == h.Z1) drop = math.max(drop, Fall(0, 1));
-            return drop;
-
-            int Fall(int dx, int dz){
-                return (int)(math.ceil(Lattice(lattice, surfaceSlot, x, z)) - math.ceil(Lattice(lattice, surfaceSlot, x + dx, z + dz)));
-            }
         }
 
         /// <summary>
