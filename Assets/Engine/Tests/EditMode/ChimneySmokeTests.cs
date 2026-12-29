@@ -37,7 +37,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The tips <see cref="ChimneySmoke" /> finds in a chunk's voxels.</summary>
         internal static unsafe ChimneySmoke.Stack[] Tips(NativeArray<ushort> voxels, ushort rock, ushort water, int most = 16){
-            ChunkJob.WriteToChunkData(voxels, out Scripts.Data.ChunkVoxelData data);
+            ChunkPasses.WriteToChunkData(voxels, out Scripts.Data.ChunkVoxelData data);
             try{
                 ChimneySmoke.Stack* tips = stackalloc ChimneySmoke.Stack[most];
                 int count = ChimneySmoke.FindTips(data.Data, rock, water, tips, most);
