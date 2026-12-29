@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
@@ -159,14 +160,16 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     The steps a path of <paramref name="length" /> keeps before water, from the probes' values
-        ///     (<c>values[probe · slotCount]</c> the preliminary surface, <c>+ 1</c> the river weight when slotCount is 2):
+        ///     (<c>values[probe · slotCount]</c> the preliminary surface, then the river and swamp weights the graph has):
         ///     the step of the first sample with a wet probe, or <paramref name="length" />.
         /// </summary>
         public static unsafe int WaterEnd(float* values, int slotCount, int samples, int length, int waterLevel, float riverWet){
             for (int s = 0; s < samples; s++)
             for (int k = 0; k < WaterProbes; k++){
                 int i = (s * WaterProbes + k) * slotCount;
-                if (values[i] < waterLevel || slotCount > 1 && values[i + 1] >= riverWet) return s * WaterSampleSteps;
+                if (values[i] < waterLevel) return s * WaterSampleSteps;
+                for (int j = 1; j < slotCount; j++)
+                    if (values[i + j] >= riverWet) return s * WaterSampleSteps;
             }
 
             return length;
@@ -183,8 +186,10 @@ namespace Engine.Scripts.WorldGen.Caves{
             int samples;
             fixed (int2* p = points) samples = WaterProbeColumns(start, length, seed, caves, p);
             System.Array.Resize(ref points, samples * WaterProbes);
-            bool river = graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 };
-            string[] outputs = river ? new[]{ GraphOutputs.PreliminarySurface, GraphOutputs.River } : new[]{ GraphOutputs.PreliminarySurface };
+            List<string> wet = new(){ GraphOutputs.PreliminarySurface };
+            foreach (string name in new[]{ GraphOutputs.River, GraphOutputs.SwampWeight })
+                if (graph.Output(name) is{ BoundOnly: false, LatticeValue: >= 0 }) wet.Add(name);
+            string[] outputs = wet.ToArray();
             float[] values = GraphEvaluator.SamplePoints(graph, seed, points, outputs, out _);
             fixed (float* v = values) return WaterEnd(v, outputs.Length, samples, length, waterLevel, caves.CanyonRiverWet);
         }

@@ -97,7 +97,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         The cave, water skin and aquifer passes need not ask: no cell a loose group touches has a standing rock point, so
     ///         all of it is air afterwards and nothing there is left to carve, seal or keep.
     ///     </para>
-    ///     Allocated with the first point in doubt, which few chunks have.
+    ///     Allocated with the first point in doubt, or when the trees round a chunk at a beach need points of another chunk's lattice (<see cref="Patch{TPrograms}" />); few chunks need either.
     /// </summary>
     internal unsafe struct LooseRock{
         /// <summary>Grid columns round the chunk where its own lattice is exact: its outermost points lack the slope channel and features may be missing there.</summary>
@@ -125,10 +125,16 @@ namespace Engine.Scripts.WorldGen.Density{
         private UnsafeList<float> _values;
         private UnsafeList<Tile> _tiles;
 
+        /// <summary>Room for the points of <see cref="Patch{TPrograms}" />, made with the first ones, and the chunk whose feature list it holds.</summary>
+        private DensityChunkBuffers* _patch;
+
+        private int2 _patchOwner;
+
         /// <summary>Forgets the chunk before; <paramref name="worldGen" /> must outlive the passes of this one.</summary>
         public void Start(in WorldGenConfig worldGen, Allocator allocator){
             _worldGen = UnsafeUtilityExtensions.AddressOf(in worldGen);
             _allocator = allocator;
+            _patchOwner = int.MaxValue;
             if (_made == 0) return;
             _search.Clear();
             _columns.Clear();
@@ -138,6 +144,15 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         public void Dispose(){
+            if (_patch != null){
+                _patch->FreeLatticeScratch();
+                UnsafeUtility.Free(_patch->Lattice, _allocator);
+                UnsafeUtility.Free(_patch->DeltaUp, _allocator);
+                UnsafeUtility.Free(_patch->DeltaDown, _allocator);
+                UnsafeUtility.Free(_patch, _allocator);
+                _patch = null;
+            }
+
             if (_made == 0) return;
             FreeTiles();
             _search.Dispose();
@@ -181,21 +196,49 @@ namespace Engine.Scripts.WorldGen.Density{
         private static bool IsLoose<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int3 point,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             ref LooseRock own = ref b.Loose;
-            if (own._made == 0){
-                own._search = new LooseSearch(own._allocator);
-                own._columns = new UnsafeHashMap<int2, int>(64, own._allocator);
-                own._ranges = new UnsafeList<int2>(64, own._allocator);
-                own._values = new UnsafeList<float>(64 * Layers, own._allocator);
-                own._tiles = new UnsafeList<Tile>(4, own._allocator);
-                own._made = 1;
-            }
-
+            own.Make();
             Points<TPrograms> points = new(){
                 Programs = programs, Terrain = terrain, Code = code, Seed = seed, Chunk = chunk, B = (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b),
                 Counters = (DensityWorkCounters*)UnsafeUtility.AddressOf(ref counters)
             };
             counters.LooseSearches++;
             return own._search.IsLoose(ref points, point);
+        }
+
+        private void Make(){
+            if (_made != 0) return;
+            _search = new LooseSearch(_allocator);
+            _columns = new UnsafeHashMap<int2, int>(64, _allocator);
+            _ranges = new UnsafeList<int2>(64, _allocator);
+            _values = new UnsafeList<float>(64 * Layers, _allocator);
+            _tiles = new UnsafeList<Tile>(4, _allocator);
+            _made = 1;
+        }
+
+        /// <summary>
+        ///     P1 of the chunk <paramref name="owner" /> chunks away, as that chunk runs it, on <paramref name="size" />² lattice
+        ///     points from chunk column <paramref name="first" />: the lattice, Δup and Δdown, valid until the next call. The outermost
+        ///     points lack the slope channel.
+        /// </summary>
+        public static void Patch<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int2 owner, int2 first, int size,
+            ref DensityChunkBuffers b, out float* lattice, out float* up, out float* down) where TPrograms : struct, IGraphPrograms{
+            ref LooseRock own = ref b.Loose;
+            if (own._patch == null){
+                own._patch = (DensityChunkBuffers*)UnsafeUtility.Malloc(sizeof(DensityChunkBuffers), 64, own._allocator);
+                *own._patch = DensityChunkBuffers.AllocateLattice(terrain.Graph, own._allocator);
+            }
+
+            // The features of the owner's list raise and lower its points, so the list is the owner's too.
+            if (math.any(own._patchOwner != owner)){
+                FeatureList.Run(programs, code, terrain, UnsafeUtility.AsRef<WorldGenConfig>(own._worldGen), chunk + owner * DensityLayout.ChunkSize, ref *own._patch);
+                own._patchOwner = owner;
+            }
+
+            GraphWorkCounters graph = default;
+            DensityPasses.Columns(programs, terrain, code, seed, chunk + first, size, ref *own._patch, ref graph);
+            lattice = own._patch->Lattice;
+            up = own._patch->DeltaUp;
+            down = own._patch->DeltaDown;
         }
 
         /// <summary>The terrain's grid points as the terrain pass of the chunk that owns them has them, before anything is dropped.</summary>
@@ -291,7 +334,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             /// <summary>P1 of the chunk <paramref name="owner" /> chunks away, as that chunk runs it.</summary>
-            private Tile Lattice(int2 owner){
+            public Tile Lattice(int2 owner){
                 ref LooseRock own = ref B->Loose;
                 for (int i = 0; i < own._tiles.Length; i++)
                     if (math.all(own._tiles[i].Chunk == owner)) return own._tiles[i];

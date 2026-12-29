@@ -76,6 +76,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public const int SurfaceGateDepth = 12;
 
+        /// <summary>Swamp weight from which the carver keeps the top blocks too: where the graph's <c>cave_swamp_closed</c> starts.</summary>
+        public const float SurfaceGateSwamp = .3f;
+
         /// <summary>
         ///     Whether a cave may start at a point: inside a cave system, where the system field S (the graph's noise
         ///     <c>cave_system</c>, read directly at the start) reaches <see cref="SystemStart" /> (AD-260). Off lets every start through.

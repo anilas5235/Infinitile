@@ -185,7 +185,7 @@ namespace Engine.Tests.EditMode{
                 VoxelWind.On = on;
             }
 
-            float3 far = new(0f, 60f + VoxelWind.PlantsFrom + 1f, 0f);
+            float3 far = new(0f, 60f + DetailLimits.Plants + 1f, 0f);
             Assert.IsTrue(Probe(places, 5.0, far, 0f).All(s => s.xyz.Equals(float3.zero)), "far away");
             float4[] inDark = Probe(dark, 5.0, 0f, 1e6f);
             for (int i = 0; i < dark.Count; i++)
@@ -460,11 +460,11 @@ namespace Engine.Tests.EditMode{
             using GraphicsBuffer output = new(GraphicsBuffer.Target.Structured, places.Count, 16);
             input.SetData(places);
             VoxelWind.Apply(time);
-            FarLeaves.Apply();
-            foreach (int id in new[]{ VoxelFarLeavesNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID }) shader.SetVector(id, Shader.GetGlobalVector(id));
-            Vector4 wind = Shader.GetGlobalVector(VoxelWindNameID);
-            if (follow > 0f) wind.z = follow; // no place is far away
-            shader.SetVector(VoxelWindNameID, wind);
+            DetailLimits.Apply();
+            foreach (int id in new[]{ VoxelWindNameID, VoxelDetailFadeNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID }) shader.SetVector(id, Shader.GetGlobalVector(id));
+            Vector4 limits = Shader.GetGlobalVector(VoxelDetailNameID);
+            if (follow > 0f) limits.y = follow; // no place is far away
+            shader.SetVector(VoxelDetailNameID, limits);
             shader.SetVector("_Camera", new float4(camera, 0f));
             shader.SetInt("_PlaceCount", places.Count);
             shader.SetBuffer(0, "_Places", input);

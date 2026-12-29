@@ -587,8 +587,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(package.voxel.All(v => v), "no missing voxel in the package list");
             // The soil under the grass differs by biome (DEC-1253), the grass itself is one tinted block per soil
             foreach ((string soil, string[] biomes) in new[]{
-                         ("Grass", new[]{ "Swamp", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }),
-                         ("GrassDirtRed", new[]{ "Savanna", "Jungle" }), ("GrassDirtGrey", new[]{ "Taiga" })
+                         ("Grass", new[]{ "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }),
+                         ("GrassDirtRed", new[]{ "Savanna", "Jungle" }), ("GrassDirtGrey", new[]{ "Taiga" }), ("GrassDirtDark", new[]{ "Swamp" })
                      })
                 foreach (string biome in biomes){
                     Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");

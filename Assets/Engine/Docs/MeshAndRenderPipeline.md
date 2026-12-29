@@ -23,7 +23,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.40). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.40). From some distance on
+   things stand still or are drawn more simply (`DetailLimits`, 1.41). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -40,6 +41,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    instanced draw while one is near (1.39).
    For looking at the engine, `borders chunks` and `borders partitions` in the console draw their borders round the camera as
    lines (`WorldBorders`, one draw; off, it holds nothing): 4 chunks or 2 partitions to each side, or as many as a number behind says.
+   `detail` shows and sets the distances of 1.41, `detail mark on` colours what lies beyond them.
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -1091,7 +1093,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     ray's length through the liquid), so from above one sees no further into the water than from inside it.
     Then the owner asked for less visible tiling and simple, gentle waves (2026-12-11, picked live): on a water top
     the second pattern sample turns by 37° and scales by 0.77 (axis-aligned, the two samples beat every 4 blocks),
-    the pattern's contrast varies over about 23 blocks (value noise) and calms to 40 % by 80 blocks away; four long,
+    the pattern's contrast varies over about 23 blocks (value noise) and calms with the distance (since 1.41 the pattern ends at 64 blocks); four long,
     slow sine swells (wavelengths 17, 11, 7, 5 blocks, steepness 0.075, deep-water speed × 0.35) tilt the normal in
     the fragment shader, which shades the surface against the sun and feeds the Fresnel term. The geometry stays flat
     (DEC-119). `_VoxelLiquidWaves` (x wave shade, y speed, z anti-tiling, w = 1 for the look from above) is set by
@@ -1194,7 +1196,9 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   that are loaded before the chunk's first partition is built (marker `Voxel.GpuUpload.BiomeTint`), so a chunk
   border never blends with the default colour. Globals `_VoxelBiomeTint` (the array) and `_VoxelBiomeTintParams`
   (x = 1 / size in blocks). `biome_tint_color(positionWS, layer)` in `VoxelShaderCommon.hlsl` takes the four
-  bilinear taps two blocks apart from mip 0 (the same blend over about 16 blocks); the liquid shader reads slice 0.
+  bilinear taps two blocks apart from mip 0 (the same blend over about 16 blocks). The liquid shader reads slice 0 per
+  vertex with `biome_water_color`: 16 taps eight blocks apart, so one water body changes its colour over about 40 blocks
+  (DEC-1196); the cave water's colour is mixed in at the same vertex.
 - **Which texture is tinted.** The packed point data has no free bit, so the tint goes by texture: the registry
   keeps a tint word per texture of each texture array (`TexRegistry.TintWords`, `_VoxelTexTint`, a
   `StructuredBuffer<uint>` per layer material): bits 0–1 the layer, bit 2 masked, bits 16–31 the slice of the mask
@@ -2385,7 +2389,7 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
   water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
   plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
-  It fades out between 77 and 128 blocks from the camera (DEC-1216; 48 and 80 before 1.40). `VoxelWind.PlantsFrom` changes the 128 while the game runs; the fade takes the last 40 %.
+  It fades out between 77 and 128 blocks from the camera (DEC-1216; 48 and 80 before 1.40). The fade takes the last 40 % (`DetailLimits`, 1.41).
 - **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
   joint is off by up to 0.017 blocks. At one light, all joints fit.
 - **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay
@@ -2487,7 +2491,7 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
   hole takes the leaf's colour at 0.9 of its brightness), without the faces between leaf blocks, and still. The vertex stage decides, in the forward and the depth pass
   alike, and nothing is built anew. The wind fades out against the same limit, so nothing moves on the border of a far partition. A point carries in `packed.x` bit 30, the
   liquid step's, whether its face lies between two leaf blocks of its partition (`is_leaf_inner`); a face between two partitions stays, since the other side may be near.
-  The "Wind" switch has no say in it. `FarLeaves.From` and `FarLeaves.Closed` change it while the game runs; the render probe compares them (`leaf far`).
+  The "Wind" switch has no say in it. `DetailLimits` (1.41) and `FarLeaves.Closed` change it while the game runs; the render probe compares them (`leaf far`).
 - **Corners that stand still.** A corner with anything but air and leaves in one of the eight cells round it (wood, ground, water, snow, moss that hangs from the leaves)
   stays where it is, since the face or the plant there does. `PointBuilder.compute` finds them (`still_corners`: 18 cells per leaf face, all in the prepared box) and
   writes a bit per corner into `packed.z` bits 8-11, the fog slot, which leaves have no use for. A point stays at 28 bytes.
@@ -2509,3 +2513,31 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
   partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, every edit at a corner, an edge
   and a side against what the points say, and that the outline of a leaf block takes the way of its corners. Far leaves: which faces are marked as inner, that a partition turns far
   as a whole and nothing on its border moves by then, and the fade without a step. `PointBuildBenchmark.PointBuild_Forest_MsPerChunk` times the build of a closed forest.
+
+# Version 1.41 (One Place for the Distances)
+
+## Description
+
+`DetailLimits` holds every distance from the camera from which on something stands still or is drawn more simply. Decisions DEC-1216 to DEC-1218.
+
+| What | From, in blocks | Changes over | How it is decided |
+|---|---|---|---|
+| Leaves: still, closed, no inner faces | 64 | 48 to 64 (the wind) | wind per corner, the closed shape per partition (1.40) |
+| Plants, also under water: still | 128 | 77 to 128 | per corner (1.37) |
+| Water and lava: no drifting pattern, no waves | 64 | 32 to 64 | per pixel |
+| Caustics: their mean brightness | 128 | 96 to 128 | per pixel |
+| Smoke of the chimneys: none | 192 | 144 to 192 | per chimney (1.39) |
+
+- **Multiples of 32**, the side of a partition, so a limit that is asked of whole partitions and one that is asked of corners or pixels fit together.
+- **No edge.** Every change ends at its limit. What is left there is the mean of what was there before: the texture's last mip in colour and alpha for
+  liquids, a flat normal for the waves, 0.081 of the full strength for the caustics (the pattern's mean, worked out over the tile and the time), so no
+  surface gets lighter or darker on the way. The liquids take the last half and not a quarter: from a beach, 16 blocks at that distance are only a few pixels high.
+- **In the shader** (`VoxelDetail.hlsl`): `_VoxelDetail` holds the limits, `_VoxelDetailFade` one over the length of each change, `detail_fade` gives 1 to 0. The samples of
+  the liquids and of the caustics lie in real branches with every gradient taken before them, the footprint of the sharp texels too (`voxel_tex_uv_wrap`), so beyond
+  the limit they are not read.
+- **The console command `detail`** shows and sets them: `detail leaves 96`, `detail all none`, `detail reset`. `detail mark on` colours what lies beyond its limit: leaves
+  red, plants blue, liquids orange, caustics magenta, and leaves that lose their wind but are not far yet yellow. The colours are behind the keyword
+  `VOXEL_DETAIL_MARK`: off, the shaders in use have no instruction of it. It doubles the fragment variants of the three voxel shaders' forward passes.
+- **Render probe:** `plants moving to 96` and `128`, `liquids and caustics without limit`, `liquids to 64`, `caustics to 128`, both. Not measured: plants to 128 are estimated at about 0.03 ms of GPU time (to 80 the wind measured at most 0.01 ms), and the limits
+  of liquids and caustics only leave out samples, all under the 0.2 ms from which on a timing is worth it (DEC-1163). The rows ride along with the next build.
+- **Tests.** `DetailCommandTests`, and `LeafWindTests` and `PlantWindTests` for what the shader makes of the limits.

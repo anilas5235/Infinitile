@@ -27,6 +27,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Base salt of the surface rules' floor disks; each disk name mixes its own hash into it.</summary>
         public const uint SurfaceDisk = 0x5A3C9E71u;
 
+        /// <summary>The land side of the sand along the water, and with another seed its end towards the land.</summary>
+        public const uint ShoreEdge = 0x2F6B81D3u;
+
         /// <summary>Rise and fall of the strata bands.</summary>
         public const uint StrataNoise = 0x4D9F7A14u;
 

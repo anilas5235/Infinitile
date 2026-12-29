@@ -447,6 +447,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string River = "river";
 
         /// <summary>
+        ///     The swamp weight (§7.4): 1 where the ground is lowered to a swamp's level, 0 outside the swamps. The canyons and
+        ///     the cave carver open no ground there; optional.
+        /// </summary>
+        public const string SwampWeight = "swamp_weight";
+
+        /// <summary>
         ///     The cave density (§10.1), optional: a 3D output, carved where it is at or below 0 inside terrain. Its
         ///     terms (the operands of its outermost min) are skipped block by block from their intervals (§5.4); it
         ///     reads the terrain marker only through <see cref="CaveCover" />.

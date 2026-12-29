@@ -146,7 +146,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         public bool ProbeFlora;
 
         public NativeArray<int> FloraRule;
-        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved, Seam;
+        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved, Seam, ShoreWet;
         public NativeArray<short> FloraTop, RingHeights;
 
         /// <summary>The cave biomes of the chunk's cells and the ring around it (<see cref="CaveBiomes.PaddedIndex" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
@@ -246,6 +246,10 @@ namespace Engine.Scripts.Jobs.Chunk{
                     (byte*)FloraAnchor.GetUnsafePtr(), (short*)FloraTop.GetUnsafePtr(), (short*)RingHeights.GetUnsafePtr(), (byte*)RingRunBelow.GetUnsafePtr(),
                     (byte*)OwnRaw.GetUnsafePtr(), (byte*)RingCarved.GetUnsafePtr());
                 SeamProbe.All(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, (byte*)Seam.GetUnsafePtr(), ref b, ref probe);
+                ShorePass.Make(ref b);
+                b.Shore.Missing = ~b.Shore.Known;
+                ShorePass.Fill(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen.Seed, Origin, WorldGen.WaterLevel, ref b, ref probe);
+                b.Shore.CopyTo((byte*)ShoreWet.GetUnsafePtr());
             }
 
             b.Dispose();

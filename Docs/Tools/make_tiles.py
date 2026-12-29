@@ -2298,6 +2298,8 @@ for n, pebbles in {'dark': [(122, 108, 96, 255), (84, 68, 57, 255), (134, 120, 1
                    'red': [(140, 120, 108, 255), (116, 94, 82, 255), (150, 130, 116, 255)],
                    'grey': [(132, 120, 110, 255), (114, 103, 95, 255), (144, 132, 121, 255)]}.items():
     tiles[f'dirt_coarse_{n}'] = inner_shapes(recolour(tiles[f'dirt_{n}'], ALL, None, .97, .96), 31, 5, 11, 15, pebbles, (4, 4), (1.0, 1.0))
+# Moss grows on wet ground, where the soil is dark: its sides show the dark soil.
+tiles['dirt_moss'] = soil(tiles['dirt_moss'], *SOILS['dark'], _grass_band).convert('RGBA')
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))

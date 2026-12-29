@@ -5,7 +5,10 @@ using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using UnityEditor;
 using UnityEngine;
 
@@ -150,6 +153,8 @@ namespace Engine.Tests.EditMode{
                 }
 
                 System.Random r = new(seed);
+                List<float> points = new();
+                List<int> nearest = new();
                 int[] k = new int[P];
                 int gaps = 0, cell = 0;
                 while (true){
@@ -166,6 +171,8 @@ namespace Engine.Tests.EditMode{
 
                             // The message is built only on a mismatch: formatting it for every point cost most of the run.
                             int expected = lookup.BruteForce(p), actual = lookup.Lookup(p);
+                            points.AddRange(p);
+                            nearest.Add(expected);
                             if (expected != actual) Assert.AreEqual(expected, actual, $"gap cell point {string.Join(", ", p)}");
                         }
                     }
@@ -180,6 +187,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.Greater(gaps, 0, "the random layout has gaps");
+                CheckCompiled(lookup, points, nearest);
             }
             finally{
                 lookup.Dispose();
@@ -202,6 +210,115 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>Small boxes on a grid of quarters in the full five parameters: distances from points on a grid of eighths are exact, so some of them are truly equal.</summary>
+        private static BiomeLayout TiedLayout(int seed){
+            System.Random r = new(seed);
+            BiomeLayout layout = Make(("A", false), ("B", false), ("C", false), ("D", false));
+            for (int i = 0; i < 24; i++){
+                BiomeBox box = new();
+                for (int d = 0; d < P; d++){
+                    int a = r.Next(-4, 4);
+                    box.SetRange(d, new Vector2(a * 0.25f, (a + 1) * 0.25f));
+                }
+
+                layout.AddBox(r.Next(4), 0, "tied", box);
+            }
+
+            return layout;
+        }
+
+        private static float[] EighthsPoint(System.Random r){
+            float[] p = new float[P];
+            for (int d = 0; d < P; d++) p[d] = r.Next(-12, 13) * 0.125f;
+            return p;
+        }
+
+        /// <summary>How many boxes are equally near to <paramref name="point" />, nearer than all others; 0 inside a box.</summary>
+        private static unsafe int Nearest(BiomeLookup lookup, float[] point){
+            fixed (float* p = point){
+                int nearest = lookup.BruteForce(p), equal = 0;
+                if (lookup.Contains(nearest, p)) return 0;
+                float distance = lookup.DistanceSq(nearest, p);
+                for (int b = 0; b < lookup.BoxCount; b++)
+                    if (lookup.DistanceSq(b, p) == distance)
+                        equal++;
+                return equal;
+            }
+        }
+
+        [Test]
+        public void Lookup_TiedBoxes_EqualsBruteForce([NUnit.Framework.Range(0, 3)] int seed){
+            BiomeLayout layout = TiedLayout(seed);
+            BiomeLookup lookup = Compile(layout);
+            try{
+                System.Random r = new(seed + 77);
+                int ties = 0;
+                for (int i = 0; i < 20000; i++){
+                    float[] p = EighthsPoint(r);
+                    int expected = lookup.BruteForce(p);
+                    if (Nearest(lookup, p) > 1) ties++;
+                    int actual = lookup.Lookup(p);
+                    if (expected != actual) Assert.AreEqual(expected, actual, $"point {string.Join(", ", p)}");
+                }
+
+                Assert.Greater(ties, 250, "points with two or more nearest boxes");
+            }
+            finally{
+                lookup.Dispose();
+            }
+        }
+
+        /// <summary>The lookup in compiled code, as the generator runs it.</summary>
+        [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
+        private unsafe struct LookupJob : IJob{
+            [ReadOnly] public BiomeLookup Lookup;
+            [ReadOnly] public NativeArray<float> Points;
+            public NativeArray<int> Boxes;
+
+            public void Execute(){
+                float* points = (float*)Points.GetUnsafeReadOnlyPtr();
+                for (int i = 0; i < Boxes.Length; i++) Boxes[i] = Lookup.Lookup(points + i * BiomeBox.Parameters);
+            }
+        }
+
+        /// <summary>Compiled code finds the same boxes as managed code, at equal distances too.</summary>
+        private static void CheckCompiled(BiomeLookup lookup, List<float> points, List<int> expected){
+            using NativeArray<float> climate = new(points.ToArray(), Allocator.TempJob);
+            using NativeArray<int> boxes = new(expected.Count, Allocator.TempJob);
+            new LookupJob{ Lookup = lookup, Points = climate, Boxes = boxes }.Run();
+            for (int i = 0; i < boxes.Length; i++)
+                if (boxes[i] != expected[i]) Assert.AreEqual(expected[i], boxes[i], $"compiled, point {string.Join(", ", points.GetRange(i * P, P))}");
+        }
+
+        /// <summary>The land lookup where the biome pass asks it: in an ocean's climate, far outside most land boxes. Managed and compiled.</summary>
+        [Test]
+        public void Lookup_ShippedLand_EqualsBruteForce_InAnOceansClimate(){
+            BiomeLayout layout = Shipped();
+            BiomeLayoutData data = BiomeLayoutData.Create(layout, null, Allocator.Persistent);
+            try{
+                System.Random r = new(23);
+                const int count = 8000;
+                List<int> nearest = new();
+                List<float> points = new();
+                int gaps = 0;
+                for (int i = 0; i < count; i++){
+                    float[] p = i % 4 == 0 ? EighthsPoint(r) : RandomPoint(r, layout);
+                    if (i % 2 == 0) p[BiomeBox.Continentalness] = -0.2f - 1.1f * (float)r.NextDouble();
+                    int expected = data.Land.BruteForce(p), actual = data.Land.Lookup(p);
+                    nearest.Add(expected);
+                    points.AddRange(p);
+                    if (Nearest(data.Land, p) > 0) gaps++;
+                    if (expected != actual) Assert.AreEqual(expected, actual, $"point {string.Join(", ", p)}");
+                }
+
+                Assert.Greater(gaps, count / 4, "points outside every land box");
+                CheckCompiled(data.Land, points, nearest);
+            }
+            finally{
+                data.Dispose();
+            }
+        }
+
         /// <summary>
         ///     Swamps lie only in their own mild and humid climate: a river that ends in flat land keeps the biome of the land
         ///     around it instead of turning into a strip of swamp water.
@@ -216,7 +333,7 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < 60000; i++){
                     float[] p = RandomPoint(r, layout);
                     p[BiomeBox.Continentalness] = -0.18f + 0.9f * (float)r.NextDouble();
-                    p[BiomeBox.Erosion] = 0.4f + 0.6f * (float)r.NextDouble();
+                    p[BiomeBox.Erosion] = 0.3f + 0.7f * (float)r.NextDouble();
                     if (i % 2 == 0) p[BiomeBox.Weirdness] = 0.05f * (2f * (float)r.NextDouble() - 1f);
                     bool climate = p[BiomeBox.Temperature] is >= -0.087f and < 0.28f && p[BiomeBox.Humidity] >= 0.28f;
                     int box = lookup.Lookup(p);

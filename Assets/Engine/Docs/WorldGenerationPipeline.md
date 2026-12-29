@@ -139,7 +139,7 @@ same buffer (`DensityChunkBuffers`).
 ### Biomes and blend (spec [§6](../../../Docs/WorldGenV2/design.html#s6), [§12](../../../Docs/WorldGenV2/flora-tools.html#s12))
 
 `Scripts/WorldGen/Biomes/`: `BiomeBox` (Minecraft-style parameter intervals), `BiomeLookup` (compiled grid,
-one binary search per parameter), `BiomeLayout` / `BiomeLayoutData` (merged boxes, water mask, blocks per biome),
+one binary search per parameter; in a gap the nearest of its boxes, four parameters at once), `BiomeLayout` / `BiomeLayoutData` (merged boxes, water mask, blocks per biome),
 `BiomeMask` (256-bit biome sets), `BiomeLayoutValidator`. The passes are in `Scripts/WorldGen/Density/BiomePasses.cs`;
 the kernel comes from `Scripts/WorldGen/Blending/`. The terrain never depends on the biomes, so a biome change
 never moves the ground ([§2.1](../../../Docs/WorldGenV2/design.html#s2-1)). `BiomeLocator` and `BiomeColumnSampler` answer "where is biome X" and "what is at

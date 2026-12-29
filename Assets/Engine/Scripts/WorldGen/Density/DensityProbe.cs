@@ -92,6 +92,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>With <see cref="DensityProbe.RunFlora" />: the states of the columns beside the chunk (<see cref="SeamProbe.All{TPrograms}" />).</summary>
         public NativeArray<byte> Seam;
 
+        /// <summary>
+        ///     With <see cref="DensityProbe.RunFlora" />: the wet columns a beach can read, all of them computed, [z][x] over <see cref="ShoreMap.Side" />
+        ///     from <see cref="ShoreMap.Margin" /> before the chunk: 0 dry, 1 wet.
+        /// </summary>
+        public NativeArray<byte> ShoreWet;
+
         /// <summary>The cave biomes of the chunk's cells and the ring around it (from <see cref="DensityChunk.PassTerrain" />).</summary>
         public NativeArray<byte> CaveBiomeCells;
 
@@ -161,6 +167,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (OwnRaw.IsCreated) OwnRaw.Dispose();
             if (RingCarved.IsCreated) RingCarved.Dispose();
             if (Seam.IsCreated) Seam.Dispose();
+            if (ShoreWet.IsCreated) ShoreWet.Dispose();
             if (AirFromStore.IsCreated) AirFromStore.Dispose();
             if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
             if (BlockState.IsCreated) BlockState.Dispose();
@@ -269,7 +276,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 OwnRaw = new NativeArray<byte>(DensityLayout.Columns * FloraPass.ProbeDepth, Allocator.TempJob),
                 RingCarved = new NativeArray<byte>((DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) * (DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) *
                                                    FloraPass.ProbeDepth, Allocator.TempJob),
-                Seam = new NativeArray<byte>(4 * DensityLayout.ChunkSize * SeamProbe.ProbeHeight, Allocator.TempJob)
+                Seam = new NativeArray<byte>(4 * DensityLayout.ChunkSize * SeamProbe.ProbeHeight, Allocator.TempJob),
+                ShoreWet = new NativeArray<byte>(ShoreMap.Side * ShoreMap.Side, Allocator.TempJob)
             };
             return new DensityProbeJob<TPrograms>{
                 Terrain = terrain,
@@ -317,6 +325,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 OwnRaw = result.OwnRaw,
                 RingCarved = result.RingCarved,
                 Seam = result.Seam,
+                ShoreWet = result.ShoreWet,
                 Counters = new NativeArray<DensityWorkCounters>(1, Allocator.TempJob)
             };
         }

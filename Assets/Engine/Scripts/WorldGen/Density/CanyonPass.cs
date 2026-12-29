@@ -14,7 +14,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         Water (§10.17): a path that reaches the chunk is tested every <see cref="CanyonPath.WaterSampleSteps" /> steps with five
     ///         probes, its column and the columns <see cref="CaveConfig.CanyonWaterDistance" /> away along x and z, through
     ///         the point program. A probe is wet where the preliminary surface lies below the water level or the river
-    ///         weight reaches <see cref="CaveConfig.CanyonRiverWet" />. The path ends at the first wet sample, and the
+    ///         weight or the swamp weight reaches <see cref="CaveConfig.CanyonRiverWet" />. The path ends at the first wet sample, and the
     ///         radius tapers to that end; a path that ends before <see cref="CaveConfig.CanyonMinLength" /> steps is not
     ///         carved. The test reads only the start, so every chunk finds the same end.
     ///     </para>
@@ -218,11 +218,12 @@ namespace Engine.Scripts.WorldGen.Density{
         private static int WaterEnd<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CanyonPath.Start start, int length,
             in CaveConfig caves, uint seed, int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             int2* points = stackalloc int2[CanyonPath.MaxWaterSamples * CanyonPath.WaterProbes];
-            float* values = stackalloc float[CanyonPath.MaxWaterSamples * CanyonPath.WaterProbes * 2];
-            int* slots = stackalloc int[2];
+            float* values = stackalloc float[CanyonPath.MaxWaterSamples * CanyonPath.WaterProbes * 3];
+            int* slots = stackalloc int[3];
             slots[0] = terrain.PreliminarySurface;
-            slots[1] = terrain.River;
-            int slotCount = terrain.River >= 0 ? 2 : 1;
+            int slotCount = 1;
+            if (terrain.River >= 0) slots[slotCount++] = terrain.River;
+            if (terrain.Swamp >= 0) slots[slotCount++] = terrain.Swamp;
             int samples = CanyonPath.WaterProbeColumns(start, length, seed, caves, points);
             int count = samples * CanyonPath.WaterProbes;
             GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, count, slots, slotCount, values, b.Registers, b.Scratch,
