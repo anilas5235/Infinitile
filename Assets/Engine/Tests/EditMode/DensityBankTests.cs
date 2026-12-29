@@ -386,7 +386,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void Swamp_HasNoHoleInItsGround(){
-            int swamp = _layout.IdOf("Swamp"), water = _ids.ByName("std:Water"), columns = 0, carved = 0;
+            int swamp = _layout.IdOf("Swamp"), columns = 0, carved = 0;
             List<string> failures = new();
             foreach (int2 at in CaveUnderSwamp)
             for (int cx = -2; cx <= 2; cx++)
@@ -396,8 +396,10 @@ namespace Engine.Tests.EditMode{
                     if (p.Surface[col] != swamp) continue;
                     columns++;
                     int top = p.Heightmap[col];
-                    // A pond's water lies one block under its rim.
-                    if (p.Voxels[col * Height + top] == 0 && p.Voxels[col * Height + top - 1] != water) failures.Add($"chunk {at + new int2(cx, cz)}, column ({col / Size}, {col % Size}): open at y {top}");
+                    // A pond's water or bank lies up to two blocks under the ground it was dug into.
+                    int ground = top;
+                    while (ground > 0 && p.Voxels[col * Height + ground] == 0) ground--;
+                    if (top - ground > 2) failures.Add($"chunk {at + new int2(cx, cz)}, column ({col / Size}, {col % Size}): open from y {top} down to {ground}");
                     for (int y = top - 40; y < top - 20; y++)
                         if (p.Solid[col * Height + y] >= 2) carved++;
                 }

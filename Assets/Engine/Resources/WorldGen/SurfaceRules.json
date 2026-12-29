@@ -309,6 +309,7 @@
             "if": { "all": [{ "stone_depth_above": 2 }, "dry", "near_water", { "top_above_water": [0, 2] }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }] },
             "then": {
               "sequence": [
+                { "name": "bank_swamp_belt", "if": { "all": [{ "not": { "biome": "Swamp" } }, { "noise_threshold": { "name": "swamp_weight", "min": 0.8, "wobble": "patch_mix", "by": 0.2 } }, { "any": ["step_edge", { "steep": 1 }] }] }, "then": { "block": "@moss_block" } },
                 { "name": "bank_mud", "if": { "all": [{ "biome": ["Jungle", "CloudForest"] }, { "near_water": 6 }] }, "then": { "block": "@mud" } },
                 { "name": "bank_lip_gravel", "if": { "all": [{ "biome": ["Taiga", "Mountain", "CloudForest"] }, { "steep": 2 }] }, "then": { "block": "@gravel" } },
                 { "name": "bank_lip", "if": { "all": [{ "biome": ["Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest", "Savanna"] }, { "steep": 2 }] }, "then": { "block": "@coarse_dirt" } }
