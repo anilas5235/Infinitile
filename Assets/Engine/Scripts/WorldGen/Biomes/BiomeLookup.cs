@@ -57,8 +57,8 @@ namespace Engine.Scripts.WorldGen.Biomes{
             int c = Cells[cell];
             if (c >= 0) return c;
             int2 gap = Gaps[-c - 1];
-            // Without a branch per parameter: an early end is faster at its best, but its speed changes with every start of
-            // the program, because the processor cannot guess where each box ends (DEC-1263).
+            // No early end per box: that was slower than four parameters at once, and its speed changed between starts of
+            // the program (DEC-1263).
             float* min = (float*)BoxMin.GetUnsafeReadOnlyPtr(), max = (float*)BoxMax.GetUnsafeReadOnlyPtr();
             float4 four = *(float4*)p;
             float fifth = p[4];
@@ -143,13 +143,16 @@ namespace Engine.Scripts.WorldGen.Biomes{
             return true;
         }
 
-        /// <summary>Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order.</summary>
+        /// <summary>
+        ///     Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order. The casts are
+        ///     needed: without them managed code keeps more digits than Burst and decides ties in another way.
+        /// </summary>
         public readonly float DistanceSq(int box, float* p){
             float sum = 0f;
             for (int d = 0; d < BiomeBox.Parameters; d++){
                 float v = p[d], lo = BoxMin[box * 5 + d], hi = BoxMax[box * 5 + d];
-                float g = v < lo ? lo - v : v > hi ? v - hi : 0f;
-                sum += g * g;
+                float g = v < lo ? (float)(lo - v) : v > hi ? (float)(v - hi) : 0f;
+                sum = (float)(sum + (float)(g * g));
             }
 
             return sum;
@@ -164,7 +167,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
             float4 g = math.max(math.max(*(float4*)min - four, four - *(float4*)max), 0f);
             float e = math.max(math.max(min[4] - fifth, fifth - max[4]), 0f);
             g *= g;
-            return g.x + g.y + g.z + g.w + e * e;
+            return (float)((float)((float)((float)(g.x + g.y) + g.z) + g.w) + (float)(e * e));
         }
 
         /// <summary>

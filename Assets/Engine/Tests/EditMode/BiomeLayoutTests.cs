@@ -5,7 +5,10 @@ using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using UnityEditor;
 using UnityEngine;
 
@@ -150,6 +153,8 @@ namespace Engine.Tests.EditMode{
                 }
 
                 System.Random r = new(seed);
+                List<float> points = new();
+                List<int> nearest = new();
                 int[] k = new int[P];
                 int gaps = 0, cell = 0;
                 while (true){
@@ -166,6 +171,8 @@ namespace Engine.Tests.EditMode{
 
                             // The message is built only on a mismatch: formatting it for every point cost most of the run.
                             int expected = lookup.BruteForce(p), actual = lookup.Lookup(p);
+                            points.AddRange(p);
+                            nearest.Add(expected);
                             if (expected != actual) Assert.AreEqual(expected, actual, $"gap cell point {string.Join(", ", p)}");
                         }
                     }
@@ -180,6 +187,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.Greater(gaps, 0, "the random layout has gaps");
+                CheckCompiled(lookup, points, nearest);
             }
             finally{
                 lookup.Dispose();
@@ -260,7 +268,29 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>The land lookup where the biome pass asks it: in an ocean's climate, far outside most land boxes.</summary>
+        /// <summary>The lookup in compiled code, as the generator runs it.</summary>
+        [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
+        private unsafe struct LookupJob : IJob{
+            [ReadOnly] public BiomeLookup Lookup;
+            [ReadOnly] public NativeArray<float> Points;
+            public NativeArray<int> Boxes;
+
+            public void Execute(){
+                float* points = (float*)Points.GetUnsafeReadOnlyPtr();
+                for (int i = 0; i < Boxes.Length; i++) Boxes[i] = Lookup.Lookup(points + i * BiomeBox.Parameters);
+            }
+        }
+
+        /// <summary>Compiled code finds the same boxes as managed code, at equal distances too.</summary>
+        private static void CheckCompiled(BiomeLookup lookup, List<float> points, List<int> expected){
+            using NativeArray<float> climate = new(points.ToArray(), Allocator.TempJob);
+            using NativeArray<int> boxes = new(expected.Count, Allocator.TempJob);
+            new LookupJob{ Lookup = lookup, Points = climate, Boxes = boxes }.Run();
+            for (int i = 0; i < boxes.Length; i++)
+                if (boxes[i] != expected[i]) Assert.AreEqual(expected[i], boxes[i], $"compiled, point {string.Join(", ", points.GetRange(i * P, P))}");
+        }
+
+        /// <summary>The land lookup where the biome pass asks it: in an ocean's climate, far outside most land boxes. Managed and compiled.</summary>
         [Test]
         public void Lookup_ShippedLand_EqualsBruteForce_InAnOceansClimate(){
             BiomeLayout layout = Shipped();
@@ -268,16 +298,21 @@ namespace Engine.Tests.EditMode{
             try{
                 System.Random r = new(23);
                 const int count = 8000;
+                List<int> nearest = new();
+                List<float> points = new();
                 int gaps = 0;
                 for (int i = 0; i < count; i++){
                     float[] p = i % 4 == 0 ? EighthsPoint(r) : RandomPoint(r, layout);
                     if (i % 2 == 0) p[BiomeBox.Continentalness] = -0.2f - 1.1f * (float)r.NextDouble();
                     int expected = data.Land.BruteForce(p), actual = data.Land.Lookup(p);
+                    nearest.Add(expected);
+                    points.AddRange(p);
                     if (Nearest(data.Land, p) > 0) gaps++;
                     if (expected != actual) Assert.AreEqual(expected, actual, $"point {string.Join(", ", p)}");
                 }
 
                 Assert.Greater(gaps, count / 4, "points outside every land box");
+                CheckCompiled(data.Land, points, nearest);
             }
             finally{
                 data.Dispose();
