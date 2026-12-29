@@ -5,6 +5,7 @@ using Engine.Scripts.WorldGen.Density;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using Random = Unity.Mathematics.Random;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -191,6 +192,79 @@ namespace Engine.Tests.EditMode{
             }
 
             return best <= reach * reach;
+        }
+
+        /// <summary>
+        ///     The flora ring asks for beaches whose water lies past the padded biome map. In whatever order it asks, and whatever
+        ///     tiles are known by then, a column gets the answer of a map that is known altogether: a tile that matters is reported missing.
+        /// </summary>
+        [Test]
+        public void MissingWater_IsAskedFor_AndNeverChangesAnAnswer(){
+            const int ring = DensityLayout.FloraRing, tiles = ShoreMap.Tiles, first = (ShoreMap.Margin - Pad) / ShoreMap.Tile, last = (ShoreMap.Margin + Size + Pad) / ShoreMap.Tile;
+            Random random = new(77);
+            int asked = 0, repeated = 0, filled = 0, sand = 0;
+            for (int k = 0; k < 12; k++){
+                float length = 14f + 6f * k, share = random.NextFloat(-0.2f, 0.4f);
+                float2 shift = random.NextFloat2(1000f);
+                bool Water(int2 p) => noise.snoise((p + shift) / length) > share;
+                byte* wet = stackalloc byte[Span * Span];
+                for (int z = 0; z < Span; z++)
+                for (int x = 0; x < Span; x++)
+                    wet[z * Span + x] = Water(new int2(x, z) - Pad) ? (byte)1 : (byte)0;
+                DensityChunkBuffers all = new(){ Wet = wet, Shore = ShoreMap.Allocate(Allocator.Temp) }, some = new(){ Wet = wet, Shore = ShoreMap.Allocate(Allocator.Temp) };
+                ShorePass.Make(ref all.Shore, wet);
+                ShorePass.Make(ref some.Shore, wet);
+                for (int t = 0; t < tiles * tiles; t++){
+                    if (t % tiles >= first && t % tiles < last && t / tiles >= first && t / tiles < last) continue;
+                    Know(ref all.Shore, t, Water);
+                    if (random.NextInt(6) < k % 4) Know(ref some.Shore, t, Water);
+                }
+
+                float least = k % 3 == 0 ? 0.5f : 0f;
+                for (int i = 0; i < 700; i++){
+                    int2 at = random.NextInt2(-ring, Size + ring);
+                    if (math.all(at >= 0 & at < Size)) continue;
+                    float value = random.NextBool() ? Coast : Inland + random.NextFloat(-0.02f, 0.02f);
+                    bool Asks(ref DensityChunkBuffers b) => ShorePass.Beach(ref b, at.x, at.y, at, 1337, value, Rim, Width, Inland, By, least);
+                    bool expected = Asks(ref all);
+                    some.Shore.Missing = 0;
+                    bool answer = Asks(ref some);
+                    if (some.Shore.Missing != 0) repeated++;
+                    while (some.Shore.Missing != 0){
+                        Assert.AreEqual(0, some.Shore.Missing & some.Shore.Known, "a known tile is not missing");
+                        for (int t = 0; t < tiles * tiles; t++)
+                            if ((some.Shore.Missing >> t & 1) != 0){
+                                Know(ref some.Shore, t, Water);
+                                filled++;
+                            }
+
+                        some.Shore.Missing = 0;
+                        answer = Asks(ref some);
+                    }
+
+                    asked++;
+                    if (expected) sand++;
+                    Assert.AreEqual(expected, answer, $"water {k}, column {at}");
+                }
+
+                Assert.AreEqual(0, all.Shore.Missing);
+                all.Shore.Free(Allocator.Temp);
+                some.Shore.Free(Allocator.Temp);
+            }
+
+            TestContext.WriteLine($"columns {asked}, of them sand {sand}, asked twice {repeated}, tiles filled {filled}");
+            Assert.Greater(math.min(sand, asked - sand), 500, "sand and none");
+            Assert.Greater(repeated, 50, "answers that needed more water");
+        }
+
+        /// <summary>Writes the wet columns of tile <paramref name="tile" />, as <see cref="ShorePass.Fill{TPrograms}" /> does from the terrain.</summary>
+        private static void Know(ref ShoreMap m, int tile, Func<int2, bool> water){
+            int2 first = new int2(tile % ShoreMap.Tiles, tile / ShoreMap.Tiles) * ShoreMap.Tile;
+            for (int z = first.y; z < first.y + ShoreMap.Tile; z++)
+            for (int x = first.x; x < first.x + ShoreMap.Tile; x++)
+                if (water(new int2(x, z) - ShoreMap.Margin))
+                    m.Wet[2 * z + (x >> 6)] |= 1ul << (x & 63);
+            m.Known |= 1ul << tile;
         }
 
         /// <summary>The columns two chunks both decide get the same answer from both, in x and in z.</summary>

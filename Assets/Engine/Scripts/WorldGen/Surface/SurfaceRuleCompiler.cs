@@ -163,8 +163,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                     CheckInterior(interior, start);
                     _biomes[id] = new BiomeRules{
                         Root = root, Interior = interior, RAbove = above, RBelow = below, ThresholdStart = start, ThresholdCount = _thresholds.Count - start,
-                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1,
-                        BeachInland = BeachInland(root)
+                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1
                     };
                     FullNodes[id] = Reachable(root).Count;
                 }
@@ -684,14 +683,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                 int count = _thresholds.Count - thresholdStart;
                 if (count > SurfaceRules.MaxInteriorThresholds)
                     Error(null, $"The interior plan needs {count} y thresholds; at most {SurfaceRules.MaxInteriorThresholds} are allowed.", "interior");
-            }
-
-            /// <summary>The largest <c>inland</c> of the shore tests a biome's full graph can reach: a test another biome's rules ask is compiled, but not reached.</summary>
-            private float BeachInland(int root){
-                float inland = float.NegativeInfinity;
-                foreach (int n in Reachable(root))
-                    if (_nodes[n].Kind == RuleNodeKind.Flag && _flags[_nodes[n].A].Kind == ColumnFlagKind.Shore) inland = math.max(inland, _flags[_nodes[n].A].C);
-                return inland;
             }
 
             private List<int> Reachable(int root){

@@ -851,7 +851,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The trees a beach chunk decides for its ring equal the owning chunk's, although the width of a beach on the far side
         ///     depends on water past the chunk's padded biome map: the wet columns it computes there
-        ///     (<see cref="ShorePass.Ensure{TPrograms}" />) are those of the chunks that own them.
+        ///     (<see cref="ShorePass.Fill{TPrograms}" />) are those of the chunks that own them.
         /// </summary>
         [Test]
         public void Ring_BeachDecisionsEqualTheOwningChunks(){
@@ -892,22 +892,10 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void InlandChunks_ReadNoFarWater(){
             HashSet<int> dry = new();
-            int coast = 0;
-            for (int i = 0; i < _worldGen.Biomes.Length; i++){
-                string name = _layout.NameOf(i);
-                float inland = _worldGen.SurfaceRules.Biomes[i].BeachInland;
-                if (name is "Desert" or "Badlands"){
+            for (int i = 0; i < _worldGen.Biomes.Length; i++)
+                if (_layout.NameOf(i) is "Desert" or "Badlands")
                     dry.Add(i);
-                    Assert.AreEqual(float.PositiveInfinity, inland, name);
-                }
-                else{
-                    // −∞: a biome with a list of its own and no beach in it. In Jungle and CloudForest the mud keeps off the end of the beaches.
-                    Assert.LessOrEqual(inland, name is "Jungle" or "CloudForest" ? CoastEdge + Margin : CoastEdge, name);
-                    if (!float.IsInfinity(inland)) coast++;
-                }
-            }
-
-            Assert.Greater(coast, 10, "biomes with a beach at the coast");
+            Assert.AreEqual(2, dry.Count);
             int chunks = 0;
             foreach (int2 river in _rivers){
                 DensityProbeResult p = Probe(river);

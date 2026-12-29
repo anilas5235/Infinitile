@@ -32,6 +32,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>One bit per tile whose wet columns are known.</summary>
         public ulong Known;
 
+        /// <summary>
+        ///     The tiles a <see cref="ShorePass.Beach" /> read that are not known. As long as there is one, no answer counts: whoever
+        ///     asks for a column whose shores may lie that far out empties this first, and asks again after <see cref="ShorePass.Fill{TPrograms}" />.
+        /// </summary>
+        public ulong Missing;
+
         /// <summary>1 once <see cref="ShorePass" /> has filled the map for this chunk.</summary>
         public byte Made;
 
@@ -65,8 +71,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     moves the land side.
     ///     <para>
     ///         A chunk asks for its own columns and for the flora ring's, and both answers must be those of the chunk that
-    ///         owns the column. The two reaches together leave the padded biome map only for columns of the ring; for these
-    ///         <see cref="Ensure{TPrograms}" /> computes the missing tiles from the lattice of the chunk that owns them.
+    ///         owns the column. The two reaches together leave the padded biome map only for columns of the ring; the tiles
+    ///         such an answer needs are computed as the chunk that owns them does (<see cref="Fill{TPrograms}" />).
     ///     </para>
     /// </summary>
     internal static unsafe class ShorePass{
@@ -129,7 +135,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     How far chunk column (x, z) lies inside the beaches around it, in blocks: the most that a shore column's width
         ///     exceeds its distance, negative outside. <paramref name="open" />: the openness of the nearest one
-        ///     that is at least <paramref name="least" /> open.
+        ///     that is at least <paramref name="least" /> open. It counts only while no tile is <see cref="ShoreMap.Missing" />.
         /// </summary>
         internal static float Inside(ref ShoreMap m, int x, int z, float rim, float width, out float open, float least = 0f){
             open = 0f;
@@ -140,7 +146,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     int dx = math.tzcnt(row) - Reach, r = dx * dx + dz * dz;
                     if (r > Reach * (Reach + 1)) continue;
                     float at = OpennessAt(ref m, x + dx, z + dz);
-                    if (at < least) continue;
+                    if (!(at >= least)) continue;
                     inside = math.max(inside, math.lerp(rim, width, at) - math.sqrt(r));
                     if (r >= nearest) continue;
                     nearest = r;
@@ -160,10 +166,34 @@ namespace Engine.Scripts.WorldGen.Density{
             return n > 0f ? n / (1f + n) : n;
         }
 
+        /// <summary><see cref="Openness" /> of a shore column, or NaN with the tiles it needs in <see cref="ShoreMap.Missing" />.</summary>
         private static float OpennessAt(ref ShoreMap m, int x, int z){
             ref float open = ref m.Open[(z + DensityLayout.BiomePadding) * DensityLayout.BiomeSpan + x + DensityLayout.BiomePadding];
-            if (math.isnan(open)) open = Openness(m.Wet, x, z);
-            return open;
+            if (!math.isnan(open)) return open;
+            const int near = DensityLayout.BiomePadding - Reach;
+            if (math.min(x, z) < -near || math.max(x, z) >= DensityLayout.ChunkSize + near){
+                ulong unknown = Tiles(x, z) & ~m.Known;
+                if (unknown != 0){
+                    m.Missing |= unknown;
+                    return float.NaN;
+                }
+            }
+
+            return open = Openness(m.Wet, x, z);
+        }
+
+        /// <summary>The tiles with a column within <see cref="Reach" /> of chunk column (x, z).</summary>
+        private static ulong Tiles(int x, int z){
+            int2 at = new int2(x, z) + ShoreMap.Margin, from = (at - Reach) / ShoreMap.Tile, to = (at + Reach) / ShoreMap.Tile;
+            ulong tiles = 0;
+            for (int tz = from.y; tz <= to.y; tz++)
+            for (int tx = from.x; tx <= to.x; tx++){
+                int2 first = new int2(tx, tz) * ShoreMap.Tile;
+                int2 d = math.max(math.max(first - at, at - (first + ShoreMap.Tile - 1)), 0);
+                if (math.dot(d, d) <= Reach * Reach) tiles |= 1ul << tz * ShoreMap.Tiles + tx;
+            }
+
+            return tiles;
         }
 
         /// <summary>
@@ -227,58 +257,37 @@ namespace Engine.Scripts.WorldGen.Density{
                 m.Shore[2 * z + 1] = hi & ~inHi & (1ul << before + span - 65) - 1;
             }
 
-            m.Known = 0;
+            m.Known = m.Missing = 0;
             const int first = before / ShoreMap.Tile, last = (before + span) / ShoreMap.Tile;
             for (int tz = first; tz < last; tz++)
             for (int tx = first; tx < last; tx++)
                 m.Known |= 1ul << tz * ShoreMap.Tiles + tx;
         }
 
-        /// <summary>Whether a beach rule of <paramref name="biome" /> may hold at chunk column (x, z), by its continentalness alone.</summary>
-        internal static bool MayReach(in SurfaceRules rules, float* lattice, byte biome, int x, int z){
-            if (!rules.HasRulesFor(biome)) return false;
-            float inland = rules.Biomes[biome].BeachInland;
-            if (float.IsInfinity(inland)) return inland > 0f;
-            return SurfacePass.Lattice(lattice, rules.ContinentalnessSlot, x, z) < inland + EndWobble;
-        }
-
-        /// <summary>
-        ///     Makes every wet column known that <see cref="Beach" /> reads for column (x, z) of the flora ring. Only a column
-        ///     whose shore lies on the far side needs more than the padded biome map.
-        /// </summary>
-        internal static void Ensure<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int waterLevel, int x, int z,
+        /// <summary>Computes the wet columns of every tile that is <see cref="ShoreMap.Missing" />.</summary>
+        internal static void Fill<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int waterLevel,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            const int near = DensityLayout.BiomePadding - 2 * Reach;
-            if (math.cmin(new int2(x, z)) >= -near && math.cmax(new int2(x, z)) < DensityLayout.ChunkSize + near) return;
-            Make(ref b);
-            for (int dz = -Reach; dz <= Reach; dz++)
-            for (uint row = Row(b.Shore.Shore, x - Reach, z + dz); row != 0; row &= row - 1){
-                int dx = math.tzcnt(row) - Reach;
-                if (dx * dx + dz * dz > Reach * (Reach + 1)) continue;
-                int2 at = new int2(x + dx, z + dz) + ShoreMap.Margin;
-                int2 from = (at - Reach) / ShoreMap.Tile, to = (at + Reach) / ShoreMap.Tile;
-                for (int tz = from.y; tz <= to.y; tz++)
-                for (int tx = from.x; tx <= to.x; tx++){
-                    ulong bit = 1ul << tz * ShoreMap.Tiles + tx;
-                    if ((b.Shore.Known & bit) != 0) continue;
-                    b.Shore.Known |= bit;
-                    Fill(programs, terrain, code, seed, chunk, DensityLayout.WetnessY(waterLevel), new int2(tx, tz), ref b, ref counters);
-                }
+            for (ulong tiles = b.Shore.Missing; tiles != 0; tiles &= tiles - 1){
+                int tile = math.tzcnt(tiles);
+                FillTile(programs, terrain, code, seed, chunk, DensityLayout.WetnessY(waterLevel), new int2(tile % ShoreMap.Tiles, tile / ShoreMap.Tiles), ref b, ref counters);
+                b.Shore.Known |= 1ul << tile;
             }
+
+            b.Shore.Missing = 0;
         }
 
         /// <summary>
         ///     The wet columns of tile <paramref name="tile" /> outside the padded biome map, as the chunk that owns them finds
         ///     them (<see cref="BiomePasses" />): the early-out per lattice point, then the two layers round the water's top.
         /// </summary>
-        private static void Fill<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int wetnessY, int2 tile,
+        private static void FillTile<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int wetnessY, int2 tile,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            const int size = DensityLayout.LatticeSize, cells = ShoreMap.Tile / DensityLayout.CellXZ, corners = cells + 1;
+            const int cells = ShoreMap.Tile / DensityLayout.CellXZ, corners = cells + 1;
             int2 first = tile * ShoreMap.Tile - ShoreMap.Margin;
             int2 owner = new(DensityPasses.FloorDiv(first.x, DensityLayout.ChunkSize), DensityPasses.FloorDiv(first.y, DensityLayout.ChunkSize));
-            LooseRock.Lattice(programs, terrain, code, seed, chunk, owner, ref b, ref counters, out float* lattice, out float* up, out float* down);
-            int2 local = (first - owner * DensityLayout.ChunkSize) / DensityLayout.CellXZ + DensityLayout.ChunkLatticeOffset;
-            int l00 = local.y * size + local.x;
+            // One point more on each side: the slope channel reads its neighbours.
+            const int size = corners + 2, l00 = size + 1;
+            LooseRock.Patch(programs, terrain, code, seed, chunk, owner, first - DensityLayout.CellXZ, size, ref b, out float* lattice, out float* up, out float* down);
             int h = terrain.CellHeight, cy = wetnessY / h;
             float yLo = cy * h, yHi = (cy + 1) * h;
             float* surface = lattice + terrain.PreliminarySurface * size * size;
@@ -305,7 +314,7 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int p = 0; p < corners * corners; p++)
                 if (needed[p] != 0) points[count++] = p;
             float* layers = stackalloc float[2 * corners * corners];
-            if (count > 0) Layers(programs, terrain, code, seed, chunk, first, cy, lattice, l00, points, count, layers, ref b, ref counters);
+            if (count > 0) Layers(programs, terrain, code, seed, chunk, first, cy, lattice, size, l00, points, count, layers, ref b, ref counters);
 
             float ty = (wetnessY - cy * h) * GraphInterpolation.InverseCellHeight(h);
             for (int z = 0; z < ShoreMap.Tile; z++){
@@ -334,11 +343,11 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The corner program on the two layers from <paramref name="cy" /> of a tile's <paramref name="points" />, without the
-        ///     rock that hangs over the water; <paramref name="l00" />: the tile's first point in <paramref name="lattice" />.
+        ///     rock that hangs over the water; <paramref name="l00" />: the tile's first point in <paramref name="lattice" />, <paramref name="size" /> points wide.
         /// </summary>
         private static void Layers<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int2 first, int cy, float* lattice,
-            int l00, int* points, int count, float* layers, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            const int size = DensityLayout.LatticeSize, corners = ShoreMap.Tile / DensityLayout.CellXZ + 1, lanes = GraphLimits.MaxLanes;
+            int size, int l00, int* points, int count, float* layers, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            const int corners = ShoreMap.Tile / DensityLayout.CellXZ + 1, lanes = GraphLimits.MaxLanes;
             GraphProgram program = code.Programs[terrain.CornerProgram];
             float* registers = b.Registers;
             int n = 2 * count, padded = (n + 3) & ~3;
