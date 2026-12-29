@@ -585,11 +585,15 @@ namespace Engine.Tests.EditMode{
             VoxelDataPackage package = AssetDatabase.LoadAssetAtPath<VoxelDataPackage>($"{Standard}/Standard.asset");
             Assert.IsNotNull(package);
             Assert.IsTrue(package.voxel.All(v => v), "no missing voxel in the package list");
-            Voxel grass = LoadVoxel("Solid/Grass");
-            foreach (string biome in new[]{ "Savanna", "Jungle", "Swamp", "Taiga", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }){
-                Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
-                Assert.AreEqual(grass, asset.TopBlock, biome + " grows the one tinted grass");
-            }
+            // The soil under the grass differs by biome (DEC-1253), the grass itself is one tinted block per soil
+            foreach ((string soil, string[] biomes) in new[]{
+                         ("Grass", new[]{ "Swamp", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }),
+                         ("GrassDirtRed", new[]{ "Savanna", "Jungle" }), ("GrassDirtGrey", new[]{ "Taiga" })
+                     })
+                foreach (string biome in biomes){
+                    Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
+                    Assert.AreEqual(LoadVoxel("Solid/" + soil), asset.TopBlock, biome + " grows the tinted grass of its soil");
+                }
         }
 
         [Test]

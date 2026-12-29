@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
                 RockVariety.Add((ushort)_ids.ByName(name));
             GroundVariety.Clear();
             foreach (string name in new[]{
-                         "std:Litter", "std:LitterLeaves", "std:DirtCoarse", "std:Mud", "std:Peat", "std:Moss",
+                         "std:Litter", "std:LitterLeaves", "std:LitterLeavesDirtRed", "std:DirtCoarse", "std:DirtCoarseRed", "std:Mud", "std:Peat", "std:Moss",
                          "std:Cobblestone", "std:Gravel", "std:Clay"
                      })
                 GroundVariety.Add((ushort)_ids.ByName(name));
@@ -260,7 +260,8 @@ namespace Engine.Tests.EditMode{
             return biome switch{
                 "Jungle" or "Swamp" or "CloudForest" => (ushort)_ids.ByName("std:Mud"),
                 "Taiga" or "Mountain" when rise >= 2 => (ushort)_ids.ByName("std:Gravel"),
-                "Plains" or "CherryGrove" or "Forest" or "BirchForest" or "AutumnForest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
+                "Plains" or "CherryGrove" or "Forest" or "BirchForest" or "AutumnForest" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
+                "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarseRed"),
                 _ => 0
             };
         }
