@@ -253,7 +253,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>dense_forest: the tree density factor reaches the surface biome's ForestFloorDensity (v1's forest floor).</summary>
+    /// <summary>dense_forest: the tree density factor reaches the surface biome's ForestFloorDensity.</summary>
     public sealed class DenseForestCondition : RuleCondition{
         public override RuleCondition Clone(){
             return new DenseForestCondition();
@@ -263,7 +263,7 @@ namespace Engine.Scripts.WorldGen.Surface{
     /// <summary>
     ///     The top of the voxel's run lies <see cref="Min" /> … <see cref="Max" /> − 1 blocks above the water surface
     ///     (y = water level − 1); <see cref="BeachBand" /> takes the bound from the beach shape times the biome's
-    ///     beach height, as v1's beach band did.
+    ///     beach height.
     /// </summary>
     public sealed class TopAboveWaterCondition : RuleCondition{
         public int Min, Max;

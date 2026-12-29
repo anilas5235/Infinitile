@@ -129,8 +129,7 @@ Paths in console arguments cannot have spaces.
 
 ## 5. Finding spots
 
-The old Forest (216, 424) and Plains (4, 140, 562) spots come from the v1 generator and are stale. Spawn (0, 0) is
-under water with the shipped settings.
+Spawn (0, 0) is under water with the shipped settings.
 
 - **Sample the biome map** in one eval, for example a 49 × 49 grid at stride 96 (under 5 s):
   `Engine.Scripts.World.VoxelWorld.Instance.TrySampleColumn(x, z, out var s)` gives the hard biome, the height and

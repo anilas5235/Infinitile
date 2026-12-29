@@ -16,8 +16,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     The ore rules up to <paramref name="topY" /> (the chunk's highest non-air layer), rule by rule in list order.
         ///     <paramref name="hard" /> is the padded hard biome map ([z][x], <see cref="Engine.Scripts.WorldGen.Density.DensityLayout.BiomeSpan" />²)
         ///     for the rules with a biome filter, checked at the vein's seed column; null lets every vein pass. A walk
-        ///     (v1) replaces only within the rule's y range; a blob or cluster (v2) starts only there and may reach a few
-        ///     blocks past it, like Minecraft's ore feature.
+        ///     replaces only within the rule's y range; a blob or cluster starts only there and may reach a few blocks past it,
+        ///     like Minecraft's ore feature.
         /// </summary>
         internal static unsafe void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, byte* hard){
             ref readonly CaveConfig c = ref cfg.Caves;

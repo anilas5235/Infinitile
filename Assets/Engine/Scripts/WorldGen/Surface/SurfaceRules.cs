@@ -176,7 +176,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>ceil(max(treeLineFloor, lapseFrom + (T − T_tree) / L) + output[Output]).</summary>
         public const byte TreeLine = 5;
 
-        /// <summary>round(A · output[Output]): v1's beach band.</summary>
+        /// <summary>round(A · output[Output]): the beach band.</summary>
         public const byte BeachBound = 6;
 
         /// <summary>
@@ -255,7 +255,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>
         ///     1: the sea and its coast freeze below <see cref="SeaIceTemperature" /> with the ice wobble times
         ///     <see cref="SeaIceWobble" /> up to the continentalness <see cref="SeaIceCoast" />, and like the lakes from
-        ///     <see cref="SeaIceInland" /> on (<see cref="SurfacePass.IceLimit" />).
+        ///     <see cref="SeaIceInland" /> on (<see cref="Density.SurfacePass.IceLimit" />).
         /// </summary>
         public byte SeaIce;
 

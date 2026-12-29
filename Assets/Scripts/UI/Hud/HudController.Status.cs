@@ -1,6 +1,4 @@
 using Engine.Scripts.World;
-using Player;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace UI{

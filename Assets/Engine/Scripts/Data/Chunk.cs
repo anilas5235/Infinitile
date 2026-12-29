@@ -193,7 +193,7 @@ namespace Engine.Scripts.Data{
         /// <summary>
         ///     Surface-source biome of every column (DistanceBlend's pick, WorldGen v2 §12), same order as
         ///     <see cref="Biomes" />: the grass and plant tints read it, so the colour changes on the same wavy line as the
-        ///     material (DEC-194). Only the density generator writes it; without it the tints read <see cref="Biomes" />.
+        ///     material (DEC-194). The chunk job writes it; without it the tints read <see cref="Biomes" />.
         /// </summary>
         internal UnsafeList<byte> SurfaceBiomes;
 
@@ -241,7 +241,7 @@ namespace Engine.Scripts.Data{
 
         /// <summary>
         ///     The joined sides of every partition (<see cref="PartitionLinks" />), bottom first, made from the voxels by the
-        ///     chunk job. Not created for data that did not come from the density generator.
+        ///     chunk job. Not created for data the chunk job did not write.
         /// </summary>
         internal UnsafeList<ulong> Links;
 

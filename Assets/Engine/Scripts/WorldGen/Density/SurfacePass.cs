@@ -1,9 +1,7 @@
 using Engine.Scripts.VoxelConfig.Data.Generation;
-using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
-using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
 using Unity.Collections;
@@ -811,7 +809,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     A wet probe within <paramref name="r" /> blocks (Euclidean): probes are the columns at multiples of 4 of the
-        ///     padded biome map, wet when terrain lies below the top water layer (P2's wet flag, v1's probes).
+        ///     padded biome map, wet when terrain lies below the top water layer (P2's wet flag).
         /// </summary>
         internal static bool NearWater(ref DensityChunkBuffers b, int x, int z, int r){
             const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;

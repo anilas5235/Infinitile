@@ -738,8 +738,8 @@ data, the interval lists, the light and the point builder stay one `ushort` per 
 - **Placement.** `VoxelPlacement.Resolve` picks the variant for a click like Minecraft: Axis follows the clicked
   face, a front faces the player, top/bottom takes the clicked half. A variant in the hotbar is placed as its base
   would be; picking a voxel returns its base.
-- **Generation.** The flora bake resolves the lying logs once (`TreeVariantDef.TrunkVoxelX/Z`); see the v1
-  generator's history, `Docs/Archive/WorldGenerationPipeline-v1.md`, version 1.10.
+- **Generation.** A template's palette names the orientation of its logs, and a turned template turns them
+  (`PlantTemplateLibrary.Turn`).
 
 Trade-offs:
 
@@ -1107,7 +1107,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
   depthAlpha), shown for liquids in the voxel inspector. `VoxelPostProcessData` keeps only the fog
   (enableFog, fogColor, fogDensity, depthDarkening, sceneTint); the grading fields are gone.
 - **Biome per column.** The chunk job keeps the hard biome of every column with the chunk
-  (`ChunkVoxelData.Biomes`, 32 × 32 bytes, index `z + x × 32`, `ChunkJob.WriteBiomes`), freed with the chunk.
+  (`ChunkVoxelData.Biomes`, 32 × 32 bytes, index `z + x × 32`, `DensityChunkJob`), freed with the chunk.
   `Biome.WaterColor` and `Biome.WaterFogColor` give each biome its colours; `VoxelWorld` keeps them in config
   order (`BiomeWaterColors`, `BiomeWaterFogColor`, `BiomeColorsVersion`; since Version 1.13 the colours are a
   `BiomeTintPalette`).

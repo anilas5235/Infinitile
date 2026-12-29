@@ -107,7 +107,7 @@ Global engine and renderer settings used by scheduling, rendering, and pipeline 
 Shared constants, math helpers, singleton/provider helpers, logging, and collections.
 
 ### `WorldGen`
-The world generator. The shipped one is the v2 density generator (`WorldGenSettings.asset`, `Generator: 1`); see
+The world generator, the density generator of the WorldGen v2 spec (settings: `WorldGenSettings.asset`); see
 [`WorldGenerationPipeline.md`](./WorldGenerationPipeline.md) for the pass order. Its chunk job is
 `Jobs/Chunk/DensityChunkJob.cs` (`DensityChunk.Run`).
 - `WorldGen/Graph` — the noise graph: JSON form (`NoiseGraph`), `GraphCompiler`, interval rules, the Burst

@@ -21,7 +21,7 @@ namespace Engine.Tests.EditMode{
     ///     What the density terrain of WorldGen v2 looks like (§5) over 4096² columns around the origin, seed
     ///     1337, with the shipped graph and the shipped water level: the top terrain height (percentiles, per 512²
     ///     region), the share under water, the connected areas of high ground above y 180 and the ground at the snow
-    ///     line (210), sampled every 4 columns like the v1 terrain look report (so the numbers compare with DEC-108),
+    ///     line (210), sampled every 4 columns (so the numbers compare with DEC-108),
     ///     the overhangs (land columns with air under their top voxel above the water, and those air voxels) and the
     ///     floating pieces (terrain not connected to the ground: wholly inside one chunk and not reached from y 0 or the
     ///     chunk sides; pieces that cross a chunk side are not counted). Writes a height map with hillshade to
@@ -194,7 +194,7 @@ namespace Engine.Tests.EditMode{
             sb.AppendLine("top height " + Percentiles(height.Select(v => (float)v)));
             sb.AppendLine($"under water {100.0 * (height.Length - land) / height.Length:F1} % of the columns · highest {height.Max()} · lowest {height.Min()}");
 
-            // Sampled every Stride columns, like the v1 report (DEC-108 numbers).
+            // Sampled every Stride columns, as the DEC-108 numbers were.
             int side = Columns / Stride;
             float[] sampled = new float[side * side];
             for (int j = 0; j < side; j++)
