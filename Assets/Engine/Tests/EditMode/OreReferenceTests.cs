@@ -157,12 +157,12 @@ namespace Engine.Tests.EditMode{
                     int from = random.NextInt(1, 200), to = from + random.NextInt(0, 12), y = random.NextInt(from - 1, to + 2), i = random.NextInt(N * N) * Height + y;
                     ushort before = vox[i];
                     vox[i] = voxel;
-                    Assert.AreEqual(y >= from && y <= to, ChunkJob.HasVoxel(vox, voxel, from, to), $"voxel {voxel} at {y} in {from} … {to}");
+                    Assert.AreEqual(y >= from && y <= to, ChunkPasses.HasVoxel(vox, voxel, from, to), $"voxel {voxel} at {y} in {from} … {to}");
                     vox[i] = before;
                 }
             }
 
-            Assert.IsFalse(ChunkJob.HasVoxel(vox, 7, 10, 9), "an empty range");
+            Assert.IsFalse(ChunkPasses.HasVoxel(vox, 7, 10, 9), "an empty range");
         }
 
         /// <summary>The sine table holds the bits of one sine at a time, for every count of samples in both shapes.</summary>
@@ -182,7 +182,7 @@ namespace Engine.Tests.EditMode{
                 float* sines = stackalloc float[200];
                 for (int shape = 0; shape < 2; shape++)
                 for (int samples = 1; samples <= 200; samples++){
-                    ChunkJob.FillSines(sines, samples, shape == 1);
+                    ChunkPasses.FillSines(sines, samples, shape == 1);
                     for (int s = 0; s < samples; s++){
                         if (math.asuint(sines[s]) != OneSine(shape == 1 ? (float)s / samples : (s + .5f) / samples)) Result[0]++;
                         Result[1]++;
@@ -286,15 +286,15 @@ namespace Engine.Tests.EditMode{
                 switch (Part){
                     case DeepSlate:
                         PlainDeepSlate(plain, Origin, Config, TopY);
-                        ChunkJob.PlaceDeepSlate(Actual, Origin, Config, TopY);
+                        ChunkPasses.PlaceDeepSlate(Actual, Origin, Config, TopY);
                         break;
                     case Veins:
                         PlainVeins(plain, Origin, Config, TopY, biomes, weights, provinces, faults);
-                        ChunkJob.PlaceLargeVeins(Actual, Origin, Config, TopY, biomes, weights, provinces, faults);
+                        ChunkPasses.PlaceLargeVeins(Actual, Origin, Config, TopY, biomes, weights, provinces, faults);
                         break;
                     default:
                         PlainOres(plain, Origin, Config, TopY, hard);
-                        ChunkJob.PlaceOres(Actual, Origin, Config, TopY, hard);
+                        ChunkPasses.PlaceOres(Actual, Origin, Config, TopY, hard);
                         break;
                 }
 
@@ -340,7 +340,7 @@ namespace Engine.Tests.EditMode{
             ref readonly CaveConfig c = ref cfg.Caves;
             const int nxz = N / 4 + 1, ny = Height / 8 + 1;
             float* presence = stackalloc float[N * N];
-            bool thirdHere = c.VeinThird.Active && ChunkJob.Presence(c.VeinThird, presence, biomes, weights, provinces, faults);
+            bool thirdHere = c.VeinThird.Active && ChunkPasses.Presence(c.VeinThird, presence, biomes, weights, provinces, faults);
             NativeArray<float3> corners = new(nxz * nxz * ny, Allocator.Temp);
             for (int i = 0; i < nxz; i++)
             for (int j = 0; j < nxz; j++)
@@ -467,7 +467,7 @@ namespace Engine.Tests.EditMode{
             ushort* limeOre = (ushort*)c.LimeOre.GetUnsafeReadOnlyPtr();
             byte pale = v < c.LimeRock.Length ? c.LimeRock[v] : (byte)0;
             if (lime && ore != 0) ore = OreVeins.InLime(ore, v, (byte*)c.LimeRock.GetUnsafeReadOnlyPtr(), c.LimeRock.Length, limeOre, c.LimeOre.Length);
-            else if (lime && pale == CaveConfig.LimeLens && !(v == c.GeodeMiddle && ChunkJob.MayBeGeode(c, p, cfg.Seed))) ore = OreVeins.InLens(def, limeOre, c.LimeOre.Length);
+            else if (lime && pale == CaveConfig.LimeLens && !(v == c.GeodeMiddle && ChunkPasses.MayBeGeode(c, p, cfg.Seed))) ore = OreVeins.InLens(def, limeOre, c.LimeOre.Length);
             if (ore == 0 || !def.KeepsOn(v, p, cfg.Seed)) return;
             if (def.AirExposureDiscard > 0f){
                 bool air = false;
