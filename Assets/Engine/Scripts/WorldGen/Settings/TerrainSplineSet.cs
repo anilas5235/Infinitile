@@ -191,8 +191,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         // --- Burst mirror ------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     Flattens the three trees into pre-ordered node/point arrays (children after parents, as
-        ///     <see cref="NestedSpline.Evaluate" /> expects). The caller owns the arrays. Throws when
+        ///     Flattens the three trees into pre-ordered node/point arrays (children after parents). The caller owns the arrays. Throws when
         ///     <see cref="Validate" /> reports problems.
         /// </summary>
         /// <param name="order">

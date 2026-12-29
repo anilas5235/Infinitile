@@ -20,7 +20,7 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.Jobs.Chunk{
     /// <summary>
-    ///     Schedules and manages jobs that generate chunk data, wraps <see cref="ChunkJob" />,
+    ///     Schedules and manages jobs that generate chunk data, wraps <see cref="DensityChunkJob{TPrograms}" />,
     ///     tracks job lists and result maps, and forwards completed chunks to <see cref="ChunkManager" />.
     /// </summary>
     internal class ChunkScheduler : JobScheduler{
@@ -28,8 +28,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         private readonly GeneratorConfig _config;
         private readonly VoxelWorld _world;
 
-        // The density generator (WorldGen v2): the shipped noise graph, compiled once per scheduler, and whether the
-        // generated code fits it (else the interpreter runs it)
+        // The shipped noise graph, compiled once per scheduler, and whether the generated code fits it (else the
+        // interpreter runs it)
         private readonly CompiledNoiseGraph _graph;
         private readonly DensityTerrainGraph _terrain;
         private readonly bool _generatedCode;
@@ -82,22 +82,22 @@ namespace Engine.Scripts.Jobs.Chunk{
             _chunkManager = chunkManager;
             _config = config;
             _world = world;
-            if (config.WorldGen.Generator == WorldGenerator.Density){
-                try{
-                    _graph = CompileDensityGraph(out _terrain, out _generatedCode);
-                    string drift = NoiseCodeWarning(_graph);
-                    if (drift != null) VoxelEngineLogger.Warn<ChunkScheduler>(drift);
-                    CheckLayout(settings.WorldGen, config.WorldGen, _graph);
-                    if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
-                        UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
-                                                     string.Join(", ", GraphOutputs.Aquifer) + "): caves get no aquifers and no seal.");
-                    BindGraph(ref _config.WorldGen, settings.WorldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
-                }
-                catch{
-                    _graph?.Dispose();
-                    _config.Dispose(); // no scheduler comes out of this that would do it later
-                    throw;
-                }
+            try{
+                if (config.WorldGen.Generator != WorldGenerator.Density)
+                    throw new InvalidOperationException("The world generation settings ask for a generator that no longer exists; set Generator to Density.");
+                _graph = CompileDensityGraph(out _terrain, out _generatedCode);
+                string drift = NoiseCodeWarning(_graph);
+                if (drift != null) VoxelEngineLogger.Warn<ChunkScheduler>(drift);
+                CheckLayout(settings.WorldGen, config.WorldGen, _graph);
+                if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
+                    UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
+                                                 string.Join(", ", GraphOutputs.Aquifer) + "): caves get no aquifers and no seal.");
+                BindGraph(ref _config.WorldGen, settings.WorldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
+            }
+            catch{
+                _graph?.Dispose();
+                _config.Dispose(); // no scheduler comes out of this that would do it later
+                throw;
             }
             _jobs = new NativeList<int2>(Allocator.Domain);
             _results = new NativeParallelHashMap<int2, ChunkVoxelData>(
@@ -210,9 +210,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>What computes the noise graph, for the result files of measurements.</summary>
-        internal string NoiseSource => _graph == null ? "no noise graph" : _generatedCode ? "generated noise code" : "INTERPRETED noise graph (the generated code is out of date)";
+        internal string NoiseSource => _generatedCode ? "generated noise code" : "INTERPRETED noise graph (the generated code is out of date)";
 
-        /// <summary>The compiled noise graph of the density generator; null for the other generators.</summary>
+        /// <summary>The compiled noise graph the chunks come from.</summary>
         internal CompiledNoiseGraph Graph => _graph;
 
         /// <summary>
@@ -229,22 +229,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             StartRecord();
             IsReady = false;
             foreach (int2 j in jobs) _jobs.Add(j);
-
-            if (_graph != null){
-                _handle = _generatedCode ? ScheduleDensity<ShippedNoiseGraphCode>() : ScheduleDensity<InterpretedPrograms>();
-                return;
-            }
-
-            ChunkJob job = new(){
-                Jobs = _jobs,
-                Results = _results.AsParallelWriter(),
-                Config = _config
-            };
-
-            _handle = job.Schedule(_jobs.Length, 1);
+            _handle = _generatedCode ? Schedule<ShippedNoiseGraphCode>() : Schedule<InterpretedPrograms>();
         }
 
-        private JobHandle ScheduleDensity<TPrograms>() where TPrograms : struct, IGraphPrograms{
+        private JobHandle Schedule<TPrograms>() where TPrograms : struct, IGraphPrograms{
             DensityChunkJob<TPrograms> job = new(){
                 Jobs = _jobs,
                 Results = _results.AsParallelWriter(),
