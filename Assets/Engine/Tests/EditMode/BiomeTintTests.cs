@@ -557,8 +557,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(VoxelBiomeTint.Litter, LoadVoxel("Solid/LitterLeaves").biomeTint);
             Assert.AreEqual(LoadVoxel("Solid/Grass").biomeTintMask, LoadVoxel("Solid/LitterLeaves").biomeTintMask);
 
-            // The soils: grass and litter take the same colours, and one mask serves all four sides
-            Texture2D soilMask = LoadVoxel("Solid/GrassDirtDark").biomeTintMask;
+            // The soils: grass and litter take the same colours, and the mask of the grass serves all sides
+            Texture2D soilMask = LoadVoxel("Solid/Grass").biomeTintMask;
             Assert.IsNotNull(soilMask);
             foreach (string soil in new[]{ "Dark", "Red", "Grey" }){
                 Assert.AreEqual(VoxelBiomeTint.Grass, LoadVoxel("Solid/GrassDirt" + soil).biomeTint, soil);
@@ -628,11 +628,11 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Assets_OverlayAlphaIsOnOrOff(){
+        public void Assets_OverlayAlphaIsOnOffOrTheSoftEdge(){
             foreach (string path in new[]{ "Solid/Grass" }){
                 Texture2D overlay = LoadVoxel(path).biomeTintMask;
                 Color32[] pixels = SourcePixels(overlay);
-                Assert.That(pixels.All(p => p.a is 0 or 255), overlay.name + ": the shader tints or does not");
+                Assert.That(pixels.All(p => p.a is 0 or 153 or 255), overlay.name + ": the shader tints or does not, and the edge in the earth takes 0.6");
                 Assert.That(pixels.Any(p => p.a == 0) && pixels.Any(p => p.a == 255), overlay.name);
             }
         }

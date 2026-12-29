@@ -22,7 +22,7 @@ MonoBehaviour:
   StrataPalette: []
   ForestFloorBlock: {fileID: 0}
   ForestFloorDensity: 1.5
-  MeadowBlock: {fileID: 11400000, guid: 2e8eca1efe0447d4b845f277ce2ada8f, type: 2}
+  MeadowBlock: {fileID: 11400000, guid: 89da85ad10334fd7b42f332c9fbe3b5b, type: 2}
   BeachBlock: {fileID: 0}
   BeachHeight: 3
   RockBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
