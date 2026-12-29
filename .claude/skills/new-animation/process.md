@@ -16,7 +16,7 @@ to measure it.
 5. **Build** it properly, on a new branch from `origin/master`. The prototype's code does not go in: it reads things by name,
    counts too often and has no tests.
 6. **Films of the real build, then a look in the game by the owner.** Films are for the first pick; the last word is in the game. The films of the leaves were „subtil
-   (das ist ok)", and the look in the game still follows. The real build moves differently from the prototype often
+   (das ist ok)"; in the game the owner left them so, but had the plants move up to 128 blocks out in place of 80 (DEC-1216). The real build moves differently from the prototype often
    enough. The look is accepted **before** the long test runs and any timing.
 7. **Tests** (`unity-tests`), **cost** (section 6), **docs and PR** (section 7), then the owner's yes for the merge.
 
@@ -28,14 +28,14 @@ each other (a second kind of plant, a second effect) follow as their own.
 Decided so far, with the owner's reasons. A new effect starts from here:
 
 - **Calm.** Of three strengths the lowest or the middle one was picked each time, and leaves got the lowest (0.03 blocks,
-  DEC-1213, with PR #304). Offer calm, medium and strong, and recommend calm.
+  DEC-1213). Offer calm, medium and strong, and recommend calm.
 - **The bigger the thing, the less it moves.** A movement that suits one block is far too much on a plant several blocks high. One
   rule by size for all, no numbers per asset (DEC-1210).
 - **What is stiff stands still.** Hanging roots do not move („nein kein Wind Bewegung für hängende Wurzelten“, DEC-1212). Ask
   the owner "should it move at all?" when it could be wood, stone or a solid body: "the roots are stiff" was first read as a fault, and
   movement was built that had to go again.
 - **It fits the block world:** neither too cube-like nor too realistic. Plain colours and coarse, hard edges; no blur, no soft
-  fades (DEC-1200; DEC-1206, with PR #302). Of the first smoke, plain cubes were „zu Würfelig"
+  fades (DEC-1200; DEC-1206). Of the first smoke, plain cubes were „zu Würfelig"
   and the soft one was out at once.
 - **Of edits, only breaking by hand shows something.** Placing shows nothing (DEC-1203); fills and console edits show nothing
   (DEC-1204). Wind, smoke and weather belong to the world and are not meant.
