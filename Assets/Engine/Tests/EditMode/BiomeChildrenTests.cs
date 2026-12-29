@@ -114,7 +114,9 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(p.RockBlock, c.RockBlock, name + " RockBlock");
                 Assert.AreEqual(p.BeachBlock, c.BeachBlock, name + " BeachBlock");
                 Assert.AreEqual(p.SnowTopBlock, c.SnowTopBlock, name + " SnowTopBlock");
-                Assert.AreEqual(p.MeadowBlock, c.MeadowBlock, name + " MeadowBlock");
+                // The CloudForest's meadow lies on dark soil, the Mountain's on grey (DEC-1253)
+                if (name == "CloudForest") Assert.AreEqual("GrassDirtDark", c.MeadowBlock.name, name + " MeadowBlock");
+                else Assert.AreEqual(p.MeadowBlock, c.MeadowBlock, name + " MeadowBlock");
                 Assert.AreEqual(p.NeverSnows, c.NeverSnows, name + " NeverSnows");
                 Assert.AreEqual(p.IsUnderwaterBiome, c.IsUnderwaterBiome, name + " IsUnderwaterBiome");
                 CollectionAssert.AreEqual(p.StrataPalette, c.StrataPalette, name + " StrataPalette");

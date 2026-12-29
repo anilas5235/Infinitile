@@ -36,11 +36,11 @@ MonoBehaviour:
   facing: 0
   topBottom: 0
   top: {fileID: 2800000, guid: b87cf70a863b6229beba24da32d49d98, type: 3}
-  bottom: {fileID: 2800000, guid: 4defb2e3e81d73c4fb50b28143077e8f, type: 3}
+  bottom: {fileID: 2800000, guid: 1f0909a0c72741f5b93f01912f3e9c48, type: 3}
   front: {fileID: 0}
   back: {fileID: 0}
   right: {fileID: 0}
   left: {fileID: 0}
-  side: {fileID: 2800000, guid: 41fe50f4c84cd7155d7097366872b849, type: 3}
+  side: {fileID: 2800000, guid: ddb7a4385ec142ca952e2a264937ad4a, type: 3}
   all: {fileID: 0}
   collision: 1

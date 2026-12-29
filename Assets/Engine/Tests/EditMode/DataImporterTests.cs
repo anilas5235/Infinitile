@@ -86,10 +86,14 @@ namespace Engine.Tests.EditMode{
         [TestCase("DirtDark", "Dirt", "all")]
         [TestCase("DirtRed", "Dirt", "all")]
         [TestCase("DirtGrey", "Dirt", "all")]
-        [TestCase("GrassDirtDark", "Grass", "bottom side biomeTintMask")]
-        [TestCase("GrassDirtRed", "Grass", "bottom side biomeTintMask")]
-        [TestCase("GrassDirtGrey", "Grass", "bottom side biomeTintMask")]
-        [TestCase("LitterLeavesDirtRed", "LitterLeaves", "bottom side biomeTintMask")]
+        [TestCase("DirtCoarseDark", "DirtCoarse", "all")]
+        [TestCase("DirtCoarseRed", "DirtCoarse", "all")]
+        [TestCase("DirtCoarseGrey", "DirtCoarse", "all")]
+        [TestCase("GrassDirtDark", "Grass", "bottom side")]
+        [TestCase("GrassDirtRed", "Grass", "bottom side")]
+        [TestCase("GrassDirtGrey", "Grass", "bottom side")]
+        [TestCase("LitterLeavesDirtRed", "LitterLeaves", "bottom side")]
+        [TestCase("MossDirtRed", "Moss", "bottom side")]
         public void Soils_DifferFromTheDirtOnlyInTheirPictures(string soil, string like, string pictures){
             Voxel Shipped(string name) => _packages.SelectMany(package => package.voxel).Single(v => v && v.name == name);
             SerializedObject a = new(Shipped(soil)), b = new(Shipped(like));

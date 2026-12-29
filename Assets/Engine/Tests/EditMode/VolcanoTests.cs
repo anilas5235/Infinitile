@@ -663,7 +663,7 @@ namespace Engine.Tests.EditMode{
                 float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
                 using Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius));
                 int columns = 0, ashTops = 0, rockTops = 0, lavaTops = 0, meadowTops = 0;
-                ushort meadow = (ushort)_ids.ByName("std:Grass");
+                HashSet<ushort> meadows = Meadows();
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
                     for (int x = 0; x < N; x++)
@@ -679,7 +679,7 @@ namespace Engine.Tests.EditMode{
                         // Ground over the cone's own height plus its margin (a mountain spur) wears its own biome's dress (DEC-568).
                         bool cone = top <= VolcanoBody.Ceiling(f, column.x, column.y);
                         if (cone && top > f.BaseY && VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, d.x, d.y, r)) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
-                        if (cone && v == meadow && top > MeadowCap + 2f * TreeLineWobbleMax)
+                        if (cone && meadows.Contains(v) && top > MeadowCap + 2f * TreeLineWobbleMax)
                             Assert.Fail($"{at}: meadow at {column} on top {top}, over the mountain ceiling");
                         if (v == ash){
                             ashTops++;
@@ -692,7 +692,7 @@ namespace Engine.Tests.EditMode{
                             if (f.Activity == VolcanoShapes.Active) Assert.LessOrEqual(r, ashActive, $"{where}, past 0.68 R");
                         }
                         else if (v == basalt || v == tuff) rockTops++;
-                        else if (v == meadow && f.Activity != VolcanoShapes.Active) meadowTops++;
+                        else if (meadows.Contains(v) && f.Activity != VolcanoShapes.Active) meadowTops++;
                         else if (v == lava && r > lake){
                             lavaTops++;
                             string where = $"{at}: lava on the ground at {column}, r {r:0}";
@@ -823,6 +823,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The tree-line wobble's largest value (the graph's tree_line_wobble amplitude).</summary>
         private const float TreeLineWobbleMax = 8f;
+
+        /// <summary>The grass blocks on every soil: a volcano wears the meadow of the biome it stands in.</summary>
+        private HashSet<ushort> Meadows() => new(new[]{ "Grass", "GrassDirtDark", "GrassDirtRed", "GrassDirtGrey" }.Select(n => (ushort)_ids.ByName("std:" + n)));
 
         /// <summary>The meadow line on a volcano (rules volcano_green and volcano_summit): y 200 plus twice the tree-line wobble (DEC-562).</summary>
         private const float MeadowCap = 200f;
@@ -1259,7 +1262,7 @@ namespace Engine.Tests.EditMode{
                     float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
                     int bandCount = bands.Length - 1;
                     int[] cols = new int[bandCount], ashN = new int[bandCount], rockN = new int[bandCount], meadowN = new int[bandCount], plants = new int[bandCount];
-                    ushort meadow = (ushort)_ids.ByName("std:Grass");
+                    HashSet<ushort> meadows = Meadows();
                     double[] keepSum = new double[bandCount];
                     int groundLava = 0;
                     float lake = VolcanoShapes.LakeRadius(f);
@@ -1282,7 +1285,7 @@ namespace Engine.Tests.EditMode{
                                 keepSum[band] += VolcanoShapes.FloraKeep(f, r);
                                 if (v == ash) ashN[band]++;
                                 if (v == basalt || v == tuff) rockN[band]++;
-                                if (v == meadow) meadowN[band]++;
+                                if (meadows.Contains(v)) meadowN[band]++;
                                 if (v == lava && r > lake) groundLava++;
                                 string a = _ids.Name(above);
                                 if (above != 0 && above != lava && above != cfg.WaterVoxel && above != cfg.IceVoxel && !a.StartsWith("std:SnowLayer")) plants[band]++;
