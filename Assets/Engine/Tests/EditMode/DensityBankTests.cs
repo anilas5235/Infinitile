@@ -350,6 +350,27 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
+            int edges = 0, missed = 0;
+            foreach (int2 chunk in LoweredSwampChunks)
+            foreach (int2 next in new int2[]{ new(1, 0), new(0, 1) }){
+                if (!LoweredSwampChunks.Contains(chunk + next)) continue;
+                DensityProbeResult p = Probe(chunk), q = Probe(chunk + next);
+                for (int i = 0; i < Size; i++){
+                    int a = next.x == 1 ? (Size - 1) * Size + i : i * Size + Size - 1, c = next.x == 1 ? i : i * Size;
+                    Count(p, a, q.Heightmap[c]);
+                    Count(q, c, p.Heightmap[a]);
+                }
+            }
+
+            void Count(DensityProbeResult r, int col, int beside){
+                int top = r.Heightmap[col];
+                if (r.Surface[col] != swamp || beside >= top || top < surfaceY || r.Rise[col] >= 4) return;
+                edges++;
+                if (r.Voxels[col * Height + top] == grass) missed++;
+            }
+
+            TestContext.WriteLine($"steps across chunk borders {edges}, {missed} of them show a dirt side");
+            Assert.LessOrEqual(missed * 5, edges, "the smooth ground finds the steps across a chunk border");
             TestContext.WriteLine($"blocks above the water 0…{highest} and higher: columns {string.Join(" ", columns)}; mud or peat {string.Join(" ", patches)}; under water {pools}");
             Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(pools, 1000, "the swamps hold pools");

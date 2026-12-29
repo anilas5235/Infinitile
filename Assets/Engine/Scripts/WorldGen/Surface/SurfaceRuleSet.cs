@@ -157,8 +157,9 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
-    ///     step_edge(drop): a direct neighbour column (x ± 1 or z ± 1, inside the chunk) lies at least <see cref="Drop" />
-    ///     lower, so a side of the column's top block shows. Unlike steep it also holds on a ridge, where both sides fall.
+    ///     step_edge(drop): a direct neighbour column (x ± 1 or z ± 1) lies at least <see cref="Drop" /> lower, so a side of
+    ///     the column's top block shows. Unlike steep it also holds on a ridge, where both sides fall. Across the chunk border
+    ///     preliminary_surface decides, so the answer is close only where the terrain noise is weak.
     /// </summary>
     public sealed class StepEdgeCondition : RuleCondition{
         public int Drop;

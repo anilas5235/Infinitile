@@ -268,15 +268,15 @@
             "if": { "all": [{ "biome": "Swamp" }, { "stone_depth_above": 3 }, "dry", { "top_above_water": [0, 2] }, { "water_edge": 2 }] },
             "then": {
               "sequence": [
-                { "name": "swamp_rim_mud", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": 0.25 } }] }, "then": { "block": "@mud" } },
-                { "name": "swamp_rim_moss", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": -0.35 } }] }, "then": { "block": "@moss_block" } },
+                { "name": "swamp_rim_mud", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": 0.3 } }] }, "then": { "block": "@mud" } },
+                { "name": "swamp_rim_moss", "if": { "all": ["floor", { "noise_threshold": { "name": "patch_mix", "min": -0.5 } }] }, "then": { "block": "@moss_block" } },
                 { "name": "swamp_rim_peat", "then": { "block": "@peat" } }
               ]
             }
           },
           {
             "name": "swamp_bank_wall",
-            "if": { "all": [{ "biome": "Swamp" }, { "stone_depth_above": 4 }, "dry", { "top_above_water": [0, 8] }, { "steep": 2 }] },
+            "if": { "all": [{ "biome": "Swamp" }, { "stone_depth_above": 4 }, "dry", { "top_above_water": [0, 8] }, { "any": [{ "steep": 2 }, { "step_edge": 2 }] }] },
             "then": { "sequence": [{ "name": "swamp_bank_moss", "if": "floor", "then": { "block": "@moss_block" } }, { "name": "swamp_bank_peat", "then": { "block": "@peat" } }] }
           },
           {
@@ -361,6 +361,7 @@
                 { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_leaves_autumn", "if": { "all": [{ "biome": "AutumnForest" }, { "noise_threshold": { "name": "patch_mix", "min": 0.49 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_coarse", "if": { "all": [{ "biome": "Savanna" }, { "noise_threshold": { "name": "patch_mix", "min": 0.55 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@coarse_dirt" } },
+                { "name": "ground_swamp_belt", "if": { "all": [{ "not": { "biome": "Swamp" } }, { "noise_threshold": { "name": "swamp_weight", "min": 0.8, "wobble": "patch_mix", "by": 0.2 } }, { "any": ["step_edge", { "steep": 1 }] }] }, "then": { "block": "@moss_block" } },
                 {
                   "name": "ground_swamp",
                   "if": { "all": [{ "biome": "Swamp" }, { "top_above_water": [0, 2] }, { "water_edge": 4 }] },
