@@ -94,7 +94,7 @@
 
 <h3 id="s1-5">1.5 Out of scope for v2.0</h3>
 <ul class="tight">
-  <li><strong>Biome-first.</strong> The owner: Biome-first will be a completely different world generator with its own settings and assets, out of scope for now. The v1 Biome-first code is deleted together with v1 at the switch (DEC-137).</li>
+  <li><strong>Biome-first.</strong> The owner: Biome-first will be a completely different world generator with its own settings and assets, out of scope for now. The v1 Biome-first code is deleted together with v1 (DEC-137).</li>
   <li>Part III research tooling (parked with Biome-first).</li>
   <li>Flora under overhangs: optional Phase V8 (§16). Ocean biomes come in V6b and cave biomes in V6c (DEC-263). Aquifers moved from V8 to V6a2 (DEC-291) and were built in step 3 (PR #115); since DEC-459 they hold lava only (§10.17). The ten ocean biomes were built in V6b S3a (PR #144, AD-159).</li>
   <li>Structures, fluid simulation, and persistence changes beyond the generator version and the settings hash (§15).</li>
@@ -193,7 +193,7 @@
 <p><strong>Planned with V6b S1b</strong> (AD-151, 2026-12-05; <strong>built in T1</strong>, PR #136, the cost accepted as DEC-509 on 2026-12-06; the rows above give the new values): the template plants reach 8 from their anchor, so the flora padding grows to at most 13 and the flora ring limit from 12 to 16. The lattice padding grows from 28 to 32 (chunk ± 31, 25 × 25 = 625 corner columns instead of 529, +18 %), the biome maps from 88² to 96², and the ring of terrain columns from chunk ± 24 to ± 28; the blend padding stays 16, so <code>MaterialBlendWidth</code> 32 stays. Every chunk pays the larger lattice; T1 measures it and the owner accepts it as its own DEC.</p>
 
 <h3 id="s2-3">2.3 Code layout</h3>
-<p>v2 is built beside v1 until the switch (AD-22). Code names describe what the code does (for example <code>NoiseGraph</code>, <code>BiomeLookup</code>, <code>SurfaceRuleSet</code>); they never contain “v2” or a phase name (R8), because after the switch they are the only generator.</p>
+<p>v2 was built beside v1 (AD-22) and is the only generator since V7. Code names describe what the code does (for example <code>NoiseGraph</code>, <code>BiomeLookup</code>, <code>SurfaceRuleSet</code>); they never contain “v2” or a phase name (R8).</p>
 <table>
 <thead><tr><th>Folder (under <code>Assets/Engine</code>)</th><th>Content</th></tr></thead>
 <tbody>
@@ -203,8 +203,10 @@
 <tr><td><code>Scripts/WorldGen/Surface/</code></td><td>Rule lists, conditions, actions, snow and ice</td></tr>
 <tr><td><code>Scripts/WorldGen/Noise/</code>, <code>Flora/</code>, <code>Blending/</code></td><td>Reused: seeded simplex and hashes; flora species and placement; DistanceBlend</td></tr>
 <tr><td><code>Scripts/WorldGen/Geology/</code></td><td>Geology pass, feature list, strata, ponds, petrified logs (V6g)</td></tr>
-<tr><td><code>Scripts/WorldGen/Caves/</code>, <code>Classify/</code>, <code>Height/</code>, <code>Core/</code></td><td>v1 code; unchanged until the switch, then deleted or reduced to what v2 reuses (§16, V7). Since V6a2 <code>Caves/</code> also holds v2 code: the paths of the canyons, the cave carver and the sea caves (<code>CanyonPath</code>, <code>CaveCarver</code>, <code>SeaCavePath</code>); their passes are in <code>Density/</code></td></tr>
-<tr><td><code>Scripts/Jobs/Chunk/</code></td><td>The new chunk job beside <code>ChunkJob</code></td></tr>
+<tr><td><code>Scripts/WorldGen/Caves/</code></td><td>The paths and shapes of the canyons, the cave carver, the lava tubes and the sea caves (<code>CanyonPath</code>, <code>CaveCarver</code>, <code>LavaTubes</code>, <code>SeaCavePath</code>), the cave biomes with their dressing and decor, the ore veins; their passes are in <code>Density/</code></td></tr>
+<tr><td><code>Scripts/WorldGen/Core/</code></td><td>Hashes and their salts. v1's <code>Classify/</code> and <code>Height/</code> are deleted (V7)</td></tr>
+<tr><td><code>Scripts/WorldGen/Settings/</code></td><td>The world settings, their Burst mirror and their canonical JSON</td></tr>
+<tr><td><code>Scripts/Jobs/Chunk/</code></td><td>The chunk job (<code>DensityChunkJob</code>), the passes for ores and veins, the scheduler of the jobs</td></tr>
 <tr><td><code>Editor/WorldGen/</code></td><td>Preview window: graph outputs, Layout tab, sweep, validator messages; the graph code generator</td></tr>
 <tr><td><code>Tests/</code></td><td>New EditMode tests per phase (§17)</td></tr>
 </tbody>
@@ -295,8 +297,8 @@
 </ul>
 
 <div class="req"><span class="id">W2-ARC-01</span><span class="kw must">MUST</span>Generate a chunk in the pass order P1–P9 of §2.2. Each pass is its own loop; no pass grows into another's loop. <em>Changed 2026-12-10 (docs): P1–P9 are names, the run order as built is P1 → P1g → P4 with the caves P4a…P4d → P2 → P3 → P5 (fill, rules, the cut) → P6 deep rock → P6b strata → P6 veins and ores → P6c → P6d → P8 → P7 → P9 (§2.1). Each pass is still its own loop.</em></div>
-<div class="req"><span class="id">W2-ARC-02</span><span class="kw must">MUST</span>Build v2 beside v1: a world setting selects the generator, and v1 behaves as before until the switch (AD-22).</div>
-<p><strong>Changed in V3 (DEC-167).</strong> The shipped <code>WorldGenSettings</code> asset selects the density generator, because the owner builds no release before v2 is done. The C# default stays the height field until V7, and v1 behaves as before when selected. The v1 tests sat in the explicit tier <code>LegacyV1</code> and ran on request only. PR #107 (2026-11-29) deleted or ported the v1 generation tests; the test categories are now Smoke, Slow and Report (<code>TestTiers</code>); the tiers are Smoke, PR, Full and Report.</p>
+<div class="req"><span class="id">W2-ARC-02</span><span class="kw must">MUST</span>Build v2 beside v1: a world setting selects the generator, and v1 behaves as before until the switch (AD-22). <em>Ended with V7 (2026-12-29): v1 and the setting are gone.</em></div>
+<p><strong>Changed in V3 (DEC-167).</strong> The shipped <code>WorldGenSettings</code> asset selects the density generator, because the owner builds no release before v2 is done. The C# default stayed the height field until V7, which deleted v1 and the setting. The v1 tests sat in the explicit tier <code>LegacyV1</code> and ran on request only. PR #107 (2026-11-29) deleted or ported the v1 generation tests; the test categories are now Smoke, Slow and Report (<code>TestTiers</code>); the tiers are Smoke, PR, Full and Report.</p>
 <div class="req"><span class="id">W2-ARC-03</span><span class="kw must">MUST</span>Allocate scratch memory once per chunk, never per column or cell; no <code>Allocator.Domain</code> inside a job (DEC-103). Report and sweep jobs over large areas run through <code>SlicedParallelFor</code>, so their <code>Allocator.Temp</code> memory is freed per slice.</div>
 <div class="req"><span class="id">W2-ARC-04</span><span class="kw must">MUST</span>Compute padding values with the same pure functions as the chunk's own values, so neighbouring chunks agree bit for bit.</div>
 <div class="req"><span class="id">W2-ARC-05</span><span class="kw should">SHOULD</span>Write P1 and P2 as functions of a rectangle of columns (a tile), not of the chunk, so that a cache shared by neighbouring chunks can be added later without re-work. Each chunk computes 86 × 86 columns of climate and biomes, 32 × 32 of them its own. <em>Changed 2026-12-10 (docs): 96 × 96 columns since V6b S1b T1 (DEC-509).</em></div>
@@ -511,7 +513,7 @@ A           = bound of the N3 term (interval rules); K = the factor output
 <div class="req"><span class="id">W2-DEN-06</span><span class="kw should">SHOULD</span>Measure 4 × 8 × 4 against 4 × 4 × 4 cells in V2 and report cost and look.</div>
 
 <h3 id="s5-7">5.7 World height (H1, H2)</h3>
-<p>Since H1 the world is 512 blocks high; until H2 the terrain stops at y 255 and the sea is at 124. The owner's height picks (DEC-210…221, §18.9) take Minecraft's vertical scale. The build height becomes 512, so the index math stays in powers of two. The generator fills y 0…383, Minecraft's y −64…319 moved up by 64, and every Minecraft height maps to ours as MC + 64: the sea at 63 becomes 127 (water fills y &lt; 127, the top water layer is y 126). No height is negative; the HUD, the console and <code>locate</code> show the internal y (DEC-212). Where sections written before H2 give the sea as 124 and the water layer as 123 (§2, §6.5, §8, §9.1, AD-08, AD-13), the formulas now read y<sub>sea</sub> and y<sub>sea</sub> − 1. H1 builds the 512-high world without changing the look; H2 moves the values below (§16). v1 keeps its 256-high fill and its sea at 124 until V7 (AD-39, W2-MIG-01).</p>
+<p>Since H1 the world is 512 blocks high; until H2 the terrain stops at y 255 and the sea is at 124. The owner's height picks (DEC-210…221, §18.9) take Minecraft's vertical scale. The build height becomes 512, so the index math stays in powers of two. The generator fills y 0…383, Minecraft's y −64…319 moved up by 64, and every Minecraft height maps to ours as MC + 64: the sea at 63 becomes 127 (water fills y &lt; 127, the top water layer is y 126). No height is negative; the HUD, the console and <code>locate</code> show the internal y (DEC-212). Where sections written before H2 give the sea as 124 and the water layer as 123 (§2, §6.5, §8, §9.1, AD-08, AD-13), the formulas now read y<sub>sea</sub> and y<sub>sea</sub> − 1. H1 builds the 512-high world without changing the look; H2 moves the values below (§16). v1 kept its 256-high fill and its sea at 124 until it was deleted (AD-39, W2-MIG-01).</p>
 <table>
 <thead><tr><th>Value</th><th>Now (V5)</th><th>From H2 (start values, the owner judges them in the H2 tour)</th><th>Where</th></tr></thead>
 <tbody>
@@ -839,7 +841,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <p>Rivers are Minecraft's valleys (DEC-132): the valleys slice of PV (PV ≤ −0.85, which is |W| ≤ 0.05) gets a low offset in the terrain splines (Minecraft Wiki, “World generation”). In v2:</p>
 <ul>
   <li>Where the land around is low, the offset spline lowers S in the valleys slice to 3–5 blocks below sea level, and the fluid rule fills the bed with water.</li>
-  <li>Where the land is high, the valley stays above sea level and dry: a gorge without water (AD-14, DEC-141). There is no water above sea level. <em>Changes in V6a2 and V6v: aquifer cells held water above the sea underground (§10.8) until DEC-459 removed the aquifer's water (§10.17), and <code>local_fluid</code> holds crater lakes and maars (V6v, planned; §10.12).</em></li>
+  <li>Where the land is high, the valley stays above sea level and dry: a gorge without water (AD-14, DEC-141). There is no water above sea level. <em>Changes in V6a2 and V6v: aquifer cells held water above the sea underground (§10.8) until DEC-459 removed the aquifer's water (§10.17), and <code>local_fluid</code> holds crater lakes and maars (built in V6v; §10.12).</em></li>
   <li>No River biome: a river column keeps its land biome (a land biome on a wet column keeps it, §6.5). The <code>river</code> output, clamp(1 − |W| / 0.05, 0, 1), lets rules and mods dress the banks and the bed.</li>
   <li>Start: rivers about 550 blocks apart (553 measured offline along a line). Their width follows the slope of W at its zero line, so it varies: across the valleys slice, measured offline, the median is 21 blocks, p10 13, p90 42 and p99 107, and the slice covers 7.2 % of the area. The world report prints the width percentiles, and V5 sets a width target with the owner.</li>
   <li>Rivers are closed contours of one noise at sea level: no sources, no tributaries, no flow direction. Minecraft's rivers have the same form (Minecraft Wiki, “World generation”). A lever for a constant width: a river value from W² &lt; h² · |∇W|² (half width h, no square root, the gradient from the stride-4 lattice).</li>

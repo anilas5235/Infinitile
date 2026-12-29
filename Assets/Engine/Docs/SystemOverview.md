@@ -14,6 +14,7 @@ data flows:
    the code locations and links into the WorldGen v2 spec.
 3. [Mesh & Render Pipeline](./MeshAndRenderPipeline.md): start with its "Current state" section; the version
    entries below it are the history.
+4. [Player Movement](./PlayerMovement.md): the player's body on the voxel data: walking, sneaking, swimming, flying.
 
 The design and requirements live in the specs under `Docs/`: the WorldGen v2 spec in
 [`Docs/WorldGenV2/`](../../../Docs/WorldGenV2/index.html) for the generator, `Docs/GameSpec.html` for the game,
@@ -76,6 +77,8 @@ Important entry points:
 - `Render/Post` — the underwater fog and glass renderer features and post-process volume switching
   (`UnderwaterFogFeature`, `VoxelGlassFeature`, `PostProcessManager`, `VoxelPostProcessHandler`)
 - Sky, light and water extras: `DayNightCycle`, `SkyPalette`, `VoxelClouds`, `VoxelCaustics`, `BiomeTintMap`
+- Movement and particles: `VoxelWind`, `BreakCrumbs`, `ChimneySmoke`; `DetailLimits` holds how far such details reach
+- `ViewWalk` — leaves out the partitions that no view can come to
   (see `MeshAndRenderPipeline.md`)
 
 ### `VoxelConfig`
@@ -221,8 +224,8 @@ Copies built point data into the target render buffers and prepares page metadat
 
 - `Engine.Runtime` (`Assets/Engine/Engine.Runtime.asmdef`) — all runtime engine code under `Assets/Engine/Scripts`.
 - `Engine.Editor` (`Assets/Engine/Editor/Engine.Editor.asmdef`) — editor tooling: custom inspectors
-  (`VoxelConfig/`, `World/`), the world generation preview, reports and the noise graph code generator
-  (`WorldGen/`), the chunks of the performance suite (`Performance/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
+  (`VoxelConfig/`), the world generation preview, reports and the noise graph code generator
+  (`WorldGen/`), the chunks of the performance suite (`Performance/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
   `GoalRunPlayerBuild` for the goal run). All editor code lives in this folder; there are no `Editor` folders under
   `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the

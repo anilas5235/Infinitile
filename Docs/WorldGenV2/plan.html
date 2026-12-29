@@ -47,7 +47,7 @@
 <div class="part" id="partB"><span>Part B</span> Plan</div>
 
 <h2 id="s16">16 · Phases V0–V8, H1, H2, V6a2, V6b, V6c, V6g and V6v</h2>
-<p>Each phase is planned in a plan PR and built in slices, one PR each on its own branch, in order: the graph core comes before the terrain (DEC-145). v1 stays unchanged until V7 (AD-22); since V3 the shipped settings select v2 (DEC-167). Every phase ends with its tests green, its measurements and its running budget reported against §2.4 (W2-PERF-04), and, where it changes the look, a world tour with the owner. The owner sets look values; the agent does not tune them on its own (R5). V6 is split into V6a (caves) and V6b (flora) (DEC-158); where an earlier decision says “V6”, it means V6a for caves and V6b for flora. The height phases H1 (engine) and H2 (terrain) run after V5 and before V6a, each as its own PR (DEC-217); the order is V5 → H1 → H2 → V6a → V6b → V7.</p>
+<p>Each phase is planned in a plan PR and built in slices, one PR each on its own branch, in order: the graph core comes before the terrain (DEC-145). v1 stayed unchanged until V7 (AD-22); since V3 the shipped settings selected v2 (DEC-167). Every phase ends with its tests green, its measurements and its running budget reported against §2.4 (W2-PERF-04), and, where it changes the look, a world tour with the owner. The owner sets look values; the agent does not tune them on its own (R5). V6 is split into V6a (caves) and V6b (flora) (DEC-158); where an earlier decision says “V6”, it means V6a for caves and V6b for flora. The height phases H1 (engine) and H2 (terrain) run after V5 and before V6a, each as its own PR (DEC-217); the order is V5 → H1 → H2 → V6a → V6b → V7.</p>
 
 <div class="phase">
 <h4>V0 · Spec</h4>
@@ -294,6 +294,7 @@
 <div class="phase">
 <h4>V7 · Switch</h4>
 <ul class="tight">
+  <li><strong>Built for the most part (2026-12-29).</strong> v2 is the only generator: v1 with its settings, its worms, its blend methods and the setting that chose the generator went in PRs #291, #295, #301, #305, #311 and #321, the parametric trees and hand-made structures in #322 (DEC-1243), the comments and last reports in #324; the preview window lost its old views on the way (DEC-1244). What the change did to the time of a chunk was judged by DEC-1246. The golden hashes are in <code>ShippedChunkHashTests</code>. Left: <code>generatorVersion</code> and the settings hash come with the saved worlds (<a href="../GameSpec.html#GAME-10">GAME-10</a>, <a href="../GameSpec.html#GAME-11">GAME-11</a>), the documentation for mod authors with the mod work (GAME-MOD-05); the last measurement and the owner's sign-off come with release 2.0.</li>
   <li>Work: v2 becomes the only generator. Delete v1 Terrain-first and Biome-first (DEC-137), the other blend methods, the classifier with its class height, the worms, and their tests. Store <code>generatorVersion</code> 2 and the settings hash; add golden hashes; update the archived v1 spec (<code>Docs/Archive/WorldGenSpec-v1.html</code>) and the DEC statuses in <code>Docs/Decisions.html</code>, the pipeline document and the mod documentation (W2-MOD-04).</li>
   <li>Measurements: new benchmark baselines; the 120 fps goal run in a player build (DEC-104), with p95, p99, max and the frames over 8.33 ms.</li>
   <li>Exit: the owner signs off; v2 ships with the next real release.</li>
@@ -321,8 +322,8 @@
 </ul>
 </div>
 
-<div class="req"><span class="id">W2-MIG-01</span><span class="kw must">MUST</span>Keep v1 the default generator, unchanged, until V7. <em>Changed by DEC-167 (2026-11-22): the shipped settings select the density generator (v2) since V3; v1 stays in the code, unchanged, until V7.</em></div>
-<div class="req"><span class="id">W2-MIG-02</span><span class="kw must">MUST</span>At V7, delete v1 Terrain-first, Biome-first, the other blend methods, the classifier and the worms, together with their tests.</div>
+<div class="req"><span class="id">W2-MIG-01</span><span class="kw must">MUST</span>Keep v1 the default generator, unchanged, until V7. <em>Changed by DEC-167 (2026-11-22): the shipped settings select the density generator (v2) since V3; v1 stayed in the code, unchanged, until V7 deleted it.</em></div>
+<div class="req"><span class="id">W2-MIG-02</span><span class="kw must">MUST</span>At V7, delete v1 Terrain-first, Biome-first, the other blend methods, the classifier and the worms, together with their tests. <em>Done 2026-12-29.</em></div>
 <div class="req"><span class="id">W2-MIG-03</span><span class="kw must">MUST</span>Land each phase as its own PR, with its tests and measurements in the PR description.</div>
 
 <!-- ============================================================ -->
@@ -331,7 +332,7 @@
 <p>Each phase adds the tests listed in §16 as EditMode tests. Long reports (the world report, the sweep and the cave report) are explicit tests in the long tier, as v1's reports are. From V1 on, the passes count their work units per chunk class of the fixture (noise samples, corners, mixed cells, interpolated voxels, rule calls), and ordinary EditMode tests assert the counts, so a change in the work shows up without a timing run (W2-TST-05).</p>
 
 <h3 id="s17-2">17.2 Kept tests</h3>
-<p>Kept as they are: <code>HashAndSimplexTests</code>, <code>NoiseTests</code>, <code>TreeGalleryTests</code>, <code>TreeShapeTests</code>, <code>BottomLayerTests</code>, <code>BiomeTintTests</code>. <code>FloraDensityTests</code> became <code>FloraDensityFactorTests</code> in PR #107. <em>Removed in PR #107 (2026-11-29, v1 tests deleted): <code>NestedSplineTests</code>, <code>FloraPlacementTests</code> and <code>HeightLimitTests</code> (planned to be re-targeted to the top slide).</em></p>
+<p>Kept as they are: <code>HashAndSimplexTests</code>, <code>BottomLayerTests</code>, <code>BiomeTintTests</code>. <em><code>TreeGalleryTests</code> and <code>TreeShapeTests</code> went with the old trees (DEC-1243), <code>NoiseTests</code> with the last v1 code.</em> <code>FloraDensityTests</code> became <code>FloraDensityFactorTests</code> in PR #107. <em>Removed in PR #107 (2026-11-29, v1 tests deleted): <code>NestedSplineTests</code>, <code>FloraPlacementTests</code> and <code>HeightLimitTests</code> (planned to be re-targeted to the top slide).</em></p>
 
 <h3 id="s17-3">17.3 Ported tests</h3>
 <table>
@@ -350,7 +351,7 @@
 </table>
 
 <h3 id="s17-4">17.4 Retired at the switch</h3>
-<p><code>ChunkJobBiomeFirstTests</code>, <code>BiomeFirstCalibrationTests</code>, <code>ChunkJobTerrainFirstTests</code>, the tests of the deleted blend methods, of the class height and of the worms. <code>CaveCarvingBenchmark</code> gives way to v2 rows in <code>ChunkGenerationBenchmark</code>. <em>Retired early in PR #107 (2026-11-29): these tests, <code>CaveCarvingBenchmark</code> and <code>ChunkGenerationBenchmark</code> are deleted; the v2 rows are in <code>DensityChunkBenchmark</code>. Left for V7: <code>V1BurstEntryPointTests</code>, the Burst check of the v1 entry points.</em></p>
+<p><code>ChunkJobBiomeFirstTests</code>, <code>BiomeFirstCalibrationTests</code>, <code>ChunkJobTerrainFirstTests</code>, the tests of the deleted blend methods, of the class height and of the worms. <code>CaveCarvingBenchmark</code> gives way to v2 rows in <code>ChunkGenerationBenchmark</code>. <em>Retired early in PR #107 (2026-11-29): these tests, <code>CaveCarvingBenchmark</code> and <code>ChunkGenerationBenchmark</code> are deleted; the v2 rows are in <code>DensityChunkBenchmark</code>. <code>V1BurstEntryPointTests</code>, the Burst check of the v1 entry points, went with V7.</em></p>
 
 <h3 id="s17-5">17.5 How measurements are taken</h3>
 <ul>
@@ -363,7 +364,7 @@
 </ul>
 
 <div class="req"><span class="id">W2-TST-01</span><span class="kw must">MUST</span>Add each phase's tests in the phase's PR.</div>
-<div class="req"><span class="id">W2-TST-02</span><span class="kw must">MUST</span>Keep v1's tests green until V7, and the kept tests green throughout. <em>Changed by the owner's pick of 2026-11-29 (no DEC row; PR #107): v1's generator tests were deleted or ported; <code>V1BurstEntryPointTests</code> stays until V7.</em></div>
+<div class="req"><span class="id">W2-TST-02</span><span class="kw must">MUST</span>Keep v1's tests green until V7, and the kept tests green throughout. <em>Changed by the owner's pick of 2026-11-29 (no DEC row; PR #107): v1's generator tests were deleted or ported; <code>V1BurstEntryPointTests</code> stayed until V7.</em></div>
 <div class="req"><span class="id">W2-TST-03</span><span class="kw must">MUST</span>Run the world report, the sweep and the cave report as explicit tests.</div>
 <div class="req"><span class="id">W2-TST-04</span><span class="kw must">MUST</span>Ask the owner before every benchmark, timing or build batch, and measure in ABBA order.</div>
 <div class="req"><span class="id">W2-TST-05</span><span class="kw must">MUST</span>Count the work units of every pass per chunk class from V1 on, and assert them in EditMode tests (§2.4).</div>
