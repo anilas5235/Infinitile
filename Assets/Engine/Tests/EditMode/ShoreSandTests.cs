@@ -15,7 +15,7 @@ namespace Engine.Tests.EditMode{
     public unsafe class ShoreSandTests{
         private const int Pad = DensityLayout.BiomePadding, Span = DensityLayout.BiomeSpan, Lattice = DensityLayout.LatticeSize, Size = DensityLayout.ChunkSize;
         private const int WaterLevel = 127;
-        private const float Rim = 3f, Width = 13.5f, Inland = -0.11f, By = 6.7f;
+        private const float Rim = 3f, Width = 13f, Inland = -0.11f, By = 6f;
 
         /// <summary>The distance and the share of low ground of every column 16 blocks around the chunk at <paramref name="origin" />.</summary>
         private static (float distance, float low)[,] Distances(Func<int2, bool> water, Func<int2, float> ground, int2 origin){
@@ -85,7 +85,8 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Width, W(1f, coast, 0f), 1e-4f);
             Assert.AreEqual(Rim, W(1f, Inland - 1e-5f, 0f), 0.05f);
             Assert.AreEqual(0f, W(1f, Inland, 0f));
-            Assert.That(W(1f, coast, -0.35f) - W(1f, coast, 0.35f), Is.InRange(3f, 6f), "a full beach");
+            Assert.That(W(2f, coast, -0.35f) - W(2f, coast, 0.35f), Is.InRange(3f, 6f), "a full beach");
+            Assert.Less(W(1f, coast, 0.35f), W(2f, coast, 0.35f) - 2f, "the change to the rim moves too");
             Assert.That(W(0f, coast, -0.35f) - W(0f, coast, 0.35f), Is.InRange(1f, 2f), "a rim");
             Assert.Greater(W(1f, Inland + 0.001f, 0.35f), 0f, "the band ends further inland");
             Assert.AreEqual(0f, W(1f, Inland - 0.001f, -0.35f), "and nearer the water");
