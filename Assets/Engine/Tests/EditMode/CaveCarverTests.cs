@@ -359,6 +359,7 @@ namespace Engine.Tests.EditMode{
             // The large floor pool belongs to a chunk of the grid, so half a chunk further it is another one.
             on.Caves.FloorPools = off.Caves.FloorPools = false;
             int weight = _graph.Output(GraphOutputs.River).LatticeValue, surface = _graph.Output(GraphOutputs.SurfaceUnfeatured).LatticeValue, chunks = 0;
+            int swamp = _graph.Output(GraphOutputs.SwampWeight).LatticeValue;
             long kept = 0, flat = 0, steep = 0;
             foreach (int2 chunk in GateChunks(_graph, river, on.WaterLevel)){
                 int2 origin = chunk * n;
@@ -372,10 +373,10 @@ namespace Engine.Tests.EditMode{
                     int c = x * n + z, top = a.Heightmap[c];
                     if (top < CaveCarver.SurfaceGateDepth) continue;
                     float slope = Slope(a, surface, x, z);
-                    bool bed = Lattice(a, weight, x, z) > 0f, closed = bed || slope < CaveCarver.SurfaceGateSlope - 1e-4f;
+                    bool bed = Lattice(a, weight, x, z) > 0f || Lattice(a, swamp, x, z) >= CaveCarver.SurfaceGateSwamp, closed = bed || slope < CaveCarver.SurfaceGateSlope - 1e-4f;
                     bool above = true;
                     for (int y = top; y > top - CaveCarver.SurfaceGateDepth && above; y--) above = a.Solid[c * h + y] == plain.Solid[c * h + y];
-                    if (closed) Assert.IsTrue(above, $"chunk {chunk}, column ({x}, {z}), slope {slope}, river bed {bed}: the carver took one of the top blocks");
+                    if (closed) Assert.IsTrue(above, $"chunk {chunk}, column ({x}, {z}), slope {slope}, river bed or swamp {bed}: the carver took one of the top blocks");
                     if (closed) flat++;
                     else if (!above) steep++;
                     // The carver took the block right under the kept ones: only the gate stopped it.

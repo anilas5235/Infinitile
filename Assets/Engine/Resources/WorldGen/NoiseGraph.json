@@ -373,12 +373,20 @@
         "a": 0.5,
         "b": {
           "a": {
-            "a": "cave_slope_closed",
-            "b": "cave_mouth_band",
-            "op": "mul"
+            "a": {
+              "a": "cave_slope_closed",
+              "b": "cave_mouth_band",
+              "op": "mul"
+            },
+            "b": {
+              "a": "cave_river_closed",
+              "b": "cave_mouth_band",
+              "op": "mul"
+            },
+            "op": "max"
           },
           "b": {
-            "a": "cave_river_closed",
+            "a": "cave_swamp_closed",
             "b": "cave_mouth_band",
             "op": "mul"
           },
@@ -462,6 +470,16 @@
     "cave_surface_slope": {
       "channel": "surface_slope",
       "op": "feature"
+    },
+    "cave_swamp_closed": {
+      "a": 2,
+      "b": {
+        "from": 0.3,
+        "in": "swamp_weight",
+        "op": "smoothstep",
+        "to": 0.6
+      },
+      "op": "mul"
     },
     "cave_threshold": {
       "a": {

@@ -300,7 +300,7 @@ namespace Engine.Tests.EditMode{
             CaveConfig caves = Forced().Caves;
             int water = _config.WaterLevel, d = caves.CanyonWaterDistance;
             Assume.That(d, Is.GreaterThan(0), "the shipped settings test canyons against water");
-            string[] outputs ={ GraphOutputs.PreliminarySurface, GraphOutputs.River };
+            string[] outputs ={ GraphOutputs.PreliminarySurface, GraphOutputs.River, GraphOutputs.SwampWeight };
             int shortened = 0, full = 0, tested = 0;
             // Start chunks around the sea chunks and around the land chunk of the carving tests.
             List<int2> chunks = new();
@@ -328,7 +328,7 @@ namespace Engine.Tests.EditMode{
                         };
                         float[] v = GraphEvaluator.SamplePoints(_graph, _config.Seed, probes, outputs, out _);
                         bool wet = false;
-                        for (int k = 0; k < probes.Length; k++) wet |= v[2 * k] < water || v[2 * k + 1] >= caves.CanyonRiverWet;
+                        for (int k = 0; k < probes.Length; k++) wet |= v[3 * k] < water || math.max(v[3 * k + 1], v[3 * k + 2]) >= caves.CanyonRiverWet;
                         if (step < end) Assert.IsFalse(wet, $"start {start.Column}: sample at step {step} before the end {end} is wet");
                         else Assert.IsTrue(wet, $"start {start.Column}: the end sample at step {step} is dry");
                     }

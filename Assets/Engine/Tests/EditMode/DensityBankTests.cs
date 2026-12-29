@@ -377,6 +377,38 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(patches[0] + patches[1], 100, "mud and peat lie at the water");
         }
 
+        /// <summary>Two swamps of the shipped world whose ground was lowered into a canyon and into caves.</summary>
+        private static readonly int2[] CaveUnderSwamp ={ new(344, -21), new(197, -114) };
+
+        /// <summary>
+        ///     No cave, canyon or carved tunnel opens the ground of a swamp: the graph shuts the cave mouths, the canyons end
+        ///     before it as before water, and the cave carver keeps the top blocks.
+        /// </summary>
+        [Test]
+        public void Swamp_HasNoHoleInItsGround(){
+            int swamp = _layout.IdOf("Swamp"), water = _ids.ByName("std:Water"), columns = 0, carved = 0;
+            List<string> failures = new();
+            foreach (int2 at in CaveUnderSwamp)
+            for (int cx = -2; cx <= 2; cx++)
+            for (int cz = -2; cz <= 2; cz++){
+                DensityProbeResult p = Probe(at + new int2(cx, cz));
+                for (int col = 0; col < Size * Size; col++){
+                    if (p.Surface[col] != swamp) continue;
+                    columns++;
+                    int top = p.Heightmap[col];
+                    // A pond's water lies one block under its rim.
+                    if (p.Voxels[col * Height + top] == 0 && p.Voxels[col * Height + top - 1] != water) failures.Add($"chunk {at + new int2(cx, cz)}, column ({col / Size}, {col % Size}): open at y {top}");
+                    for (int y = top - 40; y < top - 20; y++)
+                        if (p.Solid[col * Height + y] >= 2) carved++;
+                }
+            }
+
+            TestContext.WriteLine($"{columns} swamp columns, {failures.Count} open, {carved} carved voxels 20 to 40 below");
+            Assert.Greater(columns, 10000, "the chunks hold swamp");
+            Assert.Greater(carved, 0, "there are caves further down");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+        }
+
         /// <summary>Whether a direct neighbour column inside the chunk lies lower (the rules' step_edge).</summary>
         private static bool ShowsASide(DensityProbeResult p, int col){
             int x = col / Size, z = col % Size, top = p.Heightmap[col];

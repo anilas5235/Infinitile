@@ -23,6 +23,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Lattice slot of the river weight (<see cref="GraphOutputs.River" />), −1 without it.</summary>
         public int River;
 
+        /// <summary>Lattice slot of the swamp weight (<see cref="GraphOutputs.SwampWeight" />), −1 without it.</summary>
+        public int Swamp;
+
         /// <summary>Marker slot of terrain_density and its cell height (4 or 8).</summary>
         public int Marker, CellHeight;
 
@@ -145,7 +148,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The outputs the passes read from the chunk's lattice.</summary>
         private static readonly string[] LatticeOutputs = GraphOutputs.Climate.Concat(GraphOutputs.Geology).Concat(GraphOutputs.Aquifer).Concat(new[]{
-            GraphOutputs.PreliminarySurface, GraphOutputs.Factor, GraphOutputs.River, GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured,
+            GraphOutputs.PreliminarySurface, GraphOutputs.Factor, GraphOutputs.River, GraphOutputs.SwampWeight, GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured,
             GraphOutputs.FaultThrow
         }).Concat(GraphOutputs.CaveBiomes).ToArray();
 
@@ -178,6 +181,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 PreliminarySurface = surface.LatticeValue,
                 Factor = factor.LatticeValue,
                 River = graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 } river ? river.LatticeValue : -1,
+                Swamp = graph.Output(GraphOutputs.SwampWeight) is{ BoundOnly: false, LatticeValue: >= 0 } swamp ? swamp.LatticeValue : -1,
                 Marker = density.Marker,
                 CellHeight = cellHeight,
                 CornerProgram = d.MarkerPrograms.IsCreated && d.MarkerPrograms.Length > density.Marker
