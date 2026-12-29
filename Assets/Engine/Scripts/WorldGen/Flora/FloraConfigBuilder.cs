@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.VoxelConfig.Data.Generation;
-using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -12,28 +11,10 @@ using VoxelSo = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 namespace Engine.Scripts.WorldGen.Flora{
     /// <summary>
     ///     Builds the flora part of <see cref="WorldGenConfig" /> from the active biomes: the flattened
-    ///     rules with their cumulative intervals, the species table, the expanded structures, the tree variants and
-    ///     the voxel replace classes. Managed, once per settings change.
+    ///     rules with their cumulative intervals, the template sets and the voxel replace classes. Managed, once per
+    ///     settings change.
     /// </summary>
     internal static class FloraConfigBuilder{
-        /// <summary>
-        ///     Species in id order (id = index + 1): every distinct voxel, structure or tree species named by a valid
-        ///     rule of an active biome, in biome and rule order.
-        /// </summary>
-        internal static List<Object> CollectSpecies(IReadOnlyList<Biome> biomes){
-            List<Object> species = new();
-            foreach (Biome biome in biomes){
-                if (biome.FloraRules == null) continue;
-                foreach (FloraRule rule in biome.FloraRules){
-                    if (rule == null || !rule.IsValid) continue;
-                    Object key = Species(rule);
-                    if (!species.Contains(key)) species.Add(key);
-                }
-            }
-
-            return species;
-        }
-
         /// <summary>
         ///     How many voxels a species voxel's model is drawn over, from its highest box; 1 without a readable model. It
         ///     reads the dry model only, so a rule in water that grows a voxel with an <see cref="VoxelSo.inLiquidModel" /> of
@@ -66,9 +47,9 @@ namespace Engine.Scripts.WorldGen.Flora{
             return (byte)checks;
         }
 
-        private static Object Species(FloraRule rule){
-            if (rule.SpeciesTree) return rule.SpeciesTree;
-            return rule.SpeciesStructure ? rule.SpeciesStructure : rule.SpeciesVoxel;
+        /// <summary>What a rule grows, for the messages.</summary>
+        private static string Name(FloraRule rule){
+            return rule.SpeciesVoxel ? rule.SpeciesVoxel.name : rule.TemplateSet.name;
         }
 
         /// <summary>
@@ -77,23 +58,14 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     the decision (species, source) is still complete, only stamping needs ids. <paramref name="densityNoise" />
         ///     false sets every rule's density influence to 0, so every rule is spread evenly. <paramref name="variantOf" />
         ///     (base id, orientation → variant id) gives the lying logs of the trees; null keeps every log upright.
-        ///     <paramref name="templates" /> true (the density generator) places a rule's template set where it has one. A tree
-        ///     or structure rule without a usable set places nothing there: a missing set is logged as a warning, a set
-        ///     that fails to load or validate as an error. Single voxels and stacks need no set. The position conditions
-        ///     (AD-180) are the density generator's; without <paramref name="templates" /> a foot-belt or tree-line-band rule
-        ///     is left out, and the others grow without their fade or temperature limit.
+        ///     A template set that fails to load or validate is logged as an error; a rule with nothing but that set then
+        ///     places nothing.
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
-            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null, TextAsset palmTrees = null,
+            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, TextAsset deadTrees = null, TextAsset palmTrees = null,
             uint palmBiomes = 0, Func<ushort, ushort> inLiquidOf = null){
             List<FloraRuleDef> rules = new();
-            List<FloraStructureDef> structures = new();
-            List<FloraVoxel> voxels = new();
-            List<TreeSpeciesDef> trees = new();
-            List<TreeVariantDef> variants = new();
-            Dictionary<VoxelStructure, int> structureIndex = new();
-            Dictionary<TreeSpecies, int> treeIndex = new();
             Dictionary<ushort, byte> classes = new();
             PlantTemplateBuilder templateBuilder = new(voxelId, variantOf, classes);
             List<string> templateErrors = new();
@@ -113,23 +85,20 @@ namespace Engine.Scripts.WorldGen.Flora{
                     for (int r = 0; r < biome.FloraRules.Count; r++){
                         FloraRule rule = biome.FloraRules[r];
                         if (rule == null || !rule.IsValid){
-                            Debug.LogWarning($"{biome.name}: flora rule {r} needs exactly one of SpeciesVoxel, SpeciesStructure and SpeciesTree (a tree with at least one variant); it is skipped.", owner);
+                            Debug.LogWarning($"{biome.name}: flora rule {r} needs a SpeciesVoxel or a TemplateSet; it is skipped.", owner);
                             continue;
                         }
 
                         if (rule.TreeLineBand > 0 && !rule.StopsAtTreeLine){
-                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a tree-line band but does not stop at the tree line; it is skipped.", owner);
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}) has a tree-line band but does not stop at the tree line; it is skipped.", owner);
                             continue;
                         }
 
                         if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
-                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
 
                         if (rule.MaxShoreDistance > 0 && !rule.RequiresBankGround)
-                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a largest shore distance but does not need bank ground; the distance is ignored.", owner);
-
-                        // Without templates there is no foot field, no tree-line band and no bank test; such a rule would grow everywhere.
-                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater || rule.GroupCell > 0)) continue;
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}) has a largest shore distance but does not need bank ground; the distance is ignored.", owner);
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
                         // against the same floats.
@@ -156,51 +125,22 @@ namespace Engine.Scripts.WorldGen.Flora{
                             TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
                             TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
                             PositionChecks = PositionChecks(rule),
-                            Structure = -1,
-                            Tree = -1,
                             TemplateSet = -1,
-                            AnyGround = rule.SpeciesStructure ? (byte)1 : (byte)0,
                             MinStackHeight = math.max(1, math.min(rule.MinStackHeight, rule.MaxStackHeight)),
                             MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight)),
                             InWater = rule.InWater ? (byte)1 : (byte)0,
                             DrawnHeight = DrawnHeight(rule.SpeciesVoxel)
                         };
 
-                        if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
+                        if (rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
                             TemplateSetDef set = templateBuilder.Sets[d.TemplateSet];
                             d.MultiBlock = 1;
                             reach = math.max(reach, set.Reach);
                             spacing = math.max(spacing, set.Spacing);
                         }
-                        else if (templates && (rule.SpeciesStructure || rule.SpeciesTree)){
-                            // The density generator grows trees and structures only from template sets; the rule's
-                            // interval stays rolled, so its share of the columns stays empty.
-                            if (!rule.TemplateSet)
-                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has no template set; the density generator places nothing for it.", owner);
+                        else if (!rule.SpeciesVoxel){
+                            // The rule's interval stays rolled, so its share of the columns stays empty.
                             continue;
-                        }
-                        else if (rule.SpeciesStructure){
-                            if (!structureIndex.TryGetValue(rule.SpeciesStructure, out d.Structure)){
-                                d.Structure = structures.Count;
-                                structureIndex.Add(rule.SpeciesStructure, d.Structure);
-                                structures.Add(AddStructure(rule.SpeciesStructure, voxelId, voxels, classes));
-                            }
-
-                            reach = math.max(reach, structures[d.Structure].Reach);
-                            spacing = math.max(spacing, treeSpacingRadius);
-                        }
-                        else if (rule.SpeciesTree){
-                            if (!treeIndex.TryGetValue(rule.SpeciesTree, out d.Tree)){
-                                d.Tree = trees.Count;
-                                treeIndex.Add(rule.SpeciesTree, d.Tree);
-                                trees.Add(AddTree(rule.SpeciesTree, voxelId, variantOf, variants, classes, owner));
-                            }
-
-                            TreeSpeciesDef tree = trees[d.Tree];
-                            for (int v = tree.VariantStart; v < tree.VariantStart + tree.VariantCount; v++){
-                                reach = math.max(reach, variants[v].Reach);
-                                spacing = math.max(spacing, variants[v].SpacingRadius);
-                            }
                         }
                         else{
                             d.Voxel = voxelId?.Invoke(rule.SpeciesVoxel) ?? 0;
@@ -212,13 +152,13 @@ namespace Engine.Scripts.WorldGen.Flora{
                             }
 
                             if ((rule.TallVoxel || rule.TallTopVoxel) && (!rule.TallVoxel || !rule.TallTopVoxel || rule.IsMultiBlock || rule.InWater))
-                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) grows no tall form; it needs both TallVoxel and TallTopVoxel, on a plant one block tall that grows on land.", owner);
+                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}) grows no tall form; it needs both TallVoxel and TallTopVoxel, on a plant one block tall that grows on land.", owner);
                             if (rule.TallVoxel && rule.TallTopVoxel && !rule.IsMultiBlock && !rule.InWater){
                                 d.TallVoxel = voxelId?.Invoke(rule.TallVoxel) ?? 0;
                                 d.TallTopVoxel = voxelId?.Invoke(rule.TallTopVoxel) ?? 0;
                                 d.TallWetVoxel = inLiquidOf?.Invoke(d.TallVoxel) ?? 0;
                                 if (inLiquidOf != null && d.TallWetVoxel == 0)
-                                    Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}): {rule.TallVoxel.name} has no in-water form, so the plant does not stand in water.", owner);
+                                    Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}): {rule.TallVoxel.name} has no in-water form, so the plant does not stand in water.", owner);
                                 byte cls = FloraVoxelClass.Of(rule.TallVoxel.meshLayer, rule.TallVoxel.collision);
                                 classes[d.TallVoxel] = classes[d.TallTopVoxel] = cls;
                                 if (d.TallWetVoxel != 0) classes[d.TallWetVoxel] = cls;
@@ -241,7 +181,7 @@ namespace Engine.Scripts.WorldGen.Flora{
 
                 // Rules that sum above 1 are scaled down together: then the bank rules at the end of the list join the roll
                 // only at the shore. A group rule counts only in its few patches.
-                if (cumulative > 1f && templates && def.floraDensity != 0){
+                if (cumulative > 1f && def.floraDensity != 0){
                     def.floraShoreRules = shoreRules;
                     if (bankInside)
                         Debug.LogWarning($"{biome.name}: flora probabilities sum to {cumulative}, and some rules that need bank ground stand before other rules; move them to the end of the list, or they make the other plants rarer away from the water too.", owner);
@@ -257,13 +197,13 @@ namespace Engine.Scripts.WorldGen.Flora{
             // The geothermal fields' dead trees (DEC-858): a rule of no biome, picked only where a field drops a tree, so
             // only where some biome has a multi-block rule.
             cfg.FloraDeadTree = 0;
-            if (templates && anyMultiBlock && deadTrees){
+            if (anyMultiBlock && deadTrees){
                 templateErrors.Clear();
                 int set = templateBuilder.Add(deadTrees, templateErrors);
                 if (set >= 0){
                     TemplateSetDef s = templateBuilder.Sets[set];
                     rules.Add(new FloraRuleDef{
-                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
                     });
                     cfg.FloraDeadTree = rules.Count;
                     reach = math.max(reach, s.Reach);
@@ -276,13 +216,13 @@ namespace Engine.Scripts.WorldGen.Flora{
             // The warm islands' palms (DEC-869): a rule of no biome, picked only where a sea island turns a tree into one.
             cfg.FloraPalm = 0;
             cfg.FloraPalmBiomes = 0;
-            if (templates && anyMultiBlock && palmTrees && palmBiomes != 0){
+            if (anyMultiBlock && palmTrees && palmBiomes != 0){
                 templateErrors.Clear();
                 int set = templateBuilder.Add(palmTrees, templateErrors);
                 if (set >= 0){
                     TemplateSetDef s = templateBuilder.Sets[set];
                     rules.Add(new FloraRuleDef{
-                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
                     });
                     cfg.FloraPalm = rules.Count;
                     cfg.FloraPalmBiomes = palmBiomes;
@@ -298,13 +238,9 @@ namespace Engine.Scripts.WorldGen.Flora{
             cfg.FloraSpacingMax = anyMultiBlock ? spacing : 0;
             cfg.FloraPadding = anyMultiBlock ? reach + spacing : 0;
             cfg.FloraRules = ToNative(rules, allocator);
-            cfg.FloraStructures = ToNative(structures, allocator);
-            cfg.FloraVoxels = ToNative(voxels, allocator);
-            cfg.TreeSpecies = ToNative(trees, allocator);
-            cfg.TreeVariants = ToNative(variants, allocator);
             cfg.Templates = templateBuilder.ToConfig(allocator);
-            if (templates && cfg.FloraPadding > Density.DensityLayout.FloraRing)
-                Debug.LogError($"The flora reaches {cfg.FloraPadding} columns beyond a chunk (reach {reach} + spacing {spacing}); the density generator's ring holds " +
+            if (cfg.FloraPadding > Density.DensityLayout.FloraRing)
+                Debug.LogError($"The flora reaches {cfg.FloraPadding} columns beyond a chunk (reach {reach} + spacing {spacing}); the ring around a chunk holds " +
                                $"{Density.DensityLayout.FloraRing}, so it places no multi-block plants. Shrink the widest plant or its spacing.", owner);
 
             // Ids absent from the table (terrain, water) are solid; air (0) is never a flora voxel.
@@ -329,7 +265,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                         (swaps ??= new List<(string, string)>()).Add((PlantTemplatePalette.FullName(s.From), PlantTemplatePalette.FullName(s.To)));
             int set = builder.Add(rule.TemplateSet, errors, swaps);
             if (set < 0 && errors.Count > 0)
-                Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; the density generator places nothing for the rule.\n" +
+                Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; {(rule.SpeciesVoxel ? "its voxel grows alone" : "nothing grows for the rule")}.\n" +
                                string.Join("\n", errors), owner);
             return set;
         }
@@ -338,216 +274,6 @@ namespace Engine.Scripts.WorldGen.Flora{
             NativeArray<T> array = new(list.Count, allocator);
             for (int i = 0; i < list.Count; i++) array[i] = list[i];
             return array;
-        }
-
-        /// <summary>
-        ///     Appends the sanitised variants of <paramref name="species" /> with cumulative weights (all equal when
-        ///     every weight is 0) and their reach. Missing voxels are id 0 of class air, so they are never stamped;
-        ///     <paramref name="warn" /> false skips their warnings (the species gallery redraws on every edit). The lying
-        ///     trunk voxels come from <paramref name="variantOf" /> (base id, orientation → variant id) when the trunk
-        ///     voxel has the axis mode; otherwise, or when it is null, they are the trunk voxel itself.
-        /// </summary>
-        internal static TreeSpeciesDef AddTree(TreeSpecies species, Func<VoxelSo, ushort> voxelId,
-            Func<ushort, byte, ushort> variantOf, List<TreeVariantDef> variants, Dictionary<ushort, byte> classes,
-            Object owner, bool warn = true){
-            TreeSpeciesDef def = new(){ VariantStart = variants.Count, VariantCount = species.Variants.Count };
-            float total = 0f;
-            int lastWeighted = species.Variants.Count - 1; // from here on the bound is 1, so rounding never picks a weight-0 tail
-            for (int i = 0; i < species.Variants.Count; i++){
-                float w = species.Variants[i] == null ? 0f : math.max(species.Variants[i].Weight, 0f);
-                total += w;
-                if (w > 0f) lastWeighted = i;
-            }
-
-            float cumulative = 0f;
-            for (int i = 0; i < species.Variants.Count; i++){
-                TreeVariant v = species.Variants[i] ?? new TreeVariant{ Weight = 0f };
-                cumulative += total > 0f ? math.max(v.Weight, 0f) / total : 1f / species.Variants.Count;
-                TreeVariantDef d = new(){
-                    CumulativeEnd = i >= lastWeighted ? 1f : cumulative,
-                    TrunkHeight = Range(v.TrunkHeight),
-                    TrunkWidth = math.clamp(v.TrunkWidth, 1, 2),
-                    LeanPerMille = (int)math.round(math.clamp(v.MaxLean, 0f, .25f) * 1000f),
-                    Crown = v.CrownShape,
-                    CrownRadius = Range(v.CrownRadius),
-                    CrownTopRadius = Range(v.CrownTopRadius),
-                    CrownHeight = Range(v.CrownHeight),
-                    CrownBase = v.CrownBase,
-                    CrownMinBase = v.CrownMinBase,
-                    BranchChance = math.saturate(v.BranchChance),
-                    BranchCount = v.BranchChance > 0f ? math.min(Range(v.BranchCount), TreeShape.MaxBranches) : int2.zero,
-                    Branches = v.BranchStyle,
-                    BranchLength = math.max(Range(v.BranchLength), 1),
-                    BranchBand = new int2(PerMille(math.min(v.BranchBandMin, v.BranchBandMax)),
-                        PerMille(math.max(v.BranchBandMin, v.BranchBandMax))),
-                    ClusterRadius = Range(v.BranchLeafRadius),
-                    HoleChance = math.saturate(v.HoleChance),
-                    BumpChance = math.saturate(v.BumpChance),
-                    HangChance = math.saturate(v.HangChance),
-                    AltLeafChance = math.saturate(v.AltLeafChance),
-                    Sink = Range(v.Sink),
-                    SpacingRadius = math.max(v.SpacingRadius, 0)
-                };
-                if (v.Lying){
-                    // A lying trunk is a line of trunk voxels and nothing else.
-                    d.Lying = 1;
-                    d.TrunkWidth = 1;
-                    d.LeanPerMille = 0;
-                    d.Crown = CrownShape.None;
-                    d.BranchCount = int2.zero;
-                    d.ClusterRadius = int2.zero;
-                }
-
-                d.TrunkVoxel = Voxel(v.TrunkVoxel, voxelId, classes, out d.TrunkClass);
-                d.TrunkVoxelX = LyingVoxel(v.TrunkVoxel, d.TrunkVoxel, VoxelOrientation.AxisX, variantOf, classes, d.TrunkClass);
-                d.TrunkVoxelZ = LyingVoxel(v.TrunkVoxel, d.TrunkVoxel, VoxelOrientation.AxisZ, variantOf, classes, d.TrunkClass);
-                d.LeafVoxel = Voxel(v.LeafVoxel, voxelId, classes, out d.LeafClass);
-                d.AltLeafVoxel = Voxel(v.AltLeafVoxel, voxelId, classes, out d.AltLeafClass);
-                if (warn && !v.TrunkVoxel && (d.TrunkHeight.y > 0 || d.BranchCount.y > 0))
-                    Debug.LogWarning($"{species.name}: variant {i} has a trunk but no trunk voxel; the trunk is left out.", owner);
-                if (warn && !v.LeafVoxel && (d.Crown != CrownShape.None || d.ClusterRadius.y > 0))
-                    Debug.LogWarning($"{species.name}: variant {i} has a crown but no leaf voxel; the leaves are left out.", owner);
-                d.Reach = Reach(d);
-                variants.Add(d);
-            }
-
-            return def;
-        }
-
-        /// <summary>
-        ///     Largest horizontal reach of a variant from the range maxima: lean and trunk width, plus the crown radius,
-        ///     or the branch length (Arm: 1) and tip cluster; crown bumps add one block. A lying trunk reaches its
-        ///     length - 1.
-        /// </summary>
-        internal static int Reach(in TreeVariantDef d){
-            if (d.Lying != 0) return math.max(d.TrunkHeight.y - 1, 0);
-            int lean = d.TrunkHeight.y * d.LeanPerMille / 1000;
-            int trunk = lean + d.TrunkWidth - 1;
-            int bump = d.BumpChance > 0f ? 1 : 0;
-            int reach = trunk;
-            if (d.Crown != CrownShape.None){
-                int radius = d.Crown is CrownShape.Cone or CrownShape.Tiered ? math.max(d.CrownRadius.y, d.CrownTopRadius.y) : d.CrownRadius.y;
-                reach = math.max(reach, trunk + radius + bump);
-            }
-
-            if (d.BranchCount.y > 0 && d.TrunkHeight.y > 0){
-                int length = d.Branches == BranchStyle.Arm ? 1 : d.BranchLength.y;
-                int cluster = d.ClusterRadius.y > 0 ? d.ClusterRadius.y + bump : 0;
-                reach = math.max(reach, trunk + length + cluster);
-            }
-
-            return reach;
-        }
-
-        private static int2 Range(IntRange range){
-            int min = math.max(0, math.min(range.Min, range.Max));
-            return new int2(min, math.max(min, math.max(range.Min, range.Max)));
-        }
-
-        private static int PerMille(float fraction){
-            return (int)math.round(math.saturate(fraction) * 1000f);
-        }
-
-        private static ushort Voxel(VoxelSo voxel, Func<VoxelSo, ushort> voxelId, Dictionary<ushort, byte> classes, out byte cls){
-            if (!voxel){
-                cls = FloraVoxelClass.Air;
-                return 0;
-            }
-
-            ushort id = voxelId?.Invoke(voxel) ?? 0;
-            cls = FloraVoxelClass.Of(voxel.meshLayer, voxel.collision);
-            classes[id] = cls;
-            return id;
-        }
-
-        /// <summary>The axis variant <paramref name="axis" /> of a trunk voxel, with the trunk's replace class.</summary>
-        private static ushort LyingVoxel(VoxelSo voxel, ushort id, byte axis, Func<ushort, byte, ushort> variantOf,
-            Dictionary<ushort, byte> classes, byte cls){
-            if (id == 0 || variantOf == null || voxel.facing != VoxelFacing.Axis) return id;
-            ushort variant = variantOf(id, VoxelOrientation.Make(axis, false));
-            classes[variant] = cls;
-            return variant;
-        }
-
-        private static FloraStructureDef AddStructure(VoxelStructure structure, Func<VoxelSo, ushort> voxelId,
-            List<FloraVoxel> voxels, Dictionary<ushort, byte> classes){
-            FloraStructureDef def = new(){ Start = voxels.Count };
-            if (structure.parts != null){
-                foreach (StructurePart part in structure.parts){
-                    if (part == null || !part.voxel || part.placements == null) continue;
-                    ushort id = voxelId?.Invoke(part.voxel) ?? 0;
-                    byte cls = FloraVoxelClass.Of(part.voxel.meshLayer, part.voxel.collision);
-                    classes[id] = cls;
-                    foreach (VoxelPlacement placement in part.placements)
-                    foreach (int3 offset in Expand(placement)){
-                        voxels.Add(new FloraVoxel{ Offset = offset, Voxel = id, Class = cls });
-                        def.Reach = math.max(def.Reach, math.max(math.abs(offset.x), math.abs(offset.z)));
-                    }
-                }
-            }
-
-            def.Count = voxels.Count - def.Start;
-            return def;
-        }
-
-        /// <summary>
-        ///     The voxel offsets of one placement, relative to the first voxel above the anchor's top block (see
-        ///     <see cref="VoxelStructure" />): Single = origin; Line = origin to end inclusive; Box = size centred on
-        ///     origin (from origin − size/2), filled or a shell; Circle = horizontal disc of radius r at origin.y (a
-        ///     one-block ring when not filled); Cylinder = that circle on <c>height</c> layers upwards.
-        /// </summary>
-        internal static IEnumerable<int3> Expand(VoxelPlacement p){
-            int3 origin = new(p.origin.x, p.origin.y, p.origin.z);
-            switch (p.shape){
-                case PlacementShape.Single:
-                    yield return origin;
-                    break;
-                case PlacementShape.Line:{
-                    int3 delta = new int3(p.end.x, p.end.y, p.end.z) - origin;
-                    int steps = math.cmax(math.abs(delta));
-                    for (int i = 0; i <= steps; i++)
-                        yield return steps == 0 ? origin : origin + RoundDiv(delta * i, steps);
-                    break;
-                }
-                case PlacementShape.Box:{
-                    int3 size = new(p.size.x, p.size.y, p.size.z);
-                    if (math.any(size <= 0)) yield break;
-                    int3 min = origin - size / 2;
-                    for (int x = 0; x < size.x; x++)
-                    for (int y = 0; y < size.y; y++)
-                    for (int z = 0; z < size.z; z++){
-                        bool shell = x == 0 || y == 0 || z == 0 || x == size.x - 1 || y == size.y - 1 || z == size.z - 1;
-                        if (p.filled || shell) yield return min + new int3(x, y, z);
-                    }
-
-                    break;
-                }
-                case PlacementShape.Circle:
-                case PlacementShape.Cylinder:{
-                    int layers = p.shape == PlacementShape.Circle ? 1 : p.height;
-                    int r = p.radius;
-                    if (r < 0) yield break;
-                    for (int y = 0; y < layers; y++)
-                    for (int dx = -r; dx <= r; dx++)
-                    for (int dz = -r; dz <= r; dz++){
-                        int d2 = dx * dx + dz * dz;
-                        if (d2 > r * r) continue;
-                        if (!p.filled && r > 0 && d2 <= (r - 1) * (r - 1)) continue;
-                        yield return origin + new int3(dx, y, dz);
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        /// <summary>Component-wise round(a / b) for b &gt; 0, halves away from zero, in integers.</summary>
-        private static int3 RoundDiv(int3 a, int b){
-            return new int3(RoundDiv(a.x, b), RoundDiv(a.y, b), RoundDiv(a.z, b));
-        }
-
-        private static int RoundDiv(int a, int b){
-            return a >= 0 ? (2 * a + b) / (2 * b) : -((-2 * a + b) / (2 * b));
         }
     }
 }

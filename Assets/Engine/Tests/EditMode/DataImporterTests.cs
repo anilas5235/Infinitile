@@ -48,7 +48,6 @@ namespace Engine.Tests.EditMode{
             _registriesLive = false;
             _importer.VoxelRegistry.Dispose();
             _importer.BiomeRegistry.Dispose();
-            _importer.VoxelStructureRegistry.Dispose();
         }
 
         /// <summary>Mirrors DataImporter.Awake without the scene dependencies (world, materials).</summary>
@@ -68,14 +67,8 @@ namespace Engine.Tests.EditMode{
             foreach (Biome biome in package.biomes.Where(b => b))
                 _importer.BiomeRegistry.Register(package.packagePrefix, biome);
 
-            _importer.VoxelStructureRegistry.Initialize();
-            foreach (VoxelDataPackage package in _packages)
-            foreach (VoxelStructure structure in package.structures.Where(s => s))
-                _importer.VoxelStructureRegistry.Register(package.packagePrefix, structure);
-
             _importer.VoxelRegistry.FinalizeRegistry();
             _importer.BiomeRegistry.FinalizeRegistry(_importer.VoxelRegistry);
-            _importer.VoxelStructureRegistry.FinalizeRegistry(_importer.VoxelRegistry);
             _registriesLive = true;
         }
 
@@ -220,8 +213,8 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry(){
-            // The shipped generator is the density one: every tree and structure rule grows from a template set, so
-            // the reach and spacing come from the sets, and every other rule names a voxel with a registry id.
+            // Trees, bushes, boulders and logs grow from template sets, so the reach and spacing come from the sets, and
+            // every other rule names a voxel with a registry id.
             LoadPackages();
             WorldGenConfig cfg = ShippedConfig(out WorldGenSettings settings);
             try{
@@ -242,8 +235,6 @@ namespace Engine.Tests.EditMode{
                 int templated = 0;
                 for (int i = 0; i < cfg.FloraRules.Length; i++){
                     FloraRuleDef d = cfg.FloraRules[i];
-                    Assert.AreEqual(-1, d.Tree, $"rule {i}: no procedural tree in the density generator");
-                    Assert.AreEqual(-1, d.Structure, $"rule {i}: no procedural structure in the density generator");
                     if (d.TemplateSet >= 0){
                         templated++;
                         Assert.AreEqual(1, d.MultiBlock, $"rule {i}: a template rule is multi-block");
@@ -252,7 +243,6 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.Greater(templated, 0, "template rules");
-                Assert.AreEqual(0, cfg.TreeSpecies.Length, "every tree rule is templated");
                 for (int i = 0; i < cfg.Templates.PaletteIds.Length; i++)
                     Assert.AreNotEqual(0, cfg.Templates.PaletteIds[i], $"template palette entry {i}: registry id");
 

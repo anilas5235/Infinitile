@@ -60,8 +60,6 @@ MonoBehaviour:
     DepthRange: {x: 0, y: 0}
   FloraRules:
   - SpeciesVoxel: {fileID: 11400000, guid: 7d70a9befae6460eb69514c9661cc35f, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     Probability: 0.01
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -70,8 +68,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 11400000, guid: 970fe84b79e76ed42a636f8d60feca7d, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     Probability: 0.01
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -80,8 +76,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: c73c2f7daa34413885de5c63d4e01264, type: 2}
     TemplateSet: {fileID: 4900000, guid: 90179ddfabb9425888e5e07bc042913b, type: 3}
     TemplateSwaps: []
     Probability: 0.001
@@ -92,8 +86,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 8bea6afb01d94add932b4585629a7c2d, type: 2}
     TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -106,8 +98,6 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 8bea6afb01d94add932b4585629a7c2d, type: 2}
     TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

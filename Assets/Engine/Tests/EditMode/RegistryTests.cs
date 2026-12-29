@@ -227,21 +227,6 @@ namespace Engine.Tests.EditMode{
                 "the biome after the broken one keeps its id");
         }
 
-        [Test]
-        public void VoxelStructureRegistry_FailingStructure_FailsFinalizationWithoutAnArray(){
-            // Skipping a structure would leave a default def at its id, whose uncreated placement map makes the
-            // registry's Dispose throw (and leak every later structure).
-            VoxelRegistry voxels = StandardVoxels(out Voxel[] v);
-            VoxelStructureRegistry registry = new();
-            _disposables.Add(registry);
-            registry.Initialize();
-            registry.Register(RegistryTestFixtures.Prefix, _fixtures.CreateStructure("Good", v[0]));
-            registry.Register(RegistryTestFixtures.Prefix, _fixtures.CreateStructure("Broken", null));
-
-            Assert.Throws<InvalidOperationException>(() => registry.FinalizeRegistry(voxels));
-            Assert.IsFalse(registry.StructureArray.IsCreated, "no partially filled structure array is published");
-        }
-
         #endregion
 
         #region Array index = ID

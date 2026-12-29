@@ -35,8 +35,6 @@ MonoBehaviour:
     DepthRange: {x: 0, y: 0}
   FloraRules:
   - SpeciesVoxel: {fileID: 11400000, guid: a0254e99cf594614496c8d97c76c38f0, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 4900000, guid: 8b4a0d4dee7a40c080b801e051fa5d4d, type: 3}
     TemplateSwaps: []
     Probability: 0.0004
@@ -53,8 +51,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 4900000, guid: 4049e928fda94afdad22ffac81c6cce1, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

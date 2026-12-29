@@ -108,18 +108,12 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>The voxels of land plants and tree trunks: none may stand in a lake.</summary>
+        /// <summary>The voxels of land plants: none may stand in a lake.</summary>
         private static HashSet<ushort> LandFlora(in WorldGenConfig cfg){
             HashSet<ushort> set = new();
             for (int i = 0; i < cfg.FloraRules.Length; i++){
                 FloraRuleDef r = cfg.FloraRules[i];
                 if (r.WaterGround == 0 && r.MinHeightAboveWater >= 0 && r.Voxel != 0) set.Add(r.Voxel);
-            }
-
-            for (int i = 0; i < cfg.TreeVariants.Length; i++){
-                set.Add(cfg.TreeVariants[i].TrunkVoxel);
-                set.Add(cfg.TreeVariants[i].TrunkVoxelX);
-                set.Add(cfg.TreeVariants[i].TrunkVoxelZ);
             }
 
             set.Remove(0);

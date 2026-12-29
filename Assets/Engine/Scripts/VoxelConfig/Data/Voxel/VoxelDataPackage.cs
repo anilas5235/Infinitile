@@ -17,8 +17,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
         public List<Biome> biomes;
 
-        public List<VoxelStructure> structures;
-
         /// <summary>The plants and loose pieces among <see cref="voxel" />, one per inventory entry.</summary>
         public List<VoxelPlant> plants;
 
@@ -30,7 +28,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public void RemoveAllNullEntries(){
             voxel?.RemoveAll(v => !v);
             biomes?.RemoveAll(b => !b);
-            structures?.RemoveAll(s => !s);
             plants?.RemoveAll(p => !p);
         }
 
@@ -57,18 +54,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
                 }
 
                 if (newBiomes.Count != biomes.Count) biomes = newBiomes;
-            }
-
-            if (structures != null){
-                HashSet<int> seenS = new();
-                List<VoxelStructure> newStructs = new();
-                foreach (VoxelStructure s in structures){
-                    if (!s) continue;
-                    int id = s.GetInstanceID();
-                    if (seenS.Add(id)) newStructs.Add(s);
-                }
-
-                if (newStructs.Count != structures.Count) structures = newStructs;
             }
         }
 

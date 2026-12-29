@@ -73,7 +73,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             Spacing and fit: anchor priority, a template's contact columns within one block of its anchor's top
     ///             (level sets: at it), the plant's top below <see cref="GenerationTop" />. Multi-block plants are template
-    ///             plants and stacks; the density config has no parametric trees or hand-made structures.
+    ///             plants and stacks.
     ///         </item>
     ///         <item>
     ///             Stamp in world order; a multi-block plant whose ground the carvers carved is left out (the raw carve,
@@ -766,7 +766,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int g = grid.Index(x, z);
                 int r = grid.Rule[g];
                 grid.Radius[g] = FloraPlacement.IsMultiBlock(r, cfg)
-                    ? (byte)math.min(FloraPlacement.SpacingRadius(ctx.Origin.x + x, ctx.Origin.y + z, r, cfg), 255)
+                    ? (byte)math.min(FloraPlacement.SpacingRadius(r, cfg), 255)
                     : (byte)0;
             }
 
@@ -811,7 +811,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int r = grid.Rule[g], top = grid.Top[g];
             int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
             FloraRuleDef d = cfg.FloraRules[r];
-            if (d.TemplateSet < 0) return top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop ? (byte)0 : (byte)1;
+            if (d.TemplateSet < 0) return top + FloraPlacement.StackHeight(wx, wz, cfg, d) > GenerationTop ? (byte)0 : (byte)1;
             TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
             int maxTop = MaxTop(d, top, Level(ctx, b, x, z));
             int offset = TemplateShape.TopOffset(TemplateShape.Pick(wx, wz, cfg.Seed, set, cfg.Templates, maxTop), cfg.Templates);
@@ -1353,7 +1353,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The plant ground classes a rule takes, as bits: soil where it needs soil, sand for beach plants, any solid
-        ///     ground for structures (rocks) and plants on the water, otherwise soil, and sand too where the surface biome's
+        ///     ground for plants that ask for it and plants on the water, otherwise soil, and sand too where the surface biome's
         ///     own top block is sand (desert plants).
         /// </summary>
         private static int Need(in FloraRuleDef d, int surface, in WorldGenConfig cfg){

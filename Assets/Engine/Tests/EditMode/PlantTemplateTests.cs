@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Engine.Editor.WorldGen;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Flora;
 using NUnit.Framework;
@@ -892,33 +891,6 @@ namespace Engine.Tests.EditMode{
 
                 Assert.AreEqual(voxels, joined.Count, $"{t.Name}: voxels not joined to the foot through faces");
             }
-        }
-
-        // ── candidates ───────────────────────────────────────────────────────
-
-        [Test]
-        public void TrimBareBranches_KeepsLeaningTrunksAndLeafyBranches(){
-            Dictionary<int3, FloraVoxel> v = new();
-            void Put(int x, int y, int z, byte cls) => v[new int3(x, y, z)] = new FloraVoxel{ Offset = new int3(x, y, z), Voxel = 1, Class = cls };
-            for (int y = 0; y < 6; y++) Put(y / 2, y, 0, FloraVoxelClass.Solid); // a leaning trunk
-            Put(3, 6, 0, FloraVoxelClass.Leaves);
-            Put(3, 3, 0, FloraVoxelClass.Solid); // a bare stub of two logs
-            Put(4, 3, 0, FloraVoxelClass.Solid);
-            TemplateCandidates.TrimBareBranches(v, new HashSet<int2>{ int2.zero });
-            Assert.IsFalse(v.ContainsKey(new int3(4, 3, 0)), "the stub's end goes");
-            Assert.IsFalse(v.ContainsKey(new int3(3, 3, 0)), "then the rest of the stub");
-            Assert.AreEqual(7, v.Count, "the leaning trunk and its leaf stay");
-
-            v.Clear();
-            for (int y = 0; y < 6; y++) Put(0, y, 0, FloraVoxelClass.Solid); // a trunk poking out of its crown
-            for (int y = 3; y <= 4; y++)
-            for (int x = -1; x <= 1; x++)
-            for (int z = -1; z <= 1; z++)
-                if (x != 0 || z != 0)
-                    Put(x, y, z, FloraVoxelClass.Leaves);
-            TemplateCandidates.TrimBareBranches(v, new HashSet<int2>{ int2.zero });
-            Assert.IsFalse(v.ContainsKey(new int3(0, 5, 0)), "the bare tip goes");
-            Assert.IsTrue(v.ContainsKey(new int3(0, 4, 0)), "the trunk inside the crown stays");
         }
     }
 }
