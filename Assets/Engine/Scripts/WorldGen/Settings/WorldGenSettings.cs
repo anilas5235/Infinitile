@@ -485,7 +485,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     Flora species id → name; element 0 is "none", element i the species with id i (a voxel or a
-        ///     structure asset name), as <c>ColumnSample.FloraSpecies</c> reports it.
+        ///     structure asset name).
         /// </summary>
         public string[] FloraSpeciesNames(){
             List<UnityEngine.Object> species = FloraConfigBuilder.CollectSpecies(ActiveBiomes());
