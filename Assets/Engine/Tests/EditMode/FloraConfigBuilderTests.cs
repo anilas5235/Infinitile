@@ -43,13 +43,15 @@ namespace Engine.Tests.EditMode{
         public void Rule_WithAnUnusableSet_PlacesNothing_AndKeepsItsShareOfTheRoll(){
             Voxel plant = Create<Voxel>("Tuft");
             plant.meshLayer = MeshLayer.Foliage;
-            TextAsset broken = new("{ }"){ name = "Broken.set" };
+            // Two of them: the builder reports a set only once
+            TextAsset broken = new("{ }"){ name = "Broken.set" }, alsoBroken = new("{ }"){ name = "AlsoBroken.set" };
             _created.Add(broken);
+            _created.Add(alsoBroken);
             LogAssert.Expect(LogType.Error, new Regex("Meadow: flora rule 1's template set Broken.set is not used"));
-            LogAssert.Expect(LogType.Error, new Regex("Meadow: flora rule 3's template set Broken.set is not used"));
+            LogAssert.Expect(LogType.Error, new Regex("Meadow: flora rule 3's template set AlsoBroken.set is not used"));
 
             Build(new FloraRule{ SpeciesVoxel = plant, Probability = .25f }, new FloraRule{ TemplateSet = broken, Probability = .125f },
-                new FloraRule{ SpeciesVoxel = plant, Probability = .25f, MaxStackHeight = 3 }, new FloraRule{ SpeciesVoxel = plant, TemplateSet = broken, Probability = .125f });
+                new FloraRule{ SpeciesVoxel = plant, Probability = .25f, MaxStackHeight = 3 }, new FloraRule{ SpeciesVoxel = plant, TemplateSet = alsoBroken, Probability = .125f });
 
             Assert.AreEqual(3, _cfg.FloraRules.Length, "the rule with nothing but the broken set is left out");
             Assert.AreEqual(3, _cfg.Biomes[0].floraRuleCount);
