@@ -39,7 +39,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38). The deep sea's chimneys smoke: one
    instanced draw while one is near (1.39).
    For looking at the engine, `borders chunks` and `borders partitions` in the console draw their borders round the camera as
-   lines (`WorldBorders`, one draw; off, it holds nothing).
+   lines (`WorldBorders`, one draw; off, it holds nothing): 4 chunks or 2 partitions to each side, or as many as a number behind says.
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
