@@ -151,7 +151,17 @@
                 const float glow = calc_glow(get_glow(IN.packed));
 
                 // --- Final colour ---
-                return half4(apply_horizon_fog(ao_color.rgb * light * glow, IN.positionWS,
+                float3 color = mark_caustics(ao_color.rgb * light * glow, IN.positionWS, IN.caustics.w);
+                if (_VoxelDetail.x != 0.0f)
+                {
+                    const float3 camera = GetCameraPositionWS();
+                    if (IN.shade.z > 0.5f) color = mark_detail(color, float3(1.0f, 0.1f, 0.05f), 1.0f);
+                    else if (get_cutout(IN.packed))
+                        color = mark_detail(color, float3(1.0f, 0.9f, 0.0f), 1.0f - wind_fade(IN.positionWS, camera, _VoxelFarLeaves.xy));
+                    else if (get_plant_wind_kind(IN.packed) != WIND_NONE)
+                        color = mark_detail(color, float3(0.1f, 0.3f, 1.0f), 1.0f - wind_fade(IN.positionWS, camera, _VoxelWind.zw));
+                }
+                return half4(apply_horizon_fog(color, IN.positionWS,
                     face_sky_light(IN.packed, IN.faceUv)), 1);
             }
             ENDHLSL

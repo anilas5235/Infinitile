@@ -423,6 +423,7 @@ namespace Engine.Scripts.Render{
             VoxelCaustics.Apply(rSettings, DrawCaustics);
             VoxelWind.Apply(Time.timeAsDouble);
             FarLeaves.Apply();
+            DetailLimits.Apply();
             VoxelPostProcessHandler.ApplySettings(rSettings);
             VoxelPostProcessHandler.ApplyAirFogSettings(rSettings);
         }

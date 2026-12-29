@@ -363,6 +363,7 @@
 
                 // --- Pattern: the scrolling world-space texture around its mean colour ---
                 const float4 pattern = liquid_pattern(IN.positionWS, IN.normal, tex, liquid.flowSpeed);
+                const float detail = detail_fade(IN.positionWS, _VoxelDetail.y, _VoxelDetailFade.y); // 0: a plain, still surface
                 const float3 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_Textures, sampler_Textures, float2(0.5f, 0.5f),
                                                                tex, 16).rgb; // the last mip: the texture's mean
                 const bool water_top = liquid.biomeTint > 0.5f && IN.normal.y > 0.5f;
@@ -381,10 +382,10 @@
                     }
                     const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
                     const float3 water = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f - IN.caveWater.a) + IN.caveWater.rgb;
-                    albedo = water * (1.0f + (k - 1.0f) * strength);
+                    albedo = water * (1.0f + (k - 1.0f) * strength * detail);
                 }
                 else
-                    albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;
+                    albedo = mean + (pattern.rgb - mean) * liquid.patternStrength * detail;
                 albedo *= liquid.tint;
 
                 // --- AO, light, glow, face shade (as the other voxels, by the face uv) ---
@@ -399,7 +400,7 @@
                 float3 surface_normal = IN.normal;
                 if (water_top && _VoxelLiquidWaves.x > 0.0f)
                 {
-                    const float2 slope = wave_slope(IN.positionWS.xz, _Time.y * _VoxelLiquidWaves.y);
+                    const float2 slope = wave_slope(IN.positionWS.xz, _Time.y * _VoxelLiquidWaves.y) * detail;
                     surface_normal = normalize(float3(-slope.x, 1.0f, -slope.y));
                     const float3 sun = _VoxelSunDirection.y > 0.0f ? _VoxelSunDirection.xyz : float3(0.6f, 0.8f, 0.0f);
                     color *= 1.0f + _VoxelLiquidWaves.x * 2.0f * (dot(surface_normal, sun) - sun.y);
@@ -458,6 +459,7 @@
                 }
 
                 clip(alpha - 0.001f);
+                color = mark_detail(color, MARK_LIQUID, 1.0f - detail);
                 return half4(apply_horizon_fog(color, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), alpha);
             }
             ENDHLSL

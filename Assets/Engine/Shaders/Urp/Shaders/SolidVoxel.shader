@@ -137,7 +137,8 @@
                 float3 light = calc_voxel_light(IN.packed, IN.faceUv, IN.shade, caustics);
 
                 // --- Final colour ---
-                return half4(apply_horizon_fog(ao_color.rgb * light, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), 1);
+                const float3 color = mark_caustics(ao_color.rgb * light, IN.positionWS, IN.caustics.w);
+                return half4(apply_horizon_fog(color, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), 1);
             }
             ENDHLSL
         }
