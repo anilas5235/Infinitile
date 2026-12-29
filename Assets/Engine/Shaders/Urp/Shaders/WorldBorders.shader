@@ -33,7 +33,7 @@ Shader "Hidden/Engine/WorldBorders"
                 float4(1.0f, 0.85f, 0.1f, 1.5f), // grid on the own chunk: yellow
                 float4(0.2f, 0.45f, 1.0f, 4.0f), // corners of the own chunk: blue
                 float4(1.0f, 0.2f, 0.15f, 2.5f), // corners of the chunks round it: red
-                float4(0.95f, 0.95f, 0.95f, 1.5f), // partitions: white
+                float4(0.95f, 0.95f, 0.95f, 2.5f), // partitions: white
                 float4(0.1f, 1.0f, 0.9f, 3.5f) // the own partition: cyan
             };
 
