@@ -6,16 +6,17 @@ using Engine.Scripts.Render;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
-    ///     detail: shows from how many blocks on things stand still or are drawn more simply. <c>detail leaves 80</c>,
+    ///     detail: shows from how many blocks on things stand still or are drawn more simply. <c>detail leaves 96</c>,
     ///     <c>detail both 64</c>, <c>detail water none</c> set a limit, <c>detail mark on</c> colours what lies beyond,
-    ///     <c>detail closed off</c> keeps the holes and inner faces of far leaves, <c>detail reset</c> is as shipped.
+    ///     <c>detail closed off</c> keeps the holes and inner faces of far leaves, <c>detail reset</c> is as shipped. Limits go in
+    ///     steps of <see cref="DetailLimits.Step" /> blocks.
     /// </summary>
     public sealed class DetailCommand : ConsoleCommand{
         private const string Mark = "mark", Closed = "closed", Reset = "reset";
 
         private static readonly (string Name, Detail Parts)[] Parts = {
             ("leaves", Detail.Leaves), ("plants", Detail.Plants), ("both", Detail.Leaves | Detail.Plants),
-            ("water", Detail.Water), ("caustics", Detail.Caustics), ("smoke", Detail.Smoke), ("all", Detail.All)
+            ("water", Detail.Liquids), ("caustics", Detail.Caustics), ("smoke", Detail.Smoke), ("all", Detail.All)
         };
 
         private static readonly string[] Words = MakeWords();
@@ -37,6 +38,8 @@ namespace Engine.Scripts.Commands{
             string what = arguments.Get<string>(0);
             if (Is(what, Reset)){
                 DetailLimits.Reset();
+                DetailLimits.Marked = false;
+                FarLeaves.Closed = true;
                 return CommandResult.Ok(State(Detail.All) + SwitchState());
             }
 
@@ -82,8 +85,8 @@ namespace Engine.Scripts.Commands{
         /// <summary>A distance in blocks, or none.</summary>
         private sealed class BlocksParameter : CommandParameter{
             public const string NoLimit = "none";
-            private const float Least = 8f, Most = 4096f;
-            private static readonly string[] Offered = { "64", "80", "96", "128", NoLimit };
+            private const int Most = 4096;
+            private static readonly string[] Offered = { "32", "64", "96", "128", "160", "192", NoLimit };
 
             public BlocksParameter() : base("blocks", true){ }
 
@@ -91,9 +94,9 @@ namespace Engine.Scripts.Commands{
                 value = null;
                 error = null;
                 if (Is(word, NoLimit)) value = DetailLimits.None;
-                else if (float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out float blocks) && blocks is >= Least and <= Most)
-                    value = blocks;
-                else error = $"<{Name}> must be {Least} to {Most} or {NoLimit}, not '{word}'.";
+                else if (int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int blocks) && blocks is >= DetailLimits.Step and <= Most && blocks % DetailLimits.Step == 0)
+                    value = (float)blocks;
+                else error = $"<{Name}> must be a multiple of {DetailLimits.Step} up to {Most} or {NoLimit}, not '{word}'.";
                 return error == null;
             }
 

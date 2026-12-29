@@ -28,12 +28,6 @@ namespace Engine.Scripts.Render{
         /// <summary>Plumes drawn at once, the nearest ones: more than the largest vent field has chimneys.</summary>
         public const int MostPlumes = 12;
 
-        /// <summary>No smoke further than this from the camera, in blocks; the shader thins it out over the last quarter.</summary>
-        public const float Farthest = 192f;
-
-        /// <summary>The limit in use, at most <see cref="Farthest" />.</summary>
-        public static float From{ get; set; } = Farthest;
-
         // Chunks searched per frame, so a world that loads does not search all of them at once
         private const int ChunksPerFrame = 2;
 
@@ -232,7 +226,7 @@ namespace Engine.Scripts.Render{
             Plumes = 0;
             foreach (Found one in _found){
                 float distance = math.distancesq(one.Plume.Mouth, eye);
-                if (distance >= From * From || Plumes == MostPlumes && distance >= _distances[MostPlumes - 1]) continue;
+                if (distance >= DetailLimits.Smoke * DetailLimits.Smoke || Plumes == MostPlumes && distance >= _distances[MostPlumes - 1]) continue;
                 int at = Plumes == MostPlumes ? MostPlumes - 1 : Plumes++;
                 for (; at > 0 && _distances[at - 1] > distance; at--){
                     _distances[at] = _distances[at - 1];
@@ -258,7 +252,7 @@ namespace Engine.Scripts.Render{
         public void Draw(Camera cam){
             if (Plumes == 0 || !_material) return;
             _material.SetFloat(NowId, Now);
-            _material.SetFloat(FarthestId, From);
+            _material.SetFloat(FarthestId, DetailLimits.Smoke); // the shader thins it out over the last quarter
             RenderParams rp = new(_material){
                 camera = cam, layer = 0, worldBounds = _bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false
             };

@@ -104,7 +104,7 @@
             float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
             if (IN.shade.z > 0.5f)
             {
-                albedo.rgb *= lerp(_VoxelFarLeaves.z, 1.0f, saturate(albedo.a));
+                albedo.rgb *= lerp(_VoxelFarLeaves.x, 1.0f, saturate(albedo.a));
                 return albedo;
             }
             clip(albedo.a * get_surface_alpha(IN.packed) - _Cutoff);
@@ -134,6 +134,8 @@
             #pragma fragment frag
             // Caustics on faces under water (RendererSettings.caustics)
             #pragma multi_compile _ VOXEL_CAUSTICS
+            // Colours what lies beyond a distance limit (DetailLimits.Marked)
+            #pragma multi_compile_fragment _ VOXEL_DETAIL_MARK
 
             // ── Fragment shader ───────────────────────────────────────
             half4 frag(Varyings IN, const bool front : SV_IsFrontFace) : SV_Target
@@ -151,16 +153,16 @@
                 const float glow = calc_glow(get_glow(IN.packed));
 
                 // --- Final colour ---
-                float3 color = mark_caustics(ao_color.rgb * light * glow, IN.positionWS, IN.caustics.w);
-                if (_VoxelDetail.x != 0.0f)
-                {
-                    const float3 camera = GetCameraPositionWS();
-                    if (IN.shade.z > 0.5f) color = mark_detail(color, float3(1.0f, 0.1f, 0.05f), 1.0f);
-                    else if (get_cutout(IN.packed))
-                        color = mark_detail(color, float3(1.0f, 0.9f, 0.0f), 1.0f - wind_fade(IN.positionWS, camera, _VoxelFarLeaves.xy));
-                    else if (get_plant_wind_kind(IN.packed) != WIND_NONE)
-                        color = mark_detail(color, float3(0.1f, 0.3f, 1.0f), 1.0f - wind_fade(IN.positionWS, camera, _VoxelWind.zw));
-                }
+                float3 color = ao_color.rgb * light * glow;
+                #if defined(VOXEL_DETAIL_MARK)
+                color = mark_caustics(color, IN.positionWS, IN.caustics.w);
+                const float2 beyond = 1.0f - float2(
+                    detail_fade(IN.positionWS, GetCameraPositionWS(), _VoxelDetail.x, _VoxelDetailFade.x),
+                    detail_fade(IN.positionWS, GetCameraPositionWS(), _VoxelDetail.y, _VoxelDetailFade.y));
+                if (IN.shade.z > 0.5f) color = mark_detail(color, MARK_LEAVES, 1.0f);
+                else if (get_cutout(IN.packed)) color = mark_detail(color, MARK_LEAVES_FADE, beyond.x);
+                else if (get_plant_wind_kind(IN.packed) != WIND_NONE) color = mark_detail(color, MARK_PLANTS, beyond.y);
+                #endif
                 return half4(apply_horizon_fog(color, IN.positionWS,
                     face_sky_light(IN.packed, IN.faceUv)), 1);
             }

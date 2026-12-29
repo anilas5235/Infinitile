@@ -50,8 +50,9 @@ A pattern needs sections 2, 4 (time, switch, cameras), 5 and 6; section 3 is for
   other way. With both along the axes the water beat visibly every 4 blocks [seen].
 - **How the two are joined decides the look.** The liquids take the mean: soft, and half the contrast. The caustics take the darker of the two and then
   cut it into two flat steps: crisp, and it fits the tiles. A mean blurs hard forms, so do not expect plates or veins from it.
-- **Calm it in the distance**, or it shimmers. Only the tops of tinted water do so today (down to 40 % at 80 blocks), and only they have the waves and
-  the slow change of contrast; everything else in `TransparentVoxel.shader` runs for lava too.
+- **Calm it in the distance**, or it shimmers. A new movement gets its distance in `DetailLimits`, a multiple of 32, fades out before it and
+  ends in the mean of what it showed, never in a jump; `detail mark on` in the console shows where. Liquids go plain by 64 blocks, caustics by 128. Tops of
+  tinted water also calm down before (to 40 % at 80 blocks), and only they have the waves and the slow change of contrast; everything else in `TransparentVoxel.shader` runs for lava too.
 - **The scroll offset** grows for ever. Wrap it in C#, in double, at the tile's period (1 block for a tile of the voxels; for the turned sample
   the offset is added after the turn, so it wraps there too), and hand over the offsets. The shipped patterns multiply `_Time.y`: fine for hours, not exact for days.
 - **Which way?** All tops of a liquid drift the same way in the world, all sides run down. That is calm water. Something that visibly *flows* would then

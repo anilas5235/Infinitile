@@ -3,6 +3,7 @@
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
 #include "../VoxelCommon.hlsl"
+#include "VoxelDetail.hlsl"
 #ifdef VOXEL_PLANTS
 #include "VoxelWind.hlsl"
 #endif
@@ -237,32 +238,6 @@ float3 light_curve(float3 level)
     return pow(0.85f, 15.0f - level);
 }
 
-// Distances from which on parts of the picture get simpler (DetailLimits.cs), in blocks from the camera: y = liquids, z =
-// caustics, 0 = none; x = 1 colours what lies beyond a limit. _VoxelDetailFade holds 1 / length of the change before each.
-float4 _VoxelDetail;
-float4 _VoxelDetailFade;
-
-// 1 with all detail, 0 from the limit on
-float detail_fade(const float3 positionWS, const float limit, const float per_block)
-{
-    return limit <= 0.0f ? 1.0f : saturate((limit - distance(positionWS, GetCameraPositionWS())) * per_block);
-}
-
-// Colours what lies beyond a limit; beyond: how far it is there, 0 to 1
-float3 mark_detail(const float3 colour, const float3 mark, const float beyond)
-{
-    return _VoxelDetail.x == 0.0f ? colour : lerp(colour, mark * (0.25f + dot(colour, 0.4f)), 0.7f * beyond);
-}
-
-static const float3 MARK_LIQUID = float3(1.0f, 0.5f, 0.0f);
-static const float3 MARK_CAUSTICS = float3(1.0f, 0.0f, 0.9f);
-
-float3 mark_caustics(const float3 colour, const float3 positionWS, const float weight)
-{
-    if (_VoxelDetail.x == 0.0f || weight <= 0.0f) return colour;
-    return mark_detail(colour, MARK_CAUSTICS, 1.0f - detail_fade(positionWS, _VoxelDetail.z, _VoxelDetailFade.z));
-}
-
 // ── Caustics ─────────────────────────────────────────────────────────────────────────────────────────────────────
 // The light pattern the waves cast on faces under water (points with the caustics flag, PointBuilder.compute). Set
 // by VoxelWorldRenderer from RendererSettings; the keyword VOXEL_CAUSTICS compiles it in.
@@ -340,7 +315,7 @@ float caustics_amount(const float3 positionWS, const float3 normal, const float 
     [branch] if (weight > 0.0f)
     {
         // Beyond its limit a face keeps the pattern's mean, so it does not get darker
-        const float fade = detail_fade(positionWS, _VoxelDetail.z, _VoxelDetailFade.z);
+        const float fade = detail_fade(positionWS, GetCameraPositionWS(), _VoxelDetail.w, _VoxelDetailFade.w);
         float pattern = CAUSTICS_MEAN;
         [branch] if (fade > 0.0f) pattern = lerp(pattern, caustics_pattern(positionWS, normal, dx, dy), fade);
         amount = pattern * weight * _VoxelCausticsParams.x;
@@ -348,6 +323,14 @@ float caustics_amount(const float3 positionWS, const float3 normal, const float 
 #endif
     return amount;
 }
+
+#if defined(VOXEL_DETAIL_MARK)
+float3 mark_caustics(const float3 colour, const float3 positionWS, const float weight)
+{
+    const float fade = detail_fade(positionWS, GetCameraPositionWS(), _VoxelDetail.w, _VoxelDetailFade.w);
+    return mark_detail(colour, MARK_CAUSTICS, weight > 0.0f ? 1.0f - fade : 0.0f);
+}
+#endif
 
 // Light = max(skyCurve(sky) * brightness * tint * face shade, blockCurve(RGB)), never below the ambient. The face
 // shade darkens only the sky light: a torch lights every side of a block alike. caustics (caustics_amount) adds to

@@ -123,6 +123,7 @@ the UI Toolkit TextField); from a shell use `ShotRunner.Run`, or
 | `mode walk\|fly\|spectator`, `time <h>\|freeze\|run` | movement mode (also while the player is held), time of day |
 | `tp x y z`, `locate <target>`, `goto <target>`, `mark`, `where`, `draw` | feet teleport, finding biomes, rivers, cave mouths, peaks; `help` lists everything |
 | `borders off\|chunks\|partitions [rings]` | lines along the borders of chunks or partitions round the camera, as many to each side as the number says |
+| `detail [what] [blocks\|none]`, `detail mark on\|off`, `detail reset` | from how far on leaves, plants, water, caustics and smoke stand still or get simpler; `mark` colours it |
 
 Paths in console arguments cannot have spaces.
 
