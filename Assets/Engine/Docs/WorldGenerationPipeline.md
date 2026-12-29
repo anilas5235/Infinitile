@@ -187,8 +187,8 @@ ground. The ponds are cut after the ground the plants are decided on, so a multi
 left out, as long as it lies wholly inside the chunk ([§11.4](../../../Docs/WorldGenV2/flora-tools.html#s11-4)). The rules come from the biome assets (`FloraRule`, `FloraConfigBuilder`); a rule with a `TemplateSet`
 places JSON template plants (`PlantTemplate`, `PlantTemplateLibrary`, Burst form `TemplateShape`): at most
 17 × 17 columns (8 from the anchor) and 40 high, 8 orientations, palette swaps per rule ([§11.5](../../../Docs/WorldGenV2/flora-tools.html#s11-5)). The recipe for
-new templates is the project skill `new-template`. The v1 parametric trees (`TreeShape`, species) are not used by
-the density generator.
+new templates is the project skill `new-template`. A rule names a voxel, a template set, or both: then the set grows
+(DEC-1243).
 
 ## Memory and lifetimes
 
@@ -243,19 +243,18 @@ categories (see `SystemOverview.md`, "Assemblies").
 - **Preview window** (menu Infinitile, World Generation Preview; `Editor/WorldGen/WorldGenerationPreviewWindow*.cs`):
   the tab Graph outputs (validator messages, program sizes, work counters, every output, the density cross-section)
   and the tab Layout with the biome boxes (spec [§13.1](../../../Docs/WorldGenV2/flora-tools.html#s13-1), [§13.2](../../../Docs/WorldGenV2/flora-tools.html#s13-2)).
-  An edited setting redraws the views by itself, Rebuild does it by hand. Its Gallery panel and `TreeGallery` serve the v1 trees.
+  An edited setting redraws the views by itself, Rebuild does it by hand.
 - **Reports** (`Editor/WorldGen/`): `BiomeWorldReport`, `BiomeSweep`, `RiverReport`, `SnowReport`, `StrataReport`,
   `GeologyReport`, `FeatureReport`, run through the report tests (spec [§13.3](../../../Docs/WorldGenV2/flora-tools.html#s13-3), [§13.4](../../../Docs/WorldGenV2/flora-tools.html#s13-4)).
-- **Templates:** `TemplateCandidates` (template files from the v1 parametric trees) and the scripts in
-  `Docs/Tools` (`new-template` skill).
+- **Templates:** the scripts in `Docs/Tools` (`new-template` skill).
 - **In game:** the console's `locate` / `goto` (biome, river, frozen river, cave mouth, highest peak; spec [§13.6](../../../Docs/WorldGenV2/flora-tools.html#s13-6))
   and `template` (place a template, lay out a garden, save a plant as a template), in `Scripts/Commands/`; see the
   `playtest-screenshots` skill.
 
-## What is left of v1
+## The old generator
 
-The v1 height-field generator is gone (DEC-137), and so is the switch between the generators. Left are the parametric trees
-(`TreeShape`, `TreeSpecies`), which nothing in the world grows. Do not use them for new work.
+The v1 height-field generator is gone (DEC-137), with its parametric trees (DEC-1243) and the switch between the
+generators. Its description is `Docs/Archive/WorldGenerationPipeline-v1.md`.
 
 ## Where to change what
 

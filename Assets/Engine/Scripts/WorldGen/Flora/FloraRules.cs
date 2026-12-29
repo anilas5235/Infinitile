@@ -1,5 +1,4 @@
 using System;
-using Engine.Scripts.VoxelConfig.Data.Generation;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -12,22 +11,16 @@ namespace Engine.Scripts.WorldGen.Flora{
     }
 
     /// <summary>
-    ///     One flora rule of a biome: a species (single voxel, a stack of one voxel, a hand-made multi-block
-    ///     structure or a parametric tree), its probability per column and placement conditions. The Burst mirror is
+    ///     One flora rule of a biome: a species (single voxel, a stack of one voxel or a set of plant templates), its
+    ///     probability per column and placement conditions. The Burst mirror is
     ///     <see cref="FloraRuleDef" />; <see cref="FloraPlacement" /> evaluates it.
     /// </summary>
     [Serializable]
     public class FloraRule{
-        [Tooltip("Single-voxel species (grass, flowers, mushrooms, rocks, cactus). Set exactly one of the three species fields.")]
+        [Tooltip("Single-voxel species (grass, flowers, mushrooms, rocks, cactus). Leave it empty for a plant that comes only from a template set.")]
         public VoxelConfig.Data.Voxel.Voxel SpeciesVoxel;
 
-        [Tooltip("Hand-made multi-block species. Set exactly one of the three species fields.")]
-        public VoxelStructure SpeciesStructure;
-
-        [Tooltip("Parametric tree species with variants. Set exactly one of the three species fields.")]
-        public TreeSpecies SpeciesTree;
-
-        [Tooltip("Optional template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates). Its templates grow instead of the species above.")]
+        [Tooltip("Template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates) of a tree, bush, boulder or another plant of many blocks. Its templates grow instead of the voxel above.")]
         public TextAsset TemplateSet;
 
         [Tooltip("Voxels of the template set this rule replaces (for example oak leaves with autumn leaves), so one set serves several looks. Orientation suffixes carry over.")]
@@ -124,12 +117,11 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// </summary>
         public bool InWater => SpeciesVoxel != null && SpeciesVoxel.onlyInLiquid;
 
-        /// <summary>True when the rule names exactly one species (a tree needs at least one variant).</summary>
-        public bool IsValid => (SpeciesVoxel != null ? 1 : 0) + (SpeciesStructure != null ? 1 : 0) + (SpeciesTree != null ? 1 : 0) == 1 &&
-                               (SpeciesTree == null || SpeciesTree.Variants is{ Count: > 0 });
+        /// <summary>True when the rule names a species: a voxel or a template set.</summary>
+        public bool IsValid => SpeciesVoxel != null || TemplateSet != null;
 
-        /// <summary>Trees, structures and stacks higher than one block take part in the anchor spacing.</summary>
-        public bool IsMultiBlock => SpeciesStructure != null || SpeciesTree != null || math.max(MinStackHeight, MaxStackHeight) > 1 && !InWater;
+        /// <summary>Template plants without a voxel and stacks higher than one block take part in the anchor spacing.</summary>
+        public bool IsMultiBlock => SpeciesVoxel == null || math.max(MinStackHeight, MaxStackHeight) > 1 && !InWater;
     }
 
     /// <summary>
@@ -174,7 +166,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>1 when the plant grows only on beach columns; 0 when it never does.</summary>
         public byte BeachGround;
 
-        /// <summary>1 for trees, structures and stacks above one block: anchor spacing applies.</summary>
+        /// <summary>1 for template plants and stacks above one block: anchor spacing applies.</summary>
         public byte MultiBlock;
 
         /// <summary>Smallest height of the top face above the water surface; negative = that many blocks of water above the ground.</summary>
@@ -216,19 +208,13 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>With <see cref="CheckBank" />: the plant grows at most this many blocks from the water's edge; 0 no limit.</summary>
         public int MaxShoreDistance;
 
-        /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
-        public int Structure;
-
-        /// <summary>Index into <c>WorldGenConfig.TreeSpecies</c>, or -1.</summary>
-        public int Tree;
-
-        /// <summary>Index into <c>WorldGenConfig.Templates.Sets</c>, or -1; the plant is a template plant and Tree and Structure are -1.</summary>
+        /// <summary>Index into <c>WorldGenConfig.Templates.Sets</c>, or -1 for a voxel species.</summary>
         public int TemplateSet;
 
-        /// <summary>1 when the plant takes any solid ground (structures such as rocks, also as templates).</summary>
+        /// <summary>1 when the plant takes any solid ground: the dead trees of the geothermal fields and the palms of the islands.</summary>
         public byte AnyGround;
 
-        /// <summary>Voxel id of a voxel species; 0 for structures and trees (and without a registry).</summary>
+        /// <summary>Voxel id of a voxel species; 0 for template plants (and without a registry).</summary>
         public ushort Voxel;
 
         /// <summary>Replace class of <see cref="Voxel" /> (<see cref="FloraVoxelClass" />).</summary>
@@ -253,17 +239,8 @@ namespace Engine.Scripts.WorldGen.Flora{
         public byte DrawnHeight;
     }
 
-    /// <summary>A structure species: a range of <c>WorldGenConfig.FloraVoxels</c> relative to its anchor.</summary>
-    public struct FloraStructureDef{
-        public int Start;
-        public int Count;
-
-        /// <summary>Largest |x| or |z| of any voxel offset: how far the structure reaches from its anchor column.</summary>
-        public int Reach;
-    }
-
     /// <summary>
-    ///     One voxel of a flattened structure. <see cref="Offset" /> is relative to the first voxel above the anchor's
+    ///     One voxel of a template plant. <see cref="Offset" /> is relative to the first voxel above the anchor's
     ///     top block (the anchor's surface y + 1).
     /// </summary>
     public struct FloraVoxel{

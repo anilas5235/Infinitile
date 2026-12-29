@@ -11,7 +11,6 @@ using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Settings asset, canonical JSON, Burst mirror and biome set.</summary>

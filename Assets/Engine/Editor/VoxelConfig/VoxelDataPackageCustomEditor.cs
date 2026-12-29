@@ -19,7 +19,6 @@ namespace Engine.Editor.VoxelConfig{
 
                 AddAssetsOfType(package.voxel, folder);
                 AddAssetsOfType(package.biomes, folder);
-                AddAssetsOfType(package.structures, folder);
                 AddAssetsOfType(package.plants, folder);
 
                 EditorUtility.SetDirty(package);

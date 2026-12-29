@@ -5,7 +5,6 @@ using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Logger;
-using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -57,8 +56,6 @@ namespace Engine.Scripts.VoxelConfig{
             return new VoxelTextureFilter(mode, world.Settings.Renderer.textureFilter.anisoLevel);
         }
 
-        public VoxelStructureRegistry VoxelStructureRegistry{ get; } = new();
-
         /// <summary>
         ///     Loads packages, registers voxels and updates materials when the importer is created, and then starts the
         ///     world. When any of it fails, the world stays off and <see cref="WorldFailure" /> knows why.
@@ -70,7 +67,6 @@ namespace Engine.Scripts.VoxelConfig{
                 _voxelPackages = FindPackages();
                 LoadVoxels();
                 LoadBioms();
-                LoadVoxelStructures();
                 SetUpRenderData();
                 SetUpGenerationData();
                 // An error in the Awake of the world or its renderer does not come back here; they report it themselves
@@ -93,7 +89,6 @@ namespace Engine.Scripts.VoxelConfig{
             if (world) world.WaitForJobs();
             VoxelRegistry.Dispose();
             BiomeRegistry.Dispose();
-            VoxelStructureRegistry.Dispose();
         }
 
         private Dictionary<FixedString32Bytes, VoxelDataPackage> FindPackages(){
@@ -158,22 +153,6 @@ namespace Engine.Scripts.VoxelConfig{
             }
         }
 
-        private void LoadVoxelStructures(){
-            VoxelStructureRegistry.Initialize();
-
-            foreach ((FixedString32Bytes prefix, VoxelDataPackage package) in _voxelPackages){
-                foreach (VoxelStructure structure in package.structures){
-                    if (!structure){
-                        VoxelEngineLogger.Warn<DataImporter>(
-                            "Found null VoxelStructureDefinition in package: " + prefix);
-                        continue;
-                    }
-
-                    VoxelStructureRegistry.Register(prefix, structure);
-                }
-            }
-        }
-
         private void SetUpRenderData(){
             VoxelRegistry.FinalizeRegistry();
 
@@ -190,7 +169,6 @@ namespace Engine.Scripts.VoxelConfig{
 
         private void SetUpGenerationData(){
             BiomeRegistry.FinalizeRegistry(VoxelRegistry);
-            VoxelStructureRegistry.FinalizeRegistry(VoxelRegistry);
         }
 
         /// <summary>

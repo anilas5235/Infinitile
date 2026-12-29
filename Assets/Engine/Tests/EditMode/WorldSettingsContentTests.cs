@@ -112,8 +112,8 @@ namespace Engine.Tests.EditMode{
 
         private static bool Optional(object owner, FieldInfo field){
             string name = $"{field.DeclaringType!.Name}.{field.Name}";
-            // A flora rule names one species: a voxel, a structure, a tree or a set of templates.
-            if (name == "FloraRule.SpeciesVoxel") return owner is FloraRule rule && (rule.SpeciesStructure || rule.SpeciesTree || rule.TemplateSet);
+            // A flora rule names a voxel or a set of templates.
+            if (name == "FloraRule.SpeciesVoxel") return owner is FloraRule rule && rule.TemplateSet;
             // The host counts only where the rule asks for one.
             if (name == "OreRule.Host") return owner is OreRule{ Hosts: not OreHosts.Host };
             return MayBeEmpty.Contains(name);

@@ -14,8 +14,8 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The flora pass with template plants, once with the shipped sets and once with one test set on every tree,
-    ///     structure and template rule of the shipped biomes (in memory, swaps cleared, restored after): the decisions and anchors a
+    ///     The flora pass with template plants, once with the shipped sets and once with one test set on every
+    ///     template rule of the shipped biomes (in memory, swaps cleared, restored after): the decisions and anchors a
     ///     chunk computes for its ring equal the owning chunk's, so template plants crossing a border match on both
     ///     sides, and the pass writes only flora and template voxels.
     /// </summary>
@@ -105,10 +105,10 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Config_UsesASetOnEveryTreeAndStructureRule(){
+        public void Config_UsesTheSetsOfTheRules(){
             if (_shipped) Assert.GreaterOrEqual(_worldGen.Templates.Sets.Length, 11, "a set per tree, bush, boulder and log kind");
             else{
-                // Voxel rules with a set of their own (the icebergs) keep it; every tree and structure rule shares the test set.
+                // Voxel rules with a set of their own (the icebergs) keep it; every other template rule shares the test set.
                 int kept = AssetDatabase.FindAssets("t:Biome")
                     .Select(g => AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(g)))
                     .Where(b => b && b.FloraRules != null)
@@ -118,12 +118,11 @@ namespace Engine.Tests.EditMode{
                 // The geothermal fields' dead trees (DEC-858) and the warm islands' palms (DEC-869) keep their own sets too.
                 int dead = _worldGen.FloraDeadTree > 0 ? 1 : 0, palms = _worldGen.FloraPalm > 0 ? 1 : 0;
                 Assert.AreEqual(1 + kept + dead + palms, _worldGen.Templates.Sets.Length,
-                    "one set shared by every tree and structure rule, plus the voxel rules', the dead trees' and the palms' own");
+                    "one set shared by every rule without a voxel, plus the voxel rules', the dead trees' and the palms' own");
             }
             int rules = 0;
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 FloraRuleDef d = _worldGen.FloraRules[i];
-                Assert.AreEqual((-1, -1), (d.Tree, d.Structure), $"rule {i}: no procedural tree or structure");
                 if (d.TemplateSet < 0) continue;
                 rules++;
                 Assert.AreEqual(1, (int)d.MultiBlock, $"rule {i} is a template plant");

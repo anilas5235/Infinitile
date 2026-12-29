@@ -5,7 +5,7 @@
   "seconds": {
     "about": "measured on 2026-12-27 on a calm PC, for the estimate the script prints: [plain tests, slow tests] of an area",
     "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "Wind": [6, 0], "WindPlayMode": [15, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
-    "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 19]
+    "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 0]
   },
   "rules": [
     {"path": "Docs/Tools/test_areas.json", "run": [], "why": "the file map: run `python Docs/Tools/select_tests.py --check`"},
@@ -24,8 +24,6 @@
     {"path": "Assets/**/*.asmdef", "run": ["All"], "why": "assembly definitions"},
     {"path": "Assets/*.inputactions", "run": ["UI", "Engine", "PlayMode", "Window"], "why": "the player's keys and buttons"},
     {"path": "Assets/Engine/Resources/VoxelDataPackages/Standard/Bioms/**", "run": ["Biomes", "World"], "why": "biome assets"},
-    {"path": "Assets/Engine/Resources/VoxelDataPackages/Standard/Trees/**", "run": ["Flora", "World"], "why": "tree species"},
-    {"path": "Assets/Engine/Resources/VoxelDataPackages/Standard/Structures/**", "run": ["Flora", "World"], "why": "structures"},
     {"path": "Assets/Engine/Resources/VoxelDataPackages/Standard/Templates/**", "run": ["Flora", "World"], "why": "plant templates"},
     {"path": "Assets/Engine/Resources/VoxelDataPackages/Standard/Plants/**", "run": ["Wind", "Smoke", "ChunkHash"], "why": "which plants sway"},
     {"path": "Assets/Engine/Resources/VoxelDataPackages/**", "run": ["Smoke", "ChunkHash"], "why": "voxel assets and models"},

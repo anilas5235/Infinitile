@@ -94,8 +94,6 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
 
 ```yaml
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: <TreeSpecies asset guid>, type: 2}   # v1 still grows this
     TemplateSet: {fileID: 4900000, guid: <Kind.set.json.meta guid>, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: <voxel asset guid, e.g. Leaves>, type: 2}
@@ -104,15 +102,14 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
     …                                      # the rule's other fields as in its neighbours
 ```
 
-- Exactly one species field must be set (`FloraRule.IsValid`), or the rule is skipped with a warning.
-  Every shipped template rule uses `SpeciesTree`; S3b plans `SpeciesStructure` for the reef rules (any solid
-  ground). With a set wired the rule is multi-block whatever the species.
+- `SpeciesVoxel` or `TemplateSet` must be set (`FloraRule.IsValid`), or the rule is skipped with a warning. A
+  template rule leaves `SpeciesVoxel` empty; with a set wired the rule is multi-block.
 - A swap's target must take every orientation suffix the swapped voxel has in the set (validated).
 - Rule fields that matter for templates: `Probability`, `DensityNoise`, `DensityInfluence`, `StopsAtTreeLine`,
   `RequiresSoil`, `RequiresBeachGround`, `MinHeightAboveWater` (negative = may stand in that much water),
   `RequiresWaterGround`, `RequiresSurfaceFromSameBiome`. The tooltips in `FloraRules.cs` explain each.
-- The config builder logs a missing set as a warning and a set that fails to load or validate as an error, and the
-  rule then places nothing in the density generator (DEC-512). Grep `Editor.log` for the biome name after wiring.
+- The config builder logs a set that fails to load or validate as an error, and the rule then places nothing
+  (DEC-512). Grep `Editor.log` for the biome name after wiring.
 
 ## Console (in Play mode, `T` or `/`)
 
