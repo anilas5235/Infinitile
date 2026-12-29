@@ -2467,7 +2467,11 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
   block's faces, so a frame at rest would vanish behind them, edge by edge. `VoxelEditor` asks `VoxelWorld.StillCorners` each frame which of the
   eight corners stand still. The frame round a plant is the box one clicks at, not its faces, and stays at rest.
 - **The switch** is the same "Wind" as for the plants. Off, the leaves are drawn at rest; the bits stay in the points and nothing is rebuilt.
-- **Cost.** Not measured yet.
+- **Cost** (2026-12-29, one player build at draw distance 12, five places: forest, crowns, autumn and jungle from above, high in the sky). The
+  wind, on against off: at most +0.01 ms of GPU time. Far leaves, closed from 64 blocks on against open everywhere: 0.06, 0.32, 0.23, 0.22 and
+  0.41 ms saved; from 96 on 0.03, 0.22, 0.22, 0.14 and 0.41 ms. The point build of a closed forest takes 0.13 ms longer per chunk (4.63 to 4.76 ms,
+  eight starts of the Editor), the benchmark's chunk with every kind of block scattered 0.16 ms; a mountain chunk nothing that shows in the
+  spread of 0.09 ms.
 - **Tests.** `LeafWindTests` (EditMode): the still corners against the eight cells in a random crown of all kinds with wood, ground, water, snow and plants where eight
   partitions meet, all faces that meet in a corner through the shader's own function, the largest shift, off, far away, in every light, every edit at a corner, an edge
   and a side against what the points say, and that the outline of a leaf block takes the way of its corners. Far leaves: which faces are marked as inner, that a partition turns far
