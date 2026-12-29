@@ -2383,7 +2383,7 @@ corners of a plant sideways. Collision, picking and the outline of the targeted 
 - **Waves.** Sines of the plant's column and the time: a gust that runs with the wind, its strength over the land, two small swings; two long waves under
   water, which also run up the stem. The phases come from the game's clock once per frame (`VoxelWind.Apply`), so a standing game holds the
   plants, and hours of play cost no smoothness. In air the sky light of the piece's own cell scales the sway: none in caves.
-  It fades out between 48 and 80 blocks from the camera. `VoxelWind.PlantsFrom` changes the 80 while the game runs; the fade takes the last 40 %.
+  It fades out between 77 and 128 blocks from the camera (DEC-1216; 48 and 80 before 1.40). `VoxelWind.PlantsFrom` changes the 128 while the game runs; the fade takes the last 40 %.
 - **What is left.** Where the sky light falls by a level from one piece of a stacked plant to the next (under a crown, at the edge of a cave), their
   joint is off by up to 0.017 blocks. At one light, all joints fit.
 - **Bounds.** `PlantSwayMax` (0.26 blocks) is added sideways to the page boxes of the foliage layer only, so the boxes of the solid pages and their back-face test stay

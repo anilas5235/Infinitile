@@ -29,8 +29,8 @@ namespace Engine.Scripts.Render{
         /// <summary>The most the free end of a hanging plant goes, in blocks.</summary>
         public const float HangingWay = 0.14f;
 
-        /// <summary>The shipped <see cref="PlantsFrom" />.</summary>
-        public const float DefaultPlantsFrom = 80f;
+        /// <summary>The shipped <see cref="PlantsFrom" />: four chunks. Tall grass shows its movement the furthest (DEC-1216).</summary>
+        public const float DefaultPlantsFrom = 128f;
 
         /// <summary>The share of <see cref="PlantsFrom" /> over which the movement fades out before it.</summary>
         private const float FadeShare = 0.4f;
