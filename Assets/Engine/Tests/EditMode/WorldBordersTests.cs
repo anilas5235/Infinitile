@@ -14,14 +14,12 @@ namespace Engine.Tests.EditMode{
     [Category(TestAreas.Engine)]
     public class WorldBordersTests{
         [TearDown]
-        public void TearDown() => WorldBorders.Mode = BorderMode.Off;
+        public void TearDown() => WorldBorders.Show(BorderMode.Off, 0);
 
-        private static List<WorldBorders.Line> Fill(BorderMode mode, int3 partition){
-            WorldBorders.Line[] lines = new WorldBorders.Line[WorldBorders.MostLines];
-            int count = WorldBorders.Fill(lines, mode, partition);
-            List<WorldBorders.Line> filled = new();
-            for (int i = 0; i < count; i++) filled.Add(lines[i]);
-            return filled;
+        private static List<WorldBorders.Line> Fill(BorderMode mode, int3 partition, int rings = 1){
+            List<WorldBorders.Line> lines = new();
+            WorldBorders.Fill(lines, mode, rings, partition);
+            return lines;
         }
 
         [Test]
@@ -29,17 +27,18 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Lines_LieOnBorders_InsideTheWorld(
-            [Values(BorderMode.Chunks, BorderMode.Partitions)] BorderMode mode, [Values(-2, 0, 7, 15, 20)] int y){
+            [Values(BorderMode.Chunks, BorderMode.Partitions)] BorderMode mode, [Values(-2, 0, 7, 15, 20)] int y,
+            [Values(0, 1, 4)] int rings){
             int3 partition = new(-3, y, 5);
-            foreach (WorldBorders.Line line in Fill(mode, partition)){
+            foreach (WorldBorders.Line line in Fill(mode, partition, rings)){
                 WorldBorders.LineKind kind = (WorldBorders.LineKind)line.From.w;
                 int step = kind == WorldBorders.LineKind.Grid ? WorldBorders.GridStep : ChunkWidth;
                 foreach (float3 end in new[]{ line.From.xyz, line.To.xyz }){
                     Assert.IsTrue(math.all(math.fmod(end, step) == 0f), $"{kind} at {end}");
                     Assert.That(end.y, Is.InRange(0f, (float)ChunkHeight));
                     int2 chunk = (int2)(end.xz / ChunkWidth) - partition.xz;
-                    Assert.That(math.cmin(chunk), Is.GreaterThanOrEqualTo(-1));
-                    Assert.That(math.cmax(chunk), Is.LessThanOrEqualTo(2));
+                    Assert.That(math.cmin(chunk), Is.GreaterThanOrEqualTo(-rings));
+                    Assert.That(math.cmax(chunk), Is.LessThanOrEqualTo(rings + 1));
                 }
 
                 Assert.AreEqual(1, math.csum((int3)(line.From.xyz != line.To.xyz)), "along one axis");
@@ -84,14 +83,14 @@ namespace Engine.Tests.EditMode{
                 borders.Draw(camera); // the first call of all loads what it needs
                 Assert.That(() => borders.Draw(camera), UnityIs.Not.AllocatingGCMemory(), "off");
                 Assert.AreEqual(0, borders.Lines);
-                WorldBorders.Mode = BorderMode.Partitions;
+                WorldBorders.Show(BorderMode.Partitions, 2);
                 borders.Draw(camera);
                 Assert.Greater(borders.Lines, 0);
                 Assert.That(() => {
                     eye.transform.position += new Vector3(ChunkWidth, 0f, 0f);
                     borders.Draw(camera);
                 }, UnityIs.Not.AllocatingGCMemory(), "in another partition");
-                WorldBorders.Mode = BorderMode.Off;
+                WorldBorders.Show(BorderMode.Off, 0);
                 borders.Draw(camera);
                 Assert.AreEqual(0, borders.Lines, "let go again");
             }
@@ -107,10 +106,15 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("Borders: off.", console.Lines[^1].Text);
             Assert.IsTrue(console.Submit("borders chunks"));
             Assert.AreEqual(BorderMode.Chunks, WorldBorders.Mode);
+            Assert.AreEqual("Borders: chunks, 4 round the camera.", console.Lines[^1].Text);
+            Assert.IsTrue(console.Submit("borders chunks 8"));
+            Assert.AreEqual(8, WorldBorders.Rings);
             Assert.IsTrue(console.Submit("borders partitions"));
             Assert.AreEqual(BorderMode.Partitions, WorldBorders.Mode);
-            Assert.AreEqual("Borders: partitions.", console.Lines[^1].Text);
+            Assert.AreEqual("Borders: partitions, 2 round the camera.", console.Lines[^1].Text);
             Assert.IsFalse(console.Submit("borders regions"));
+            Assert.IsFalse(console.Submit("borders off 3"));
+            Assert.IsFalse(console.Submit("borders chunks 1000"));
             Assert.IsTrue(console.Submit("borders off"));
             Assert.AreEqual(BorderMode.Off, WorldBorders.Mode);
         }

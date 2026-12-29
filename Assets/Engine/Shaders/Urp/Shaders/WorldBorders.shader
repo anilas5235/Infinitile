@@ -1,7 +1,8 @@
 Shader "Hidden/Engine/WorldBorders"
 {
     // Lines along the borders of chunks and partitions (WorldBorders.cs). The vertex shader makes a quad of each line and
-    // widens it on screen. Drawn after the liquids like the frame of the targeted voxel, depth tested, writes no depth.
+    // widens it on screen;
+    // it gets fainter with the distance. Drawn after the liquids like the frame of the targeted voxel, depth tested, writes no depth.
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent+1" "RenderType" = "Transparent" }
@@ -27,6 +28,7 @@ Shader "Hidden/Engine/WorldBorders"
                 float4 to;
             };
             StructuredBuffer<Line> _BorderLines;
+            float _BorderReach; // blocks from the camera to the furthest line, about
 
             // By WorldBorders.LineKind: colour, and width in pixels at 1080 lines
             static const float4 LOOK[5] = {
@@ -45,6 +47,7 @@ Shader "Hidden/Engine/WorldBorders"
             {
                 float4 positionCS : SV_POSITION;
                 nointerpolation float3 colour : TEXCOORD0;
+                float2 away : TEXCOORD1; // from the camera, x and z
             };
 
             float4 to_clip(const float3 positionWS)
@@ -64,6 +67,9 @@ Shader "Hidden/Engine/WorldBorders"
                 float4 q = to_clip(end ? l.from.xyz : l.to.xyz);
                 Varyings o;
                 o.colour = look.rgb;
+                float3 here = end ? l.to.xyz : l.from.xyz;
+                const float3 there = end ? l.from.xyz : l.to.xyz;
+                o.away = 0.0f;
                 // An end behind the near plane moves along the line onto it, so the direction on screen stays true
                 const float near = _ProjectionParams.y;
                 if (p.w < near && q.w < near)
@@ -71,7 +77,12 @@ Shader "Hidden/Engine/WorldBorders"
                     o.positionCS = 0.0f;
                     return o;
                 }
-                if (p.w < near) p = lerp(p, q, (near - p.w) / (q.w - p.w));
+                if (p.w < near)
+                {
+                    const float part = (near - p.w) / (q.w - p.w);
+                    p = lerp(p, q, part);
+                    here = lerp(here, there, part);
+                }
                 else if (q.w < near) q = lerp(q, p, (near - q.w) / (p.w - q.w));
 
                 const float2 half_screen = _ScreenParams.xy * 0.5f;
@@ -81,12 +92,13 @@ Shader "Hidden/Engine/WorldBorders"
                 const float half_width = max(look.a * _ScreenParams.y / 1080.0f, 1.0f) * 0.5f;
                 p.xy += float2(-along.y, along.x) * side * half_width / half_screen * p.w;
                 o.positionCS = p;
+                o.away = here.xz - _WorldSpaceCameraPos.xz;
                 return o;
             }
 
             half4 frag(const Varyings i) : SV_Target
             {
-                return half4(i.colour, 0.9f);
+                return half4(i.colour, lerp(0.9f, 0.15f, saturate(length(i.away) / _BorderReach)));
             }
             ENDHLSL
         }
