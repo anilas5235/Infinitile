@@ -24,7 +24,7 @@ through `Assets/Scripts/UI/GameSettings.cs` (`ChangeWind`, `ApplyWindAtStart`), 
 |---|---|---|
 | a plant that sways | `packed.z` 8-10, 11-13 | pieces to the hold, to the free end (0 to 7) |
 | | `packed.z` 15 and `packed.x` 30 | the kind: standing, in water, hanging |
-| a leaf block | `packed.z` 8-11 | corner position0c of the quad stands still |
+| a leaf block | `packed.z` 8-11 | corner c of the quad (`position00` to `position03`) stands still |
 | | `packed.x` 30 | the face lies between two leaf blocks of its partition; left out far away |
 
 For liquids the same bits are the fog slot, the liquid's top and step; bit 31 of `packed.x` marks caustics on solid faces and is not set for a liquid's own. The voxel definition on the GPU has the word `Wind`: kind, extra height of a plant

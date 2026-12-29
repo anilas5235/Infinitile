@@ -36,6 +36,8 @@
     {"path": "Assets/Art/**", "run": ["Engine", "PlayMode"], "why": "art of the interface"},
     {"path": "Assets/TextMesh Pro/**", "run": ["Engine", "PlayMode"], "why": "text"},
     {"path": "Assets/Engine/Shaders/Urp/Shaders/VoxelWind.hlsl", "run": ["Wind", "Engine", "PlayMode"], "why": "how plants and leaves sway"},
+    {"path": "Assets/Engine/Shaders/Urp/Shaders/VoxelDetail.hlsl", "run": ["Wind", "Engine", "PlayMode"], "why": "from how far on things stand still or get simpler"},
+    {"path": "Assets/Engine/Scripts/Render/DetailLimits.cs", "run": ["Wind", "Engine", "PlayMode"], "why": "from how far on things stand still or get simpler"},
     {"path": "Assets/Engine/Shaders/Urp/Shaders/TargetOutline.hlsl", "run": ["Wind", "Engine", "PlayMode"], "why": "the frame of a targeted leaf block in the wind"},
     {"path": "Assets/Engine/Shaders/Urp/Shaders/CutoutVoxel.shader", "run": ["Wind", "Engine", "PlayMode"], "why": "draws the plants"},
     {"path": "Assets/Engine/Shaders/Urp/Shaders/VoxelShaderCommon.hlsl", "run": ["Wind", "Engine", "PlayMode"], "why": "the vertex stage of the voxel shaders"},
