@@ -534,7 +534,8 @@ namespace Engine.Tests.EditMode{
 
         private static readonly string[] Tinted ={
             "Solid/Grass", "Foliage/GrassF", "Foliage/GrassFDry", "Foliage/GrassFSwamp",
-            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Foliage/ReedsTall", "Foliage/ReedsTallTop", "Solid/LitterLeaves"
+            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Foliage/ReedsTall", "Foliage/ReedsTallTop", "Solid/LitterLeaves",
+            "Solid/GrassDirtDark", "Solid/GrassDirtRed", "Solid/GrassDirtGrey", "Solid/LitterLeavesDirtRed"
         };
 
         /// <summary>
@@ -555,6 +556,17 @@ namespace Engine.Tests.EditMode{
             // carries one tint word, the registry logs an error otherwise) and shares the grass side's overlay
             Assert.AreEqual(VoxelBiomeTint.Litter, LoadVoxel("Solid/LitterLeaves").biomeTint);
             Assert.AreEqual(LoadVoxel("Solid/Grass").biomeTintMask, LoadVoxel("Solid/LitterLeaves").biomeTintMask);
+
+            // The soils: grass and litter take the same colours, and one mask serves all four sides
+            Texture2D soilMask = LoadVoxel("Solid/GrassDirtDark").biomeTintMask;
+            Assert.IsNotNull(soilMask);
+            foreach (string soil in new[]{ "Dark", "Red", "Grey" }){
+                Assert.AreEqual(VoxelBiomeTint.Grass, LoadVoxel("Solid/GrassDirt" + soil).biomeTint, soil);
+                Assert.AreEqual(soilMask, LoadVoxel("Solid/GrassDirt" + soil).biomeTintMask, soil);
+            }
+
+            Assert.AreEqual(VoxelBiomeTint.Litter, LoadVoxel("Solid/LitterLeavesDirtRed").biomeTint);
+            Assert.AreEqual(soilMask, LoadVoxel("Solid/LitterLeavesDirtRed").biomeTintMask);
 
             HashSet<string> tinted = new(Tinted.Select(p => p.Substring(p.IndexOf('/') + 1)));
             foreach (Voxel voxel in LoadAll<Voxel>(Standard).Where(v => !tinted.Contains(v.name)))

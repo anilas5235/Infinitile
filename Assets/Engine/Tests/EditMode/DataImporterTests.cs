@@ -79,6 +79,30 @@ namespace Engine.Tests.EditMode{
             _registriesLive = true;
         }
 
+        /// <summary>
+        ///     The dark, the red and the grey soil are the dirt and the grass in other colours: only their pictures differ, so
+        ///     plants, digging, light, tint and the inventory treat them alike.
+        /// </summary>
+        [TestCase("DirtDark", "Dirt", "all")]
+        [TestCase("DirtRed", "Dirt", "all")]
+        [TestCase("DirtGrey", "Dirt", "all")]
+        [TestCase("GrassDirtDark", "Grass", "bottom side biomeTintMask")]
+        [TestCase("GrassDirtRed", "Grass", "bottom side biomeTintMask")]
+        [TestCase("GrassDirtGrey", "Grass", "bottom side biomeTintMask")]
+        [TestCase("LitterLeavesDirtRed", "LitterLeaves", "bottom side biomeTintMask")]
+        public void Soils_DifferFromTheDirtOnlyInTheirPictures(string soil, string like, string pictures){
+            Voxel Shipped(string name) => _packages.SelectMany(package => package.voxel).Single(v => v && v.name == name);
+            SerializedObject a = new(Shipped(soil)), b = new(Shipped(like));
+            List<string> differ = new();
+            SerializedProperty p = a.GetIterator();
+            for (bool enter = true; p.Next(enter); enter = false)
+                if (!SerializedProperty.DataEquals(p, b.FindProperty(p.propertyPath)))
+                    differ.Add(p.propertyPath);
+            CollectionAssert.AreEquivalent((pictures + " m_Name").Split(' '), differ);
+            foreach (string picture in pictures.Split(' '))
+                Assert.IsNotNull(a.FindProperty(picture).objectReferenceValue, picture);
+        }
+
         [Test]
         public void StandardPackage_RegistersEveryVoxelWithUniqueIds(){
             LoadPackages();

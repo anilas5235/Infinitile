@@ -334,23 +334,26 @@
             }
 
             // The liquid's texture pattern: two samples in world space scrolling in two directions (on the sides
-            // both run down), averaged. dx, dy: gradients of the unscrolled coordinates uv, so the mip level stays steady.
+            // both run down), averaged. dx, dy: gradients of the unscrolled coordinates uv, so the mip level stays steady and it
+            // can run inside a branch.
             float4 liquid_pattern(const float2 uv, const float2 dx, const float2 dy, const float3 normal, const uint tex, const float speed)
             {
                 const float t = _Time.y * speed;
                 const bool top = is_horizontal(normal);
                 const float2 flow_a = top ? float2(0.8f, 0.35f) : float2(0.0f, 1.0f);
                 const float2 flow_b = top ? float2(-0.45f, -0.9f) : float2(0.15f, 0.6f);
-                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t), tex, dx, dy);
+                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t, abs(dx) + abs(dy)), tex, dx, dy);
                 // On a top, the second sample turns by 37° and scales by 0.77 when the tiling is broken up, so the
                 // two patterns no longer line up on the block grid (axis-aligned, they beat every 4 blocks)
                 const float turn = top ? _VoxelLiquidWaves.z : 0.0f;
                 const float2x2 r = float2x2(1.0f - 0.2014f * turn, -0.6018f * turn,
                                             0.6018f * turn, 1.0f - 0.2014f * turn); // cos/sin 37° at turn 1
                 const float scale_b = lerp(0.75f, 0.77f, turn);
+                const float2 dx_b = mul(r, dx) * scale_b;
+                const float2 dy_b = mul(r, dy) * scale_b;
+                const float2 uv_b = mul(r, uv) * scale_b + flow_b * t + 0.37f;
                 const float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures,
-                                                            voxel_tex_uv_wrap(mul(r, uv) * scale_b + flow_b * t + 0.37f),
-                                                            tex, mul(r, dx) * scale_b, mul(r, dy) * scale_b);
+                                                            voxel_tex_uv_wrap(uv_b, abs(dx_b) + abs(dy_b)), tex, dx_b, dy_b);
                 return 0.5f * (a + b);
             }
 
@@ -376,7 +379,7 @@
                 if (liquid.biomeTint > 0.5f)
                 {
                     // the biome colour carries the pattern's light and dark as a luminance ratio; on a top the
-                    // pattern's contrast varies slowly over about 23 blocks and calms to 40 % by 80 blocks away,
+                    // pattern's contrast varies slowly over about 23 blocks and calms with the distance, before it ends at the liquids' limit,
                     // so the repeating tile no longer reads as a grid
                     float strength = liquid.patternStrength;
                     if (water_top && _VoxelLiquidWaves.z > 0.0f && detail > 0.0f)

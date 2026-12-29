@@ -137,21 +137,21 @@ float4 _VoxelTexFilter;
 // edge blends the two texels by how much of it each covers. The tile keeps its crisp texels, but their edges no longer
 // step from pixel to pixel. The sampler must filter (bilinear or trilinear). When a texel is smaller than a pixel the
 // blend covers the whole texel and the lookup is the plain filtered one, so mipmaps and the anisotropic filter take
-// over in the distance.
-float2 sharp_texel_uv(const float2 uv)
+// over in the distance. width: fwidth of uv; inside a branch it has to come from outside, no gradient can be taken there.
+float2 sharp_texel_uv(const float2 uv, const float2 width)
 {
     const float2 texel = uv * _VoxelTexFilter.y;
-    const float2 box = clamp(fwidth(texel), 1e-5f, 1.0f); // the pixel's footprint in texels
+    const float2 box = clamp(width * _VoxelTexFilter.y, 1e-5f, 1.0f); // the pixel's footprint in texels
     const float2 t = texel - 0.5f * box;
     const float2 blend = saturate((frac(t) - (1.0f - box)) / box);
     return (floor(t) + 0.5f + blend) * _VoxelTexFilter.z;
 }
 
 // The lookup uv for a uv that may run past the tile (the water's world-space lookup): the arrays wrap (Repeat), so the
-// lookup continues into the next copy of the tile.
-float2 voxel_tex_uv_wrap(const float2 uv)
+// lookup continues into the next copy of the tile. width: fwidth of uv.
+float2 voxel_tex_uv_wrap(const float2 uv, const float2 width)
 {
-    return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv) : uv;
+    return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv, width) : uv;
 }
 
 // The lookup uv for a block face (uv inside 0..1), kept inside the tile: half a texel from its edge, or half the
@@ -161,8 +161,9 @@ float2 voxel_tex_uv_wrap(const float2 uv)
 // blended, but a uv of exactly 1 wrapped to the first texel.
 float2 voxel_tex_uv(const float2 uv)
 {
-    const float2 t = voxel_tex_uv_wrap(uv);
-    const float2 margin = 0.5f * clamp(fwidth(uv) * _VoxelTexFilter.y, 1.0f, 0.5f * _VoxelTexFilter.y) *
+    const float2 width = fwidth(uv);
+    const float2 t = voxel_tex_uv_wrap(uv, width);
+    const float2 margin = 0.5f * clamp(width * _VoxelTexFilter.y, 1.0f, 0.5f * _VoxelTexFilter.y) *
         _VoxelTexFilter.z;
     return _VoxelTexFilter.y > 0.0f ? clamp(t, margin, 1.0f - margin) : t;
 }

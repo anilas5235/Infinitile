@@ -1093,7 +1093,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     ray's length through the liquid), so from above one sees no further into the water than from inside it.
     Then the owner asked for less visible tiling and simple, gentle waves (2026-12-11, picked live): on a water top
     the second pattern sample turns by 37° and scales by 0.77 (axis-aligned, the two samples beat every 4 blocks),
-    the pattern's contrast varies over about 23 blocks (value noise) and calms to 40 % by 80 blocks away; four long,
+    the pattern's contrast varies over about 23 blocks (value noise) and calms with the distance (since 1.41 the pattern ends at 64 blocks); four long,
     slow sine swells (wavelengths 17, 11, 7, 5 blocks, steepness 0.075, deep-water speed × 0.35) tilt the normal in
     the fragment shader, which shades the surface against the sun and feeds the Fresnel term. The geometry stays flat
     (DEC-119). `_VoxelLiquidWaves` (x wave shade, y speed, z anti-tiling, w = 1 for the look from above) is set by
@@ -2531,7 +2531,8 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
   liquids, a flat normal for the waves, 0.081 of the full strength for the caustics (the pattern's mean, worked out over the tile and the time), so no
   surface gets lighter or darker on the way. The liquids take the last half and not a quarter: from a beach, 16 blocks at that distance are only a few pixels high.
 - **In the shader** (`VoxelDetail.hlsl`): `_VoxelDetail` holds the limits, `_VoxelDetailFade` one over the length of each change, `detail_fade` gives 1 to 0. The samples of
-  the liquids and of the caustics lie in real branches with the gradients taken before them, so beyond the limit they are not read.
+  the liquids and of the caustics lie in real branches with every gradient taken before them, the footprint of the sharp texels too (`voxel_tex_uv_wrap`), so beyond
+  the limit they are not read.
 - **The console command `detail`** shows and sets them: `detail leaves 96`, `detail all none`, `detail reset`. `detail mark on` colours what lies beyond its limit: leaves
   red, plants blue, liquids orange, caustics magenta, and leaves that lose their wind but are not far yet yellow. The colours are behind the keyword
   `VOXEL_DETAIL_MARK`: off, the shaders in use have no instruction of it. It doubles the fragment variants of the three voxel shaders' forward passes.

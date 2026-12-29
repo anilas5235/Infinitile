@@ -546,6 +546,7 @@ namespace Engine.Scripts.Diagnostics{
             using ProfilerRecorder drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             using ProfilerRecorder setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
 
+            DetailLimits.Marked = false; // the colours are a shader variant of their own
             foreach (Variant variant in variants){
                 for (int l = 0; l < Layers; l++){
                     renderer.DiagnosticSkipMaterials[l] = variant.Skip[l];
