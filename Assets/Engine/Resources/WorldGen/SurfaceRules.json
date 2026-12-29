@@ -32,6 +32,7 @@
     "coarse_dirt_red": "std:DirtCoarseRed",
     "mud": "std:Mud",
     "moss": "std:Moss",
+    "moss_red": "std:MossDirtRed",
     "leaf_litter": "std:LitterLeaves",
     "leaf_litter_red": "std:LitterLeavesDirtRed",
     "peat": "std:Peat",
@@ -324,7 +325,7 @@
             "then": {
               "sequence": [
                 { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "BirchForest", "AutumnForest", "Jungle", "Plains", "CherryGrove", "Savanna", "Swamp", "Taiga"] }] }, "then": { "block": "@rock" } },
-                { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss" } },
+                { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss_red" } },
                 { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.55 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_moss_cloud", "if": { "all": [{ "biome": "CloudForest" }, { "not": { "y_above": { "y": 200, "wobble": "tree_line_wobble" } } }, { "noise_threshold": { "name": "patch_mix", "max": -0.31 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter_red" } },

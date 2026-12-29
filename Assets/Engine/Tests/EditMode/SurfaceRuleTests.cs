@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
                 RockVariety.Add((ushort)_ids.ByName(name));
             GroundVariety.Clear();
             foreach (string name in new[]{
-                         "std:Litter", "std:LitterLeaves", "std:LitterLeavesDirtRed", "std:DirtCoarse", "std:DirtCoarseRed", "std:Mud", "std:Peat", "std:Moss",
+                         "std:Litter", "std:LitterLeaves", "std:LitterLeavesDirtRed", "std:DirtCoarse", "std:DirtCoarseRed", "std:Mud", "std:Peat", "std:Moss", "std:MossDirtRed",
                          "std:Cobblestone", "std:Gravel", "std:Clay"
                      })
                 GroundVariety.Add((ushort)_ids.ByName(name));
