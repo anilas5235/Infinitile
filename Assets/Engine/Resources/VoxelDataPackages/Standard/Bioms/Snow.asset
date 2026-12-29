@@ -17,28 +17,11 @@ MonoBehaviour:
   UnderBlock: {fileID: 11400000, guid: 6ee03e35bc53849489d1e199949d41c1, type: 2}
   StoneBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   SnowTopBlock: {fileID: 0}
-  FreezesWater: 1
   StrataBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   BeachBlock: {fileID: 0}
   BeachHeight: 3
   RockBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   NeverSnows: 0
-  TargetHumidity: 0.3
-  TargetTemperature: 0.12
-  TargetContinental: 0.55
-  TargetErosion: 0.5
-  TargetPV: 0
-  TargetHeight: 0.45
-  HeightOffset: 158
-  HeightAmplitude: 14
-  OctaveWeights:
-  - 0.8
-  - 0.6
-  - 0.45
-  - 0.3
-  - 0.15
-  - 0.08
-  Jaggedness: 15
   FloraRules:
   - SpeciesVoxel: {fileID: 11400000, guid: adeb115a333554e4199040f2126c76cc, type: 2}
     SpeciesStructure: {fileID: 0}
