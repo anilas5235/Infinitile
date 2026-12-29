@@ -33,11 +33,6 @@ namespace Engine.Scripts.Render{
         private readonly Plane[] _planeScratch = new Plane[FrustumPlanes.Count];
         private readonly int[] _reachedWindow = new int[3];
         private readonly Vector4[] _planeUpload = new Vector4[FrustumPlanes.Count];
-        private FrustumPlanes _gamePlanes; // last unfrozen game-camera frustum, used by every camera while frozen
-        private float3 _gameViewpoint; // and its position and projection, for the facing test while frozen
-        private bool _gameOrthographic;
-        private Matrix4x4 _gameInverseViewProjection;
-        private bool _hasGamePlanes;
         private bool _isDisposed;
         private readonly GraphicsBuffer _noPartitions = new(Target.Structured, 1, sizeof(uint)); // bound where none are given
 
@@ -103,53 +98,20 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Returns the state of <paramref name="cam" /> for this frame, creating it on first sight, and refreshes
-        ///     its frustum planes and viewpoint unless culling is frozen. While frozen, every camera culls with
-        ///     the last unfrozen frustum and viewpoint of the game camera, so the Scene view (or a detached game camera)
-        ///     shows exactly the pages the game camera kept and nothing it culled.
+        ///     its frustum planes and viewpoint.
         /// </summary>
-        internal CameraCullState BeginCamera(Camera cam, bool freeze, int frame){
+        internal CameraCullState BeginCamera(Camera cam, int frame){
             if (!_cameras.TryGetValue(cam, out CameraCullState state)){
                 state = new CameraCullState();
                 _cameras.Add(cam, state);
             }
 
             state.LastUsedFrame = frame;
-            if (!freeze){
-                SetOwnView(state, cam);
-                if (cam.cameraType == CameraType.Game){
-                    _gamePlanes = state.Planes;
-                    _gameViewpoint = state.FacingViewpoint;
-                    _gameOrthographic = cam.orthographic;
-                    _gameInverseViewProjection = (cam.projectionMatrix * cam.worldToCameraMatrix).inverse;
-                    _hasGamePlanes = true;
-                }
-            }
-            else if (_hasGamePlanes){
-                state.Planes = _gamePlanes;
-                state.FacingViewpoint = _gameViewpoint;
-                state.CanCullBackFaces = !_gameOrthographic;
-                state.HasPlanes = true;
-            }
-            else if (!state.HasPlanes) SetOwnView(state, cam);
-
-            return state;
-        }
-
-        private void SetOwnView(CameraCullState state, Camera cam){
             state.Planes = FrustumPlanes.FromCamera(cam, _planeScratch);
             state.FacingViewpoint = cam.transform.position;
             // the facing test judges from one point, which an orthographic view does not have
             state.CanCullBackFaces = !cam.orthographic;
-            state.HasPlanes = true;
-        }
-
-        /// <summary>
-        ///     The frustum every camera uses while culling is frozen (inverse view-projection of the game
-        ///     camera at its last unfrozen frame), for drawing it as a gizmo. False until a game camera has rendered.
-        /// </summary>
-        internal bool TryGetFrozenFrustum(out Matrix4x4 inverseViewProjection){
-            inverseViewProjection = _gameInverseViewProjection;
-            return _hasGamePlanes;
+            return state;
         }
 
         /// <summary>
@@ -240,16 +202,15 @@ namespace Engine.Scripts.Render{
     }
 
     /// <summary>
-    ///     Everything one camera needs to cull and draw: its frustum planes (kept while culling is frozen)
-    ///     and, per <see cref="RenderBuffer" />, a main and an optional shadow <see cref="CullList" />.
+    ///     Everything one camera needs to cull and draw: its frustum planes and, per <see cref="RenderBuffer" />, a main
+    ///     and an optional shadow <see cref="CullList" />.
     /// </summary>
     internal sealed class CameraCullState : IDisposable{
         private readonly Dictionary<RenderBuffer, BufferCullLists> _buffers = new();
 
         internal FrustumPlanes Planes;
-        internal bool HasPlanes;
 
-        /// <summary>The position page facing is judged from (the game camera's while culling is frozen).</summary>
+        /// <summary>The position page facing is judged from.</summary>
         internal float3 FacingViewpoint;
 
         /// <summary>False for an orthographic view, which has no single viewpoint to judge the facing from.</summary>

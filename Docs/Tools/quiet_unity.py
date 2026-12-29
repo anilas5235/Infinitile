@@ -3,8 +3,9 @@
     python Docs/Tools/quiet_unity.py -runTests -testPlatform EditMode -testFilter Foo -testResults C:/x/foo.xml -logFile C:/x/foo.log
     python Docs/Tools/quiet_unity.py --minutes 5 -executeMethod My.Method -quit -logFile C:/x/method.log
     python Docs/Tools/quiet_unity.py --editor -logFile C:/x/editor.log
+    python Docs/Tools/quiet_unity.py --unity "D:/Unity/6000.3.28f1/Editor/Unity.exe" -quit -logFile C:/x/other.log
 
---minutes and --editor come first, all other arguments go to Unity. -batchmode and the -projectPath of this worktree are
+--minutes, --editor and --unity (another Unity.exe than the Hub's for this project's version) come first, all other arguments go to Unity. -batchmode and the -projectPath of this worktree are
 added when they are missing. --editor starts a whole Editor with its window, which nobody can see: for `unity cmd`.
 It waits for Unity and gives back its exit code. When this script is stopped, its Unity is stopped too.
 
@@ -32,14 +33,14 @@ def unity_exe(root=ROOT):
         return UNITY.format(re.search(r"m_EditorVersion: (\S+)", file.read()).group(1))
 
 
-def command(args, root=ROOT, editor=False):
-    """Unity's command line for these arguments, with the Unity version of the project they name."""
+def command(args, root=ROOT, editor=False, unity=None):
+    """Unity's command line for these arguments, with the Unity version of the project they name, or the Unity.exe given."""
     given = [a.lower() for a in args]
     if "-projectpath" in given:
         root = args[given.index("-projectpath") + 1]
     else:
         args = ["-projectPath", root, *args]
-    return [unity_exe(root), *([] if editor or "-batchmode" in given else ["-batchmode"]), *args]
+    return [unity or unity_exe(root), *([] if editor or "-batchmode" in given else ["-batchmode"]), *args]
 
 
 class StartupInfo(ctypes.Structure):
@@ -159,16 +160,18 @@ class QuietProcess:
 
 
 def main(args):
-    minutes, editor = None, False
-    while args[:1] in (["--minutes"], ["--editor"]):
+    minutes, editor, unity = None, False, None
+    while args[:1] in (["--minutes"], ["--editor"], ["--unity"]):
         if args[0] == "--editor":
             editor, args = True, args[1:]
+        elif args[0] == "--unity":
+            unity, args = args[1], args[2:]
         else:
             minutes, args = float(args[1]), args[2:]
     if not args or args[0] in ("-h", "--help"):
         print(__doc__)
         return 0 if args else 2
-    process = QuietProcess(command(args, editor=editor), show_output=True, editor=editor)
+    process = QuietProcess(command(args, editor=editor, unity=unity), show_output=True, editor=editor)
     end = None if minutes is None else time.monotonic() + minutes * 60
     try:
         while process.wait(0.5) is None:  # in short steps, so that Ctrl+C gets through

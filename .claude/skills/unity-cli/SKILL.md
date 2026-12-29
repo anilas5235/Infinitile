@@ -64,7 +64,7 @@ and no window there can get the focus. Import workers and compilers it starts ar
   `unity open`, also with `--batchmode`, starts on the owner's screen: only for the two cases above.
 - **Nothing has been measured on the other desktop.** Timing stays on the screen (`editor-queue-timing`).
 - Unity has no command line option for the focus (manual of 6000.3).
-- `--minutes` and `--editor` come first, all other arguments go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
+- `--minutes`, `--editor` and `--unity <Unity.exe>` come first, all other arguments go to Unity. It adds `-batchmode` and `-projectPath` (this worktree) when they are missing, waits,
   and gives back Unity's exit code, 124 after `--minutes`. The shell's `timeout` around it works as well: Unity ends with the script.
 - From another script: `quiet_unity.QuietProcess(args)`, used like `subprocess.Popen`.
 - An Editor slot and the memory rule count as for any other start (`editor-queue-timing`).

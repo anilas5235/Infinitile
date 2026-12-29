@@ -95,7 +95,7 @@ namespace Engine.Scripts.Render{
 
         private GpuCuller _culler;
         private ViewWalk _viewWalk; // made when it is first needed
-        private ReachedPartitions _reached; // of the game camera's last unfrozen frame
+        private ReachedPartitions _reached; // of the game camera's last frame
         private Camera _statsCamera; // the game camera whose page counts GetCullingStats reports
         private RenderBufferManager[] _layers; // fixed array for per-frame loops
 
@@ -108,9 +108,6 @@ namespace Engine.Scripts.Render{
 
         [Tooltip("Leaves out the partitions no view from the game camera can come to; the image must not change. Initialised from RendererSettings.cullUnreachable.")]
         [SerializeField] private bool cullUnreachable = true;
-
-        [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
-        [SerializeField] private bool freezeCulling;
 
         [Tooltip("Reads back the visible page counts of the game camera for GetCullingStats.")]
         [SerializeField] private bool collectCullingStats;
@@ -154,13 +151,6 @@ namespace Engine.Scripts.Render{
             width = _reached.Width;
             return any;
         }
-
-        /// <summary>
-        ///     Keeps the last unfrozen frustum of the game camera and culls every camera with it, so you can
-        ///     fly out (Scene view, or a free game camera) and look at what was culled. The frozen frustum is drawn
-        ///     as a yellow gizmo in the Scene view.
-        /// </summary>
-        public bool FreezeCulling{ get => freezeCulling; set => freezeCulling = value; }
 
         /// <summary>
         ///     Draws the cloud layer (when the settings have a cloud material); off skips the pass, for comparing its
@@ -649,7 +639,7 @@ namespace Engine.Scripts.Render{
             // A camera drawn by a script before LateUpdate: the new points are there already, and the old counts and boxes
             // do not belong to them any more
             RebuildBuffers();
-            CameraCullState state = _culler.BeginCamera(cam, FreezeCulling, Time.frameCount);
+            CameraCullState state = _culler.BeginCamera(cam, Time.frameCount);
             state.Reached = ReachedFor(cam, state);
             CullingParameters parameters = BuildCullingParameters();
 
@@ -663,14 +653,10 @@ namespace Engine.Scripts.Render{
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }
 
-        /// <summary>
-        ///     The partitions to draw for a camera: only the game's own leaves any out, and while culling is frozen every
-        ///     camera draws what that one kept.
-        /// </summary>
+        /// <summary>The partitions to draw for a camera: only the game's own leaves any out.</summary>
         private ReachedPartitions ReachedFor(Camera cam, CameraCullState state){
             bool on = CullUnreachable && GpuCulling;
             if (!on) _reached = default;
-            if (FreezeCulling) return _reached;
             if (cam.cameraType != CameraType.Game || !cam.CompareTag("MainCamera")) return default;
             _reached = default;
             // an orthographic view does not come from one point
@@ -740,29 +726,6 @@ namespace Engine.Scripts.Render{
 
             return true;
         }
-
-#if UNITY_EDITOR
-        private static readonly Vector3[] FrustumCorners = new Vector3[8];
-
-        /// <summary>Draws the frozen game-camera frustum in the Scene view while culling is frozen.</summary>
-        private void OnDrawGizmos(){
-            if (!freezeCulling || _culler == null || !_culler.TryGetFrozenFrustum(out Matrix4x4 inverseViewProjection))
-                return;
-
-            // corners of the clip-space cube (GL convention: z from -1 near to +1 far) back in world space
-            for (int i = 0; i < 8; i++){
-                Vector3 ndc = new((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
-                FrustumCorners[i] = inverseViewProjection.MultiplyPoint(ndc);
-            }
-
-            Gizmos.color = Color.yellow;
-            for (int i = 0; i < 8; i++){
-                if ((i & 1) == 0) Gizmos.DrawLine(FrustumCorners[i], FrustumCorners[i | 1]); // x edges
-                if ((i & 2) == 0) Gizmos.DrawLine(FrustumCorners[i], FrustumCorners[i | 2]); // y edges
-                if ((i & 4) == 0) Gizmos.DrawLine(FrustumCorners[i], FrustumCorners[i | 4]); // near-far edges
-            }
-        }
-#endif
 
         /// <summary>
         ///     Requests that render buffers be rebuilt on the next LateUpdate.

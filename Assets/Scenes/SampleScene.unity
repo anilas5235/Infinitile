@@ -976,7 +976,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.Render.VoxelWorldRenderer
   world: {fileID: 1592505030}
   gpuCulling: 1
-  freezeCulling: 0
   collectCullingStats: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
