@@ -81,6 +81,7 @@ namespace Engine.Tests.EditMode{
             using WorldBorders borders = new(Shader.Find("Hidden/Engine/WorldBorders"));
             try{
                 Camera camera = eye.GetComponent<Camera>();
+                borders.Draw(camera); // the first call of all loads what it needs
                 Assert.That(() => borders.Draw(camera), UnityIs.Not.AllocatingGCMemory(), "off");
                 Assert.AreEqual(0, borders.Lines);
                 WorldBorders.Mode = BorderMode.Partitions;
