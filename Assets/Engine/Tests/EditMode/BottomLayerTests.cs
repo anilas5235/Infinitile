@@ -36,7 +36,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>Fills the chunk with stone and runs the bottom-layer pass.</summary>
         private void Run(int2 chunk){
             for (int i = 0; i < _vox.Length; i++) _vox[i] = TestFixtures.Stone;
-            ChunkJob.ApplyBottomLayer(_vox, new int3(chunk.x * ChunkWidth, 0, chunk.y * ChunkDepth), _config.WorldGen);
+            ChunkPasses.ApplyBottomLayer(_vox, new int3(chunk.x * ChunkWidth, 0, chunk.y * ChunkDepth), _config.WorldGen);
         }
 
         [Test]
@@ -71,7 +71,7 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(a, _vox.ToArray(), "deterministic");
 
             for (int i = 0; i < _vox.Length; i++) _vox[i] = TestFixtures.Stone;
-            ChunkJob.ApplyBottomLayer(_vox, new int3(2 * ChunkWidth + 1, 0, 3 * ChunkDepth), _config.WorldGen);
+            ChunkPasses.ApplyBottomLayer(_vox, new int3(2 * ChunkWidth + 1, 0, 3 * ChunkDepth), _config.WorldGen);
             for (int x = 0; x < ChunkWidth - 1; x++)
             for (int z = 0; z < ChunkDepth; z++)
             for (int y = 1; y <= 2; y++)

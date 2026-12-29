@@ -35,7 +35,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private const float LavaShell = 1.5f;
 
         /// <summary>How far a geode's origin lies from a highlight: its reach, and the lake's bed.</summary>
-        private const float GeodeRoom = Jobs.Chunk.ChunkJob.GeodeReach + 2f;
+        private const float GeodeRoom = Jobs.Chunk.ChunkPasses.GeodeReach + 2f;
 
         internal static bool Is(ref DensityChunkBuffers b, in Feature f){
             return b.FeatureTypes[f.Type].Shape == (byte)FeatureShape.Highlight && f.ShapeRadius > 0;

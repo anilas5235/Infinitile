@@ -1,6 +1,6 @@
 ---
 name: playtest-screenshots
-description: Load before you take in-game screenshots in this project, run a world tour or shot sheet for the owner, or move the player or camera to a spot in Play mode. It covers the shot runner (a JSON shot list in Docs/Tools/shots or the notes, `shots <list>` in the console or one `ShotRunner.Run` eval, PNGs plus manifest.json), the console commands pose, look, hud, shot, shots, mode, time, tp, locate and goto, contact sheets with Docs/Tools/shot_sheet.py, the agent review before the owner's look, finding biome spots, and the hand recipe for odd cases. For the in-game test wall of new voxels see `new-voxel`; for template gardens, `new-template`.
+description: Load before you take in-game screenshots in this project, run a world tour or shot sheet for the owner, or move the player or camera to a spot in Play mode. It covers the shot runner (a JSON shot list in Docs/Tools/shots or the notes, `shots <list>` in the console or one `ShotRunner.Run` eval, PNGs plus manifest.json), the console commands pose, look, hud, shot, shots, mode, time, tp, locate and goto, contact sheets with Docs/Tools/shot_sheet.py, the agent review before the owner's look, finding biome spots, and the hand recipe for odd cases. For films of something that moves see `new-animation` (process.md) and its recorder. For the in-game test wall of new voxels see `new-voxel`; for template gardens, `new-template`.
 ---
 
 # In-game shots
@@ -141,7 +141,8 @@ under water with the shipped settings.
 
 ## 6. The hand recipe (odd cases only)
 
-For what a list cannot do (a moving camera, a menu open, a voxel edit between two shots), pose by eval and read
+A film of numbered frames at a fixed time step (wind, water, particles) has its own recorder and tools: `new-animation`,
+[process.md](../new-animation/process.md), section 4. For anything else a list cannot do (a moving camera, a menu open, a voxel edit between two shots), pose by eval and read
 every pose back before you capture:
 
 ```bash

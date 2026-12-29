@@ -13,7 +13,7 @@ using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.Jobs.Chunk{
-    internal partial struct ChunkJob{
+    internal static partial class ChunkPasses{
         /// <summary>Lattice cell of the large-vein noises in blocks: Minecraft's noise cell, 4 × 8 × 4.</summary>
         private const int VeinCellXZ = 4, VeinCellY = 8;
 
