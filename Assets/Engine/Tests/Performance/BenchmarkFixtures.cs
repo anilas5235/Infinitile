@@ -40,15 +40,6 @@ namespace Engine.Tests.Performance{
             try{
                 DensityFixture.UseTestWorld(settings);
                 biome.name = "Plains";
-                biome.TargetTemperature = .5f;
-                biome.TargetHumidity = .5f;
-                biome.TargetContinental = .5f;
-                biome.TargetErosion = .5f;
-                biome.TargetPV = 0f;
-                biome.HeightOffset = 100f;
-                biome.HeightAmplitude = 6f;
-                biome.OctaveWeights = new[]{ 1f, .6f, .3f, .12f, .05f, .02f };
-                biome.Jaggedness = 0f;
                 set.Biomes.Add(biome);
                 settings.Biomes = set;
 

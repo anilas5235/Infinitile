@@ -487,8 +487,10 @@ namespace Engine.Tests.EditMode{
             float[] weights ={ 4f, 1f, 2f, 0f, 3f };
             for (int i = 0; i < variants.Length; i++) variants[i].Weight = weights[i];
             TreeSpecies weighted = _fixture.MakeTree("Weighted", variants);
-            Biome b = _fixture.MakeBiome("B", .5f, 150f, 8f, _fixture.GrassSo, FloraFixture.Rule(weighted, .1f));
-            _cfg = _fixture.ToConfig(_fixture.Settings(GenArchitecture.BiomeFirst, BlendMethod.None, b));
+            Biome b = _fixture.MakeBiome("B", _fixture.GrassSo, FloraFixture.Rule(weighted, .1f));
+            _cfg.Seed = TestFixtures.Seed;
+            _cfg.Biomes = new NativeArray<Biome.BiomeDef>(1, Allocator.Persistent);
+            FloraConfigBuilder.Build(new[]{ b }, v => _fixture.Ids[v], FloraFixture.VariantOf, 3, false, Allocator.Persistent, ref _cfg, null);
             Assert.AreEqual(1, _cfg.TreeSpecies.Length);
             Assert.AreEqual(5, _cfg.TreeVariants.Length);
             Assert.AreEqual(1f, _cfg.TreeVariants[4].CumulativeEnd);

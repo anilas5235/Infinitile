@@ -83,8 +83,6 @@ namespace Engine.Scripts.Jobs.Chunk{
             _config = config;
             _world = world;
             try{
-                if (config.WorldGen.Generator != WorldGenerator.Density)
-                    throw new InvalidOperationException("The world generation settings ask for a generator that no longer exists; set Generator to Density.");
                 _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                 string drift = NoiseCodeWarning(_graph);
                 if (drift != null) VoxelEngineLogger.Warn<ChunkScheduler>(drift);

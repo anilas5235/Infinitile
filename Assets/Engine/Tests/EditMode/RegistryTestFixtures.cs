@@ -70,13 +70,12 @@ namespace Engine.Tests.EditMode{
             return voxel;
         }
 
-        public Biome CreateBiome(string name, Voxel top, Voxel under, Voxel stone, float temperature = 0.5f){
+        public Biome CreateBiome(string name, Voxel top, Voxel under, Voxel stone){
             Biome biome = ScriptableObject.CreateInstance<Biome>();
             biome.name = name;
             biome.TopBlock = top;
             biome.UnderBlock = under;
             biome.StoneBlock = stone;
-            biome.TargetTemperature = temperature;
             _created.Add(biome);
             return biome;
         }

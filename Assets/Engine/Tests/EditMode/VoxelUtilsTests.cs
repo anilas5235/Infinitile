@@ -107,7 +107,6 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(ChunkHeight / PartitionHeight, PartitionsPerChunk);
             Assert.AreEqual(new int3(ChunkWidth, ChunkHeight, ChunkDepth), ChunkSize);
             Assert.AreEqual(new int3(PartitionWidth, PartitionHeight, PartitionDepth), PartitionSize);
-            Assert.AreEqual(MaxTerrainHeight - MinTerrainHeight, TerrainHeightRange);
         }
     }
 }

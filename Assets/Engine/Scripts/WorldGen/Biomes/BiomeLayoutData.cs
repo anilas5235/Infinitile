@@ -23,8 +23,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
         public bool IsCreated => Main.IsCreated;
 
         /// <summary>
-        ///     Whether the layout has boxes: the density generator's biome passes run only then. A config of another
-        ///     generator carries an <see cref="Empty" /> layout, so its jobs see valid containers.
+        ///     Whether the layout has boxes: the biome passes run only then. Tests of the terrain alone have a layout without.
         /// </summary>
         public bool HasBoxes => Main.IsCreated && Main.BoxCount > 0;
 

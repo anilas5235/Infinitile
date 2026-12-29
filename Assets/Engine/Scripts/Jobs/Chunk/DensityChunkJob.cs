@@ -281,7 +281,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     The passes up to <paramref name="passes" />, on buffers the caller allocated. The terrain runs before the
         ///     biomes (they only share P1's lattice), so the terrain rows of the benchmark keep their meaning. Without a
-        ///     layout (v1 settings, tests of the terrain alone) the biome passes are skipped and the fill is the plain density fill.
+        ///     layout (tests of the terrain alone) the biome passes are skipped and the fill is the plain density fill.
         /// </summary>
         /// <returns>
         ///     After the fill, the layer from which on every voxel of the chunk is air: the highest

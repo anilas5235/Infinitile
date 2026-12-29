@@ -128,11 +128,10 @@ The world generator. The shipped one is the v2 density generator (`WorldGenSetti
   `Resources/VoxelDataPackages/<package>/Templates/<Kind>/`)
 - `WorldGen/Caves` — the carver shapes the density passes replay (`CanyonPath`, `CaveCarver`, `SeaCavePath`),
   `CaveConfig`
-- `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex, noise profiles and warp fields; the DistanceBlend kernel
+- `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex noise; the DistanceBlend kernel
 - `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, the feature rows `FeatureType`), `BiomeSet`,
   the Burst mirror `WorldGenConfig`, canonical JSON
-- Left from the v1 height-field generator, whose code is gone (DEC-137): its settings and their types (`WorldGen/Classify`,
-  `WorldGen/Height`, `TerrainSplineSet`, the noise profiles) and the parametric trees (`TreeShape`). Its history is in
+- Left from the v1 height-field generator, which is gone (DEC-137): the parametric trees (`TreeShape`). Its history is in
   `Docs/Archive/WorldGenerationPipeline-v1.md`.
 
 ### `Commands`

@@ -13,9 +13,7 @@ The history of the old v1 height-field generator is archived in
 
 ## At a glance
 
-- **There is one generator**, the density generator. `WorldGenSettings.Generator` still exists and must say `Density`, as the
-  shipped asset `Assets/EngineSettings/WorldGenSettings.asset` does (DEC-167); `ChunkScheduler` refuses anything else. The C#
-  default is still `HeightField`, so settings made in code have to set it.
+- **There is one generator**, the density generator, and no switch for another.
 - **Who runs it.** `ChunkScheduler` (`Scripts/Jobs/Chunk/ChunkScheduler.cs`) schedules
   `DensityChunkJob<TPrograms>` (`Scripts/Jobs/Chunk/DensityChunkJob.cs`) for a batch of chunk positions, one
   chunk per `SlicedParallelFor` index. `DensityChunk.Run` in the same file is the whole pass order in one method:
@@ -33,20 +31,19 @@ All inputs are data; nothing about the world's look is hard-coded in the passes.
 
 | Input | Where | Read by |
 |---|---|---|
-| World settings: generator, blend, snow and ice, caves, aquifers, canyons, carver, ores, deep slate, veins, geodes, bedrock, strata, ponds, petrified logs, feature rows | `Assets/EngineSettings/WorldGenSettings.asset` (`WorldGenSettings`, `CaveSettings`, `StrataSettings`, the feature rows `FeatureType` in `Scripts/WorldGen/Settings/`) | `WorldGenSettings.ToConfig` → `WorldGenConfigBuilder` → the Burst mirror `WorldGenConfig` |
+| World settings: blend, water, caves, aquifers, canyons, carver, ores, deep slate, veins, geodes, bedrock, strata, ponds, petrified logs, feature rows | `Assets/EngineSettings/WorldGenSettings.asset` (`WorldGenSettings`, `CaveSettings`, `StrataSettings`, the feature rows `FeatureType` in `Scripts/WorldGen/Settings/`) | `WorldGenSettings.ToConfig` → `WorldGenConfigBuilder` → the Burst mirror `WorldGenConfig` |
 | Noise graph: every noise-derived value (climate, terrain shape, rivers, caves, aquifer, geology, rule noises) | `Assets/Engine/Resources/WorldGen/NoiseGraph.json` (`ShippedNoiseGraph`) | the graph compiler, then the generated code |
 | Biomes: parameter boxes, blocks, flora rules, colours | `Assets/EngineSettings/BiomeSet_Default.asset` → `Resources/VoxelDataPackages/Standard/Bioms/*.asset` (`Biome`) | `BiomeLayout`, `FloraConfigBuilder` |
 | Surface rule lists | `Assets/Engine/Resources/WorldGen/SurfaceRules.json` (`SurfaceRuleSet.Shipped`) | `SurfaceRuleCompiler` |
 | Template plants (trees, bushes, boulders, logs, cacti) | `Resources/VoxelDataPackages/Standard/Templates/<Kind>/*.json` + `<Kind>.set.json` (`PlantTemplateLibrary`) | `TemplateShape`, via a biome flora rule's `TemplateSet` |
 | Voxels and their plant ground class | `Resources/VoxelDataPackages/Standard/` (`DataImporter`, `VoxelRegistry`) | block ids for rules, ores, templates; `PlantGroundTable` |
 
-The v1-only fields of `WorldGenSettings` (architecture, λ weights, height splines, `TerrainSplineSet_Default.asset`,
-the v1 `Ores` list) stay in the asset for now; the density generator ignores them. Its ores are
-`CaveSettings.DensityOres`.
+The ores are `CaveSettings.DensityOres`. The settings and biome assets may still hold lines of fields that no longer exist;
+Unity ignores them and drops them when the asset is saved.
 
 ## Start-up: what is built once
 
-`ChunkScheduler`'s constructor (density branch) does the managed work once per world, before the first chunk:
+`ChunkScheduler`'s constructor does the managed work once per world, before the first chunk:
 
 1. **Compile the graph** (`ShippedNoiseGraph.Compile` → `GraphCompiler`, spec [§3.4](../../../Docs/WorldGenV2/design.html#s3-4)) and bind its terrain outputs
    (`DensityTerrainGraph.TryCreate`). A graph error or a missing terrain output throws.
@@ -232,7 +229,7 @@ categories (see `SystemOverview.md`, "Assemblies").
 
 | Area | Tests |
 |---|---|
-| Graph | `NoiseGraphCompilerTests`, `NoiseGraphNodeTests`, `NoiseGraphEquivalenceTests`, `NoiseGraphCodeTests`, `GraphSlopeTests`, `NoiseTests`, `HashAndSimplexTests` |
+| Graph | `NoiseGraphCompilerTests`, `NoiseGraphNodeTests`, `NoiseGraphEquivalenceTests`, `NoiseGraphCodeTests`, `GraphSlopeTests`, `HashAndSimplexTests` |
 | Terrain | `DensityTerrainTests` (voxel hash of the fixture chunks, W2-ID-05; work counters), `RiverTests` |
 | Biomes | `BiomeLayoutTests`, `ShippedBiomeLayoutTests`, `BiomePassesTests`, `LocateSeveralTests` |
 | Surface | `SurfaceRuleTests`, `DensityCutTests`, `DensityOceanTests`, `BottomLayerTests` |
@@ -257,9 +254,8 @@ categories (see `SystemOverview.md`, "Assemblies").
 
 ## What is left of v1
 
-The code of the v1 height-field generator is gone (DEC-137). Its settings and their Burst mirrors are still there and nothing reads
-them (`WorldGen/Classify`, `WorldGen/Height`, the noise profiles, the cavern, worm and lava pocket fields), and so are the
-parametric trees (`TreeShape`, `TreeSpecies`). Do not use them for new work.
+The v1 height-field generator is gone (DEC-137), and so is the switch between the generators. Left are the parametric trees
+(`TreeShape`, `TreeSpecies`), which nothing in the world grows. Do not use them for new work.
 
 ## Where to change what
 

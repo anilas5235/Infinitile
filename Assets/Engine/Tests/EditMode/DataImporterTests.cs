@@ -177,7 +177,6 @@ namespace Engine.Tests.EditMode{
             // which disposes it in OnDestroy. Ownership must be clear: disposing both in runtime order must not throw.
             LoadPackages();
             WorldGenSettings worldGen = ScriptableObject.CreateInstance<WorldGenSettings>();
-            worldGen.Generator = WorldGenerator.Density;
             GeneratorConfig config;
             try{
                 config = _importer.CreateConfig();
@@ -297,13 +296,9 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil(){
             // Every tree, bush and fallen log rule of the shipped biomes ends at the tree line and needs soil;
-            // boulders, cacti and single-block plants carry neither flag. The highest tree line lies below the
-            // lowest snow line. The Desert's shores differ (DEC-1069…1071): palms stand on sand, and most plants there only on the damp soil.
+            // boulders, cacti and single-block plants carry neither flag. The Desert's shores differ (DEC-1069…1071): palms stand on sand, and most plants there only on the damp soil.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
-            Assert.Greater(settings.TreeLineHeight, 0f);
-            Assert.Less(settings.TreeLineHeight + settings.TreeLineNoiseAmplitude,
-                settings.SnowLineHeight - settings.SnowLineNoiseAmplitude);
             int trees = 0, others = 0, palms = 0, dampPlants = 0;
             foreach (Biome biome in settings.Biomes.Biomes)
             foreach (FloraRule rule in biome.FloraRules){

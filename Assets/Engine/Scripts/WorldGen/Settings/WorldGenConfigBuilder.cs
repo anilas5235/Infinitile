@@ -6,8 +6,6 @@ using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
-using Engine.Scripts.WorldGen.Height;
-using Engine.Scripts.WorldGen.Noise;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
@@ -15,8 +13,8 @@ using UnityEngine;
 namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
     ///     Builds the Burst-side <see cref="WorldGenConfig" /> from a <see cref="WorldGenSettings" /> asset: checks
-    ///     the settings, flattens climate, octaves, biomes, splines, blend kernels and flora, and frees everything
-    ///     allocated so far when a step throws.
+    ///     the settings, flattens the biomes, the blend kernel, the flora, the caves and the geology, and frees
+    ///     everything allocated so far when a step throws.
     /// </summary>
     internal static class WorldGenConfigBuilder{
         /// <summary>
@@ -29,22 +27,8 @@ namespace Engine.Scripts.WorldGen.Settings{
             Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator, Func<ushort, ushort> inLiquidOf = null,
             Func<ushort, int, ushort> layersOf = null){
             string name = settings.name;
-            int octaveCount = settings.OctaveCount;
-            if (octaveCount == 0) throw new InvalidOperationException($"{name}: OctaveWavelengths is empty.");
-            if (octaveCount > DetailOctaves.MaxOctaves)
-                throw new InvalidOperationException($"{name}: more than {DetailOctaves.MaxOctaves} detail octaves.");
-            foreach ((string field, NoiseProfileSettings profile) in settings.ClimateProfiles())
-                if (profile == null) throw new InvalidOperationException($"{name}: {field} is not set.");
             foreach ((string field, float value) in settings.InvalidScales())
                 throw new InvalidOperationException($"{name}: {field} must be positive and finite, got {value}.");
-            // h = (H - Hmin)/(Hmax - Hmin) is a classification dimension: an empty range gives NaN.
-            if (!(settings.HeightMin < settings.HeightMax) || float.IsInfinity(settings.HeightMin) ||
-                float.IsInfinity(settings.HeightMax))
-                throw new InvalidOperationException(
-                    $"{name}: HeightMin ({settings.HeightMin}) must be finite and below HeightMax ({settings.HeightMax}).");
-            if (!(settings.HeightSoftBand >= 0f) || settings.HeightSoftBand > settings.HeightMax - settings.HeightMin)
-                throw new InvalidOperationException(
-                    $"{name}: HeightSoftBand ({settings.HeightSoftBand}) must lie in [0, HeightMax − HeightMin].");
             if (settings.TreeSpacingRadius < 0)
                 throw new InvalidOperationException(
                     $"{name}: TreeSpacingRadius must not be negative, got {settings.TreeSpacingRadius}.");
@@ -55,109 +39,31 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             List<Biome> active = settings.ActiveBiomes();
 
-            // The height stage does not exist in Terrain-first; a configured method is reported and ignored.
-            BlendMethod heightMethod = settings.HeightMethod;
-            if (settings.Architecture == GenArchitecture.TerrainFirst && heightMethod != BlendMethod.None){
-                Debug.LogWarning($"{name}: HeightMethod {heightMethod} is ignored in Terrain-first; the height is already continuous.", settings);
-                heightMethod = BlendMethod.None;
-            }
-
-            if (settings.Architecture == GenArchitecture.TerrainFirst && !settings.Splines)
-                throw new InvalidOperationException($"{name}: Terrain-first needs a TerrainSplineSet.");
-            foreach ((string field, float value) in settings.InvalidBlendStrengths(heightMethod))
-                throw new InvalidOperationException($"{name}: {field} is invalid for the selected blend method, got {value}.");
-
             WorldGenConfig cfg = new(){
                 Seed = (uint)seed,
-                Architecture = settings.Architecture,
-                Generator = settings.Generator,
                 DensityStoneVoxel = Id(settings.DensityStoneVoxel, voxelId),
                 MaterialMethod = settings.MaterialMethod,
-                MaterialBlendWidth = settings.MaterialBlendWidth,
-                MaterialBorderWavelength = settings.MaterialBorderWavelength,
-                MaterialSigma = settings.MaterialSigma,
-                HeightMethod = heightMethod,
-                HeightBlendWidth = settings.HeightBlendWidth,
-                HeightSigma = settings.HeightSigma,
-                WarpAmplitude = settings.WarpAmplitude,
-                WarpWavelength = settings.WarpWavelength,
-                WarpOctaves = settings.WarpOctaves,
-                LambdaTemperature = settings.LambdaTemperature,
-                LambdaHumidity = settings.LambdaHumidity,
-                LambdaContinental = settings.LambdaContinental,
-                LambdaErosion = settings.LambdaErosion,
-                LambdaPV = settings.LambdaPV,
-                LambdaHeight = settings.LambdaHeight,
-                ClassHeightWeights = Classify.ClassHeight.Weights(settings.BiomeHeightSmoothing),
-                ClassHeightOctaves = settings.BiomeHeightOctaves,
-                ClassHeightPeaks = settings.BiomeHeightPeaks,
-                HeightMin = settings.HeightMin,
-                HeightMax = settings.HeightMax,
-                HeightSoftBand = settings.HeightSoftBand,
-                PeakWavelength = settings.PeakWavelength,
-                WaterLevel = settings.Generator == WorldGenerator.Density ? settings.WaterLevel : WorldGenSettings.LegacyWaterLevel,
+                WaterLevel = settings.WaterLevel,
                 WaterVoxel = Id(settings.WaterVoxel, voxelId),
                 IceVoxel = Id(settings.IceVoxel, voxelId),
-                EnableClimateOverrides = settings.EnableClimateOverrides,
-                FreezeTemperature = settings.FreezeTemperature,
-                SnowLineHeight = settings.SnowLineHeight,
-                SnowLineNoiseAmplitude = settings.SnowLineNoiseAmplitude,
-                SnowLineNoiseWavelength = settings.SnowLineNoiseWavelength,
-                TreeLineHeight = settings.TreeLineHeight,
-                TreeLineNoiseAmplitude = settings.TreeLineNoiseAmplitude,
-                TreeLineNoiseWavelength = settings.TreeLineNoiseWavelength,
-                FreezeNoiseAmplitude = settings.FreezeNoiseAmplitude,
-                FreezeNoiseWavelength = settings.FreezeNoiseWavelength,
-                StrataPeriod = settings.StrataPeriod,
-                StrataThickness = settings.StrataThickness,
-                StrataWarpAmplitude = settings.StrataWarpAmplitude,
-                StrataWarpWavelength = settings.StrataWarpWavelength,
-                BeachWavelength = settings.BeachWavelength,
-                BeachThreshold = math.saturate(settings.BeachThreshold),
-                BeachRamp = math.max(settings.BeachRamp, .01f),
-                BeachWaterDistance = math.max(settings.BeachWaterDistance, 0),
                 FloraDensityWavelength = new float4(settings.TreesDensityWavelength, settings.UndergrowthDensityWavelength,
                     settings.FlowersDensityWavelength, settings.GroundDetailsDensityWavelength),
                 FloraDensityContrast = new float4(settings.TreesDensityContrast, settings.UndergrowthDensityContrast,
                     settings.FlowersDensityContrast, settings.GroundDetailsDensityContrast)
             };
 
-            // Biome.ToStruct and TerrainSplineSet.Flatten throw on bad data; free what was allocated so far before
+            // Biome.ToStruct and others throw on bad data; free what was allocated so far before
             // rethrowing. Every allocation is stored in cfg as soon as it exists, so Dispose finds it.
             try{
-                BuildClimate(settings, seed, ref cfg.Climate);
-                cfg.OctaveWavelengths = new NativeArray<float>(settings.OctaveWavelengths, allocator);
-                cfg.GlobalOctaveWeights = new NativeArray<float>(octaveCount, allocator);
                 cfg.Biomes = new NativeArray<Biome.BiomeDef>(active.Count, allocator);
-                cfg.OctaveCoefficients = new NativeArray<float>(active.Count * octaveCount, allocator);
-
-                if (settings.Splines){
-                    settings.Splines.Flatten(allocator, out cfg.SplineNodes, out cfg.SplinePoints,
-                        out cfg.OffsetSpline, out cfg.AmpSpline, out cfg.JaggednessSpline);
-                }
-                else{
-                    cfg.SplineNodes = new NativeArray<SplineNode>(0, allocator);
-                    cfg.SplinePoints = new NativeArray<SplinePoint>(0, allocator);
-                }
-
-                BuildKernels(settings, heightMethod, allocator, ref cfg);
-
-                float[] globalWeights = settings.GlobalOctaveWeights;
-                for (int i = 0; i < octaveCount; i++)
-                    cfg.GlobalOctaveWeights[i] = globalWeights != null && i < globalWeights.Length
-                        ? globalWeights[i]
-                        : 0f;
+                if (settings.MaterialMethod == BlendMethod.DistanceBlend)
+                    cfg.MaterialKernel = KernelSet.Build(settings.MaterialBlendWidth, allocator, out cfg.MaterialTaps);
+                else cfg.MaterialTaps = new NativeArray<KernelTap>(0, allocator);
 
                 for (int b = 0; b < active.Count; b++){
                     Biome biome = active[b];
                     cfg.Biomes[b] = voxelId != null ? biome.ToStruct(voxelId) : biome.ToStruct();
-                    if (cfg.Biomes[b].beachHeight != 0) cfg.HasBeaches = true;
                     if (b == 0 && cfg.DensityStoneVoxel == 0) cfg.DensityStoneVoxel = cfg.Biomes[0].stoneBlock;
-                    for (int i = 0; i < octaveCount; i++){
-                        // a_{b,i} = HeightAmplitude_b × OctaveWeights_{b,i}; missing weights count as 0.
-                        float w = biome.OctaveWeights != null && i < biome.OctaveWeights.Length ? biome.OctaveWeights[i] : 0f;
-                        cfg.OctaveCoefficients[b * octaveCount + i] = biome.HeightAmplitude * w;
-                    }
                 }
 
                 // Flora rules, species, structures.
@@ -167,37 +73,28 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (settings.Volcano.PalmBiomes.Contains(active[b]))
                             palmBiomes |= 1u << b;
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes, inLiquidOf);
+                    true, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes, inLiquidOf);
                 cfg.FloraSparseBiomes = 0;
                 if (settings.Volcano?.SparseBiomes != null)
                     for (int b = 0; b < active.Count && b < 32; b++)
                         if (settings.Volcano.SparseBiomes.Contains(active[b]))
                             cfg.FloraSparseBiomes |= 1u << b;
 
-                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, settings.Volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Biomes, settings.Volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref cfg.Caves);
 
-                // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
-                cfg.Features = settings.Generator == WorldGenerator.Density
-                    ? Geology.FeatureConfig.Create(settings.Features, settings.Biomes, allocator)
-                    : Geology.FeatureConfig.Empty(allocator);
+                // The feature rows (§10.11); their conditions are bound where the graph is compiled.
+                cfg.Features = Geology.FeatureConfig.Create(settings.Features, settings.Biomes, allocator);
 
                 // The strata rules (§10.10); bound with the features. A rule without a voxel id (no registry) is left out.
-                cfg.Strata = settings.Generator == WorldGenerator.Density
-                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features, variantOf)
-                    : Geology.StrataConfig.Empty(allocator);
+                cfg.Strata = Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features, variantOf);
 
                 // The volcanoes' cone rock (§10.18): its foreign rock comes from the caves, the strata and the biomes just built.
-                cfg.VolcanoDress = settings.Generator == WorldGenerator.Density ? Geology.VolcanoDressConfig.Create(settings.Volcano, voxelId) : default;
-                cfg.VentDress = settings.Generator == WorldGenerator.Density ? Geology.VentDressConfig.Create(settings.Volcano, voxelId, inLiquidOf) : default;
-                cfg.VolcanoBody = settings.Generator == WorldGenerator.Density
-                    ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.VolcanoDress, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes, inLiquidOf)
-                    : Geology.VolcanoBodyConfig.Empty(allocator);
+                cfg.VolcanoDress = Geology.VolcanoDressConfig.Create(settings.Volcano, voxelId);
+                cfg.VentDress = Geology.VentDressConfig.Create(settings.Volcano, voxelId, inLiquidOf);
+                cfg.VolcanoBody = Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.VolcanoDress, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes, inLiquidOf);
 
-                // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
-                // Other generators get an empty layout, so the jobs that carry the config see valid containers.
-                cfg.Layout = settings.Generator == WorldGenerator.Density
-                    ? Engine.Scripts.WorldGen.Biomes.BiomeLayoutData.Create(Engine.Scripts.WorldGen.Biomes.BiomeLayout.FromBiomeSet(settings.Biomes), voxelId, allocator)
-                    : Engine.Scripts.WorldGen.Biomes.BiomeLayoutData.Empty(allocator);
+                // The base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
+                cfg.Layout = Engine.Scripts.WorldGen.Biomes.BiomeLayoutData.Create(Engine.Scripts.WorldGen.Biomes.BiomeLayout.FromBiomeSet(settings.Biomes), voxelId, allocator);
 
                 // The surface rules need the compiled noise graph: the chunk scheduler (or a test) replaces this empty set.
                 cfg.SurfaceRules = Engine.Scripts.WorldGen.Surface.SurfaceRules.Empty(allocator);
@@ -243,63 +140,20 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The cave passes' values, with angles in radians and the ore rules flattened; a rule without its ore or
         ///     host voxel is left out.
         /// </summary>
-        private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
+        private static void BuildCaves(CaveSettings s, BiomeSet biomeSet, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, Func<ushort, int, ushort> layersOf, Func<ushort, ushort> inLiquidOf, Allocator allocator, ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
-                Cover = math.max(s.Cover, 0),
-                CavernWavelength = new float2(s.CavernWavelength, s.CavernVerticalWavelength),
-                CavernThreshold = s.CavernThreshold,
-                CavernEdgeRise = math.max(s.CavernEdgeRise, 0f),
-                CavernFloorRise = s.CavernFloorRise,
-                CavernBandMin = math.max(s.CavernBandMin, BottomLayer.Height),
-                CavernBandMax = s.CavernBandMax,
-                CavernMaskWavelength = s.CavernMaskWavelength,
-                CavernMaskThreshold = s.CavernMaskThreshold,
-                PillarWavelength = new float2(s.PillarWavelength, s.PillarVerticalWavelength),
-                PillarThreshold = s.PillarThreshold,
-                CavernDetailWavelength = s.CavernDetailWavelength,
-                CavernDetailAmplitude = math.max(s.CavernDetailAmplitude, 0f),
-                CavernDetailRidged = s.CavernDetailRidged,
-                CavernWarpWavelength = s.CavernWarpWavelength,
-                CavernWarpAmplitude = math.max(s.CavernWarpAmplitude, 0f),
-                WormCellSize = s.WormCellSize,
-                WormsPerCell = math.clamp(s.WormsPerCell, 0f, 2f),
-                WormStartMinY = s.WormStartMinY,
-                WormLength = new int2(s.WormLength.Min, s.WormLength.Max),
-                WormMinRadius = s.WormMinRadius,
-                WormMaxRadius = s.WormMaxRadius,
-                WormRadiusPeriod = s.WormRadiusPeriod,
-                WormReach = s.WormReach,
-                WormMaxPitch = math.radians(math.clamp(s.WormMaxPitch, 0f, 89f)),
-                WormYawJitter = math.radians(math.max(s.WormYawJitter, 0f)),
-                WormPitchJitter = math.radians(math.max(s.WormPitchJitter, 0f)),
-                WormTurnDamping = math.saturate(s.WormTurnDamping),
-                WormBranchChance = math.saturate(s.WormBranchChance),
-                WormMinY = math.max(s.WormMinY, BottomLayer.Height),
-                WormSteer = math.saturate(s.WormSteer),
-                WormLinks = s.WormLinks,
-                WormHallLinks = s.WormHallLinks,
-                EntranceWavelength = s.EntranceWavelength,
-                EntranceThreshold = s.EntranceThreshold,
-                EntranceStartDepth = math.max(s.EntranceStartDepth, 0),
                 LavaVoxel = Id(s.LavaVoxel, voxelId),
-                ObsidianVoxel = density ? Id(s.ObsidianVoxel, voxelId) : (ushort)0,
+                ObsidianVoxel = Id(s.ObsidianVoxel, voxelId),
                 LavaLevel = s.LavaLevel,
-                LavaMaskWavelength = s.LavaMaskWavelength,
-                LavaMaskThreshold = s.LavaMaskThreshold,
-                LavaPocketWavelength = new float2(s.LavaPocketWavelength, s.LavaPocketVerticalWavelength),
-                LavaPocketThreshold = s.LavaPocketThreshold,
-                LavaPocketEdgeRise = math.max(s.LavaPocketEdgeRise, 0f),
-                LavaPocketBandMin = math.max(s.LavaPocketBandMin, BottomLayer.Height),
-                LavaPocketBandMax = s.LavaPocketBandMax,
-                Aquifers = density && s.Aquifers,
+                Aquifers = s.Aquifers,
                 AquiferFloodThreshold = s.AquiferFloodThreshold,
                 AquiferSurfaceDepth = math.max(s.AquiferSurfaceDepth, 0),
                 AquiferLavaMaxLevel = s.AquiferLavaMaxLevel,
                 AquiferLavaThreshold = math.max(s.AquiferLavaThreshold, 0f),
                 AquiferWaterMinLevel = s.AquiferWaterMinLevel,
-                Canyons = density && s.Canyons,
+                Canyons = s.Canyons,
                 CanyonChance = math.saturate(s.CanyonChance),
                 CanyonLength = new int2(math.max(1, s.CanyonLengthMin), math.max(math.max(1, s.CanyonLengthMin), s.CanyonLengthMax)),
                 CanyonMaxRadius = math.clamp(s.CanyonMaxRadius, 1f, CanyonPath.MaxRadiusLimit),
@@ -313,7 +167,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonDepth = new int2(math.max(0, s.CanyonDepthMin), math.max(math.max(0, s.CanyonDepthMin), s.CanyonDepthMax)),
                 CanyonStartY = new int2(s.CanyonStartYMin, math.max(s.CanyonStartYMin, s.CanyonStartYMax)),
                 CanyonRoofUnderWater = math.max(s.CanyonRoofUnderWater, 0),
-                Carver = density && s.Carver,
+                Carver = s.Carver,
                 CarverChance = math.saturate(s.CarverChance),
                 CarverBound = math.clamp(s.CarverBound, 1, 32),
                 CarverY = new int2(math.max(CavePass.FloorY + 1, s.CarverYMin), math.max(math.max(CavePass.FloorY + 1, s.CarverYMin), s.CarverYMax)),
@@ -331,7 +185,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonMinLength = math.max(0, s.CanyonMinLength),
                 WaterSkin = new float2(math.clamp(s.WaterSkinMin, 0f, WaterSkinPass.MaxReach),
                     math.clamp(math.max(s.WaterSkinMin, s.WaterSkinMax), 0f, WaterSkinPass.MaxReach)),
-                SeaCaves = density && s.SeaCaves,
+                SeaCaves = s.SeaCaves,
                 SeaCaveChance = math.saturate(s.SeaCaveChance),
                 SeaCaveLength = new int2(math.clamp(s.SeaCaveLengthMin, 2, SeaCavePath.MaxLength),
                     math.clamp(math.max(s.SeaCaveLengthMin, s.SeaCaveLengthMax), 2, SeaCavePath.MaxLength)),
@@ -341,29 +195,29 @@ namespace Engine.Scripts.WorldGen.Settings{
                 SurfCaveChance = math.saturate(s.SurfCaveChance),
                 SurfCaveLinkChance = math.saturate(s.SurfCaveLinkChance),
                 SeaHoleChance = math.saturate(s.SeaHoleChance),
-                FloorPools = density && s.FloorPools,
+                FloorPools = s.FloorPools,
                 FloorPoolChance = math.saturate(s.FloorPoolChance),
                 FloorPoolLargeChance = math.saturate(s.FloorPoolLargeChance),
                 FloorPoolMinY = math.max(0, s.FloorPoolMinY),
-                Dressing = density && s.Dressing,
+                Dressing = s.Dressing,
                 DressPatchCell = math.clamp(s.DressPatchCell, 4, 64),
                 MossyPoolChance = math.saturate(s.MossyPoolChance),
-                PoolClay = density ? Id(s.PoolClay, voxelId) : (ushort)0,
-                PoolIce = density ? Id(s.PoolIce, voxelId) : (ushort)0,
+                PoolClay = Id(s.PoolClay, voxelId),
+                PoolIce = Id(s.PoolIce, voxelId),
                 RimstoneChance = math.saturate(s.RimstoneChance),
                 RiverChance = math.saturate(s.RiverChance),
-                RimstoneVoxel = density ? Id(s.RimstoneVoxel, voxelId) : (ushort)0,
-                SinterVoxel = density ? Id(s.SinterVoxel, voxelId) : (ushort)0,
+                RimstoneVoxel = Id(s.RimstoneVoxel, voxelId),
+                SinterVoxel = Id(s.SinterVoxel, voxelId),
                 VolcanicGeodeFactor = math.max(1f, s.VolcanicGeodeFactor),
                 VentReach = math.saturate(s.VentReach),
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),
-                DeepSlateVoxel = density ? Id(s.DeepSlateVoxel, voxelId) : (ushort)0,
+                DeepSlateVoxel = Id(s.DeepSlateVoxel, voxelId),
                 DeepSlateHost = Id(s.DeepSlateHost, voxelId),
                 DeepSlateTop = s.DeepSlateTop,
                 DeepSlateFull = math.min(s.DeepSlateFull, s.DeepSlateTop),
-                LargeVeins = density && s.LargeVeins,
+                LargeVeins = s.LargeVeins,
                 VeinToggleFrequency = 1f / s.VeinToggleWavelength,
                 VeinRidgeFrequency = 1f / s.VeinRidgeWavelength,
                 VeinGapFrequency = 1f / s.VeinGapWavelength,
@@ -387,7 +241,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 GeodeOuter = Id(s.GeodeOuter, voxelId)
             };
 
-            if (density && s.Geodes && s.GeodeCrystals != null){
+            if (s.Geodes && s.GeodeCrystals != null){
                 ushort[] crystals = new ushort[4];
                 foreach (VoxelConfig.Data.Voxel.Voxel v in s.GeodeCrystals)
                     if (v && caves.GeodeCrystalCount < 4)
@@ -396,15 +250,15 @@ namespace Engine.Scripts.WorldGen.Settings{
                 caves.Geodes = caves.GeodeCrystalCount > 0 && caves.GeodeMiddle != 0 && caves.GeodeOuter != 0;
             }
 
-            BuildClusters(s, density, voxelId, variantOf, allocator, ref caves);
+            BuildClusters(s, voxelId, variantOf, allocator, ref caves);
 
             List<OreRuleDef> ores = new();
-            List<OreRule> rules = density ? s.DensityOres : s.Ores;
+            List<OreRule> rules = s.DensityOres;
             if (rules != null)
                 for (int i = 0; i < rules.Count; i++){
                     OreRule rule = rules[i];
-                    if (rule == null || !rule.Ore || (!rule.Host && (!density || rule.Hosts == OreHosts.Host))) continue;
-                    OreRegion region = density ? FindRegion(rule, s.OreRegions) : null;
+                    if (rule == null || !rule.Ore || (!rule.Host && rule.Hosts == OreHosts.Host)) continue;
+                    OreRegion region = FindRegion(rule, s.OreRegions);
                     float strength = region != null ? math.saturate(region.Strength) : 0f;
                     ores.Add(new OreRuleDef{
                         Salt = rule.Salt >= 0 ? rule.Salt : i, // the place in the list, as the validator reads it
@@ -415,15 +269,14 @@ namespace Engine.Scripts.WorldGen.Settings{
                         // With a region the cells hold the richest land's count and the region keeps its share (OreVeins.RegionShare).
                         VeinsPerCell = math.max(rule.VeinsPerCell, 0f) * (1f + strength),
                         VeinSize = new int2(rule.VeinSize.Min, rule.VeinSize.Max),
-                        Shape = density ? rule.Shape : OreShape.Walk,
-                        // The legacy generator keeps v1's single-host walks (AD-39).
-                        DeepOre = density ? Id(rule.DeepOre, voxelId) : (ushort)0,
-                        Hosts = density ? rule.Hosts : OreHosts.Host,
-                        Distribution = density ? rule.Distribution : OreDistribution.Uniform,
-                        AirExposureDiscard = density ? math.saturate(rule.AirExposureDiscard) : 0f,
-                        BiomeMask = density ? BiomeMask(rule, biomeSet) : uint.MaxValue,
-                        PreferHosts = density ? PreferHosts(rule, voxelId) : default,
-                        PreferDrop = density && rule.PreferHosts is{ Count: > 0 } ? 1f - 1f / math.max(1f, rule.PreferWeight) : 0f,
+                        Shape = rule.Shape,
+                        DeepOre = Id(rule.DeepOre, voxelId),
+                        Hosts = rule.Hosts,
+                        Distribution = rule.Distribution,
+                        AirExposureDiscard = math.saturate(rule.AirExposureDiscard),
+                        BiomeMask = BiomeMask(rule, biomeSet),
+                        PreferHosts = PreferHosts(rule, voxelId),
+                        PreferDrop = rule.PreferHosts is{ Count: > 0 } ? 1f - 1f / math.max(1f, rule.PreferWeight) : 0f,
                         RegionStrength = strength,
                         RegionInvWavelength = strength > 0f ? 1f / region.Wavelength : 0f,
                         RegionInvSpread = strength > 0f ? 1f / math.max(region.Spread, .05f) : 0f,
@@ -443,14 +296,12 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             // Host classes by voxel id (§10.6); deep rock wins when a voxel is in both lists.
             List<(ushort id, byte kind)> hosts = new();
-            if (density){
-                if (s.RockHosts != null)
-                    foreach (VoxelConfig.Data.Voxel.Voxel v in s.RockHosts)
-                        if (v) hosts.Add((Id(v, voxelId), CaveConfig.RockHost));
-                if (s.DeepRockHosts != null)
-                    foreach (VoxelConfig.Data.Voxel.Voxel v in s.DeepRockHosts)
-                        if (v) hosts.Add((Id(v, voxelId), CaveConfig.DeepRockHost));
-            }
+            if (s.RockHosts != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in s.RockHosts)
+                    if (v) hosts.Add((Id(v, voxelId), CaveConfig.RockHost));
+            if (s.DeepRockHosts != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in s.DeepRockHosts)
+                    if (v) hosts.Add((Id(v, voxelId), CaveConfig.DeepRockHost));
 
             int length = 1;
             foreach ((ushort id, byte _) in hosts) length = math.max(length, id + 1);
@@ -458,19 +309,19 @@ namespace Engine.Scripts.WorldGen.Settings{
             foreach ((ushort id, byte kind) in hosts)
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
-            BuildLime(s, density, voxelId, hostClass, allocator, ref caves);
-            BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
-            BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref caves);
+            BuildLime(s, voxelId, hostClass, allocator, ref caves);
+            BuildDressing(s, biomeSet, voxelId, hostClass, allocator, ref caves);
+            BuildDecor(s.Decor, s.Dressing, volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref caves);
         }
 
         /// <summary>
         ///     The pale rocks and the limestone versions of the ores (<see cref="CaveConfig.LimeRock" />, <see cref="CaveConfig.LimeOre" />).
         ///     The deep ore of a rule or a large vein takes the version of its ore. Without a version for any ore the rocks stay empty.
         /// </summary>
-        private static void BuildLime(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass, Allocator allocator,
+        private static void BuildLime(CaveSettings s, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass, Allocator allocator,
             ref CaveConfig caves){
             Dictionary<ushort, ushort> ores = new();
-            if (density && s.LimeOres != null)
+            if (s.LimeOres != null)
                 foreach (LimeOreRow row in s.LimeOres){
                     ushort ore = row != null ? Id(row.Ore, voxelId) : (ushort)0, lime = row != null ? Id(row.LimeOre, voxelId) : (ushort)0;
                     if (ore != 0 && lime != 0) ores[ore] = lime;
@@ -501,7 +352,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         /// <summary>The forms of the crystal clusters (<see cref="CaveConfig.Clusters" />): each geode crystal's own kind, then the crystal caves'.</summary>
-        private static void BuildClusters(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator,
+        private static void BuildClusters(CaveSettings s, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator,
             ref CaveConfig caves){
             ushort[] forms = new ushort[ClusterForms.Kinds * ClusterForms.Count];
             void Add(int kind, VoxelConfig.Data.Voxel.Voxel voxel){
@@ -511,7 +362,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     forms[kind * ClusterForms.Count + form] = variantOf != null ? variantOf(id, VoxelConfig.Data.Voxel.VoxelOrientation.Make(form >> 1, (form & 1) != 0)) : id;
             }
 
-            if (density && s.Geodes && s.GeodeCrystals != null && s.GeodeClusters != null){
+            if (s.Geodes && s.GeodeCrystals != null && s.GeodeClusters != null){
                 int kind = 0;
                 for (int i = 0; i < s.GeodeCrystals.Count && kind < 4; i++)
                     if (s.GeodeCrystals[i]){
@@ -522,7 +373,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 caves.GeodeClusterChance = math.saturate(s.GeodeClusterChance);
             }
 
-            if (density && s.Dressing && s.Decor is{ Enabled: true }) Add(ClusterForms.Gypsum, s.Decor.CrystalCluster);
+            if (s.Dressing && s.Decor is{ Enabled: true }) Add(ClusterForms.Gypsum, s.Decor.CrystalCluster);
             caves.Clusters = new NativeArray<ushort>(forms, allocator);
         }
 
@@ -659,13 +510,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The cave dressing's rows, swap rows and hosts (§10.19): the rock and deep rock hosts without the voxels a biome
         ///     puts on top or under its top (AD-86, AD-116). A row without a voxel id (no registry) is left out.
         /// </summary>
-        private static void BuildDressing(CaveSettings s, bool density, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass,
+        private static void BuildDressing(CaveSettings s, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass,
             Allocator allocator, ref CaveConfig caves){
             List<CaveDressDef> rows = new();
             List<CaveSwapDef> swaps = new();
             List<(int priority, CaveSwapDef row)> ranked = new();
             byte[] dressHost = new byte[hostClass.Length];
-            if (density && s.Dressing){
+            if (s.Dressing){
                 // The rows near lava from the smallest distance on, then the others, each floors, then ceilings, then walls:
                 // the pass tries a biome's rows in this order, so a ledge over lava, ceiling and wall at once, still gets its margin.
                 const int faces = (int)CaveDressFace.LowWall + 1;
@@ -758,45 +609,6 @@ namespace Engine.Scripts.WorldGen.Settings{
             }
 
             return mask;
-        }
-
-        /// <summary>
-        ///     Climate instances T, F, C, E, W from the asset. Each instance gets its own gradient salt. Fills
-        ///     <paramref name="climate" /> one profile at a time, so a throw leaves only disposable state.
-        /// </summary>
-        private static void BuildClimate(WorldGenSettings settings, int seed, ref ClimateParams climate){
-            climate.ContinentalHumidityInfluence = settings.ContinentalHumidityInfluence;
-            climate.ContinentalTemperatureInfluence = settings.ContinentalTemperatureInfluence;
-            climate.WGain = settings.WGain;
-            climate.FrequencyScale = settings.ClimateFrequencyScale;
-            climate.Temperature = new NoiseProfile(settings.temperatureProfile.ToStruct(seed, HashSalts.TemperatureNoise));
-            climate.Humidity = new NoiseProfile(settings.humidityProfile.ToStruct(seed, HashSalts.HumidityNoise));
-            climate.Continental = new WarpedNoiseLayer(settings.continentalLayer.ToStruct(seed,
-                HashSalts.ContinentalNoise, HashSalts.ContinentalWarpX, HashSalts.ContinentalWarpY));
-            climate.Erosion = new NoiseProfile(settings.erosionProfile.ToStruct(seed, HashSalts.ErosionNoise));
-            climate.Weirdness = new NoiseProfile(settings.weirdnessProfile.ToStruct(seed, HashSalts.WeirdnessNoise));
-        }
-
-        /// <summary>
-        ///     Kernel taps once per settings change; empty arrays for stages without a spatial kernel. Also decides
-        ///     whether both stages can share one set of weights.
-        /// </summary>
-        private static void BuildKernels(WorldGenSettings settings, BlendMethod heightMethod, Allocator allocator,
-            ref WorldGenConfig cfg){
-            bool biomeFirst = settings.Architecture == GenArchitecture.BiomeFirst;
-            BlendMethod materialMethod = settings.MaterialMethod;
-            if (materialMethod == BlendMethod.DistanceBlend)
-                cfg.MaterialKernel = KernelSet.Build(settings.MaterialBlendWidth, allocator, out cfg.MaterialTaps);
-            else cfg.MaterialTaps = new NativeArray<KernelTap>(0, allocator);
-            if (biomeFirst && heightMethod is BlendMethod.DistanceBlend or BlendMethod.DistortedBoundary)
-                cfg.HeightKernel = KernelSet.Build(settings.HeightBlendWidth, allocator, out cfg.HeightTaps);
-            else cfg.HeightTaps = new NativeArray<KernelTap>(0, allocator);
-            cfg.StagesShareWeights = biomeFirst && materialMethod == heightMethod && materialMethod switch{
-                BlendMethod.None => true,
-                BlendMethod.DistanceBlend => settings.MaterialBlendWidth == settings.HeightBlendWidth,
-                BlendMethod.ParameterSpaceWeighting => settings.MaterialSigma == settings.HeightSigma,
-                _ => false // DistortedBoundary: warp only (material) vs. warp + distance blend (height)
-            };
         }
     }
 }
