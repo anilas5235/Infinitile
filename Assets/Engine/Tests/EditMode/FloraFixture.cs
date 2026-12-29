@@ -16,7 +16,6 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using static Engine.Scripts.Utils.VoxelConstants;
-using BlendWeights = Engine.Scripts.WorldGen.Blending.BlendWeights;
 using Object = UnityEngine.Object;
 
 namespace Engine.Tests.EditMode{

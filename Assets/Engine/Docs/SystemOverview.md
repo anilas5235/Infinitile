@@ -127,13 +127,12 @@ The world generator. The shipped one is the v2 density generator (`WorldGenSetti
   `PlantTemplateLibrary`, `TemplateShape`; the JSON files are in
   `Resources/VoxelDataPackages/<package>/Templates/<Kind>/`)
 - `WorldGen/Caves` — the carver shapes the density passes replay (`CanyonPath`, `CaveCarver`, `SeaCavePath`),
-  `CaveConfig`, and the v1 caves
+  `CaveConfig`
 - `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex, noise profiles and warp fields; the DistanceBlend kernel
 - `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, the feature rows `FeatureType`), `BiomeSet`,
   the Burst mirror `WorldGenConfig`, canonical JSON
-- v1 height-field generator, compiled until the switch phase V7 deletes it (DEC-137): `Jobs/Chunk/ChunkJob.cs`,
-  `WorldGen/Core` (`WorldSampler`), `WorldGen/Classify`, `WorldGen/Height`, `TreeShape`, `TerrainSplineSet`. It runs
-  only when `Generator` is `HeightField` (the C# default). Its history is in
+- Left from the v1 height-field generator, whose code is gone (DEC-137): its settings and their types (`WorldGen/Classify`,
+  `WorldGen/Height`, `TerrainSplineSet`, the noise profiles) and the parametric trees (`TreeShape`). Its history is in
   `Docs/Archive/WorldGenerationPipeline-v1.md`.
 
 ### `Commands`
