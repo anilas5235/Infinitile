@@ -163,7 +163,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                     CheckInterior(interior, start);
                     _biomes[id] = new BiomeRules{
                         Root = root, Interior = interior, RAbove = above, RBelow = below, ThresholdStart = start, ThresholdCount = _thresholds.Count - start,
-                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1
+                        PlainDry = dry, PlainWet = wet, PlainCovered = covered, PlainInterior = plainInterior, HasRules = 1,
+                        BeachInland = BeachInland(root)
                     };
                     FullNodes[id] = Reachable(root).Count;
                 }
@@ -308,6 +309,12 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WaterEdge, A = edge.Distance }), 0, t, f, rule);
                     case WideWaterCondition:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
+                    case ShoreCondition shore:
+                        if (!float.IsPositiveInfinity(shore.Inland) && LatticeSlot(GraphOutputs.Continentalness) < 0)
+                            Error(rule, $"shore with \"inland\" needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
+                            Kind = ColumnFlagKind.Shore, A = shore.Rim, B = shore.Width, C = shore.Inland, D = shore.By, E = shore.Open
+                        }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);
@@ -677,6 +684,14 @@ namespace Engine.Scripts.WorldGen.Surface{
                 int count = _thresholds.Count - thresholdStart;
                 if (count > SurfaceRules.MaxInteriorThresholds)
                     Error(null, $"The interior plan needs {count} y thresholds; at most {SurfaceRules.MaxInteriorThresholds} are allowed.", "interior");
+            }
+
+            /// <summary>The largest <c>inland</c> of the shore tests a biome's full graph can reach: a test another biome's rules ask is compiled, but not reached.</summary>
+            private float BeachInland(int root){
+                float inland = float.NegativeInfinity;
+                foreach (int n in Reachable(root))
+                    if (_nodes[n].Kind == RuleNodeKind.Flag && _flags[_nodes[n].A].Kind == ColumnFlagKind.Shore) inland = math.max(inland, _flags[_nodes[n].A].C);
+                return inland;
             }
 
             private List<int> Reachable(int root){

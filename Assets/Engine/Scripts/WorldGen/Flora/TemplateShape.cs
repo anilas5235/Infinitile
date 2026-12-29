@@ -66,7 +66,10 @@ namespace Engine.Scripts.WorldGen.Flora{
         public int Palette;
         public byte Class;
 
-        /// <summary>1 for a leaf with air on at least one of its six sides and no plant hanging under it: the hole chance applies.</summary>
+        /// <summary>
+        ///     1 for a leaf with air on at least one of its six sides that nothing rests on: no log under it, no plant
+        ///     hanging from it, no part of the crown held by it alone. The hole chance applies.
+        /// </summary>
         public byte Outer;
     }
 
@@ -79,6 +82,11 @@ namespace Engine.Scripts.WorldGen.Flora{
         public int Palette;
         public byte Class;
         public byte Kind;
+
+        /// <summary>From the cell to the leaf its own leaf holds on to, and 1 when that leaf may be a hole and no log is beside the cell: then no leaf comes here.</summary>
+        public int3 Holder;
+
+        public byte HolderOuter;
 
         public const byte Bump = 1, Hang = 2, Top = 3;
     }
@@ -262,16 +270,20 @@ namespace Engine.Scripts.WorldGen.Flora{
 
                 float chance = n.Kind == TemplateNoiseCell.Hang ? set.Hang : set.Bump;
                 if (chance <= 0f) continue;
-                Emit(wx, wz, seed, n.Offset, n.Palette, n.Class, chance, HashSalts.TemplateExtra, true, pick, set, d, t, ref voxels);
+                int2 held = Orient(n.Holder.xz, pick.Orientation);
+                Emit(wx, wz, seed, n.Offset, n.Palette, n.Class, chance, HashSalts.TemplateExtra, true, pick, set, d, t, ref voxels,
+                    n.HolderOuter != 0 ? new int3(held.x, n.Holder.y, held.y) : int3.zero);
             }
         }
 
         /// <summary>
         ///     One template cell at each output layer the band maps it to. A kept voxel (<paramref name="extra" /> false) is
-        ///     left out with chance <paramref name="chance" />; an extra one is put with that chance.
+        ///     left out with chance <paramref name="chance" />; an extra one is put with that chance, unless the leaf at
+        ///     <paramref name="holder" /> from it (oriented; zero for none) is a hole.
         /// </summary>
         private static void Emit(int wx, int wz, uint seed, int3 offset, int palette, byte cls, float chance, uint salt, bool extra,
-            in TemplatePick pick, in TemplateSetDef set, in TemplateDef d, in PlantTemplateConfig t, ref NativeList<FloraVoxel> voxels){
+            in TemplatePick pick, in TemplateSetDef set, in TemplateDef d, in PlantTemplateConfig t, ref NativeList<FloraVoxel> voxels,
+            int3 holder = default){
             int2 xz = Orient(offset.xz, pick.Orientation);
             int y = offset.y;
             bool hasBand = d.BandTo >= d.BandFrom;
@@ -302,6 +314,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 if (chance > 0f){
                     float h = Hash.Hash01(ax, u, az, seed, salt);
                     if (extra ? h >= chance : h < chance) continue;
+                    if (math.any(holder != 0) && Hash.Hash01(ax + holder.x, u + holder.y, az + holder.z, seed, HashSalts.TemplateHole) < set.Hole) continue;
                 }
                 else if (extra) continue;
 

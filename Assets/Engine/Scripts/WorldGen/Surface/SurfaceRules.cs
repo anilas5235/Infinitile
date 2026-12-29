@@ -115,11 +115,17 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>At least A wet probes within the flora's wide-water reach.</summary>
         public const byte WideWater = 9;
+
+        /// <summary>
+        ///     The strip of beach sand along the water: A blocks wide at a pond, B at open water, up to continentalness C; a
+        ///     noise moves its edge by up to D; none at water less than E open (<see cref="Density.ShorePass.Beach" />).
+        /// </summary>
+        public const byte Shore = 10;
     }
 
     public struct ColumnFlagDef{
         public byte Kind;
-        public float A, B, C, D;
+        public float A, B, C, D, E;
         public int Output;
     }
 
@@ -212,6 +218,9 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>Column ints of the interior graph's y tests (at most <see cref="SurfaceRules.MaxInteriorThresholds" />).</summary>
         public int ThresholdStart, ThresholdCount;
+
+        /// <summary>Where the beaches of the biome's <c>shore</c> rules end at the latest, in continentalness (<see cref="Density.ShorePass" />); −∞ without one, ∞ when one has no end.</summary>
+        public float BeachInland;
 
         public byte HasRules;
     }
