@@ -17,7 +17,6 @@ MonoBehaviour:
   UnderBlock: {fileID: 11400000, guid: f4d4d97cceee48908538ff866c4d25ca, type: 2}
   StoneBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   SnowTopBlock: {fileID: 0}
-  FreezesWater: 0
   StrataBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   StrataPalette: []
   ForestFloorBlock: {fileID: 11400000, guid: bbb451d8a64e696787d97450e75d860d, type: 2}
@@ -30,24 +29,7 @@ MonoBehaviour:
   OwnSeaIce: 0
   SeaIceTemperature: -0.58
   SeaIceWobble: 1
-  TargetHumidity: 0.35
-  TargetTemperature: 0.15
-  TargetContinental: 0.52
-  TargetErosion: 0.45
-  TargetPV: 0.1
-  TargetHeight: 0.52
-  TargetHeightIsFloor: 0
   IsUnderwaterBiome: 0
-  HeightOffset: 150
-  HeightAmplitude: 12
-  OctaveWeights:
-  - 1
-  - 0.6
-  - 0.35
-  - 0.15
-  - 0.06
-  - 0.03
-  Jaggedness: 0
   Boxes:
   - TemperatureRange: {x: -1, y: -0.28}
     HumidityRange: {x: -0.28, y: 1}
