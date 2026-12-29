@@ -309,8 +309,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case WideWaterCondition:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
                     case ShoreCondition shore:
-                        if (LatticeSlot(GraphOutputs.PreliminarySurface) < 0)
-                            Error(rule, $"shore needs the graph's lattice output \"{GraphOutputs.PreliminarySurface}\".", "output");
                         if (!float.IsPositiveInfinity(shore.Inland) && LatticeSlot(GraphOutputs.Continentalness) < 0)
                             Error(rule, $"shore with \"inland\" needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
@@ -784,6 +782,9 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.TemperatureSlot = TemperatureSlot();
                 r.PreliminarySurfaceSlot = PreliminarySlot();
                 r.ContinentalnessSlot = LatticeSlot(GraphOutputs.Continentalness);
+                r.BeachInland = float.NegativeInfinity;
+                foreach (ColumnFlagDef f in _flags)
+                    if (f.Kind == ColumnFlagKind.Shore) r.BeachInland = math.max(r.BeachInland, f.C);
                 r.IceWobble = Output(_set.Climate.IceWobble);
                 if (!float.IsNaN(_set.Climate.SeaIceTemperature)){
                     r.SeaIce = 1;

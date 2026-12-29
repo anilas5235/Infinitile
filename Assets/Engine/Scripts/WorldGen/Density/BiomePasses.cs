@@ -20,6 +20,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Chunk columns of the blend: summed over the kernel, uniform windows, and chunks skipped as one biome.</summary>
         public long BlendKernelColumns, BlendUniformColumns, BlendSkippedChunks, BorderColumns;
 
+        /// <summary>Tiles of 16 × 16 wet flags past the padded biome map that the flora ring's beaches asked for (<see cref="ShorePass" />).</summary>
+        public long ShoreTiles;
+
         public void Add(in BiomeWorkCounters o){
             Columns += o.Columns;
             UniformCells += o.UniformCells;
@@ -32,12 +35,13 @@ namespace Engine.Scripts.WorldGen.Density{
             BlendUniformColumns += o.BlendUniformColumns;
             BlendSkippedChunks += o.BlendSkippedChunks;
             BorderColumns += o.BorderColumns;
+            ShoreTiles += o.ShoreTiles;
         }
 
         public override string ToString(){
             return $"biome columns {Columns} (uniform cells {UniformCells}, lookups {LookupColumns}), wet points sure {WetSurePoints} / computed {WetComputedPoints}, " +
                    $"wet uniform cells {WetUniformCells}, dry substitutes {DrySubstitutes}; blend kernel {BlendKernelColumns} / uniform {BlendUniformColumns} " +
-                   $"columns, skipped chunks {BlendSkippedChunks}, border columns {BorderColumns}";
+                   $"columns, skipped chunks {BlendSkippedChunks}, border columns {BorderColumns}, shore tiles {ShoreTiles}";
         }
     }
 
@@ -262,7 +266,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
             }
 
-            SurfacePass.WetRows(b.Wet, b.WetRows, b.WetCells);
+            b.Shore.Made = 0;
             counters.Columns += span * span;
         }
 

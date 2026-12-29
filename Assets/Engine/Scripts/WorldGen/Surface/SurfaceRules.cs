@@ -117,9 +117,8 @@ namespace Engine.Scripts.WorldGen.Surface{
         public const byte WideWater = 9;
 
         /// <summary>
-        ///     The strip of beach sand along the water: A blocks wide at water in raised ground, B at a long shore where the
-        ///     smooth ground reaches the water, narrower towards continentalness C; a noise moves its edge by up to D
-        ///     (<see cref="Density.SurfacePass.Shore" />).
+        ///     The strip of beach sand along the water: A blocks wide at a pond, B at open water, up to continentalness C; a
+        ///     noise moves its edge by up to D (<see cref="Density.ShorePass.Beach" />).
         /// </summary>
         public const byte Shore = 10;
     }
@@ -248,6 +247,9 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>Lattice slot of the continentalness (−1 when the graph lacks it): the bank flora's inland test (DEC-785).</summary>
         public int ContinentalnessSlot;
 
+        /// <summary>The furthest inland a shore flag's beach ends (<see cref="ColumnFlagKind.Shore" />), in continentalness; −∞ without one.</summary>
+        public float BeachInland;
+
         public float Lapse, LapseFrom, SnowTemperature, IceTemperature, TreeTemperature, TreeLineFloor;
 
         /// <summary>Rule outputs of the ice, snow and tree line wobbles (−1 none).</summary>
@@ -308,7 +310,7 @@ namespace Engine.Scripts.WorldGen.Surface{
             return new SurfaceRules{
                 Biomes = new NativeArray<BiomeRules>(0, allocator), Nodes = new NativeArray<RuleNode>(0, allocator), Actions = new NativeArray<SurfaceAction>(0, allocator),
                 Flags = new NativeArray<ColumnFlagDef>(0, allocator), Ints = new NativeArray<ColumnIntDef>(0, allocator), Outputs = new NativeArray<RuleOutput>(0, allocator),
-                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, ContinentalnessSlot = -1, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1, RiverIceWobble = -1
+                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, ContinentalnessSlot = -1, BeachInland = float.NegativeInfinity, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1, RiverIceWobble = -1
             };
         }
 

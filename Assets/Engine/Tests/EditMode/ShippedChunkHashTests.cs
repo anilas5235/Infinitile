@@ -152,7 +152,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
-        private const ulong ExpectedCrystalVoxels = 0xD65D47272B28ED16UL, ExpectedCaveRiverVoxels = 0x87756C394FF682CDUL;
+        private const ulong ExpectedCrystalVoxels = 0xD65D47272B28ED16UL, ExpectedCaveRiverVoxels = 0xB4AA4B27EE17E927UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;

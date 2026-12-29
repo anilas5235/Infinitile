@@ -313,38 +313,62 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A pond of 65 columns in the coast band, a dent of the small noise in ground that lies above the water: its banks
-        ///     get no sand, only the ground of the biome. The rule looks 16 blocks far from every column. A real lake with its
-        ///     beach begins 22 columns further west.
+        ///     A pond of 65 columns in the coast band, a dent of the small noise in ground that lies above the water: it gives no
+        ///     sand, its banks are the ground of the biome. A real lake begins 22 columns further west and keeps its beach: with
+        ///     the pond filled in, the same columns lie in it.
         /// </summary>
         [Test]
-        public void Ponds_HaveNoSand(){
-            int sand = _ids.ByName("std:Sand"), wet = 0, bank = 0;
-            List<string> failures = new();
-            for (int cx = -29; cx <= -26; cx++)
-            for (int cz = -222; cz <= -219; cz++){
-                int2 chunk = new(cx, cz);
-                DensityProbeResult p = Probe(chunk);
-                float[] c = Continentalness(chunk);
-                for (int x = 0; x < Size; x++)
-                for (int z = 0; z < Size; z++){
-                    int2 at = chunk * Size + new int2(x, z);
-                    if (math.lengthsq(at - new int2(-879, -7044)) > 20 * 20) continue;
-                    int col = x * Size + z, top = p.Heightmap[col];
-                    if (p.PaddedWetAt(x, z)){
-                        wet++;
-                        continue; // its floor may be sand
-                    }
+        public unsafe void Ponds_HaveNoSand(){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
+            int2 pond = new(-879, -7044), origin = pond - new int2(22, 16);
+            int sand = _ids.ByName("std:Sand"), bank = 0, lakeSand = 0;
+            byte[] wet = new byte[span * span], filled = new byte[span * span];
+            for (int z = 0; z < span; z++)
+            for (int x = 0; x < span; x++){
+                int2 at = origin + new int2(x, z) - pad, chunk = (int2)math.floor((float2)at / Size);
+                wet[z * span + x] = filled[z * span + x] = Probe(chunk).PaddedWetAt(at.x - chunk.x * Size, at.y - chunk.y * Size) ? (byte)1 : (byte)0;
+            }
 
-                    if (top >= 0 && top < _worldGen.WaterLevel + 2 && c[col] < CoastEdge && NearWet(p, x, z, NearWater)) bank++;
-                    if (top >= 0 && p.Voxels[col * Height + top] == sand) failures.Add($"{at}, y {top}");
+            int Index(int2 at) => (at.y - origin.y + pad) * span + at.x - origin.x + pad;
+            List<int2> body = Enumerable.Range(0, 41 * 41).Select(i => pond + new int2(i % 41 - 20, i / 41 - 20)).Where(at => filled[Index(at)] != 0)
+                .OrderBy(at => math.lengthsq(at - pond)).Take(1).ToList();
+            Assert.IsNotEmpty(body, "the pond is there");
+            filled[Index(body[0])] = 0;
+            for (int i = 0; i < body.Count; i++)
+                for (int k = 0; k < 9; k++){
+                    int2 at = body[i] + new int2(k % 3 - 1, k / 3 - 1);
+                    if (math.cmax(math.abs(at - pond)) > 20 || filled[Index(at)] == 0) continue;
+                    filled[Index(at)] = 0;
+                    body.Add(at);
+                }
+
+            Assert.That(body.Count, Is.InRange(50, 90), "a body of water of its own");
+            List<string> failures = new();
+            ShoreMap with = ShoreMap.Allocate(Allocator.Temp), without = ShoreMap.Allocate(Allocator.Temp);
+            fixed (byte* a = wet, b = filled){
+                ShorePass.Make(ref with, a);
+                ShorePass.Make(ref without, b);
+                for (int x = pond.x - 20; x <= pond.x + 11; x++)
+                for (int z = pond.y - 18; z <= pond.y + 17; z++){
+                    int2 at = new(x, z), chunk = (int2)math.floor((float2)at / Size), local = at - chunk * Size, rel = at - origin;
+                    DensityProbeResult p = Probe(chunk);
+                    if (p.PaddedWetAt(local.x, local.y)) continue; // its floor may be sand
+                    int col = local.x * Size + local.y, top = p.Heightmap[col];
+                    float near = body.Min(w => math.distance(w, at));
+                    if (top >= 0 && top < _worldGen.WaterLevel + 2 && near < 6f) bank++;
+                    float inside = ShorePass.Inside(ref with, rel.x, rel.y, 3.4f, 14f, out _), lake = ShorePass.Inside(ref without, rel.x, rel.y, 3.4f, 14f, out _);
+                    if (inside > lake) failures.Add($"{at}: the pond widens the beach from {lake} to {inside}");
+                    if (top < 0 || p.Voxels[col * Height + top] != sand) continue;
+                    if (near < 6f || lake < -4f) failures.Add($"{at}, y {top}: sand {near:F1} from the pond, {lake:F1} inside the lake's beach");
+                    else lakeSand++;
                 }
             }
 
-            TestContext.WriteLine($"wet columns {wet}, bank columns {bank}");
-            Assert.That(wet, Is.InRange(20, 200), "the pond is there");
-            Assert.Greater(bank, 200, "low banks in the coast band, each near a wet probe");
-            Assert.IsEmpty(failures, $"{failures.Count} sand columns:\n" + string.Join("\n", failures.Take(12)));
+            with.Free(Allocator.Temp);
+            without.Free(Allocator.Temp);
+            TestContext.WriteLine($"pond columns {body.Count}, bank columns {bank}, sand of the lake {lakeSand}");
+            Assert.IsEmpty(failures, $"{failures.Count} columns:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(bank, 60, "low banks round the pond");
         }
 
         /// <summary>
@@ -731,39 +755,70 @@ namespace Engine.Tests.EditMode{
             return d;
         }
 
+        /// <summary>
+        ///     The ring columns of chunk <paramref name="centre" /> whose multi-block rule or anchor differs from the owning chunk's;
+        ///     counts the chunk's own and the ring's anchors <paramref name="counted" /> takes.
+        /// </summary>
+        private void CompareRing(int2 centre, System.Func<int, bool> counted, List<string> failures, ref long own, ref long ring){
+            int reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
+            DensityProbeResult a = Probe(centre);
+            for (int x = -reach; x < Size + reach; x++)
+            for (int z = -reach; z < Size + reach; z++){
+                int ia = (x + off) * side + z + off;
+                int rule = a.FloraRule[ia];
+                bool inside = x >= 0 && x < Size && z >= 0 && z < Size;
+                if (rule >= 0 && a.FloraAnchor[ia] != 0 && counted(rule)){
+                    if (inside) own++;
+                    else ring++;
+                }
+
+                if (inside) continue;
+                int2 d = Owner(x, z, out int lx, out int lz);
+                DensityProbeResult b = Probe(centre + d);
+                int ib = (lx + off) * side + lz + off;
+                int ruleA = FloraPlacement.IsMultiBlock(rule, _worldGen) ? rule : -1;
+                int ruleB = FloraPlacement.IsMultiBlock(b.FloraRule[ib], _worldGen) ? b.FloraRule[ib] : -1;
+                string where = $"chunk {centre}, column ({x}, {z})";
+                if (ruleA != ruleB) failures.Add($"{where}: ring rule {ruleA}, owner rule {ruleB}");
+                if (a.FloraAnchor[ia] != b.FloraAnchor[ib]) failures.Add($"{where}: ring anchor {a.FloraAnchor[ia]}, owner anchor {b.FloraAnchor[ib]}");
+            }
+        }
+
         /// <summary>The multi-block decisions a river chunk makes for its ring equal the owning chunk's, bank trees among them.</summary>
         [Test]
         public void Ring_BankDecisionsEqualTheOwningChunks(){
             List<string> failures = new();
-            int reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
             long bankAnchors = 0, ringBankAnchors = 0;
-            foreach (int2 centre in _rivers.Take(6)){
-                DensityProbeResult a = Probe(centre);
-                for (int x = -reach; x < Size + reach; x++)
-                for (int z = -reach; z < Size + reach; z++){
-                    int ia = (x + off) * side + z + off;
-                    int rule = a.FloraRule[ia];
-                    bool own = x >= 0 && x < Size && z >= 0 && z < Size;
-                    if (rule >= 0 && a.FloraAnchor[ia] != 0 && (_worldGen.FloraRules[rule].PositionChecks & FloraRuleDef.CheckBank) != 0){
-                        if (own) bankAnchors++;
-                        else ringBankAnchors++;
-                    }
-
-                    if (own) continue;
-                    int2 d = Owner(x, z, out int lx, out int lz);
-                    DensityProbeResult b = Probe(centre + d);
-                    int ib = (lx + off) * side + lz + off;
-                    int ruleA = FloraPlacement.IsMultiBlock(rule, _worldGen) ? rule : -1;
-                    int ruleB = FloraPlacement.IsMultiBlock(b.FloraRule[ib], _worldGen) ? b.FloraRule[ib] : -1;
-                    string where = $"chunk {centre}, column ({x}, {z})";
-                    if (ruleA != ruleB) failures.Add($"{where}: ring rule {ruleA}, owner rule {ruleB}");
-                    if (a.FloraAnchor[ia] != b.FloraAnchor[ib]) failures.Add($"{where}: ring anchor {a.FloraAnchor[ia]}, owner anchor {b.FloraAnchor[ib]}");
-                }
-            }
-
+            foreach (int2 centre in _rivers.Take(6))
+                CompareRing(centre, r => (_worldGen.FloraRules[r].PositionChecks & FloraRuleDef.CheckBank) != 0, failures, ref bankAnchors, ref ringBankAnchors);
             TestContext.WriteLine($"bank tree anchors: centre chunks {bankAnchors}, rings {ringBankAnchors}");
             Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(bankAnchors + ringBankAnchors, 0, "bank trees grow on the river chunks");
+        }
+
+        /// <summary>
+        ///     The trees a beach chunk decides for its ring equal the owning chunk's, although the width of a beach on the far side
+        ///     depends on water past the chunk's padded biome map (<see cref="ShorePass.Ensure{TPrograms}" />).
+        /// </summary>
+        [Test]
+        public void Ring_BeachDecisionsEqualTheOwningChunks(){
+            List<string> failures = new();
+            long anchors = 0, ringAnchors = 0, tiles = 0;
+            int asked = 0;
+            foreach (int2 coast in _coasts)
+                for (int k = 0; k < 9; k++){
+                    int2 centre = coast + new int2(k % 3 - 1, k / 3 - 1);
+                    long here = Probe(centre).Counters.Biomes.ShoreTiles;
+                    if (here == 0) continue;
+                    asked++;
+                    tiles += here;
+                    CompareRing(centre, _ => true, failures, ref anchors, ref ringAnchors);
+                }
+
+            TestContext.WriteLine($"beach chunks {asked} of {9 * _coasts.Count}, tiles {tiles}, anchors: centre chunks {anchors}, rings {ringAnchors}");
+            Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(asked, 3, "beach chunks whose ring reads further");
+            Assert.Greater(ringAnchors, 0, "trees in their rings");
         }
     }
 }

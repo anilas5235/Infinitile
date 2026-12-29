@@ -189,11 +189,10 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
-    ///     shore: the column lies in the strip of beach sand along the water, up to 16 blocks from it. The strip is
-    ///     <see cref="Rim" /> blocks wide where the smooth terrain (preliminary_surface) stays above the water, and widens to
-    ///     <see cref="Width" /> where it comes down to it. Little water makes it narrower, so a pond of a few blocks has none.
-    ///     With <see cref="Inland" /> it narrows to the rim towards that continentalness and ends there; a noise moves
-    ///     its edge up to <see cref="By" /> blocks in and out.
+    ///     shore: the column lies in the strip of beach sand along the water, up to 15 blocks from it. The strip is
+    ///     <see cref="Rim" /> blocks wide at a pond and widens to <see cref="Width" /> at open water; a few blocks of water have
+    ///     none. With <see cref="Inland" /> it ends at that continentalness; a noise moves its edges, the land side up to
+    ///     <see cref="By" /> blocks in and out.
     /// </summary>
     public sealed class ShoreCondition : RuleCondition{
         public float Rim, Width, Inland = float.PositiveInfinity, By;
@@ -1005,7 +1004,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                     }
                     case "shore": {
                         if (v is not Dictionary<string, object> f || !f.TryGetValue("rim", out object rv) || rv is not double rim ||
-                            !f.TryGetValue("width", out object wv) || wv is not double width || rim < 0 || width < rim || width <= 0 || width > 16) break;
+                            !f.TryGetValue("width", out object wv) || wv is not double width || rim < 0 || width < rim || width <= 0 || width > 15) break;
                         ShoreCondition c = new(){ Rim = (float)rim, Width = (float)width };
                         if (f.TryGetValue("inland", out object iv)){
                             if (iv is double inland) c.Inland = (float)inland;
