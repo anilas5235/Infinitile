@@ -86,6 +86,7 @@ namespace Engine.Scripts.Diagnostics{
             internal bool? CullUnreachable; // null: as shipped
             internal bool Wind = true;
             internal float LeafFar = FarLeaves.DefaultFrom; // FarLeaves.From; 0: far leaves as near ones, still from there on
+            internal bool Smoke = true;
             internal float RenderScale = 1f;
             internal bool Shot;
             internal bool Turning; // the view turns once round while it is measured
@@ -309,6 +310,10 @@ namespace Engine.Scripts.Diagnostics{
                 V("leaf far 64", v => v.LeafFar = 64f, true),
                 V("leaf far 96", v => v.LeafFar = 96f, true),
                 V("leaf far off, again", v => v.LeafFar = 0f),
+                V("smoke off", v => v.Smoke = false),
+                V("smoke on", shot: true),
+                V("smoke on, again"),
+                V("smoke off, again", v => v.Smoke = false),
                 V("turning, partitions out of reach drawn", v => Turn(v, false)),
                 V("turning, partitions out of reach left out", v => Turn(v, true)),
                 V("turning, partitions out of reach left out, again", v => Turn(v, true)),
@@ -539,6 +544,7 @@ namespace Engine.Scripts.Diagnostics{
                 renderer.CullUnreachable = variant.CullUnreachable ?? shippedCull;
                 VoxelWind.On = variant.Wind;
                 SetFarLeaves(variant.LeafFar);
+                renderer.DrawSmoke = variant.Smoke;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
@@ -601,6 +607,7 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             renderer.DrawClouds = true;
+            renderer.DrawSmoke = true;
             renderer.CullUnreachable = shippedCull;
             SetFarLeaves(FarLeaves.DefaultFrom);
             if (urp) urp.renderScale = shippedScale;

@@ -73,6 +73,9 @@ namespace Engine.Scripts.Render{
         // How much of its way beyond a wall a crumb comes back
         private const float BackFromWall = 0.5f;
 
+        /// <summary>Crumbs one thread group of BreakCrumbs.compute colours (numthreads there).</summary>
+        internal const int ColourThreads = 8;
+
         // How far down a crumb looks for ground; without any it is gone before it has fallen further
         private const int Depth = 12;
 
@@ -119,7 +122,7 @@ namespace Engine.Scripts.Render{
         }
 
         // Way of a crumb in a liquid as a share of its speed: 1.1 / 3 in the shader, the limit of its drag
-        private const float LiquidReach = 1.1f / 3f;
+        internal const float LiquidReach = 1.1f / 3f;
 
         private static readonly int CrumbsId = Shader.PropertyToID("_Crumbs");
         private static readonly int ColoursId = Shader.PropertyToID("_CrumbColours");
@@ -601,7 +604,7 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>How far a crumb turns about the vertical while it turns over; BreakCrumbs.shader holds the same (CRUMB_YAW).</summary>
-        private const float YawTurn = 1.2f;
+        internal const float YawTurn = 1.2f;
 
         private bool LiesOnBroken(float3 point){
             int3 cell = (int3)math.floor(point);
@@ -670,7 +673,7 @@ namespace Engine.Scripts.Render{
             _pickColours.SetInt(CountId, count);
             _pickColours.SetVector(LookId, new Vector4(OpenFaceShade(material), def.Glow));
             _pickColours.SetVector(PlaceId, (Vector3)(broken.Cell + new float3(0.5f)));
-            _pickColours.Dispatch(0, (count + 7) / 8, 1, 1);
+            _pickColours.Dispatch(0, (count + ColourThreads - 1) / ColourThreads, 1, 1);
         }
 
         /// <summary>What a voxel material multiplies a face with that nothing stands around, so the crumbs are no paler than their block.</summary>

@@ -353,6 +353,24 @@ namespace Engine.Scripts.World{
         /// <summary>The densest air fog of the active biomes, per block; 0 when none has one.</summary>
         internal float MaxBiomeAirFogDensity{ get; private set; }
 
+        /// <summary>Where the world loads around, the player; false without one.</summary>
+        internal bool TryGetFocus(out Vector3 position){
+            position = focus ? focus.position : default;
+            return focus;
+        }
+
+        /// <summary>
+        ///     The rock of the deep sea's chimneys and the water of the seas in the generation config in use; 0 without
+        ///     chimneys.
+        /// </summary>
+        internal (ushort rock, ushort water) ChimneyVoxels{
+            get{
+                if (_isShuttingDown || _chunkScheduler == null || !_chunkScheduler.WorldGen.IsCreated) return default;
+                WorldGenConfig cfg = _chunkScheduler.WorldGen;
+                return (cfg.VentDress.Chimney, cfg.WaterVoxel);
+            }
+        }
+
         /// <summary>
         ///     Hard biome of the loaded column (<paramref name="x" />, <paramref name="z" />) as the chunk job kept it;
         ///     false when its chunk is not loaded or has no column biomes.

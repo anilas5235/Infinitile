@@ -23,7 +23,7 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
-   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.39). The bounds Unity gets for these draws
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.40). The bounds Unity gets for these draws
    lie round the camera, so blocks are drawn at any distance from the origin. Materials and passes per layer:
    solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
@@ -36,7 +36,8 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
    world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20); stairs are picked and outlined at
    their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
-   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38).
+   Blocks the player breaks throw crumbs: one instanced draw while any fly (1.38). The deep sea's chimneys smoke: one
+   instanced draw while one is near (1.39).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -49,12 +50,12 @@ new thing that is drawn:
 | Step | What | Where it is set |
 | --- | --- | --- |
 | Geometry | solid voxels, opaque things such as block crumbs | queue 2000 |
-| AlphaTest | plants, leaves | queue 2450 |
+| AlphaTest | plants, leaves, the chimneys' smoke (cut out, it writes depth) | queue 2450 |
 | after the skybox | clouds (they write depth where they are opaque enough), then glass | `VoxelGlassFeature` |
 | before the transparents | the liquids' depth: whatever lies behind a liquid's surface fails the depth test from here on | `VoxelGlassFeature` |
 | Transparent | liquids | queue 3000 |
 | Transparent+1 | the outline of the targeted voxel | queue 3001, `TargetOutline.shader` |
-| Transparent+2 | smoke and other blended particles, over water and outline | queue 3002, nothing yet |
+| Transparent+2 | blended particles, over water and outline | queue 3002, nothing yet |
 | after the transparents | the glass in front of a liquid, once more | `VoxelGlassFeature` |
 
 The CPU side (the queues, the scheduler's pacing, the light jobs) is in
@@ -2439,7 +2440,36 @@ them blocks break as before).
 `BreakCrumbsTests` (PlayMode) covers the counts and limits, the ground, water, the shore, mining down with the button held, console edits,
 the pause, teleport and regenerating, the draws and allocations.
 
-# Version 1.39 (Leaves in the Wind)
+# Version 1.39 (Smoke of the Deep Sea's Chimneys)
+
+## Description
+
+Dark smoke out of coarse squares rises over the chimneys of the vent fields (`ChimneySmoke`, owned by `VoxelWorldRenderer.Smoke`;
+shader in `RendererSettings.smokeShader`, without it nothing smokes).
+
+- **Finding them.** The generator hands over nothing: a chunk is searched when its voxels arrive and after every edit, two chunks
+  per frame, each waiting once however often it changed. `FindTips` (Burst, on the main thread) goes through the interval list
+  once: a stack of three or more blocks of the chimney rock with water on top is a chimney's tip when none within two blocks at
+  overlapping heights is higher. So a broken tip smokes from the block below, and a pillar a player builds smokes too. The search
+  takes about 0.06 ms per chunk (in the Editor).
+- **Limits.** The 12 nearest chimneys within 192 blocks smoke; from 144 blocks on the puffs get smaller. A plume ends two blocks
+  under the water's surface. The taller the chimney, the higher and wider the plume.
+- **The draw.** Nothing is simulated: each plume is 36 puffs whose place, size and shade `ChimneySmoke.shader` works out from the
+  time, a seed and the puff's number. A puff is a flat square cut out in squares of a sixth of a block, in three plain tones. The
+  squares keep their size and place on the puff while it grows, so its outline gains one after the other. It faces the eye's
+  place, not the view's direction, upright until seen from more than 45 degrees above or below; from straight there all lie flat
+  and turned alike, so none spins as the eye passes over it. From above they are darker, for the dark ground lies behind them.
+  The glow of the mouth fades with the height above it, square by square, whatever puff a square is on. The puffs are opaque and write depth, so the underwater fog covers
+  them right.
+- **Cost.** One `RenderPrimitives` of six vertices per puff and camera while a chimney is near, nothing otherwise; no allocation. The marker `Voxel.Render.SmokeSearch`
+  times the search, only in frames that search; the render probe draws every place with and without the smoke (`smoke off`, `smoke on`).
+  Measured in a player: at most 0.01 ms on the graphics card beside and above a vent field; the search 0.092 ms at p95 of the
+  frames that search while the world loads (0.93 ms the longest single one), none once the player stands and the world is built.
+
+`ChimneySmokeTests` (EditMode) covers the search, `VentTests` that every chimney of a field smokes, `ChimneySmokeTests` (PlayMode)
+edits, the limits, regenerating, the picture and allocations.
+
+# Version 1.40 (Leaves in the Wind)
 
 ## Description
 
