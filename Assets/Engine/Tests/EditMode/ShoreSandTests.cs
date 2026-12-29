@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Engine.Scripts.WorldGen.Density;
 using NUnit.Framework;
@@ -114,6 +115,81 @@ namespace Engine.Tests.EditMode{
             for (int z = From; z < To; z++)
                 if (pond[-From, z - From]) Assert.Less(z, 16, "a pond's rim ends at the line");
             Assert.IsTrue(pond[-From, 15 - From]);
+        }
+
+        /// <summary>
+        ///     Jungle and CloudForest: sand only at water at least half open, mud at the other. So a pond has mud alone, a lake
+        ///     sand alone, and at no size, on no side and at no end of the coast band does mud lie behind sand. Only where a lake's
+        ///     beach just reaches another, closed water may a corner of its sand lie before that water's mud.
+        /// </summary>
+        [Test]
+        public void JungleShores_HaveNoMudBehindSand(){
+            const float least = 0.5f;
+            List<(string Name, Func<int2, bool> Water)> waters = new();
+            for (int radius = 6; radius <= 60; radius += 3){
+                int r = radius;
+                waters.Add(($"round, radius {r}", Pond(new float2(-r - 0.5f, 16f), r)));
+            }
+
+            for (int i = 0; i < 24; i++){
+                float length = 24f + 4f * (i % 6);
+                float2 shift = new(100f * i, 37f * i);
+                waters.Add(($"bays {i}", p => noise.snoise((p + shift) / length) > 0.3f));
+            }
+
+            (string Name, Func<int2, float> Value)[] lands ={
+                ("coast", _ => Coast), ("ends inland", p => Inland + (p.x - 10) * 0.001f), ("ends along the shore", p => Inland + (p.y - 16) * 0.001f)
+            };
+            int mud = 0, sand = 0, sandOnly = 0, mudOnly = 0, corners = 0;
+            foreach ((string name, Func<int2, bool> water) in waters)
+            foreach ((string land, Func<int2, float> value) in lands){
+                bool[,] beach = Ask(water, 0, (ref DensityChunkBuffers b, int x, int z) => !water(new int2(x, z)) &&
+                    ShorePass.Beach(ref b, x, z, new int2(x, z), 1337, value(new int2(x, z)), Rim, Width, Inland, By, least));
+                bool[,] free = Ask(water, 0, (ref DensityChunkBuffers b, int x, int z) =>
+                    ShorePass.Beach(ref b, x, z, new int2(x, z), 1337, value(new int2(x, z)), 15f, 15f, -0.095f, 0f, least));
+                int s = 0, m = 0;
+                for (int x = From; x < To; x++)
+                for (int z = From; z < To; z++){
+                    if (beach[x - From, z - From]) s++;
+                    if (water(new int2(x, z)) || beach[x - From, z - From] || free[x - From, z - From] || !Nearest(water, new int2(x, z), 6, out int2 wet)) continue;
+                    m++;
+                    bool behind = false;
+                    for (int step = 1; step < 6 && !behind; step++){
+                        int2 at = (int2)math.round(math.lerp(new float2(x, z), wet, step / 6f));
+                        behind = math.cmin(at) >= From && math.cmax(at) < To && beach[at.x - From, at.y - From];
+                    }
+
+                    if (!behind) continue;
+                    corners++;
+                    Assert.IsFalse(name.StartsWith("round"), $"{name}, {land}: mud at ({x}, {z}) behind sand");
+                }
+
+                sand += s;
+                mud += m;
+                if (land != "coast" || !name.StartsWith("round")) continue;
+                if (s > 0 && m == 0) sandOnly++;
+                if (s == 0 && m > 0) mudOnly++;
+            }
+
+            TestContext.WriteLine($"sand {sand}, mud {mud}, of it behind a corner of sand {corners}; round waters with sand alone {sandOnly}, with mud alone {mudOnly}");
+            Assert.Greater(math.min(sand, mud), 1000, "both are there");
+            Assert.Less(corners, mud / 100, "corners of sand before mud");
+            Assert.Greater(math.min(sandOnly, mudOnly), 3, "small waters have mud alone, large ones sand alone");
+        }
+
+        /// <summary>The wet column nearest to <paramref name="at" /> within <paramref name="reach" /> blocks.</summary>
+        private static bool Nearest(Func<int2, bool> water, int2 at, int reach, out int2 wet){
+            wet = default;
+            int best = reach * reach + 1;
+            for (int dz = -reach; dz <= reach; dz++)
+            for (int dx = -reach; dx <= reach; dx++){
+                int r = dx * dx + dz * dz;
+                if (r >= best || !water(at + new int2(dx, dz))) continue;
+                best = r;
+                wet = at + new int2(dx, dz);
+            }
+
+            return best <= reach * reach;
         }
 
         /// <summary>The columns two chunks both decide get the same answer from both, in x and in z.</summary>

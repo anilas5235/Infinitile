@@ -372,6 +372,58 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Ponds of 127 to 132 columns in the Jungle's coast band, two of them close beside a lake with a beach: mud lies at
+        ///     the water or not at all, never behind a ring of sand.
+        /// </summary>
+        [TestCase(-368, -1885)]
+        [TestCase(681, -2476)]
+        [TestCase(-8431, 7289)]
+        public void JunglePonds_HaveNoSandInsideTheMud(int px, int pz){
+            const int reach = 24;
+            int sand = _ids.ByName("std:Sand"), mud = _ids.ByName("std:Mud"), mudCount = 0, sandCount = 0;
+            int2 pond = new(px, pz);
+            DensityProbeResult At(int2 at, out int2 local){
+                int2 chunk = (int2)math.floor((float2)at / Size);
+                local = at - chunk * Size;
+                return Probe(chunk);
+            }
+
+            bool Wet(int2 at) => At(at, out int2 l).PaddedWetAt(l.x, l.y);
+            int Top(int2 at){
+                DensityProbeResult p = At(at, out int2 l);
+                int col = l.x * Size + l.y, top = p.Heightmap[col];
+                return top < 0 || p.PaddedWetAt(l.x, l.y) ? -1 : p.Voxels[col * Height + top];
+            }
+
+            List<string> failures = new();
+            for (int dz = -reach; dz <= reach; dz++)
+            for (int dx = -reach; dx <= reach; dx++){
+                int2 at = pond + new int2(dx, dz);
+                int block = Top(at);
+                if (block == sand) sandCount++;
+                if (block != mud) continue;
+                mudCount++;
+                int best = MudStrip * MudStrip + 1;
+                int2 wet = at;
+                for (int qz = -MudStrip; qz <= MudStrip; qz++)
+                for (int qx = -MudStrip; qx <= MudStrip; qx++)
+                    if (qx * qx + qz * qz < best && Wet(at + new int2(qx, qz))){
+                        best = qx * qx + qz * qz;
+                        wet = at + new int2(qx, qz);
+                    }
+
+                for (int step = 1; step < MudStrip; step++){
+                    int2 between = (int2)math.round(math.lerp(at, wet, step / (float)MudStrip));
+                    if (Top(between) == sand) failures.Add($"mud at {at} behind sand at {between}");
+                }
+            }
+
+            TestContext.WriteLine($"pond {pond}: mud {mudCount}, sand {sandCount}");
+            Assert.IsEmpty(failures, $"{failures.Count}:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(mudCount, 40, "the pond has its mud");
+        }
+
+        /// <summary>
         ///     A sea beach of 40 blocks along a straight shore in the shipped world: its edge has no row of one-block teeth, four
         ///     blocks apart, as a hard distance to the probes gives.
         /// </summary>
@@ -849,8 +901,8 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(float.PositiveInfinity, inland, name);
                 }
                 else{
-                    // −∞: a biome with a list of its own and no beach in it.
-                    Assert.LessOrEqual(inland, CoastEdge, name);
+                    // −∞: a biome with a list of its own and no beach in it. In Jungle and CloudForest the mud keeps off the end of the beaches.
+                    Assert.LessOrEqual(inland, name is "Jungle" or "CloudForest" ? CoastEdge + Margin : CoastEdge, name);
                     if (!float.IsInfinity(inland)) coast++;
                 }
             }

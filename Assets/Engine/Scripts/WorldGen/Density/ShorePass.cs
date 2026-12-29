@@ -109,11 +109,12 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     <paramref name="rim" /> and <paramref name="width" />: the width of a beach at a pond and at open water.
         ///     <paramref name="inland" />: the continentalness at which beaches end. <paramref name="by" />: how far the noise
         ///     moves the land side of a full beach out at most, half of it in; <see cref="Reach" /> cuts what goes beyond it.
+        ///     <paramref name="least" />: shore columns less open than this (<see cref="Openness" />, 0 to 1) have no beach.
         /// </summary>
-        internal static bool Beach(ref DensityChunkBuffers b, int x, int z, int2 world, uint seed, float continentalness, float rim, float width, float inland, float by){
+        internal static bool Beach(ref DensityChunkBuffers b, int x, int z, int2 world, uint seed, float continentalness, float rim, float width, float inland, float by, float least = 0f){
             if (!(continentalness < inland + EndWobble)) return false;
             Make(ref b);
-            float inside = Inside(ref b.Shore, x, z, rim, width, out float open);
+            float inside = Inside(ref b.Shore, x, z, rim, width, out float open, least);
             // The noise widens a beach by at most its whole strength.
             if (inside < -by) return false;
             float edge = 0f, end = 0f;
@@ -127,9 +128,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     How far chunk column (x, z) lies inside the beaches around it, in blocks: the most that a shore column's width
-        ///     exceeds its distance, negative outside. <paramref name="open" />: the openness of the nearest one.
+        ///     exceeds its distance, negative outside. <paramref name="open" />: the openness of the nearest one
+        ///     that is at least <paramref name="least" /> open.
         /// </summary>
-        internal static float Inside(ref ShoreMap m, int x, int z, float rim, float width, out float open){
+        internal static float Inside(ref ShoreMap m, int x, int z, float rim, float width, out float open, float least = 0f){
             open = 0f;
             float inside = float.NegativeInfinity;
             int nearest = int.MaxValue;
@@ -138,7 +140,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     int dx = math.tzcnt(row) - Reach, r = dx * dx + dz * dz;
                     if (r > Reach * (Reach + 1)) continue;
                     float at = OpennessAt(ref m, x + dx, z + dz);
-                    if (at < 0f) continue;
+                    if (at < least) continue;
                     inside = math.max(inside, math.lerp(rim, width, at) - math.sqrt(r));
                     if (r >= nearest) continue;
                     nearest = r;

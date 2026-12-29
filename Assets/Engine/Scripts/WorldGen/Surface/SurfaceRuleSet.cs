@@ -193,9 +193,10 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///     <see cref="Rim" /> blocks wide at a pond and widens to <see cref="Width" /> at open water; a few blocks of water have
     ///     none. With <see cref="Inland" /> it ends at that continentalness. A noise moves its edges: it takes up to half of
     ///     <see cref="By" /> blocks off the land side or adds up to <see cref="By" />, but nothing lies beyond the 15 blocks.
+    ///     Water less open than <see cref="Open" /> (0 a pond, 1 a long shore) has none.
     /// </summary>
     public sealed class ShoreCondition : RuleCondition{
-        public float Rim, Width, Inland = float.PositiveInfinity, By;
+        public float Rim, Width, Inland = float.PositiveInfinity, By, Open;
 
         public override RuleCondition Clone(){
             return (ShoreCondition)MemberwiseClone();
@@ -1013,6 +1014,11 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                         if (f.TryGetValue("by", out object by)){
                             if (by is double scale && scale >= 0) c.By = (float)scale;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("open", out object ov)){
+                            if (ov is double open && open >= 0 && open <= 1) c.Open = (float)open;
                             else break;
                         }
 

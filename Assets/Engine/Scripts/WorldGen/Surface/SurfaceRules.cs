@@ -118,14 +118,14 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     The strip of beach sand along the water: A blocks wide at a pond, B at open water, up to continentalness C; a
-        ///     noise moves its edge by up to D (<see cref="Density.ShorePass.Beach" />).
+        ///     noise moves its edge by up to D; none at water less than E open (<see cref="Density.ShorePass.Beach" />).
         /// </summary>
         public const byte Shore = 10;
     }
 
     public struct ColumnFlagDef{
         public byte Kind;
-        public float A, B, C, D;
+        public float A, B, C, D, E;
         public int Output;
     }
 

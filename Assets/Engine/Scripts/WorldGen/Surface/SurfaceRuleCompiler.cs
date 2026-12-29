@@ -313,7 +313,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         if (!float.IsPositiveInfinity(shore.Inland) && LatticeSlot(GraphOutputs.Continentalness) < 0)
                             Error(rule, $"shore with \"inland\" needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
-                            Kind = ColumnFlagKind.Shore, A = shore.Rim, B = shore.Width, C = shore.Inland, D = shore.By
+                            Kind = ColumnFlagKind.Shore, A = shore.Rim, B = shore.Width, C = shore.Inland, D = shore.By, E = shore.Open
                         }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;

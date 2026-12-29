@@ -574,7 +574,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     break;
                 case ColumnFlagKind.Shore:
                     value = ShorePass.Beach(ref b, col.X, col.Z, new int2(col.WorldX, col.WorldZ), worldGen.Seed,
-                        float.IsPositiveInfinity(d.C) ? 0f : Lattice(b.Lattice, rules.ContinentalnessSlot, col.X, col.Z), d.A, d.B, d.C, d.D);
+                        float.IsPositiveInfinity(d.C) ? 0f : Lattice(b.Lattice, rules.ContinentalnessSlot, col.X, col.Z), d.A, d.B, d.C, d.D, d.E);
                     break;
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;
