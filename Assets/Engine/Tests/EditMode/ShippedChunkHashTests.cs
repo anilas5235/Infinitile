@@ -88,6 +88,9 @@ namespace Engine.Tests.EditMode{
         ///     volcano 0x5C4A80FBD48E1F82, vents 0x093265D003A5F52C, highlights 0x21CAA20A4E602682,
         ///     crystals 0xD65D47272B28ED16, cave rivers 0xCE2610E4403506F5, sea caves 0x53A38B47F19E99A4,
         ///     tubes 0x24ED3FBF826A4A9E).
+        ///     Then for the swamps at the water, their ground, plants and the larger share of land (DEC-1192, DEC-1193, DEC-1195, DEC-1197, DEC-1198):
+        ///     with a swamp_weight of 0 in the graph and the Swamp, the Forest and the surface rules of before every pin held. The old pins:
+        ///     highlights 0x3745FD0B9023AC32, crystals 0xF18E4E0B2DA461A9, cave rivers 0xA55A249AE37DE30E; the others kept theirs.
         /// </summary>
         private const ulong ExpectedVoxels = 0xD83D3DECC488ADFBUL;
 
@@ -102,9 +105,10 @@ namespace Engine.Tests.EditMode{
         ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin), then with the vent
         ///     fields' row (DEC-950; old pin 0xC0AD4CD083C28BF7, the voxels kept their pin), then with the dolines' row
         ///     (DEC-968; old pin 0xA215F165796EE539, all voxel pins kept theirs), then with the cave highlights' row (DEC-993; old
-        ///     pin 0x2E89C0577BC83763, which the row at Rarity 0 still gives; all voxel pins kept theirs).
+        ///     pin 0x2E89C0577BC83763, which the row at Rarity 0 still gives; all voxel pins kept theirs), then with the swamps at the water like
+        ///     <see cref="ExpectedVoxels" />, whose lower ground and biome the rows meet (old pin 0xB98CDEF2B3A12A8A).
         /// </summary>
-        private const ulong ExpectedLists = 0xB98CDEF2B3A12A8AUL;
+        private const ulong ExpectedLists = 0xFB9BCDEE2614C537UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
@@ -153,11 +157,11 @@ namespace Engine.Tests.EditMode{
         ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water,
         ///     then for the one leaf above a moss strand in chunk (81, 77) that is no hole any more (AD-106; old pin 0xBA1A6B7B47B4ED53).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x3745FD0B9023AC32UL;
+        private const ulong ExpectedHighlightVoxels = 0xC53C9F259E6E58D8UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water. Then for the Jungle pond in chunk (21, -78), which has mud alone (DEC-1226).</remarks>
-        private const ulong ExpectedCrystalVoxels = 0xF18E4E0B2DA461A9UL, ExpectedCaveRiverVoxels = 0xA55A249AE37DE30EUL;
+        private const ulong ExpectedCrystalVoxels = 0xC10DE957987CA445UL, ExpectedCaveRiverVoxels = 0x5EEE17C4127875EAUL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;
