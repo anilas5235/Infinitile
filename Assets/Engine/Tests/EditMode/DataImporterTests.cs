@@ -86,6 +86,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("DirtDark", "Dirt", "all")]
         [TestCase("DirtRed", "Dirt", "all")]
         [TestCase("DirtGrey", "Dirt", "all")]
+        [TestCase("DirtCoarseRed", "DirtCoarse", "all")]
         [TestCase("GrassDirtDark", "Grass", "bottom side biomeTintMask")]
         [TestCase("GrassDirtRed", "Grass", "bottom side biomeTintMask")]
         [TestCase("GrassDirtGrey", "Grass", "bottom side biomeTintMask")]
