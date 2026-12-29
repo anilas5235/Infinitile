@@ -154,13 +154,38 @@ namespace Engine.Tests.EditMode{
         [TestCase("Custom/TransparentVoxel")]
         [TestCase("Engine/VoxelClouds")]
         [TestCase("Hidden/Engine/UnderwaterFog")]
+        [TestCase("Hidden/Engine/BreakCrumbs")]
+        [TestCase("Hidden/Engine/ChimneySmoke")]
         public void VoxelShader_CompilesWithoutErrors(string name){
             // The shaders share VoxelShaderCommon.hlsl (light, face shade); a broken include draws nothing, or pink,
             // without failing any other test
             Shader shader = Shader.Find(name);
             Assert.IsNotNull(shader, name);
+            // The import alone does not compile the passes
+            _material = new Material(shader);
+            for (int pass = 0; pass < _material.passCount; pass++) ShaderUtil.CompilePass(_material, pass, true);
+            AssertNoErrors(name, ShaderUtil.GetShaderMessages(shader));
             Assert.IsFalse(ShaderUtil.ShaderHasError(shader), name);
-            foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+        }
+
+        [TestCase("BreakCrumbs")]
+        [TestCase("CopyPoints")]
+        [TestCase("PageCulling")]
+        [TestCase("PointBuilder")]
+        public void ComputeShader_CompilesWithoutErrors(string name){
+            string path = $"Assets/Engine/Shaders/Urp/ComputeShaders/{name}.compute";
+            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(path);
+            Assert.IsNotNull(shader, path);
+            MatchCollection kernels = Regex.Matches(System.IO.File.ReadAllText(path), @"^#pragma kernel (\w+)", RegexOptions.Multiline);
+            Assert.Greater(kernels.Count, 0, path);
+            // A kernel is compiled when it is first asked for; one with an error is not supported
+            foreach (Match kernel in kernels)
+                Assert.IsTrue(shader.IsSupported(shader.FindKernel(kernel.Groups[1].Value)), $"{name}: {kernel.Groups[1].Value}");
+            AssertNoErrors(name, ShaderUtil.GetComputeShaderMessages(shader));
+        }
+
+        private static void AssertNoErrors(string name, ShaderMessage[] messages){
+            foreach (ShaderMessage message in messages)
                 Assert.AreNotEqual(UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error, message.severity,
                     $"{name}: {message.message} (line {message.line})");
         }
