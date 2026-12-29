@@ -2265,7 +2265,7 @@ for _n, _m in (('rock_stones', False), ('rock_moss_stones', True)): tiles[_n] = 
 # without brown (purple, melts into mud), an orange red (today's dirt), a darker red (laterite), a stronger red (red
 # sandstone), a tan grey (loess).
 SOILS = {'dark': ((100.524, 80.827, 67.397), 1.0), 'red': ((148.099, 85.488, 55.351), 1.0),
-         'grey': ((154.416, 136.567, 116.937), .9)}
+         'grey': ((168.432, 149.524, 127.865), .9)}
 
 
 def soil(im, col, k, keep=None):
@@ -2282,13 +2282,17 @@ def soil(im, col, k, keep=None):
 
 _grass_side, _grass_band = (Image.open(os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived', n + '.png')).convert('RGBA')
                             for n in ('dirt_grass_tint', 'dirt_grass_tint_overlay'))
-# The mask reaches one pixel into the soil: small mip levels average the grey grass edge with the soil but tint it only by
-# the mask's share, which leaves a pale line under the grass on a dark soil.
+# The mask reaches one pixel into the soil at 0.6 strength: small mip levels average the grey grass edge with the soil but
+# tint it only by the mask's share, which leaves a pale line under the grass. At full strength that pixel is a dark line
+# close up. The soil under it is a little lighter for the same reason.
+_band_a = _grass_band.getchannel('A'); _ring = ImageChops.subtract(_band_a.filter(ImageFilter.MaxFilter(3)), _band_a)
 tiles['soil_grass_tint_overlay'] = _grass_band.copy()
-tiles['soil_grass_tint_overlay'].putalpha(_grass_band.getchannel('A').filter(ImageFilter.MaxFilter(3)))
+tiles['soil_grass_tint_overlay'].putalpha(ImageChops.add(_band_a, _ring.point(lambda a: round(a * .6))))
 for n, (col, k) in SOILS.items():
     tiles[f'dirt_{n}'] = soil(load('dirt'), col, k).convert('RGBA')
-    tiles[f'dirt_{n}_grass_tint'] = soil(_grass_side, col, k, _grass_band).convert('RGBA')
+    side = soil(_grass_side, col, k, _grass_band)
+    side.paste(side.point(lambda c: min(255, round(c * 1.15))), mask=_ring.point(lambda a: 255 if a > 5 else 0))
+    tiles[f'dirt_{n}_grass_tint'] = side.convert('RGBA')
 # Leaf litter on the red soil: the same side again, because a texture carries one tint word (as dirt_litter_tint above).
 tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
 
