@@ -108,7 +108,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     Whether chunk column (x, z) of continentalness <paramref name="continentalness" /> lies in a beach.
         ///     <paramref name="rim" /> and <paramref name="width" />: the width of a beach at a pond and at open water.
         ///     <paramref name="inland" />: the continentalness at which beaches end. <paramref name="by" />: how far the noise
-        ///     moves the land side of a full beach.
+        ///     moves the land side of a full beach out at most, half of it in; <see cref="Reach" /> cuts what goes beyond it.
         /// </summary>
         internal static bool Beach(ref DensityChunkBuffers b, int x, int z, int2 world, uint seed, float continentalness, float rim, float width, float inland, float by){
             if (!(continentalness < inland + EndWobble)) return false;

@@ -191,8 +191,8 @@ namespace Engine.Scripts.WorldGen.Surface{
     /// <summary>
     ///     shore: the column lies in the strip of beach sand along the water, up to 15 blocks from it. The strip is
     ///     <see cref="Rim" /> blocks wide at a pond and widens to <see cref="Width" /> at open water; a few blocks of water have
-    ///     none. With <see cref="Inland" /> it ends at that continentalness; a noise moves its edges, the land side up to
-    ///     <see cref="By" /> blocks in and out.
+    ///     none. With <see cref="Inland" /> it ends at that continentalness. A noise moves its edges: it takes up to half of
+    ///     <see cref="By" /> blocks off the land side or adds up to <see cref="By" />, but nothing lies beyond the 15 blocks.
     /// </summary>
     public sealed class ShoreCondition : RuleCondition{
         public float Rim, Width, Inland = float.PositiveInfinity, By;
