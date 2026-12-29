@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
@@ -115,6 +119,58 @@ namespace Engine.Tests.EditMode{
             Match mode = Regex.Match(shader, @"#define RANDOM_OFFSET_SIDEWAYS_AND_DOWN (\d+)u");
             Assert.IsTrue(mode.Success, "RANDOM_OFFSET_SIDEWAYS_AND_DOWN not found");
             Assert.AreEqual((int)VoxelRandomOffset.SidewaysAndDown, int.Parse(mode.Groups[1].Value));
+        }
+
+        private const string Shaders = "Assets/Engine/Shaders/Urp/Shaders/";
+        private const string CrumbsCompute = "Assets/Engine/Shaders/Urp/ComputeShaders/BreakCrumbs.compute";
+
+        [Test]
+        public void CrumbsConstants_MatchTheShaders(){
+            // The world is asked where a crumb comes down with the C# values; the shader flies it there with its own
+            string shader = File.ReadAllText(Shaders + "BreakCrumbs.shader"), compute = File.ReadAllText(CrumbsCompute);
+            Assert.AreEqual(BreakCrumbs.Capacity, Number(File.ReadAllText(Shaders + "BreakCrumbs.hlsl"), @"#define CRUMB_CAPACITY "));
+            Assert.AreEqual(BreakCrumbs.Gravity, Number(shader, "#define CRUMB_GRAVITY "), 1e-6f);
+            Assert.AreEqual(BreakCrumbs.YawTurn, Number(shader, "#define CRUMB_YAW "), 1e-6f);
+            Assert.AreEqual(BreakCrumbs.Shrink, Number(shader, "#define SHRINK_SECONDS "), 1e-6f);
+            Assert.AreEqual(BreakCrumbs.LiquidReach, Number(shader, @"velocity \* way \* ") / Number(shader, "#define LIQUID_DRAG "), 1e-6f);
+            Assert.AreEqual(BreakCrumbs.ColourThreads, Number(compute, @"numthreads\("));
+            Assert.AreEqual(Voxel.BiomeTintGreyMean, Number(compute, "#define TINT_GREY_MEAN "), 1e-6f);
+        }
+
+        [Test]
+        public void SmokeConstants_MatchTheShader(){
+            Assert.AreEqual(ChimneySmoke.PuffsPerPlume, Number(File.ReadAllText(Shaders + "ChimneySmoke.shader"), "#define PUFFS "));
+        }
+
+        [TestCase(typeof(BreakCrumbs.Crumb), "BreakCrumbs.hlsl")]
+        [TestCase(typeof(ChimneySmoke.Plume), "ChimneySmoke.shader")]
+        public void ParticleStructs_LieAsInTheShader(Type type, string file){
+            Match body = Regex.Match(File.ReadAllText(Shaders + file), $@"struct {type.Name}\s*\{{(.*?)\}};", RegexOptions.Singleline);
+            Assert.IsTrue(body.Success, $"struct {type.Name} in {file}");
+            FieldInfo[] fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public);
+            int at = 0, count = 0;
+            foreach (Match m in Regex.Matches(body.Groups[1].Value, @"^\s*(float|uint)([234]?)\s+(\w+);", RegexOptions.Multiline)){
+                string name = m.Groups[3].Value;
+                // The same name on both sides, but for its first letter and an axis behind it (floorY)
+                FieldInfo field = Array.Find(fields, f => name.StartsWith(f.Name, StringComparison.OrdinalIgnoreCase));
+                Assert.IsNotNull(field, $"{type.Name}.{name}");
+                Assert.AreEqual(at, (int)Marshal.OffsetOf(type, field.Name), $"offset of {name}");
+                int numbers = m.Groups[2].Value == "" ? 1 : int.Parse(m.Groups[2].Value);
+                Assert.AreEqual(numbers * 4, Marshal.SizeOf(field.FieldType), $"size of {name}");
+                Assert.AreEqual(m.Groups[1].Value == "uint", field.FieldType == typeof(uint), $"type of {name}");
+                at += numbers * 4;
+                count++;
+            }
+
+            Assert.AreEqual(fields.Length, count, "fields");
+            Assert.AreEqual(at, Marshal.SizeOf(type), "stride");
+        }
+
+        /// <summary>The number that follows the pattern, which must stand in the code exactly once.</summary>
+        private static float Number(string code, string before){
+            MatchCollection found = Regex.Matches(code, before + @"([\d.]+)");
+            Assert.AreEqual(1, found.Count, before);
+            return float.Parse(found[0].Groups[1].Value, CultureInfo.InvariantCulture);
         }
 
         [Test]
