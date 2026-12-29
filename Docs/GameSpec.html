@@ -151,13 +151,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">39 items: 34 later, 5 done (GAME-30 crumbs, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
+  <span class="chip">39 items: 33 open, 6 done (GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.12</b> · 2026-12-29 · PR (documents for 2.0) — GAME-34 is built (DEC-1210…DEC-1214, DEC-1216); saved worlds are planned for release 2.1; what exists today no longer names the old generator; §9 marks what is settled.</li>
   <li><b>v1.11</b> · 2026-12-28 · PR (smoke of the vents) — GAME-38: the chimneys of the deep sea smoke (DEC-1206, AD-418).</li>
   <li><b>v1.10</b> · 2026-12-28 · PR (break crumbs) — GAME-30 is built (DEC-1200…DEC-1204, AD-416, AD-417).</li>
   <li><b>v1.9</b> · 2026-12-28 · PR (version in the menu) — GAME-41 is built for the Esc menu (AD-413).</li>
@@ -193,7 +194,7 @@ td > a:only-child{white-space:nowrap}
 
 <h3>How to use this spec</h3>
 <ul>
-  <li><strong>Status.</strong> Every item starts with status <span class="st">LATER</span>: not scheduled, no phase, no branch (GAME-37 is done, PR #149). Modding items are marked <span class="st hi">LATER · HIGH PRIORITY</span>: still not scheduled, but first in line. An item moves out of this state only when the owner schedules it. It then gets a phase section here (or in the Engine spec, for engine-side parts), and its entry keeps the original text and gains a <b>Done</b> list, as Engine spec §16 does.</li>
+  <li><strong>Status.</strong> Every item starts with status <span class="st">LATER</span>: not scheduled, no phase, no branch. Finished items say DONE. Modding items are marked <span class="st hi">LATER · HIGH PRIORITY</span>: still not scheduled, but first in line. An item moves out of this state only when the owner schedules it. It then gets a phase section here (or in the Engine spec, for engine-side parts), and its entry keeps the original text and gains a <b>Done</b> list, as Engine spec §16 does.</li>
   <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. Engine spec rule R8 holds here too: no requirement IDs, dates, quotes or history in code or anything the Editor shows; code comments may cite DEC, AD and § numbers only, a § outside the WorldGen v2 spec names its spec, and text the Editor shows carries no spec references at all.</li>
   <li><strong>Fields of an item.</strong> What: a short description. Origin: the owner's words and the date. Depends on: other items or Engine or WorldGen v2 spec IDs. Open picks: design questions that go to the owner as options, recommendation first, before any code. Cost: a note against the frame-time goal where it matters.</li>
   <li><strong>Frame-time goal.</strong> Engine spec PERF-13 (DEC-104): 120 fps or more at p95, frame time ≤ 8.33 ms, no stutters the player notices. The scheduler's main-thread budget is 2 ms per frame (PERF-17); no managed allocations per frame in steady state (PERF-04). A feature that adds main-thread work per frame brings its own measurement and keeps the goal run at its numbers.</li>
@@ -230,7 +231,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-31">GAME-31</a></td><td>Breaking animation with crack stages</td><td>Feel</td><td>normal</td><td><span class="nw">GAME-01</span>, <span class="nw">GAME-02</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-32">GAME-32</a></td><td>Block placement preview</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-33">GAME-33</a></td><td>Torch placement sound and particles</td><td>Feel</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
-<tr><td><a href="#GAME-34">GAME-34</a></td><td>Wind sway for grass and leaves</td><td>Feel</td><td>normal</td><td>— (leaf fix done, DEC-118)</td><td>in work</td></tr>
+<tr><td><a href="#GAME-34">GAME-34</a></td><td>Wind sway for grass and leaves</td><td>Feel</td><td>normal</td><td>— (leaf fix done, DEC-118)</td><td>done</td></tr>
 <tr><td><a href="#GAME-35">GAME-35</a></td><td>Inventory slot hover animation (optional)</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-36">GAME-36</a></td><td>Texture variants for blocks</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-37">GAME-37</a></td><td>Sky that fits the game</td><td>Feel</td><td>normal</td><td>—</td><td>done (PR #149)</td></tr>
@@ -245,7 +246,8 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-52">GAME-52</a></td><td>Sound settings page</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-60">GAME-60</a></td><td>Full controller support</td><td>Input</td><td>normal</td><td>—</td><td>later</td></tr>
 </table>
-<p class="small">Modding comes first (section M). Two more clusters: <strong>survival</strong> (GAME-01, 02, 03, 07, 08, 31, partly 06) and <strong>saving</strong> (GAME-10…14, which GAME-05 and GAME-06 need to keep their state). Both need a concept session with design picks before any code, as persistence had.</p>
+<p class="small">Modding comes first (section M). Two more clusters: <strong>survival</strong> (GAME-01, 02, 03, 07, 08, 31, partly 06) and <strong>saving</strong> (GAME-10…14, which GAME-05 and GAME-06 need to keep their state). Survival needs a concept session with design picks before any code; saving had its own (§3).</p>
+<p class="small"><strong>After release 2.0</strong> (owner, 2026-12-28): saved worlds are planned for release 2.1 (GAME-10…14); a far view of the land beyond the draw distance comes later (WorldGen v2 spec, <a href="WorldGenV2/plan.html#s16">§16</a>, V8 “distant terrain”). DEC-1220 and DEC-1228 already leave work to the saved worlds.</p>
 
 <!-- ============================================================ -->
 <h2 id="sM">M · Modding (high priority)</h2>
@@ -489,7 +491,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 
 <!-- ============================================================ -->
 <h2 id="s3">3 · Worlds and persistence</h2>
-<p>Today nothing is saved: block edits are lost when the world is built again (PR #70), and the inventory sits in <code>PlayerPrefs</code> (<code>InventoryStore</code>, DEC-113). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built or scheduled. This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
+<p>Today nothing is saved: block edits are lost when the world is built again (PR #70), and the inventory sits in <code>PlayerPrefs</code> (<code>InventoryStore</code>, DEC-113). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
 <div class="box note">
 <p><strong>Origin.</strong> <q>replaced standard "made with unity" intro, make game menu with + multiple worlds, persistance of worlds, worlds settings like seed and so on.</q> Then: <q>add to TODO list: main menu with world selection</q> and <q>add to TODO list: save game and load game</q> (world edits, player position, inventory and hotbar). On the first draft, which saved only the changed voxels: <q>huge problem if we only save deltas a generator change will destroy the world.</q> Moving the concept here: <q>Move all</q>, then <q>persistence-concept results to the new spec than can be archived.</q> — owner, 2026-11-17.</p>
 </div>
@@ -516,7 +518,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <table>
 <tr><th>Item</th><th>Today</th><th>Where</th></tr>
 <tr><td>Chunk</td><td>524 288 voxels, 32 × 512 × 32 since H1 (PR #91; 262 144 before), <code>ushort</code> ids, RLE interval list (<code>UnsafeIntervalList&lt;ushort&gt;</code>, node = value + cumulative end); 16 partitions (8 before H1), <code>OccupiedPartitions</code> bit mask</td><td><code>Data/Chunk.cs</code>, <code>VoxelConstants</code></td></tr>
-<tr><td>Generation</td><td><code>ChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + <code>WorldGenConfig</code> + chunk position; about 5–7 ms per chunk per worker (forest species, DistanceBlend, caves on). <i>Note 2026-12-09: this is the v1 generator of 2026-11-17. The shipped generator is now WorldGen v2, <code>DensityChunkJob</code> (same Burst options, <code>WorldGenSettings.Generator</code> = Density, DEC-167); <code>ChunkJob</code> stays in the code until v2 phase V7. Where the concept below names <code>ChunkJob</code>, read the shipped generator.</i></td><td><code>Jobs/Chunk/ChunkJob.cs</code>, <code>Jobs/Chunk/DensityChunkJob.cs</code>; DEC-45, 71, 73</td></tr>
+<tr><td>Generation</td><td><code>ChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + <code>WorldGenConfig</code> + chunk position; about 5–7 ms per chunk per worker (forest species, DistanceBlend, caves on). <i>Note 2026-12-29: this is the old generator of 2026-11-17, which is gone (DEC-137, DEC-1243). Today's is WorldGen v2, <code>DensityChunkJob</code>, with the same Burst options; a typical chunk takes 7.4 ms on one worker (<code>Docs/Performance/README.md</code>). Where the concept below names <code>ChunkJob</code>, read <code>DensityChunkJob</code>.</i></td><td><code>Jobs/Chunk/DensityChunkJob.cs</code>; DEC-45, 71, 73</td></tr>
 <tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read in <code>VoxelEngineProvider.ChunkDataScheduler</code></td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
 <tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot</td><td><code>WorldGen/Settings</code></td></tr>
 <tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 0.76–1.06 ms per chunk on workers; edits run <code>LightEditJob</code> synchronously. <i>Note 2026-12-10: 0.76–1.06 ms is the figure of 2026-11-17; after WorldGen v2 V6b S3a the light job measures 2.61 ms per chunk on the benchmark fixture mean (WorldGen v2 §11.5, DEC-630).</i></td><td><code>Jobs/Light</code></td></tr>
@@ -898,7 +900,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-34">
-<h3><span class="id">GAME-34</span>Wind sway for grass and leaves <span class="st">IN WORK</span></h3>
+<h3><span class="id">GAME-34</span>Wind sway for grass and leaves <span class="st">DONE</span></h3>
 <dl class="f">
 <dt>What</dt><dd>Grass, flowers, leaves and similar blocks move in the wind through the shader (vertex animation). Only the wind part moved here; the leaf flat look, the clipping and the transparency check stay in the focus (§9). <i>Done 2026-11-18: DEC-118, PR #77.</i></dd>
 <dt>Origin</dt><dd><q>add to TODO: fix leave rendering (flat, clipping) + transparency handle?, moving grass, leaves,.. with shaders.</q> — owner, 2026-11-17. Split by the owner the same day: the third part (moving grass and leaves) is this item.</dd>
@@ -1063,12 +1065,12 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h2 id="s9">9 · Stays in focus (not in this spec)</h2>
 <p>These open items are terrain-first world generation (and related) or engine core, so they stay on the current list and in WorldGenSpec (owner, 2026-11-17; since 2026-12-09 the Engine spec and the WorldGen v2 spec). Notes of 2026-12-09 mark what is done since.</p>
 <ul class="tight">
-  <li>Scheduler follow-ups, Engine spec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); open: §16.18, 16.20, 16.22, 16.23.</i></li>
+  <li>Scheduler follow-ups, Engine spec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); settled by the player on the voxel data: §16.22, 16.23 (DEC-1150); open: §16.18, 16.20.</i></li>
   <li>The leak-report task (the "Found N leak(s)" reports after PlayMode runs). <i>Done: the reports are an artifact of the test setup; the check for a real leak is in the <code>unity-tests</code> skill.</i></li>
   <li>The Editor upgrade to 6000.3.28f1. <i>Done: PR #78, 2026-11-19.</i></li>
   <li>The full EditMode + PlayMode coverage run. <i>Done (68.0 % of lines, heavy fixtures left out); the batch recipe is in the <code>unity-tests</code> skill.</i></li>
   <li>The figure for the mountain massifs in the docs.</li>
-  <li>Flora gallery tuning.</li>
+  <li>Flora gallery tuning. <i>Without an object: the gallery is gone with the old trees (DEC-1243).</i></li>
   <li>The semester documentation.</li>
   <li>Leaf rendering: the flat look and the clipping, and how transparency is handled (sorting, cut-out vs blend, water next to leaves). Only the wind sway is here (GAME-34). <i>Done: cut-out leaves, DEC-118, PR #77.</i></li>
 </ul>

@@ -1,5 +1,9 @@
 # Performance baselines
 
+> **History.** The current numbers and how to measure them are in
+> [`Docs/Performance/README.md`](../../../../../Docs/Performance/README.md) (the full performance suite, since 2026-12-29).
+> The tables below are the record of the earlier baselines.
+
 Benchmarks live in `Assets/Engine/Tests/Performance` (assembly `Engine.Tests.Performance`,
 EditMode, Unity Performance Testing 3.5.0 since 2026-11-19). Each benchmark warms up 3 times and takes
 20 measurements on a single worker (`job.Run()`), so the numbers are ms per unit of work,

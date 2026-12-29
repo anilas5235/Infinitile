@@ -10,7 +10,7 @@ live in `Assets/Engine/Docs/`.
 |---|---|---|
 | How the world generator works and why (the shipped v2 density generator) | [WorldGenV2/index.html](WorldGenV2/index.html) | §0 and the contents; the parts are below |
 | Architecture, noise graph, parameters, terrain density, biomes, surface rules, snow and ice, fluids and rivers (§1–§9) | [WorldGenV2/design.html](WorldGenV2/design.html) | Part A |
-| Caves, ores, lava, aquifers, canyons, strata, geology, volcano and cave-biome plans (§10) | [WorldGenV2/caves.html](WorldGenV2/caves.html) | |
+| Caves, ores, lava, aquifers, canyons, strata, geology, volcanoes and cave biomes (§10) | [WorldGenV2/caves.html](WorldGenV2/caves.html) | |
 | Flora and templates, blending, tooling and the world report, moddability, determinism (§11–§15) | [WorldGenV2/flora-tools.html](WorldGenV2/flora-tools.html) | |
 | Phases and their state, tests and measurements (§16–§17) | [WorldGenV2/plan.html](WorldGenV2/plan.html) | Part B; one row per phase in §16 |
 | Owner decision intros, agent defaults (AD), earlier decisions, risks, sources (§18–§22) | [WorldGenV2/defaults-risks.html](WorldGenV2/defaults-risks.html) | Part C; the DEC rows themselves are in the register |
