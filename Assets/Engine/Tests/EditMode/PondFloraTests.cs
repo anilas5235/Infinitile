@@ -324,7 +324,7 @@ namespace Engine.Tests.EditMode{
         }
 
         private static readonly (int2 chunk, uint seed)[] PondChunks ={
-            (new int2(-2, 3), 1337u), (new int2(-40, 15), 1337u), (new int2(-41, 23), 1337u), (new int2(26, -4), 1u), (new int2(-13, -10), 20261u), (new int2(-2, -22), 42u), (new int2(-16, 44), 1u)
+            (new int2(-2, 3), 1337u), (new int2(-40, 15), 1337u), (new int2(-41, 23), 1337u), (new int2(31, -2), 1u), (new int2(-13, -10), 20261u), (new int2(-2, -22), 42u), (new int2(-16, 44), 1u)
         };
     }
 }

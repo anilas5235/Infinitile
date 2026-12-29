@@ -189,6 +189,21 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
+    ///     shore: the column lies in the strip of beach sand along the water, up to 15 blocks from it. The strip is
+    ///     <see cref="Rim" /> blocks wide at a pond and widens to <see cref="Width" /> at open water; a few blocks of water have
+    ///     none. With <see cref="Inland" /> it ends at that continentalness. A noise moves its edges: it takes up to half of
+    ///     <see cref="By" /> blocks off the land side or adds up to <see cref="By" />, but nothing lies beyond the 15 blocks.
+    ///     Water less open than <see cref="Open" /> (0 a pond, 1 a long shore) has none.
+    /// </summary>
+    public sealed class ShoreCondition : RuleCondition{
+        public float Rim, Width, Inland = float.PositiveInfinity, By, Open;
+
+        public override RuleCondition Clone(){
+            return (ShoreCondition)MemberwiseClone();
+        }
+    }
+
+    /// <summary>
     ///     frozen_river: the column lies in a frozen river's band (§8.3, DEC-229): the river output at the column or at a
     ///     wet probe within nearWaterDistance is at least riverIceMin (AD-48), and the water surface is cold enough for
     ///     river ice. False without river ice.
@@ -987,6 +1002,27 @@ namespace Engine.Scripts.WorldGen.Surface{
                         // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
                         break;
+                    }
+                    case "shore": {
+                        if (v is not Dictionary<string, object> f || !f.TryGetValue("rim", out object rv) || rv is not double rim ||
+                            !f.TryGetValue("width", out object wv) || wv is not double width || rim < 0 || width < rim || width <= 0 || width > 15) break;
+                        ShoreCondition c = new(){ Rim = (float)rim, Width = (float)width };
+                        if (f.TryGetValue("inland", out object iv)){
+                            if (iv is double inland) c.Inland = (float)inland;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("by", out object by)){
+                            if (by is double scale && scale >= 0) c.By = (float)scale;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("open", out object ov)){
+                            if (ov is double open && open >= 0 && open <= 1) c.Open = (float)open;
+                            else break;
+                        }
+
+                        return c;
                     }
                     case "water_edge": {
                         if (v is double edge && edge >= 1 && edge <= 4) return new WaterEdgeCondition{ Distance = (int)edge };

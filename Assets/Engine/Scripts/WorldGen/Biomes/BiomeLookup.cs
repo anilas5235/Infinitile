@@ -57,12 +57,18 @@ namespace Engine.Scripts.WorldGen.Biomes{
             int c = Cells[cell];
             if (c >= 0) return c;
             int2 gap = Gaps[-c - 1];
+            // No early end per box: that was slower than four parameters at once, and its speed changed between starts of
+            // the program (DEC-1263).
+            float* min = (float*)BoxMin.GetUnsafeReadOnlyPtr(), max = (float*)BoxMax.GetUnsafeReadOnlyPtr();
+            float4 four = *(float4*)p;
+            float fifth = p[4];
             int best = -1;
-            float bestDistance = 0f;
+            float bestDistance = float.PositiveInfinity;
             for (int i = gap.x; i < gap.x + gap.y; i++){
                 int box = GapBoxes[i];
-                float distance = DistanceSq(box, p);
-                if (best < 0 || Better(box, distance, best, bestDistance)) {
+                float distance = DistanceSq(min + box * BiomeBox.Parameters, max + box * BiomeBox.Parameters, four, fifth);
+                if (distance > bestDistance) continue;
+                if (best < 0 || Better(box, distance, best, bestDistance)){
                     best = box;
                     bestDistance = distance;
                 }
@@ -137,16 +143,31 @@ namespace Engine.Scripts.WorldGen.Biomes{
             return true;
         }
 
-        /// <summary>Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order.</summary>
+        /// <summary>
+        ///     Σ over the parameters of the squared distance to the interval (0 inside it), in parameter order. The casts are
+        ///     needed: without them managed code keeps more digits than Burst and decides ties in another way.
+        /// </summary>
         public readonly float DistanceSq(int box, float* p){
             float sum = 0f;
             for (int d = 0; d < BiomeBox.Parameters; d++){
                 float v = p[d], lo = BoxMin[box * 5 + d], hi = BoxMax[box * 5 + d];
-                float g = v < lo ? lo - v : v > hi ? v - hi : 0f;
-                sum += g * g;
+                float g = v < lo ? (float)(lo - v) : v > hi ? (float)(v - hi) : 0f;
+                sum = (float)(sum + (float)(g * g));
             }
 
             return sum;
+        }
+
+        /// <summary>
+        ///     <see cref="DistanceSq(int,float*)" /> of the box with these five bounds, the first four parameters at once. The
+        ///     sum runs in parameter order, so it has the same bits and ties stay ties.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float DistanceSq(float* min, float* max, float4 four, float fifth){
+            float4 g = math.max(math.max(*(float4*)min - four, four - *(float4*)max), 0f);
+            float e = math.max(math.max(min[4] - fifth, fifth - max[4]), 0f);
+            g *= g;
+            return (float)((float)((float)((float)(g.x + g.y) + g.z) + g.w) + (float)(e * e));
         }
 
         /// <summary>

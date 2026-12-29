@@ -308,6 +308,12 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WaterEdge, A = edge.Distance }), 0, t, f, rule);
                     case WideWaterCondition:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.WideWater, A = Density.FloraPass.WideWaterProbes }), 0, t, f, rule);
+                    case ShoreCondition shore:
+                        if (!float.IsPositiveInfinity(shore.Inland) && LatticeSlot(GraphOutputs.Continentalness) < 0)
+                            Error(rule, $"shore with \"inland\" needs the graph's lattice output \"{GraphOutputs.Continentalness}\".", "output");
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
+                            Kind = ColumnFlagKind.Shore, A = shore.Rim, B = shore.Width, C = shore.Inland, D = shore.By, E = shore.Open
+                        }), 0, t, f, rule);
                     case SkyOpenCondition:
                         if (_sky != null) return _sky.Value ? t : f;
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);

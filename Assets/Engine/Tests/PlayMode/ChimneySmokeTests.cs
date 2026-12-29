@@ -153,7 +153,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             Assert.Less(math.distance(eye, Smoke.At(0).Mouth), 1.5f, "the one beside the eye");
-            Smoke.Update(eye + new float3(0f, 0f, -ChimneySmoke.Farthest - 1f));
+            Smoke.Update(eye + new float3(0f, 0f, -DetailLimits.Smoke - 1f));
             Assert.AreEqual(0, Smoke.Plumes, "none from far");
         }
 

@@ -3,6 +3,7 @@
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
 #include "../VoxelCommon.hlsl"
+#include "VoxelDetail.hlsl"
 #ifdef VOXEL_PLANTS
 #include "VoxelWind.hlsl"
 #endif
@@ -136,21 +137,21 @@ float4 _VoxelTexFilter;
 // edge blends the two texels by how much of it each covers. The tile keeps its crisp texels, but their edges no longer
 // step from pixel to pixel. The sampler must filter (bilinear or trilinear). When a texel is smaller than a pixel the
 // blend covers the whole texel and the lookup is the plain filtered one, so mipmaps and the anisotropic filter take
-// over in the distance.
-float2 sharp_texel_uv(const float2 uv)
+// over in the distance. width: fwidth of uv; inside a branch it has to come from outside, no gradient can be taken there.
+float2 sharp_texel_uv(const float2 uv, const float2 width)
 {
     const float2 texel = uv * _VoxelTexFilter.y;
-    const float2 box = clamp(fwidth(texel), 1e-5f, 1.0f); // the pixel's footprint in texels
+    const float2 box = clamp(width * _VoxelTexFilter.y, 1e-5f, 1.0f); // the pixel's footprint in texels
     const float2 t = texel - 0.5f * box;
     const float2 blend = saturate((frac(t) - (1.0f - box)) / box);
     return (floor(t) + 0.5f + blend) * _VoxelTexFilter.z;
 }
 
 // The lookup uv for a uv that may run past the tile (the water's world-space lookup): the arrays wrap (Repeat), so the
-// lookup continues into the next copy of the tile.
-float2 voxel_tex_uv_wrap(const float2 uv)
+// lookup continues into the next copy of the tile. width: fwidth of uv.
+float2 voxel_tex_uv_wrap(const float2 uv, const float2 width)
 {
-    return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv) : uv;
+    return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv, width) : uv;
 }
 
 // The lookup uv for a block face (uv inside 0..1), kept inside the tile: half a texel from its edge, or half the
@@ -160,8 +161,9 @@ float2 voxel_tex_uv_wrap(const float2 uv)
 // blended, but a uv of exactly 1 wrapped to the first texel.
 float2 voxel_tex_uv(const float2 uv)
 {
-    const float2 t = voxel_tex_uv_wrap(uv);
-    const float2 margin = 0.5f * clamp(fwidth(uv) * _VoxelTexFilter.y, 1.0f, 0.5f * _VoxelTexFilter.y) *
+    const float2 width = fwidth(uv);
+    const float2 t = voxel_tex_uv_wrap(uv, width);
+    const float2 margin = 0.5f * clamp(width * _VoxelTexFilter.y, 1.0f, 0.5f * _VoxelTexFilter.y) *
         _VoxelTexFilter.z;
     return _VoxelTexFilter.y > 0.0f ? clamp(t, margin, 1.0f - margin) : t;
 }
@@ -252,6 +254,8 @@ float4 _VoxelCausticsShape;
 
 // Blocks covered by one tile of the pattern texture (VoxelCaustics.PeriodBlocks).
 static const float CAUSTICS_PERIOD = 8.0f;
+// Mean of caustics_pattern over the tile and time, at two brightness steps
+static const float CAUSTICS_MEAN = 0.081f;
 // The slant of the light under water: the pattern is projected along it onto the horizontal plane, so it continues
 // from a floor up the walls and lies across a sea plant's slanted quads.
 static const float2 CAUSTICS_SLANT = float2(0.375f, 0.25f);
@@ -310,10 +314,24 @@ float caustics_amount(const float3 positionWS, const float3 normal, const float 
     const float2 projected = positionWS.xz - positionWS.y * CAUSTICS_SLANT;
     const float2 dx = ddx(projected), dy = ddy(projected);
     [branch] if (weight > 0.0f)
-        amount = caustics_pattern(positionWS, normal, dx, dy) * weight * _VoxelCausticsParams.x;
+    {
+        // Beyond its limit a face keeps the pattern's mean, so it does not get darker
+        const float fade = detail_fade(positionWS, GetCameraPositionWS(), _VoxelDetail.w, _VoxelDetailFade.w);
+        float pattern = CAUSTICS_MEAN;
+        [branch] if (fade > 0.0f) pattern = lerp(pattern, caustics_pattern(positionWS, normal, dx, dy), fade);
+        amount = pattern * weight * _VoxelCausticsParams.x;
+    }
 #endif
     return amount;
 }
+
+#if defined(VOXEL_DETAIL_MARK)
+float3 mark_caustics(const float3 colour, const float3 positionWS, const float weight)
+{
+    const float fade = detail_fade(positionWS, GetCameraPositionWS(), _VoxelDetail.w, _VoxelDetailFade.w);
+    return mark_detail(colour, MARK_CAUSTICS, weight > 0.0f ? 1.0f - fade : 0.0f);
+}
+#endif
 
 // Light = max(skyCurve(sky) * brightness * tint * face shade, blockCurve(RGB)), never below the ambient. The face
 // shade darkens only the sky light: a torch lights every side of a block alike. caustics (caustics_amount) adds to
@@ -568,6 +586,19 @@ float3 biome_tint_color(const float3 positionWS, const uint layer)
     sum += SAMPLE_TEXTURE2D_ARRAY_LOD(_VoxelBiomeTint, sampler_linear_repeat, uv + float2(-d, d), layer, 0).rgb;
     sum += SAMPLE_TEXTURE2D_ARRAY_LOD(_VoxelBiomeTint, sampler_linear_repeat, uv + float2(d, d), layer, 0).rgb;
     return sum * 0.25f;
+}
+
+// The water colour at a world position (DEC-1196): 16 bilinear taps eight blocks apart, so the colour of one water body
+// blends over about 40 blocks between biomes. For the vertices; too many taps for a pixel.
+float3 biome_water_color(const float3 positionWS)
+{
+    float3 sum = 0.0f;
+    for (int i = 0; i < 16; i++)
+    {
+        const float2 xz = positionWS.xz + float2((i & 3) * 8 - 12, (i >> 2) * 8 - 12);
+        sum += SAMPLE_TEXTURE2D_ARRAY_LOD(_VoxelBiomeTint, sampler_linear_repeat, xz * _VoxelBiomeTintParams.x, BIOME_TINT_WATER, 0).rgb;
+    }
+    return sum * (1.0f / 16.0f);
 }
 
 // The cave layer of the map (CaveWaterTint): one byte per cave biome cell, a chunk per slot, y contiguous;

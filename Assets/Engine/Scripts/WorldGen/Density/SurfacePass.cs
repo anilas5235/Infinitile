@@ -1,7 +1,9 @@
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
-using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Geology;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
 using Unity.Collections;
@@ -569,6 +571,10 @@ namespace Engine.Scripts.WorldGen.Density{
                     break;
                 case ColumnFlagKind.WideWater:
                     value = WideWater(ref b, col.X, col.Z, FloraPass.WideWaterReach, (int)d.A);
+                    break;
+                case ColumnFlagKind.Shore:
+                    value = ShorePass.Beach(ref b, col.X, col.Z, new int2(col.WorldX, col.WorldZ), worldGen.Seed,
+                        float.IsPositiveInfinity(d.C) ? 0f : Lattice(b.Lattice, rules.ContinentalnessSlot, col.X, col.Z), d.A, d.B, d.C, d.D, d.E);
                     break;
                 case ColumnFlagKind.StepFoot:
                     value = StepUp(col.Heights, col.X, col.Z) >= d.A;

@@ -219,7 +219,7 @@ namespace Engine.Tests.EditMode{
             Assert.Less(LeafSwayMax, PlantOffsetMax, "the page boxes");
             Assert.Less(LeafSwayMax, ViewWalkKernel.FrustumMargin, "the walk through the view");
 
-            Assert.IsTrue(Probe(places, 5.0, camera + new float3(0f, FarLeaves.From + 25f, 0f)).All(s => s.xyz.Equals(float3.zero)), "far away");
+            Assert.IsTrue(Probe(places, 5.0, camera + new float3(0f, DetailLimits.Leaves + 25f, 0f)).All(s => s.xyz.Equals(float3.zero)), "far away");
             bool on = VoxelWind.On;
             try{
                 VoxelWind.On = false;
@@ -236,8 +236,8 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void TheMovement_FadesOutWithoutAStep(){
-            Assert.AreEqual(2 * ChunkWidth, FarLeaves.DefaultFrom);
-            Assert.AreEqual(FarLeaves.DefaultFrom, FarLeaves.From, "nothing left it changed");
+            Assert.AreEqual(2 * ChunkWidth, DetailLimits.Shipped(Detail.Leaves));
+            Assert.AreEqual(DetailLimits.Shipped(Detail.Leaves), DetailLimits.Leaves, "nothing left it changed");
             Unity.Mathematics.Random random = new(11);
             List<LeafPlace> places = new();
             for (int i = 0; i < 64; i++) places.Add(new LeafPlace{ Rest = Middle + random.NextInt3(-30, 30) });
@@ -247,12 +247,12 @@ namespace Engine.Tests.EditMode{
             for (float d = 0f; d <= 100f; d += step){
                 float4[] sways = Probe(places, time, rest + to * d);
                 float way = math.length(sways[0].xyz);
-                float expected = full * math.saturate((FarLeaves.From - d) / (FarLeaves.FadeShare * FarLeaves.From));
+                float expected = full * math.saturate((DetailLimits.Leaves - d) / (DetailLimits.LeavesFade * DetailLimits.Leaves));
                 Assert.AreEqual(expected, way, 1e-5f, $"{d} blocks away");
-                Assert.LessOrEqual(math.abs(way - last), full * 1.01f * step / (FarLeaves.FadeShare * FarLeaves.From) + 1e-5f, $"a step {d} blocks away");
+                Assert.LessOrEqual(math.abs(way - last), full * 1.01f * step / (DetailLimits.LeavesFade * DetailLimits.Leaves) + 1e-5f, $"a step {d} blocks away");
                 last = way;
                 for (int i = 0; i < places.Count; i++)
-                    if (math.distance(places[i].Rest, rest + to * d) > FarLeaves.From + 0.01f && !sways[i].xyz.Equals(float3.zero))
+                    if (math.distance(places[i].Rest, rest + to * d) > DetailLimits.Leaves + 0.01f && !sways[i].xyz.Equals(float3.zero))
                         Assert.Fail($"{places[i].Rest} moves beyond the limit, camera {rest + to * d}");
             }
         }
@@ -295,7 +295,7 @@ namespace Engine.Tests.EditMode{
         [TestCase(96f)]
         public void APartition_IsFarAsAWhole_AndStillByThen(float limit){
             bool on = VoxelWind.On;
-            FarLeaves.From = limit;
+            DetailLimits.Set(Detail.Leaves, limit);
             try{
                 Unity.Mathematics.Random random = new((uint)limit);
                 int far = 0, near = 0;
@@ -329,7 +329,7 @@ namespace Engine.Tests.EditMode{
             }
             finally{
                 VoxelWind.On = on;
-                FarLeaves.From = FarLeaves.DefaultFrom;
+                DetailLimits.Reset();
                 FarLeaves.Closed = true;
             }
         }
@@ -458,7 +458,8 @@ namespace Engine.Tests.EditMode{
             input.SetData(places);
             VoxelWind.Apply(time);
             FarLeaves.Apply();
-            foreach (int id in new[]{ VoxelWindNameID, VoxelFarLeavesNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID })
+            DetailLimits.Apply();
+            foreach (int id in new[]{ VoxelDetailNameID, VoxelDetailFadeNameID, VoxelWindNameID, VoxelFarLeavesNameID, VoxelWindRuleNameID, VoxelWindPhaseNameID, VoxelWindWaterPhaseNameID })
                 shader.SetVector(id, Shader.GetGlobalVector(id));
             shader.SetVector("_Camera", new float4(camera, 0f));
             shader.SetInt("_PlaceCount", places.Count);

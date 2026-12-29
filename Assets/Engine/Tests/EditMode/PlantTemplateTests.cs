@@ -544,6 +544,89 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(loose, $"{loose.Count} of {strands} strands hang from nothing:\n" + string.Join("\n", loose.Take(12)));
         }
 
+        /// <summary>
+        ///     Even when every leaf that may become a hole is one, no part of a crown is loose, corners included, no leaf has
+        ///     lost the only block it touches, and every log that has a leaf on top in the template still has one.
+        /// </summary>
+        [Test]
+        public void PackageTemplates_HolesLeaveNothingLoose(){
+            PlantTemplateLibrary.Clear();
+            Ids ids = new();
+            List<string> loose = new(), tips = new(), bare = new();
+            int crowns = 0, holes = 0;
+            foreach (TextAsset file in PlantTemplateLibrary.SetFiles()){
+                List<PlantTemplate> templates = new();
+                List<string> errors = new();
+                PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+                Assert.IsEmpty(errors, $"{file.name}:\n" + string.Join("\n", errors));
+                if (set.HoleChance <= 0f) continue;
+                PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef full, templates.ToArray());
+                full.Hole = full.Bump = full.Hang = full.AltLeafChance = 0f;
+                TemplateSetDef holed = full;
+                holed.Hole = 1f;
+                if (set.BumpChance > 0f) holed.Bump = 1f; // no leaf is added to a hole either
+                if (set.HangChance > 0f) holed.Hang = 1f;
+                for (int i = 0; i < templates.Count; i++)
+                for (int band = templates[i].HasBand ? math.min(full.BandMin, 0) : 0; band <= (templates[i].HasBand ? math.max(full.BandMax, 0) : 0); band++){
+                    TemplatePick pick = new(){ Template = i, Band = band };
+                    Dictionary<int3, byte> before = Classes(pick, full, cfg), after = Classes(pick, holed, cfg);
+                    crowns++;
+                    holes += before.Keys.Count(c => !after.ContainsKey(c));
+                    string at = $"{templates[i].Name}, band {band}: ";
+                    foreach (int3 cell in LooseLeaves(after)) loose.Add(at + cell);
+                    foreach ((int3 cell, byte cls) in after){
+                        int3 up = cell + new int3(0, 1, 0);
+                        if (cls == FloraVoxelClass.Solid && before.TryGetValue(up, out byte top) && top == FloraVoxelClass.Leaves && !after.ContainsKey(up))
+                            bare.Add(at + cell);
+                        if (cls == FloraVoxelClass.Leaves && Touching(before, cell) == 1 && Touching(after, cell) == 0) tips.Add(at + cell);
+                    }
+                }
+
+                cfg.Dispose();
+            }
+
+            Assert.Greater(crowns, 20);
+            Assert.Greater(holes, crowns * 20, "the crowns stay airy");
+            Assert.IsEmpty(bare, $"{bare.Count} logs lost the leaf on top:\n" + string.Join("\n", bare.Take(12)));
+            Assert.IsEmpty(tips, $"{tips.Count} tips lost their block:\n" + string.Join("\n", tips.Take(12)));
+            Assert.IsEmpty(loose, $"{loose.Count} loose leaves:\n" + string.Join("\n", loose.Take(12)));
+        }
+
+        private static Dictionary<int3, byte> Classes(TemplatePick pick, TemplateSetDef def, PlantTemplateConfig cfg){
+            Dictionary<int3, byte> at = new();
+            foreach (FloraVoxel v in Build(0, 0, pick, def, cfg)) at[v.Offset] = v.Class;
+            return at;
+        }
+
+        private static int Touching(Dictionary<int3, byte> at, int3 cell){
+            int n = 0;
+            for (int axis = 0; axis < 3; axis++)
+            for (int side = -1; side <= 1; side += 2){
+                int3 d = default;
+                d[axis] = side;
+                if (at.TryGetValue(cell + d, out byte cls) && cls is FloraVoxelClass.Solid or FloraVoxelClass.Leaves) n++;
+            }
+
+            return n;
+        }
+
+        /// <summary>The leaves without a way over leaves to a log; in a bush without one, to its lowest leaves.</summary>
+        private static List<int3> LooseLeaves(Dictionary<int3, byte> at){
+            int3[] leaves = at.Where(v => v.Value == FloraVoxelClass.Leaves).Select(v => v.Key).ToArray();
+            Queue<int3> open = new(at.Where(v => v.Value == FloraVoxelClass.Solid).Select(v => v.Key));
+            if (open.Count == 0 && leaves.Length > 0) open = new Queue<int3>(leaves.Where(l => l.y == leaves.Min(o => o.y)));
+            HashSet<int3> held = new(open);
+            while (open.Count > 0){
+                int3 cell = open.Dequeue();
+                for (int i = 0; i < 27; i++){
+                    int3 n = cell + new int3(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1);
+                    if (at.TryGetValue(n, out byte cls) && cls == FloraVoxelClass.Leaves && held.Add(n)) open.Enqueue(n);
+                }
+            }
+
+            return leaves.Where(l => !held.Contains(l)).ToList();
+        }
+
         /// <summary>Every template file name occurs once per package; a second file of the same name would hide the first.</summary>
         [Test]
         public void PackageTemplateNames_AreUnique(){

@@ -11,7 +11,8 @@ namespace Engine.Scripts.Render{
     ///     picking stay at the resting shape, the outline of a targeted leaf block goes with it. One rule for every plant: how far its free end goes follows
     ///     from its height alone, a plant asset only says that it sways (<see cref="VoxelConfig.Data.Voxel.VoxelPlant.sway" />).
     ///     Leaves are every cut-out block (<see cref="VoxelConfig.Data.Voxel.Voxel.alphaCutout" />); a corner of theirs that
-    ///     touches anything but air and leaves stands still, so no slit opens towards wood, ground, water or snow.
+    ///     touches anything but air and leaves stands still, so no slit opens towards wood, ground, water or snow. How far from
+    ///     the camera: <see cref="DetailLimits" />.
     /// </summary>
     public static class VoxelWind{
         /// <summary>How far the tip of a plant one block high goes in air, in blocks.</summary>
@@ -28,15 +29,6 @@ namespace Engine.Scripts.Render{
 
         /// <summary>The most the free end of a hanging plant goes, in blocks.</summary>
         public const float HangingWay = 0.14f;
-
-        /// <summary>The shipped <see cref="PlantsFrom" />: four chunks. Tall grass shows its movement the furthest (DEC-1216).</summary>
-        public const float DefaultPlantsFrom = 128f;
-
-        /// <summary>The share of <see cref="PlantsFrom" /> over which the movement fades out before it.</summary>
-        private const float FadeShare = 0.4f;
-
-        /// <summary>Blocks from the camera from which on plants stand still. Leaves: <see cref="FarLeaves" />.</summary>
-        public static float PlantsFrom{ get; set; } = DefaultPlantsFrom;
 
         /// <summary>
         ///     Seconds of one round of the waves in air: the gust, its strength over the land, the swing along the wind and
@@ -58,8 +50,7 @@ namespace Engine.Scripts.Render{
         ///     game stands still, the plants do.
         /// </summary>
         public static void Apply(double time){
-            float from = math.max(PlantsFrom, 1f);
-            Shader.SetGlobalVector(VoxelWindNameID, new Vector4(On ? 1f : 0f, HangingWay, from, 1f / (FadeShare * from)));
+            Shader.SetGlobalVector(VoxelWindNameID, new Vector4(On ? 1f : 0f, HangingWay, 0f, 0f));
             Shader.SetGlobalVector(VoxelWindRuleNameID, new Vector4(AirWay, AirFall, WaterWay, WaterFall));
             Shader.SetGlobalVector(VoxelWindPhaseNameID, AirPhases(time));
             Shader.SetGlobalVector(VoxelWindWaterPhaseNameID, WaterPhases(time));
