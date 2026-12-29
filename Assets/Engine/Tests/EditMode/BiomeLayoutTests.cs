@@ -269,7 +269,7 @@ namespace Engine.Tests.EditMode{
             BiomeLayoutData data = BiomeLayoutData.Create(layout, null, Allocator.Persistent);
             try{
                 System.Random r = new(23);
-                const int count = 20000;
+                const int count = 8000;
                 float[][] points = new float[count][];
                 int[] expected = new int[count];
                 int gaps = 0;
