@@ -850,38 +850,42 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The trees a beach chunk decides for its ring equal the owning chunk's, although the width of a beach on the far side
-        ///     depends on water past the chunk's padded biome map: the wet columns it computes there
-        ///     (<see cref="ShorePass.Fill{TPrograms}" />) are those of the chunks that own them.
+        ///     depends on water past the chunk's padded biome map. Every wet column a chunk can compute there
+        ///     (<see cref="ShorePass.Fill{TPrograms}" />), whether a tree asks for it or not, is that of the chunk beside it.
         /// </summary>
         [Test]
         public void Ring_BeachDecisionsEqualTheOwningChunks(){
             const int side = ShoreMap.Side, margin = ShoreMap.Margin, near = DensityLayout.BiomePadding;
             List<string> failures = new();
             long anchors = 0, ringAnchors = 0;
-            int asked = 0;
+            int asked = 0, raised = 0;
             int[] far = new int[2];
             foreach (int2 coast in _coasts)
                 for (int k = 0; k < 9; k++){
                     int2 centre = coast + new int2(k % 3 - 1, k / 3 - 1);
                     DensityProbeResult p = Probe(centre);
-                    if (p.Counters.Biomes.ShoreTiles == 0) continue;
-                    asked++;
+                    if (p.Counters.Biomes.ShoreTiles != 0) asked++;
+                    else if (k != 4) continue;
                     CompareRing(centre, _ => true, failures, ref anchors, ref ringAnchors);
+                    for (int o = 0; o < 9; o++)
+                        if (o != 4 && Probe(centre + new int2(o % 3 - 1, o / 3 - 1)).FeatureCounts[0] > 0)
+                            raised++;
                     for (int z = -margin; z < side - margin; z++)
                     for (int x = -margin; x < side - margin; x++){
                         int wet = p.ShoreWet[(z + margin) * side + x + margin];
                         bool inside = math.min(x, z) >= -near && math.max(x, z) < Size + near;
-                        if (inside || wet == 2) continue;
+                        if (inside) continue;
+                        // The chunk beside this one knows it from its padded biome map, also where the next but one owns it.
                         int2 owner = Owner(x, z, out int lx, out int lz);
                         far[wet]++;
                         if (Probe(centre + owner).PaddedWetAt(lx, lz) != (wet == 1)) failures.Add($"chunk {centre}, column ({x}, {z}): wet {wet}, its chunk says otherwise");
                     }
                 }
 
-            TestContext.WriteLine($"beach chunks {asked} of {9 * _coasts.Count}, far columns dry {far[0]}, wet {far[1]}; anchors: centre chunks {anchors}, rings {ringAnchors}");
+            TestContext.WriteLine($"beach chunks that asked for more water {asked} of {9 * _coasts.Count}, far columns dry {far[0]}, wet {far[1]}; chunks beside them with features {raised}; anchors: centre chunks {anchors}, rings {ringAnchors}");
             Assert.IsEmpty(failures, $"{failures.Count} differ:\n" + string.Join("\n", failures.Take(12)));
-            Assert.Greater(asked, 3, "beach chunks whose ring reads further");
-            Assert.Greater(math.min(far[0], far[1]), 1000, "land and water in the far columns");
+            Assert.Greater(asked, 0, "beach chunks whose ring reads further");
+            Assert.Greater(math.min(far[0], far[1]), 5000, "land and water in the far columns");
             Assert.Greater(ringAnchors, 0, "trees in their rings");
         }
 

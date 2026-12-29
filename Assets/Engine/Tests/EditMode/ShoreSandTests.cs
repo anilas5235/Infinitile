@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Scripts.WorldGen.Density;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using Random = Unity.Mathematics.Random;
 
@@ -230,6 +231,8 @@ namespace Engine.Tests.EditMode{
                     some.Shore.Missing = 0;
                     bool answer = Asks(ref some);
                     if (some.Shore.Missing != 0) repeated++;
+                    if (some.Shore.Missing != 0 && value == Coast)
+                        Assert.Less(ShorePass.Inside(ref some.Shore, at.x, at.y, Rim, Width, out _, least), By * 0.5f, $"water {k}, column {at}: certain, but it asks for more water");
                     while (some.Shore.Missing != 0){
                         Assert.AreEqual(0, some.Shore.Missing & some.Shore.Known, "a known tile is not missing");
                         for (int t = 0; t < tiles * tiles; t++)
@@ -255,6 +258,123 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"columns {asked}, of them sand {sand}, asked twice {repeated}, tiles filled {filled}");
             Assert.Greater(math.min(sand, asked - sand), 500, "sand and none");
             Assert.Greater(repeated, 50, "answers that needed more water");
+        }
+
+        /// <summary>
+        ///     The search from the column outwards, which stops early and leaves out a noise that cannot matter, gives what looking at
+        ///     every shore column gives: how far inside, the openness of the nearest one (ties too), and the sand.
+        /// </summary>
+        [Test]
+        public void TheSearchOutwards_EqualsLookingAtEveryShore(){
+            const int ring = DensityLayout.FloraRing;
+            Random random = new(4711);
+            int asked = 0, sand = 0, ties = 0, edges = 0;
+            for (int k = 0; k < 16; k++){
+                float length = 9f + 5f * (k % 8), share = random.NextFloat(-0.3f, 0.5f);
+                float2 shift = random.NextFloat2(1000f);
+                int cell = 5 + k;
+                // Bent shores, a grid of equal ponds (many equally near shores) and single wet columns in the land.
+                bool Water(int2 p) => k % 4 == 3 ? math.lengthsq(math.frac((float2)p / (3f * cell)) - 0.5f) < 0.12f
+                    : noise.snoise((p + shift) / length) > share || k % 4 is 1 or 2 && (math.hash(p) & 15) == 0;
+                byte* wet = stackalloc byte[Span * Span];
+                for (int z = 0; z < Span; z++)
+                for (int x = 0; x < Span; x++)
+                    wet[z * Span + x] = Water(new int2(x, z) - Pad) ? (byte)1 : (byte)0;
+                DensityChunkBuffers b = new(){ Wet = wet, Shore = ShoreMap.Allocate(Allocator.Temp) };
+                ShorePass.Make(ref b.Shore, wet);
+                for (int t = 0; t < ShoreMap.Tiles * ShoreMap.Tiles; t++)
+                    if ((b.Shore.Known >> t & 1) == 0)
+                        Know(ref b.Shore, t, Water);
+                // Every shore column's openness, −2 where there is none.
+                float* openness = stackalloc float[Span * Span];
+                for (int z = 0; z < Span; z++)
+                for (int x = 0; x < Span; x++){
+                    int2 bit = new int2(x, z) - Pad + ShoreMap.Margin;
+                    openness[z * Span + x] = (b.Shore.Shore[2 * bit.y + (bit.x >> 6)] >> (bit.x & 63) & 1) != 0 ? ShorePass.Openness(b.Shore.Wet, x - Pad, z - Pad) : -2f;
+                }
+
+                for (int i = 0; i < 1500; i++){
+                    int2 at = random.NextInt2(-ring, Size + ring);
+                    float least = random.NextInt(3) * 0.5f, by = random.NextInt(3) * 2f;
+                    float value = random.NextBool() ? Coast : Inland + random.NextFloat(-0.02f, 0.02f);
+                    float to = random.NextInt(4) == 0 ? float.PositiveInfinity : Inland;
+                    float rim = random.NextInt(4) == 0 ? 15f : Rim, width = rim > Width ? 15f : Width;
+                    float plain = Plain(openness, at, rim, width, least, out float nearest, out bool tie);
+                    float inside = ShorePass.Inside(ref b.Shore, at.x, at.y, rim, width, out float open, least);
+                    string where = $"water {k}, column {at}, rim {rim}, least {least}";
+                    Assert.AreEqual(plain, inside, where);
+                    Assert.AreEqual(nearest, open, where);
+                    float edge = 0f, end = 0f;
+                    if (by > 0f){
+                        edge = ShorePass.Wobble(at, ShorePass.EdgeLength, 1337) * math.lerp(ShorePass.RimWobble, 1f, nearest);
+                        end = ShorePass.Wobble(at, ShorePass.EndLength, 1337 + ShorePass.EndSeed) * nearest;
+                    }
+
+                    bool expected = plain >= by * edge && value < to + ShorePass.EndWobble * end;
+                    Assert.AreEqual(expected, ShorePass.Beach(ref b, at.x, at.y, at, 1337, value, rim, width, to, by, least), $"{where}, by {by}, continentalness {value} of {to}");
+                    asked++;
+                    if (expected) sand++;
+                    if (tie) ties++;
+                    if (plain > -by && plain < by * 0.5f) edges++;
+                }
+
+                b.Shore.Free(Allocator.Temp);
+            }
+
+            TestContext.WriteLine($"columns {asked}, sand {sand}, several nearest shores {ties}, where the noise decides {edges}");
+            Assert.Greater(math.min(sand, asked - sand), 1000, "sand and none");
+            Assert.Greater(ties, 500, "equally near shores of different openness");
+            Assert.Greater(edges, 300, "edges");
+        }
+
+        /// <summary><see cref="ShorePass.Inside" /> by looking at every shore column; <paramref name="tie" />: the nearest are several, not equally open.</summary>
+        private static float Plain(float* openness, int2 at, float rim, float width, float least, out float open, out bool tie){
+            const int reach = ShorePass.Reach;
+            float inside = float.NegativeInfinity;
+            int nearest = int.MaxValue;
+            open = 0f;
+            tie = false;
+            for (int dz = -reach; dz <= reach; dz++)
+            for (int dx = -reach; dx <= reach; dx++){
+                int r = dx * dx + dz * dz;
+                float here = openness[(at.y + dz + Pad) * Span + at.x + dx + Pad];
+                if (r > reach * (reach + 1) || here < least) continue;
+                inside = math.max(inside, math.lerp(rim, width, here) - math.sqrt(r));
+                if (r == nearest && here != open) tie = true;
+                if (r >= nearest) continue;
+                nearest = r;
+                open = here;
+                tie = false;
+            }
+
+            return inside;
+        }
+
+        /// <summary>A shore column asks for exactly the unknown tiles that hold a column of the disc round it, for every place in the padded map.</summary>
+        [Test]
+        public void AShoreColumn_AsksForTheTilesOfItsDisc(){
+            const int tiles = ShoreMap.Tiles, tile = ShoreMap.Tile, reach = ShorePass.Reach, margin = ShoreMap.Margin;
+            byte* wet = stackalloc byte[Span * Span];
+            UnsafeUtility.MemClear(wet, Span * Span);
+            ShoreMap m = ShoreMap.Allocate(Allocator.Temp);
+            ShorePass.Make(ref m, wet);
+            int asked = 0;
+            for (int z = -Pad; z < Size + Pad; z++)
+            for (int x = -Pad; x < Size + Pad; x++){
+                ulong disc = 0;
+                for (int dz = -reach; dz <= reach; dz++)
+                for (int dx = -reach; dx <= reach; dx++)
+                    if (dx * dx + dz * dz <= reach * reach)
+                        disc |= 1ul << (z + dz + margin) / tile * tiles + (x + dx + margin) / tile;
+                m.Missing = 0;
+                float open = ShorePass.OpennessAt(ref m, x, z);
+                Assert.AreEqual(disc & ~m.Known, m.Missing, $"column ({x}, {z})");
+                Assert.AreEqual(m.Missing != 0, float.IsNaN(open), $"column ({x}, {z})");
+                if (m.Missing != 0) asked++;
+            }
+
+            m.Free(Allocator.Temp);
+            Assert.AreEqual(Span * Span - (Span - 2 * reach) * (Span - 2 * reach), asked, "columns whose disc leaves the padded map");
         }
 
         /// <summary>Writes the wet columns of tile <paramref name="tile" />, as <see cref="ShorePass.Fill{TPrograms}" /> does from the terrain.</summary>
