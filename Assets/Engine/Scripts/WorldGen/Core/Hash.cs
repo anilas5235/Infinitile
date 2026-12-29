@@ -62,10 +62,5 @@ namespace Engine.Scripts.WorldGen.Core{
         public static float Hash01(int x, int y, int z, uint seed, uint salt){
             return (Hash32(x, y, z, seed, salt) >> 8) * (1f / 16777216f);
         }
-
-        /// <summary>Uniform float in [-1, 1) built from <see cref="Hash01" />.</summary>
-        public static float HashSigned(int x, int z, uint seed, uint salt){
-            return Hash01(x, z, seed, salt) * 2f - 1f;
-        }
     }
 }

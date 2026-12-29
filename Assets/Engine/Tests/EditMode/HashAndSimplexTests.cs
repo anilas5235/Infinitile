@@ -10,7 +10,7 @@ namespace Engine.Tests.EditMode{
     [Category(TestAreas.Terrain)]
     public class HashAndSimplexTests{
         private const uint Seed = 1337u;
-        private const uint Salt = HashSalts.TemperatureNoise;
+        private const uint Salt = HashSalts.WaterSkin;
 
         #region Hash quality
 
@@ -75,18 +75,16 @@ namespace Engine.Tests.EditMode{
         public void Hash32_DifferentSaltsGiveDifferentFields(){
             int same = 0;
             for (int i = 0; i < 1000; i++)
-                if (Hash.Hash32(i, -i, Seed, HashSalts.TemperatureNoise) == Hash.Hash32(i, -i, Seed, HashSalts.HumidityNoise))
+                if (Hash.Hash32(i, -i, Seed, HashSalts.WaterSkin) == Hash.Hash32(i, -i, Seed, HashSalts.SurfCave))
                     same++;
             Assert.Less(same, 3);
         }
 
         [Test]
-        public void HashSalts_DetailOctaveAndFbmOctave_AreDistinct(){
+        public void HashSalts_FbmOctave_IsDistinct(){
             for (int i = 0; i < 8; i++)
-            for (int j = i + 1; j < 8; j++){
-                Assert.AreNotEqual(HashSalts.DetailOctave(i), HashSalts.DetailOctave(j));
+            for (int j = i + 1; j < 8; j++)
                 Assert.AreNotEqual(HashSalts.FbmOctave(Salt, i), HashSalts.FbmOctave(Salt, j));
-            }
         }
 
         [Test]
@@ -191,7 +189,7 @@ namespace Engine.Tests.EditMode{
                 float2 p = new float2(i * 0.73f, -i * 0.41f);
                 float a = SeededSimplex.Noise(p, Seed, Salt);
                 if (Mathf.Approximately(a, SeededSimplex.Noise(p, Seed + 1u, Salt))) sameSeed++;
-                if (Mathf.Approximately(a, SeededSimplex.Noise(p, Seed, HashSalts.HumidityNoise))) sameSalt++;
+                if (Mathf.Approximately(a, SeededSimplex.Noise(p, Seed, HashSalts.SurfCave))) sameSalt++;
             }
 
             Assert.Less(sameSeed, 25);

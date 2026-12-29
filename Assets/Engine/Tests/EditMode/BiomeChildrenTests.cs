@@ -118,7 +118,6 @@ namespace Engine.Tests.EditMode{
                 if (name == "CloudForest") Assert.AreEqual("GrassDirtDark", c.MeadowBlock.name, name + " MeadowBlock");
                 else Assert.AreEqual(p.MeadowBlock, c.MeadowBlock, name + " MeadowBlock");
                 Assert.AreEqual(p.NeverSnows, c.NeverSnows, name + " NeverSnows");
-                Assert.AreEqual(p.FreezesWater, c.FreezesWater, name + " FreezesWater");
                 Assert.AreEqual(p.IsUnderwaterBiome, c.IsUnderwaterBiome, name + " IsUnderwaterBiome");
                 CollectionAssert.AreEqual(p.StrataPalette, c.StrataPalette, name + " StrataPalette");
             }

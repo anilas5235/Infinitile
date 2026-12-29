@@ -5,24 +5,14 @@ namespace Engine.Scripts.WorldGen.Core{
     ///     changing one changes every world, so treat them as part of the world format.
     /// </summary>
     public static class HashSalts{
+        // Taken by decisions that no longer exist; a new salt must not repeat one of them by chance:
+        // 0x1F3A9C01, 0x2B7D5E02, 0x3C8E6F03, 0x4D9F7A04, 0x5EA08B05, 0x6FB19C06, 0x70C2AD07, 0x81D3BE08,
+        // 0x3C8E6913, 0x5EA08B15, 0x7B3D5E26, 0x4D9F7A14, 0x8E1B4D2D, 0xE739140E, 0x3C91A7D4, 0x9E2F60B3,
+        // 0xC3E5071B, 0xD4F6182C, 0xE507293D, 0xF6183A4E, 0x07294B5F, 0xB3C5D7E9, 0xC4D6E8FA, 0xD5E7F90B,
+        // 0x183A5C60, 0x294B6D71, 0x3A5C7E82, 0x4B6D8F93, 0x5C7EA0A4, 0xB2E40600, 0x6D8FB1B5, 0x92E4CF09,
+        // 0xA3F5D00A, 0xC517F20C, 0xD628030D, 0xB406E10B.
+
         // --- Noise gradients, one per noise instance -------------------------------------------------------------
-        public const uint TemperatureNoise = 0x1F3A9C01u;
-        public const uint HumidityNoise = 0x2B7D5E02u;
-        public const uint ContinentalNoise = 0x3C8E6F03u;
-        public const uint ContinentalWarpX = 0x4D9F7A04u;
-        public const uint ContinentalWarpY = 0x5EA08B05u;
-        public const uint ErosionNoise = 0x6FB19C06u;
-        public const uint WeirdnessNoise = 0x70C2AD07u;
-        public const uint PeakNoise = 0x81D3BE08u;
-
-        /// <summary>Noise on the effective temperature of the ice override.</summary>
-        public const uint FreezeNoise = 0x3C8E6913u;
-
-        /// <summary>Wobble of the snow line.</summary>
-        public const uint SnowLineNoise = 0x5EA08B15u;
-
-        /// <summary>Wobble of the tree line.</summary>
-        public const uint TreeLineNoise = 0x7B3D5E26u;
 
         /// <summary>Base salt of the surface rules' floor disks; each disk name mixes its own hash into it.</summary>
         public const uint SurfaceDisk = 0x5A3C9E71u;
@@ -30,31 +20,12 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The land side of the sand along the water, and with another seed its end towards the land.</summary>
         public const uint ShoreEdge = 0x2F6B81D3u;
 
-        /// <summary>Rise and fall of the strata bands.</summary>
-        public const uint StrataNoise = 0x4D9F7A14u;
-
         /// <summary>Base salt of the flora density noises; noise i uses <see cref="FloraDensity" />.</summary>
         private const uint FloraDensityBase = 0x7FA3C519u;
 
         /// <summary>Salt of flora density noise <paramref name="i" /> (0…3).</summary>
         public static uint FloraDensity(int i){
             return FloraDensityBase + (uint)i;
-        }
-
-        /// <summary>Beach height noise of the shore band.</summary>
-        public const uint BeachNoise = 0x8E1B4D2Du;
-
-        /// <summary>Shared blend warp field, one salt per axis.</summary>
-        public const uint BlendWarpX = 0x92E4CF09u;
-
-        public const uint BlendWarpY = 0xA3F5D00Au;
-
-        /// <summary>Base salt of detail octave 0; octave i uses <see cref="DetailOctave" />.</summary>
-        private const uint DetailOctaveBase = 0xB406E10Bu;
-
-        /// <summary>Salt of detail octave <paramref name="i" />. Distinct for every i.</summary>
-        public static uint DetailOctave(int i){
-            return Hash.Mix(DetailOctaveBase + (uint)i * 0x9E3779B9u);
         }
 
         /// <summary>
@@ -65,21 +36,7 @@ namespace Engine.Scripts.WorldGen.Core{
             return Hash.Mix(instanceSalt ^ ((uint)octave + 1u) * 0x85EBCA77u);
         }
 
-        // --- Per-instance sample offsets ---------------------------------------------------------------------------
-        /// <summary>Salt for the x component of an fBm instance's sample offset; combined with the instance salt.</summary>
-        public const uint OffsetX = 0xC517F20Cu;
-
-        public const uint OffsetZ = 0xD628030Du;
-
         // --- Per-column random decisions --------------------------------------------------------------------------
-        /// <summary>Surface source pick.</summary>
-        public const uint SurfacePick = 0xE739140Eu;
-
-        /// <summary>Broad octave of the border noise of the surface pick.</summary>
-        public const uint MaterialBorder = 0x3C91A7D4u;
-
-        /// <summary>Detail octave of the border noise of the surface pick.</summary>
-        public const uint MaterialBorderDetail = 0x9E2F60B3u;
 
         /// <summary>Which biome's flora rules a column uses.</summary>
         public const uint FloraBiome = 0xF84A250Fu;
@@ -117,51 +74,6 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Bedrock or not at y 2.</summary>
         public const uint BedrockLayer2 = 0xB2D4F61Au;
-
-        /// <summary>2D mask of the halls.</summary>
-        public const uint CavernMask = 0xC3E5071Bu;
-
-        /// <summary>2D mask of the surface openings.</summary>
-        public const uint EntranceMask = 0xD4F6182Cu;
-
-        /// <summary>2D mask of the lava floor.</summary>
-        public const uint LavaMask = 0xE507293Du;
-
-        /// <summary>3D noise of the halls.</summary>
-        public const uint CavernNoise = 0xF6183A4Eu;
-
-        /// <summary>3D noise of the stone pillars inside a hall.</summary>
-        public const uint PillarNoise = 0x07294B5Fu;
-
-        /// <summary>3D detail octave of the halls.</summary>
-        public const uint CavernDetail = 0xB3C5D7E9u;
-
-        /// <summary>Shift of the hall noise along x.</summary>
-        public const uint CavernWarpX = 0xC4D6E8FAu;
-
-        /// <summary>Shift of the hall noise along z.</summary>
-        public const uint CavernWarpZ = 0xD5E7F90Bu;
-
-        /// <summary>Number of worms of a start cell (one roll per possible worm).</summary>
-        public const uint WormCount = 0x183A5C60u;
-
-        /// <summary>Hash of one worm of a start cell, from which every roll of its path follows.</summary>
-        public const uint Worm = 0x294B6D71u;
-
-        /// <summary>Start position, direction, length and branch rolls of a worm.</summary>
-        public const uint WormStart = 0x3A5C7E82u;
-
-        /// <summary>Yaw and pitch jitter of one worm step.</summary>
-        public const uint WormTurn = 0x4B6D8F93u;
-
-        /// <summary>Radius at one radius knot of a worm.</summary>
-        public const uint WormRadius = 0x5C7EA0A4u;
-
-        /// <summary>Preference of a connector worm for one of the starts it may link to.</summary>
-        public const uint WormTarget = 0xB2E40600u;
-
-        /// <summary>3D noise of the lava pockets.</summary>
-        public const uint LavaPocket = 0x6D8FB1B5u;
 
         /// <summary>Hash of one 16³ ore cell, from which its vein counts and veins follow.</summary>
         public const uint OreCell = 0x7EA0C2C6u;

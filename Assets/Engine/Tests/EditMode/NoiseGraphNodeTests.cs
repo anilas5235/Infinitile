@@ -214,7 +214,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void SplineWithoutDerivatives_InterpolatesThePointsMonotonically(){
-            // Constant values and no derivatives: tangents from the monotone (Fritsch–Carlson) rule, as NestedSpline's MonotoneCubic.
+            // Constant values and no derivatives: tangents from the monotone (Fritsch–Carlson) rule.
             double[] l ={ -1, -0.2, 0.1, 0.6, 1 };
             double[] v ={ -0.5, -0.1, 0.4, 0.45, 1.2 };
             Dictionary<string, object>[] points = new Dictionary<string, object>[l.Length];
@@ -337,7 +337,7 @@ namespace Engine.Tests.EditMode{
             using NativeArray<float> lane2 = new(points.Count, Allocator.TempJob), scalar2 = new(points.Count, Allocator.TempJob);
             using NativeArray<float> lane3 = new(points.Count, Allocator.TempJob), scalar3 = new(points.Count, Allocator.TempJob);
             new LaneSimplexJob{
-                Points = p, Lane2 = lane2, Scalar2 = scalar2, Lane3 = lane3, Scalar3 = scalar3, Seed = Seed, Salt = HashSalts.TemperatureNoise
+                Points = p, Lane2 = lane2, Scalar2 = scalar2, Lane3 = lane3, Scalar3 = scalar3, Seed = Seed, Salt = HashSalts.WaterSkin
             }.Run();
 
             for (int i = 0; i < points.Count; i++){

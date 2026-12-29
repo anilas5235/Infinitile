@@ -52,7 +52,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             return (byte)math.clamp((int)math.ceil(top - 0.001f), 1, 8);
         }
 
-        /// <summary>The density generator's position conditions a rule asks for (<see cref="FloraRuleDef.PositionChecks" />).</summary>
+        /// <summary>The position conditions a rule asks for (<see cref="FloraRuleDef.PositionChecks" />).</summary>
         private static byte PositionChecks(FloraRule rule){
             int checks = 0;
             if (rule.TreeLineFade > 0) checks |= FloraRuleDef.CheckFade;
@@ -87,12 +87,9 @@ namespace Engine.Scripts.WorldGen.Flora{
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
             bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null, TextAsset palmTrees = null,
             uint palmBiomes = 0, Func<ushort, ushort> inLiquidOf = null){
-            List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
             List<FloraVoxel> voxels = new();
-            List<float2> multiBlockIntervals = new();
-            List<int> denseMultiBlockBiomes = new();
             List<TreeSpeciesDef> trees = new();
             List<TreeVariantDef> variants = new();
             Dictionary<VoxelStructure, int> structureIndex = new();
@@ -131,7 +128,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if (rule.MaxShoreDistance > 0 && !rule.RequiresBankGround)
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a largest shore distance but does not need bank ground; the distance is ignored.", owner);
 
-                        // v1 has no foot field, no tree-line band and no bank test; such a rule would grow everywhere there.
+                        // Without templates there is no foot field, no tree-line band and no bank test; such a rule would grow everywhere.
                         if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround || rule.OnlyAtWideWater || rule.GroupCell > 0)) continue;
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
@@ -139,7 +136,6 @@ namespace Engine.Scripts.WorldGen.Flora{
                         float start = cumulative;
                         cumulative += math.max(rule.Probability, 0f);
                         FloraRuleDef d = new(){
-                            Species = (ushort)(species.IndexOf(Species(rule)) + 1),
                             CumulativeStart = start,
                             CumulativeEnd = cumulative,
                             Probability = math.max(rule.Probability, 0f),
@@ -153,9 +149,6 @@ namespace Engine.Scripts.WorldGen.Flora{
                             WaterGround = rule.RequiresWaterGround ? (byte)1 : (byte)0,
                             TreeLine = rule.StopsAtTreeLine ? (byte)1 : (byte)0,
                             Soil = rule.RequiresSoil ? (byte)1 : (byte)0,
-                            GroundChecks = (byte)((rule.RequiresBeachGround ? FloraRuleDef.CheckBeach : 0) |
-                                                  (rule.StopsAtTreeLine ? FloraRuleDef.CheckTreeLine : 0) |
-                                                  (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
                             TreeLineFade = math.max(rule.TreeLineFade, 0),
                             TreeLineBand = math.max(rule.TreeLineBand, 0),
                             GroupCell = math.max(rule.GroupCell, 0),
@@ -258,8 +251,6 @@ namespace Engine.Scripts.WorldGen.Flora{
                 if (rolled > 1f)
                     Debug.LogWarning($"{biome.name}: flora probabilities sum to {rolled}; rules past 1 are partly or never rolled.", owner);
                 def.floraRuleCount = rules.Count - def.floraRuleStart;
-                AddMultiBlockIntervals(rules, def, multiBlockIntervals);
-                if (def.floraDensity != 0 && HasMultiBlockRule(rules, def)) denseMultiBlockBiomes.Add(b);
                 cfg.Biomes[b] = def;
             }
 
@@ -271,9 +262,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                 int set = templateBuilder.Add(deadTrees, templateErrors);
                 if (set >= 0){
                     TemplateSetDef s = templateBuilder.Sets[set];
-                    // A species of its own, after every biome's.
                     rules.Add(new FloraRuleDef{
-                        Species = (ushort)(species.Count + 1), MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
                     });
                     cfg.FloraDeadTree = rules.Count;
                     reach = math.max(reach, s.Reach);
@@ -292,7 +282,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 if (set >= 0){
                     TemplateSetDef s = templateBuilder.Sets[set];
                     rules.Add(new FloraRuleDef{
-                        Species = (ushort)(species.Count + 2), MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                        MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
                     });
                     cfg.FloraPalm = rules.Count;
                     cfg.FloraPalmBiomes = palmBiomes;
@@ -312,8 +302,6 @@ namespace Engine.Scripts.WorldGen.Flora{
             cfg.FloraVoxels = ToNative(voxels, allocator);
             cfg.TreeSpecies = ToNative(trees, allocator);
             cfg.TreeVariants = ToNative(variants, allocator);
-            cfg.FloraMultiBlockIntervals = ToNative(multiBlockIntervals, allocator);
-            cfg.FloraDenseMultiBlockBiomes = ToNative(denseMultiBlockBiomes, allocator);
             cfg.Templates = templateBuilder.ToConfig(allocator);
             if (templates && cfg.FloraPadding > Density.DensityLayout.FloraRing)
                 Debug.LogError($"The flora reaches {cfg.FloraPadding} columns beyond a chunk (reach {reach} + spacing {spacing}); the density generator's ring holds " +
@@ -344,24 +332,6 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; the density generator places nothing for the rule.\n" +
                                string.Join("\n", errors), owner);
             return set;
-        }
-
-        /// <summary>
-        ///     The pre-filter intervals of the multi-block rules of biome <paramref name="def" /> without density noise:
-        ///     the rules' own intervals. A biome with density noise adds none, its intervals differ per column.
-        /// </summary>
-        private static void AddMultiBlockIntervals(List<FloraRuleDef> rules, in Biome.BiomeDef def, List<float2> intervals){
-            if (def.floraDensity != 0) return;
-            for (int r = def.floraRuleStart; r < def.floraRuleStart + def.floraRuleCount; r++)
-                if (rules[r].MultiBlock != 0 && rules[r].CumulativeEnd > rules[r].CumulativeStart)
-                    intervals.Add(new float2(rules[r].CumulativeStart, rules[r].CumulativeEnd));
-        }
-
-        private static bool HasMultiBlockRule(List<FloraRuleDef> rules, in Biome.BiomeDef def){
-            for (int r = def.floraRuleStart; r < def.floraRuleStart + def.floraRuleCount; r++)
-                if (rules[r].MultiBlock != 0 && rules[r].Probability > 0f)
-                    return true;
-            return false;
         }
 
         private static NativeArray<T> ToNative<T>(List<T> list, Allocator allocator) where T : unmanaged{

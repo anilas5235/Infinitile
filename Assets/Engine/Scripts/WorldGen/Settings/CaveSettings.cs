@@ -16,201 +16,20 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Run the cave, lava, ore and bedrock passes.")]
         public bool Enabled = true;
 
-        [Header("Cover")]
-        [Tooltip("Caverns and lava pockets carve nothing closer than this many blocks below the surface, and worms start "
-                 + "below it; a worm may still wander up and break the surface.")]
-        [Min(0)]
-        public int Cover = 8;
-
-        [Header("Caverns")]
-        [Tooltip("Horizontal wavelength of the cavern noise in blocks.")]
-        public float CavernWavelength = 96f;
-
-        [Tooltip("Vertical wavelength of the cavern noise in blocks.")]
-        public float CavernVerticalWavelength = 48f;
-
-        [Tooltip("Cavern noise value (−1…1) above which a hall is carved, in the middle of the band.")]
-        [Range(-1f, 1f)]
-        public float CavernThreshold = .45f;
-
-        [Tooltip("How far the threshold rises towards the top of the band, so halls close off under it.")]
-        [Min(0f)]
-        public float CavernEdgeRise = .6f;
-
-        [Tooltip("How far the threshold rises towards the bottom of the band; negative values lower it, so the halls "
-                 + "open widest on the floor.")]
-        public float CavernFloorRise = -.15f;
-
-        [Tooltip("Lowest y a hall may carve; the bedrock floor stays.")]
-        public int CavernBandMin = 4;
-
-        [Tooltip("Highest y a hall may carve.")]
-        public int CavernBandMax = 90;
-
-        [Tooltip("Wavelength of the 2D cavern mask in blocks.")]
-        public float CavernMaskWavelength = 384f;
-
-        [Tooltip("Cavern mask value (−1…1) above which halls may form; tune it towards about 15 % of the area.")]
-        [Range(-1f, 1f)]
-        public float CavernMaskThreshold = .35f;
-
-        [Tooltip("Horizontal wavelength of the pillar noise in blocks.")]
-        public float PillarWavelength = 12f;
-
-        [Tooltip("Vertical wavelength of the pillar noise in blocks; much longer than the horizontal one, so pillars stand upright.")]
-        public float PillarVerticalWavelength = 96f;
-
-        [Tooltip("Pillar noise value (−1…1) above which stone stays standing inside a hall.")]
-        [Range(-1f, 1f)]
-        public float PillarThreshold = .55f;
-
-        [Tooltip("Horizontal wavelength in blocks of the detail octave added to the cavern noise (bays, alcoves, bumpy "
-                 + "walls and ceilings); its vertical wavelength follows the cavern ratio.")]
-        public float CavernDetailWavelength = 28f;
-
-        [Tooltip("Amplitude of the detail octave against the cavern noise range of −1…1; 0 turns it off.")]
-        [Min(0f)]
-        public float CavernDetailAmplitude = .3f;
-
-        [Tooltip("Fold the detail octave at its zero crossings (ridged noise), so the walls get fins and crevices "
-                 + "instead of smooth bumps.")]
-        public bool CavernDetailRidged = true;
-
-        [Tooltip("Wavelength in blocks of the warp that bends the cavern noise; its vertical wavelength follows the "
-                 + "cavern ratio.")]
-        public float CavernWarpWavelength = 64f;
-
-        [Tooltip("How far in blocks the warp shifts the cavern noise along x and z (twisted, asymmetric halls with "
-                 + "overhangs); 0 turns it off.")]
-        [Min(0f)]
-        public float CavernWarpAmplitude = 20f;
-
-        [Header("Worms")]
-        [Tooltip("Edge of a worm start cell in blocks.")]
-        [Min(1)]
-        public int WormCellSize = 64;
-
-        [Tooltip("Mean number of worms per start cell (0…2): every cell holds the whole part, and one more with the "
-                 + "fraction as its chance, so from 1 up no cell is empty.")]
-        [Range(0f, 2f)]
-        public float WormsPerCell = 1.2f;
-
-        [Tooltip("Lowest start y of a worm away from an entrance.")]
-        public int WormStartMinY = 20;
-
-        [Tooltip("Steps of a worm, 1 block each.")]
-        public IntRange WormLength = new(96, 224);
-
-        [Tooltip("Smallest radius of a worm in blocks.")]
-        [Min(.5f)]
-        public float WormMinRadius = 1.5f;
-
-        [Tooltip("Largest radius of a worm in blocks.")]
-        [Min(.5f)]
-        public float WormMaxRadius = 4f;
-
-        [Tooltip("Steps over which the radius changes from one value to the next.")]
-        [Min(1)]
-        public int WormRadiusPeriod = 24;
-
-        [Tooltip("Largest horizontal distance in blocks a worm and its branch walk from the worm's start.")]
-        [Min(1)]
-        public int WormReach = 128;
-
-        [Tooltip("Largest pitch of a worm in degrees, up or down.")]
-        [Range(0f, 89f)]
-        public float WormMaxPitch = 35f;
-
-        [Tooltip("Random turn added to the yaw rate per step, in degrees.")]
-        [Min(0f)]
-        public float WormYawJitter = 6f;
-
-        [Tooltip("Random change added to the pitch rate per step, in degrees.")]
-        [Min(0f)]
-        public float WormPitchJitter = 4f;
-
-        [Tooltip("Share of the yaw and pitch rates kept from one step to the next (0…1); higher values give longer bends.")]
-        [Range(0f, 1f)]
-        public float WormTurnDamping = .8f;
-
-        [Tooltip("Chance that a worm branches once; the branch gets half the remaining length.")]
-        [Range(0f, 1f)]
-        public float WormBranchChance = .25f;
-
-        [Tooltip("Lowest y a worm may carve; the floor below it stays solid.")]
-        [Min(3)]
-        public int WormMinY = 3;
-
-        [Tooltip("Every worm sends a connector worm from a random point of its path to a random point of the path of the "
-                 + "nearest other worm of the 3×3 cells around it (within 75 % of the reach, not too steep), so no tunnel "
-                 + "lies alone.")]
-        public bool WormLinks = true;
-
-        [Tooltip("Every worm sends a connector worm from a random point of its path to the nearest region of the cavern "
-                 + "mask within 75 % of the reach, aiming a few blocks above the floor of the cavern band, where the halls "
-                 + "open widest.")]
-        public bool WormHallLinks = true;
-
-        [Tooltip("Share of the turn towards its target a connector worm takes per step (0…1); lower values keep more of "
-                 + "the random bends but need more steps to arrive.")]
-        [Range(0f, 1f)]
-        public float WormSteer = .25f;
-
-        [Header("Entrances")]
-        [Tooltip("Wavelength of the 2D entrance mask in blocks.")]
-        public float EntranceWavelength = 96f;
-
-        [Tooltip("Entrance mask value (−1…1) above which worms may break the surface; tune it towards about 3 % of the land.")]
-        [Range(-1f, 1f)]
-        public float EntranceThreshold = .7f;
-
-        [Tooltip("Worms that start inside the entrance mask start this many blocks below the surface at most.")]
-        [Min(0)]
-        public int EntranceStartDepth = 4;
-
         [Header("Lava")]
-        [Tooltip("Voxel of the lava pockets and of the cave floor below the lava level.")]
+        [Tooltip("Voxel of the lava in the caves.")]
         public Voxel LavaVoxel;
 
-        [Tooltip("Where lava touches water it becomes this (Minecraft's obsidian); none leaves the lava. Density generator only.")]
+        [Tooltip("Where lava touches water it becomes this (Minecraft's obsidian); none leaves the lava.")]
         public Voxel ObsidianVoxel;
 
         // DEC-288
-        [Tooltip("Carved voxels at or below this y become lava, in every column. The density generator ships 10; the v1 lava " +
-                 "pockets were tuned for 5, below the top of their band.")]
+        [Tooltip("Carved voxels at or below this y become lava, in every column.")]
         public int LavaLevel = 10;
-
-        [Tooltip("Wavelength of the 2D lava mask in blocks.")]
-        public float LavaMaskWavelength = 256f;
-
-        [Tooltip("Lava mask value (−1…1) above which lava forms; tune it towards about 40 % of the area.")]
-        [Range(-1f, 1f)]
-        public float LavaMaskThreshold = -.15f;
-
-        [Tooltip("Horizontal wavelength of the lava pocket noise in blocks.")]
-        public float LavaPocketWavelength = 32f;
-
-        [Tooltip("Vertical wavelength of the lava pocket noise in blocks; much shorter than the horizontal one, so pockets are flat.")]
-        public float LavaPocketVerticalWavelength = 8f;
-
-        [Tooltip("Pocket noise value (−1…1) above which a pocket is carved, in the middle of the band.")]
-        [Range(-1f, 1f)]
-        public float LavaPocketThreshold = .35f;
-
-        [Tooltip("How far the pocket threshold rises towards the top and bottom of the band.")]
-        [Min(0f)]
-        public float LavaPocketEdgeRise = .6f;
-
-        [Tooltip("Lowest y a lava pocket may carve.")]
-        [Min(3)]
-        public int LavaPocketBandMin = 3;
-
-        [Tooltip("Highest y a lava pocket may carve.")]
-        public int LavaPocketBandMax = 10;
 
         [Header("Aquifers")]
         // §10.8
-        [Tooltip("Density generator: carved voxels take the state of the nearest aquifer cell (dry or lava), " +
+        [Tooltip("Carved voxels take the state of the nearest aquifer cell (dry or lava), " +
                  "with rock barriers between cells of different states and a seal, so no lava stands beside air. " +
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
@@ -235,7 +54,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int AquiferWaterMinLevel = 30;
 
         [Header("Canyons")]
-        [Tooltip("Carve canyons: long, deep slots that open the land (density generator only).")]
+        [Tooltip("Carve canyons: long, deep slots that open the land.")]
         public bool Canyons;
 
         [Tooltip("Chance that a chunk holds a canyon start.")]
@@ -367,7 +186,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         // §10.19, DEC-577, DEC-578, DEC-581
         [Header("Cave dressing")]
-        [Tooltip("Dress the cave biomes (density generator only): the floor, ceiling and wall rows, the rock swaps, the pools per biome and the " +
+        [Tooltip("Dress the cave biomes: the floor, ceiling and wall rows, the rock swaps, the pools per biome and the " +
                  "rimstone terraces.")]
         public bool Dressing = true;
 
@@ -417,7 +236,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float VentReach = .5f;
 
         [Header("Cave carver")]
-        [Tooltip("Carve Minecraft's carver caves: winding tunnels and rooms that ignore the surface, so they open hillsides (density generator only).")]
+        [Tooltip("Carve Minecraft's carver caves: winding tunnels and rooms that ignore the surface, so they open hillsides.")]
         public bool Carver;
 
         [Tooltip("Chance that a cell of 16 × 16 columns holds carver caves.")]
@@ -470,13 +289,9 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         public int DeepCarverYMax = 50;
 
-        [Header("Ores")]
-        [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
-        public List<OreRule> Ores = new();
-
         // §10.6, DEC-264/265
-        [Tooltip("The density generator's ores and rock deposits: the same rules for the 512-high " +
-                 "world. The height-field generator keeps Ores.")]
+        [Header("Ores")]
+        [Tooltip("The ores and rock deposits.")]
         public List<OreRule> DensityOres = new();
 
         [Tooltip("Rock the ore rules of host mode Rock turn into their ore and the deposits of mode AnyRock replace (Minecraft's " +
@@ -488,14 +303,14 @@ namespace Engine.Scripts.WorldGen.Settings{
         public List<Voxel> DeepRockHosts = new();
 
         [Tooltip("Pale rock whose ores take their limestone version (LimeOres), at every height: limestone, and the calcite, flowstone and " +
-                 "dripstone of the karst caves. One that is no RockHost takes only these ores, where the caves' rock lenses put it. Density generator only.")]
+                 "dripstone of the karst caves. One that is no RockHost takes only these ores, where the caves' rock lenses put it.")]
         public List<Voxel> LimeRocks = new();
 
         [Tooltip("The limestone version of each ore. The deep variant of the ore (DeepOre of its rules) takes the same one.")]
         public List<LimeOreRow> LimeOres = new();
 
         [Tooltip("Ore regions: slow 2D noises that make a DensityOres rule richer in some land and poorer in other land, the world " +
-                 "total unchanged. A rule names its row in Region; rules naming the same row vary together. Density generator only.")]
+                 "total unchanged. A rule names its row in Region; rules naming the same row vary together.")]
         public List<OreRegion> OreRegions = new();
 
         [Header("Deep slate")]
@@ -513,7 +328,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Header("Large ore veins")]
         [Tooltip("Minecraft's large ore veins (OreVeinifier, section 10.5): long ribbons of ore and filler rock where the toggle noise " +
-                 "is far from zero; the positive side is the first vein type, the negative side the second. Density generator only.")]
+                 "is far from zero; the positive side is the first vein type, the negative side the second.")]
         public bool LargeVeins = true;
 
         [Tooltip("Wavelength in blocks of the toggle noise that picks the vein regions and their type.")]
@@ -566,7 +381,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Header("Geodes")]
         [Tooltip("Rare round geodes in the deep rock (Minecraft GeodeFeature, section 10.5): a crystal shell, calcite, then an " +
-                 "outer basalt shell around a hollow, most of them cracked open on one side. Density generator only.")]
+                 "outer basalt shell around a hollow, most of them cracked open on one side.")]
         public bool Geodes = true;
 
         [Tooltip("Chance that a cell of GeodeCellSize² columns holds a geode.")]
@@ -625,31 +440,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         private IEnumerable<(string field, float value)> Wavelengths(){
-            yield return (nameof(CavernWavelength), CavernWavelength);
-            yield return (nameof(CavernVerticalWavelength), CavernVerticalWavelength);
-            yield return (nameof(CavernMaskWavelength), CavernMaskWavelength);
-            yield return (nameof(PillarWavelength), PillarWavelength);
-            yield return (nameof(PillarVerticalWavelength), PillarVerticalWavelength);
-            yield return (nameof(CavernDetailWavelength), CavernDetailWavelength);
-            yield return (nameof(CavernWarpWavelength), CavernWarpWavelength);
-            yield return (nameof(EntranceWavelength), EntranceWavelength);
-            yield return (nameof(LavaMaskWavelength), LavaMaskWavelength);
-            yield return (nameof(LavaPocketWavelength), LavaPocketWavelength);
-            yield return (nameof(LavaPocketVerticalWavelength), LavaPocketVerticalWavelength);
             yield return (nameof(VeinToggleWavelength), VeinToggleWavelength);
             yield return (nameof(VeinRidgeWavelength), VeinRidgeWavelength);
             yield return (nameof(VeinGapWavelength), VeinGapWavelength);
         }
 
-        /// <summary>Values that break the passes (empty ranges, a radius range upside down), as (field, problem).</summary>
+        /// <summary>Values that break the passes (empty ranges, too many rows), as (field, problem).</summary>
         internal IEnumerable<(string field, string problem)> InvalidRanges(){
-            if (WormCellSize < 1) yield return (nameof(WormCellSize), $"must be at least 1, got {WormCellSize}");
-            if (WormLength.Min < 1 || WormLength.Max < WormLength.Min)
-                yield return (nameof(WormLength), $"must be 1 ≤ min ≤ max, got {WormLength.Min}…{WormLength.Max}");
-            if (!(WormMinRadius > 0f) || WormMaxRadius < WormMinRadius)
-                yield return (nameof(WormMinRadius), $"must be 0 < min ≤ max, got {WormMinRadius}…{WormMaxRadius}");
-            if (WormRadiusPeriod < 1) yield return (nameof(WormRadiusPeriod), $"must be at least 1, got {WormRadiusPeriod}");
-            if (WormReach < 1) yield return (nameof(WormReach), $"must be at least 1, got {WormReach}");
             if (VeinEdgeFade < 1) yield return (nameof(VeinEdgeFade), $"must be at least 1, got {VeinEdgeFade}");
             foreach ((string field, string problem) in InvalidVeins()) yield return (field, problem);
             if (GeodeCellSize < 24) yield return (nameof(GeodeCellSize), $"must be at least 24 (a geode reaches 16 blocks from its cell), got {GeodeCellSize}");
@@ -679,9 +476,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     for (int k = 0; k < i; k++)
                         if (Decor.Speleothems[i] != null && Decor.Speleothems[k] != null && Decor.Speleothems[i].Biome == Decor.Speleothems[k].Biome)
                             yield return (nameof(Decor), $"has two speleothem rows for {Decor.Speleothems[i].Biome}");
-            foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
-            foreach ((string field, string problem) in SharedSalts(nameof(Ores), Ores, r => r.Salt)) yield return (field, problem);
             foreach ((string field, string problem) in SharedSalts(nameof(DensityOres), DensityOres, r => r.Salt)) yield return (field, problem);
             foreach ((string field, string problem) in SharedSalts(nameof(SwapRows), SwapRows, r => r.Salt)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidRegions()) yield return (field, problem);
@@ -830,12 +625,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxels per vein (Walk), or the deposit's size as Minecraft's ore size (Blob: about size / 4 voxels long).")]
         public IntRange VeinSize = new(4, 8);
 
-        [Tooltip("Walk: a random walk of single voxels (v1 ores). Blob: a chain of size / 4 spheres along a short segment (rock " +
-                 "deposits). Cluster: Minecraft's ore blob, size spheres with the block-centre test (v2 ores).")]
+        [Tooltip("Walk: a random walk of single voxels. Blob: a chain of size / 4 spheres along a short segment (rock " +
+                 "deposits). Cluster: Minecraft's ore blob, size spheres with the block-centre test.")]
         public OreShape Shape = OreShape.Walk;
 
         [Tooltip("Which voxels a vein replaces: Host only the Host voxel; Rock the RockHosts with Ore and the DeepRockHosts with " +
-                 "DeepOre (Ore without one); AnyRock both sets with Ore (deposits). Density generator only.")]
+                 "DeepOre (Ore without one); AnyRock both sets with Ore (deposits).")]
         public OreHosts Hosts = OreHosts.Host;
 
         [Tooltip("The ore in deep rock (host mode Rock); none puts Ore there too.")]
@@ -850,12 +645,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0f, 1f)]
         public float AirExposureDiscard;
 
-        [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all. Density generator only.")]
+        [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all.")]
         public List<Biome> Biomes = new();
 
         // AD-70
         [Tooltip("Hosts the ore prefers (at most 4): in any other host a vein voxel is kept with the chance 1 / PreferWeight. " +
-                 "Empty: no preference. Density generator only.")]
+                 "Empty: no preference.")]
         public List<Voxel> PreferHosts = new();
 
         [Tooltip("How strongly the ore prefers PreferHosts: 1 is no preference.")]
@@ -863,7 +658,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float PreferWeight = 1f;
 
         [Tooltip("Name of the OreRegions row whose noise makes this rule richer or poorer by land; VeinsPerCell stays the world " +
-                 "mean. Empty: the same everywhere. Density generator only.")]
+                 "mean. Empty: the same everywhere.")]
         public string Region = "";
 
         // DEC-1236

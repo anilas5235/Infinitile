@@ -23,10 +23,9 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void ShippedSettings_BlendBothStages(){
+        public void ShippedSettings_BlendTheBiomes(){
             WorldGenSettings settings = LoadShipped();
             Assert.AreEqual(BlendMethod.DistanceBlend, settings.MaterialMethod);
-            Assert.AreEqual(BlendMethod.DistanceBlend, settings.HeightMethod);
         }
 
         [Test]
@@ -38,7 +37,6 @@ namespace Engine.Tests.EditMode{
             foreach (Biome biome in biomes){
                 Assert.IsNotNull(biome, "BiomeSet entry");
                 bool wanted = System.Array.IndexOf(cold, biome.name) >= 0;
-                Assert.AreEqual(wanted, biome.FreezesWater, $"{biome.name}: FreezesWater");
                 if (!wanted) Assert.IsNull(biome.SnowTopBlock, $"{biome.name}: SnowTopBlock");
             }
 

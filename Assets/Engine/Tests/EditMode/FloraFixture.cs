@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -10,8 +9,6 @@ using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Noise;
-using Engine.Scripts.WorldGen.Settings;
-using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -216,29 +213,8 @@ namespace Engine.Tests.EditMode{
             return copy;
         }
 
-        /// <summary>The shipped species <paramref name="name" /> with every variant on this fixture's voxels.</summary>
-        internal TreeSpecies ShippedSpecies(string name){
-            int count = AssetDatabase.LoadAssetAtPath<TreeSpecies>($"{ShippedTreesPath}/{name}.asset").Variants.Count;
-            return MakeTree(name, Enumerable.Range(0, count).Select(i => ShippedVariant($"{name}/{i}")).ToArray());
-        }
-
-        /// <summary>
-        ///     A biome usable by both architectures: Biome-first reads the height parameters, Terrain-first the climate
-        ///     targets (h = .5). The flora biomes differ only in temperature, so both occur within a few chunks.
-        /// </summary>
-        internal Biome MakeBiome(string name, float temperature, float offset, float amplitude, Voxel top,
-            params FloraRule[] rules){
+        internal Biome MakeBiome(string name, Voxel top, params FloraRule[] rules){
             Biome b = Create<Biome>(name);
-            b.TargetTemperature = temperature;
-            b.TargetHumidity = .5f;
-            b.TargetContinental = .5f;
-            b.TargetErosion = .5f;
-            b.TargetPV = 0f;
-            b.TargetHeight = .5f;
-            b.HeightOffset = offset;
-            b.HeightAmplitude = amplitude;
-            b.OctaveWeights = new[]{ 1f, .6f, .3f, .12f, .05f, .02f };
-            b.Jaggedness = 0f;
             b.TopBlock = top;
             b.UnderBlock = DirtSo;
             b.StoneBlock = StoneSo;
@@ -248,60 +224,13 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The two flora test biomes: a meadow (grass, flowers, <see cref="Grove" /> trees) and dunes (cactus stacks
-        ///     1–3, sparse grass, pine structures), both above the water level 124 in Biome-first. Probabilities are
-        ///     high so every chunk has flora.
+        ///     1–3, sparse grass, pine structures).
         /// </summary>
         internal Biome[] DefaultBiomes(){
             return new[]{
-                MakeBiome("Meadow", .25f, 150f, 10f, GrassSo, Rule(TuftSo, .3f), Rule(FlowerSo, .05f), Rule(Grove, .06f)),
-                MakeBiome("Dunes", .75f, 138f, 6f, SandSo, Rule(CactusSo, .03f, 1, 3), Rule(TuftSo, .05f), Rule(Pine, .03f))
+                MakeBiome("Meadow", GrassSo, Rule(TuftSo, .3f), Rule(FlowerSo, .05f), Rule(Grove, .06f)),
+                MakeBiome("Dunes", SandSo, Rule(CactusSo, .03f, 1, 3), Rule(TuftSo, .05f), Rule(Pine, .03f))
             };
-        }
-
-        /// <summary>
-        ///     The default biomes with the shipped species set on this fixture's voxels: oak, birch, bush, spruce,
-        ///     boulder and fallen log in the meadow, cactus in the dunes.
-        /// </summary>
-        internal Biome[] ShippedSpeciesBiomes(){
-            return new[]{
-                MakeBiome("Meadow", .25f, 150f, 10f, GrassSo, Rule(TuftSo, .3f), Rule(FlowerSo, .05f), Rule(ShippedSpecies("Oak"), .02f),
-                    Rule(ShippedSpecies("Birch"), .02f), Rule(ShippedSpecies("Bush"), .02f), Rule(ShippedSpecies("Spruce"), .02f),
-                    Rule(ShippedSpecies("Boulder"), .02f), Rule(ShippedSpecies("FallenLog"), .02f)),
-                MakeBiome("Dunes", .75f, 138f, 6f, SandSo, Rule(TuftSo, .05f), Rule(ShippedSpecies("Cactus"), .04f))
-            };
-        }
-
-        /// <summary>The default biomes with the <see cref="Tree" /> structure in the meadow instead of <see cref="Grove" />.</summary>
-        internal Biome[] StructureBiomes(){
-            Biome[] biomes = DefaultBiomes();
-            biomes[0].FloraRules[2] = Rule(Tree, .06f);
-            return biomes;
-        }
-
-        /// <summary>Settings with <paramref name="method" /> on the material stage (and, in Biome-first, the height stage).</summary>
-        internal WorldGenSettings Settings(GenArchitecture architecture, BlendMethod method, params Biome[] biomes){
-            WorldGenSettings s = Create<WorldGenSettings>("WG");
-            s.Architecture = architecture;
-            s.MaterialMethod = method;
-            s.HeightMethod = architecture == GenArchitecture.BiomeFirst ? method : BlendMethod.None;
-            // No caves: the whole-world reference evaluates them voxel by voxel without a cache, which made a
-            // Biome-first flora test take about 17 s; the cave tests cover flora on carved ground.
-            s.Caves.Enabled = false;
-            if (architecture == GenArchitecture.TerrainFirst){
-                s.Splines = Create<TerrainSplineSet>("Splines");
-                s.Splines.ResetToPlaceholders();
-            }
-
-            BiomeSet set = Create<BiomeSet>("Set");
-            set.Biomes.AddRange(biomes.Length > 0 ? biomes : DefaultBiomes());
-            s.Biomes = set;
-            return s;
-        }
-
-        internal WorldGenConfig ToConfig(WorldGenSettings s, Allocator allocator = Allocator.Persistent){
-            WorldGenConfig cfg = s.ToConfigWithVoxelIds(TestFixtures.Seed, v => v ? Ids[v] : (ushort)0, allocator, VariantOf);
-            TestFixtures.SetFillVoxels(ref cfg);
-            return cfg;
         }
 
         /// <summary>The test's variant table: the log's axis variants <see cref="LogX" /> and <see cref="LogZ" />.</summary>
@@ -317,18 +246,6 @@ namespace Engine.Tests.EditMode{
         /// <summary>The base voxel of a test id: <see cref="Log" /> for its variants.</summary>
         internal static ushort BaseOf(ushort id){
             return id is LogX or LogZ ? Log : id;
-        }
-
-        /// <summary>A chunk-job config: the settings' world-gen config plus the water/ice ids FillTerrain needs.</summary>
-        internal GeneratorConfig GeneratorConfig(WorldGenSettings s){
-            NativeHashMap<FixedString32Bytes, Voxel.VoxelDef> voxels = new(4, Allocator.Persistent);
-            voxels.Add("std:air", new Voxel.VoxelDef{ Id = TestFixtures.Air, MeshLayer = MeshLayer.Air });
-            voxels.Add("std:Water", new Voxel.VoxelDef{ Id = TestFixtures.Water, MeshLayer = MeshLayer.Transparent });
-            voxels.Add("std:Ice", new Voxel.VoxelDef{ Id = TestFixtures.Ice, MeshLayer = MeshLayer.Solid, Collision = true });
-            return new GeneratorConfig{
-                Voxels = voxels,
-                WorldGen = ToConfig(s)
-            };
         }
 
         internal byte ClassOf(ushort id){
