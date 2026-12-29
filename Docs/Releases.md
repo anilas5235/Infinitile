@@ -118,7 +118,8 @@ The script:
 
 1. Computes the version the same way as the workflow.
 2. Builds both players with the project's Unity version, read from `ProjectSettings/ProjectVersion.txt` (6000.3.28f1
-   on 2026-12-09), from the Hub folder; `UNITY_EXE` overrides it.
+   on 2026-12-09), from the Hub folder; `UNITY_EXE` overrides it. Unity starts through `Docs/Tools/quiet_unity.py` (needs
+   Python) on a desktop of its own, so a build opens no window and never takes the keyboard focus. If you stop the script, its Unity stops too.
 3. Puts back the project settings and render pipeline assets that the batch build re-saved.
 4. Packs the players and shows the notes.
 5. Asks before `gh release create` (`--yes` skips the question). Add `--dry-run` to build and pack without publishing.

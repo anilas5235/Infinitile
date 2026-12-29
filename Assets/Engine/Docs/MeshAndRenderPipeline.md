@@ -367,8 +367,7 @@ subgraph CPU["CPU (VoxelWorldRenderer, per camera that renders)"]
     _CountsPerPage + _PageBounds
     when dirty]
     D[beginCameraRendering] --> E[GpuCuller.BeginCamera
-    frustum planes per camera
-    kept while frozen]
+    frustum planes per camera]
     E --> F[Per RenderBuffer:
     Cull + DrawProceduralIndirect
     main list, ShadowCastingMode.Off]
@@ -419,19 +418,14 @@ every page change) with per-page frustum culling that runs once per camera and f
   pass stops casting but still receives shadows. The mechanics are in place; the voxel shaders have no
   `ShadowCaster` pass yet, so this path does not produce shadows until one is added.
 - **Debugging.** `RendererSettings.gpuCulling` (default on) and `VoxelWorldRenderer.GpuCulling` fall back
-  to "every page with points is visible". `FreezeCulling` keeps the game camera's last unfrozen frustum and culls
-  *every* camera with it, so the Scene view (or a detached game camera) shows exactly the pages the game camera
-  kept; the frozen frustum is drawn as a yellow gizmo. Both are Inspector check-boxes on `VoxelWorldRenderer`.
+  to "every page with points is visible" (an Inspector check-box on `VoxelWorldRenderer`; no key switches it).
   The visible / allocated pages per layer and buffer are read back asynchronously, a few frames late
   (`CollectCullingStats`, `GetCullingStats`); the `ShowCullingOverlay` check-box that drew them on screen was removed
-  in PR #43. The HUD's Culling panel (F3) shows the page counts. The game itself has no keys for the switches (DEC-1188);
-  the Editor-only `CullingSceneViewKeys` has F8 and F9 for them while the Scene view is focused, and shows them there. Without
-  freeze the Scene view camera culls with its own frustum, so nothing ever looks missing from it. To watch
-  culling in the Editor: enter Play, let the Game view render once, tick *Freeze Culling* (or press F9 in the Scene view), then
-  orbit the Scene view around the yellow frustum; F9 again picks up the current game frustum.
+  in PR #43. The HUD's Culling panel (F3) shows the page counts. The Scene view
+  camera culls with its own frustum, so nothing ever looks missing from it (1.42).
 - **Tests.** `FrustumCulling` is the C# reference of the GPU test (EditMode `FrustumCullingTests`); the
   PlayMode `GpuCullingTests` read the GPU set back for 50 random camera poses and compare it page by page, check
-  the shadow list, the fallback, the camera life-cycle, freeze, the allocation-free draw path and log culling
+  the shadow list, the fallback, the camera life-cycle, that every camera culls with its own view, the allocation-free draw path and log culling
   on/off frame times at a fixed viewpoint. `FrustumCullingBenchmark` records the CPU reference cost.
 
 Advantages:
@@ -2010,8 +2004,7 @@ direction, so most pages hold one direction, and skips the pages that face away.
   lies behind for every one of them (for +x: camera x below the AABB's minimum x, less `BACK_FACE_MARGIN`,
   1/16 block). Every +x quad of the page lies on a plane inside the AABB, so the camera sees all of them from
   behind. Pages with mask 0 or with "other" quads are always drawn, and so are the shadow list (the light sees the
-  back faces) and orthographic cameras. While culling is frozen, the facing is judged from the game camera's last
-  position. `VoxelWorldRenderer.CullBackFacePages` (default on, Inspector "Cull Back Face Pages") switches it off
+  back faces) and orthographic cameras. `VoxelWorldRenderer.CullBackFacePages` (default on, Inspector "Cull Back Face Pages") switches it off
   for comparisons.
 - **Look.** No change by construction: only quads that Cull Back would drop are skipped. A screenshot diff with
   the switch on, off and on again at eight poses (forest, canopy, far land, river from above, sea, underwater)
@@ -2296,7 +2289,7 @@ It ships **on** since 2026-12-28 (`RendererSettings.cullUnreachable`, DEC-1187);
   or a corner into one that was. The air above the world counts as reached.
 - **When nothing is left out.** The eye or the near plane is in rock (its near faces are cut away), the eye is below the
   world, or the camera is orthographic. Only the camera tagged MainCamera leaves anything out; the Scene view, other
-  cameras and the shadow list draw everything. With the culling frozen, every camera draws what the game's camera kept.
+  cameras and the shadow list draw everything.
 - **The culling.** The result is one `uint` per chunk column, a bit per partition (`_ReachedPartitions`); `CullPages` finds
   the partition from the middle of the page's box. Pages outside the square are drawn.
 - **Looking at it.** The culling panel of F3 has a row "in reach" while it is on. The render probe measures four more variants
@@ -2541,3 +2534,12 @@ with the plants (1.37); collision and picking stay at the resting shape. Decisio
 - **Render probe:** `plants moving to 96` and `128`, `liquids and caustics without limit`, `liquids to 64`, `caustics to 128`, both. Not measured: plants to 128 are estimated at about 0.03 ms of GPU time (to 80 the wind measured at most 0.01 ms), and the limits
   of liquids and caustics only leave out samples, all under the 0.2 ms from which on a timing is worth it (DEC-1163). The rows ride along with the next build.
 - **Tests.** `DetailCommandTests`, and `LeafWindTests` and `PlantWindTests` for what the shader makes of the limits.
+
+# Version 1.42 (Every Camera Culls for Itself)
+
+## Description
+
+Before, a switch could hold the game camera's frustum and make every camera cull with it, to look at what was culled from outside. It had
+keys in the Scene view, a check-box and a gizmo, and is gone with all three (DEC-1188). `GpuCuller.BeginCamera` now always takes the camera's
+own planes and viewpoint. `GpuCulling` stays as a check-box and for the measurements. What the culling leaves out is checked by tests, not by eye:
+`GpuCullingTests` against the C# reference, `ViewWalkWorldTests` by drawing alone what the walk leaves out.

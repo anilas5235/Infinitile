@@ -22,8 +22,8 @@ namespace Engine.Tests.PlayMode{
     ///     The GPU visible-page set of <c>PageCulling.compute</c> read back for random camera poses equals the C#
     ///     reference <see cref="FrustumCulling" /> on the live render buffers, with and without skipping the pages that
     ///     face away from the camera; the draw path keeps the facing test out of the shadow list and away from
-    ///     orthographic cameras; the "all pages visible" fallback, the shadow list, per-camera state life-cycle, freeze,
-    ///     the allocation rule for the draw path and a culling on/off frame-time comparison at a fixed viewpoint.
+    ///     orthographic cameras; the "all pages visible" fallback, the shadow list, per-camera state life-cycle and
+    ///     view, the allocation rule for the draw path and a culling on/off frame-time comparison at a fixed viewpoint.
     /// </summary>
     public class GpuCullingTests{
         private const int RandomPoses = 50;
@@ -367,7 +367,7 @@ namespace Engine.Tests.PlayMode{
                 (float3 position, quaternion rotation) = RandomPose(ref random, centre);
                 FrustumPlanes planes = PlanesFor(position, rotation);
                 float3 extrusion = math.normalize(random.NextFloat3Direction()) * 50f;
-                CameraCullState state = culler.BeginCamera(_camera, false, pose + 1);
+                CameraCullState state = culler.BeginCamera(_camera, pose + 1);
                 Assert.IsTrue(state.CanCullBackFaces, "a perspective camera judges the facing");
                 Assert.AreEqual(position, state.FacingViewpoint, "the facing is judged from the camera position");
                 solid.Draw(_camera, culler, state, new CullingParameters(true, true, extrusion));
@@ -409,7 +409,7 @@ namespace Engine.Tests.PlayMode{
             _camera.orthographic = true;
             _camera.orthographicSize = 96f;
             FrustumPlanes planes = PlanesFor(position, quaternion.Euler(math.radians(60f), 0f, 0f));
-            CameraCullState state = culler.BeginCamera(_camera, false, 1);
+            CameraCullState state = culler.BeginCamera(_camera, 1);
             Assert.IsFalse(state.CanCullBackFaces, "an orthographic camera must not judge the facing");
             solid.Draw(_camera, culler, state, new CullingParameters(true, false, float3.zero));
 
@@ -427,13 +427,8 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(comparedBuffers, 0, "no solid buffer was drawn");
             Assert.Greater(masked, 0, "no drawn page would have been skipped by a perspective camera at this spot");
 
-            // frozen: the game camera's state decides, so an orthographic game camera turns the test off for all
             _camera.orthographic = false;
-            Assert.IsTrue(culler.BeginCamera(_camera, false, 2).CanCullBackFaces);
-            _camera.orthographic = true;
-            culler.BeginCamera(_camera, false, 3);
-            Assert.IsFalse(culler.BeginCamera(_camera, true, 4).CanCullBackFaces,
-                "while frozen, the facing follows the game camera's projection");
+            Assert.IsTrue(culler.BeginCamera(_camera, 2).CanCullBackFaces, "the facing test follows the camera's projection");
         }
 
         [UnityTest]
@@ -472,17 +467,16 @@ namespace Engine.Tests.PlayMode{
             Camera cam = temporary.AddComponent<Camera>();
             cam.enabled = false;
 
-            CameraCullState state = culler.BeginCamera(cam, false, 100);
-            Assert.IsTrue(state.HasPlanes);
+            CameraCullState state = culler.BeginCamera(cam, 100);
             Assert.AreEqual(1, culler.CameraCount);
-            Assert.AreSame(state, culler.BeginCamera(cam, false, 101), "the state is reused per camera");
+            Assert.AreSame(state, culler.BeginCamera(cam, 101), "the state is reused per camera");
 
             culler.ReleaseStaleCameras(101 + GpuCuller.MaxIdleFrames);
             Assert.AreEqual(1, culler.CameraCount, "a camera seen exactly MaxIdleFrames ago is kept");
             culler.ReleaseStaleCameras(102 + GpuCuller.MaxIdleFrames);
             Assert.AreEqual(0, culler.CameraCount, "an idle camera is released");
 
-            culler.BeginCamera(cam, false, 500);
+            culler.BeginCamera(cam, 500);
             Assert.AreEqual(1, culler.CameraCount);
             Object.Destroy(temporary);
             yield return null; // destruction completes at the end of the frame
@@ -491,30 +485,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
-        public IEnumerator FreezeCulling_KeepsThePlanesOfTheLastUnfrozenFrame(){
-            // With freeze on, BeginCamera must not refresh the planes although the camera moved
-            VoxelWorldRenderer renderer = Renderer();
-            ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
-            using GpuCuller culler = new(shader);
-
-            _camera.transform.SetPositionAndRotation(new Vector3(0f, 50f, 0f), Quaternion.identity);
-            FrustumPlanes original = culler.BeginCamera(_camera, false, 1).Planes;
-            _camera.transform.SetPositionAndRotation(new Vector3(500f, 50f, 0f), Quaternion.Euler(0f, 90f, 0f));
-            FrustumPlanes frozen = culler.BeginCamera(_camera, true, 2).Planes;
-            FrustumPlanes refreshed = culler.BeginCamera(_camera, false, 3).Planes;
-
-            for (int i = 0; i < FrustumPlanes.Count; i++){
-                Assert.AreEqual(original[i], frozen[i], $"plane {i} changed while frozen");
-            }
-
-            Assert.AreNotEqual(original.P0, refreshed.P0, "planes must refresh once unfrozen");
-            yield return null;
-        }
-
-        [UnityTest]
-        public IEnumerator FreezeCulling_AppliesTheGameFrustumToEveryCamera(){
-            // While frozen, a Scene view camera culls with the game camera's last unfrozen frustum, so the
-            // Scene view shows exactly the pages the game camera kept; once unfrozen it goes back to its own
+        public IEnumerator BeginCamera_CullsEveryCameraWithItsOwnView_AndFollowsIt(){
             VoxelWorldRenderer renderer = Renderer();
             ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
             using GpuCuller culler = new(shader);
@@ -523,29 +494,28 @@ namespace Engine.Tests.PlayMode{
             sceneCamera.enabled = false;
             sceneCamera.cameraType = CameraType.SceneView;
             sceneCamera.transform.SetPositionAndRotation(new Vector3(300f, 120f, -50f), Quaternion.Euler(45f, 180f, 0f));
-
-            Assert.AreEqual(CameraType.Game, _camera.cameraType);
-            Assert.IsFalse(culler.TryGetFrozenFrustum(out _), "no game frustum before a game camera was seen");
             _camera.transform.SetPositionAndRotation(new Vector3(0f, 50f, 0f), Quaternion.identity);
-            FrustumPlanes game = culler.BeginCamera(_camera, false, 1).Planes;
-            FrustumPlanes own = culler.BeginCamera(sceneCamera, false, 1).Planes;
-            Assert.AreNotEqual(game.P0, own.P0, "the two cameras must look at different things");
-            Assert.IsTrue(culler.TryGetFrozenFrustum(out Matrix4x4 inverseViewProjection));
-            Assert.AreNotEqual(Matrix4x4.zero, inverseViewProjection);
 
-            FrustumPlanes frozenScene = culler.BeginCamera(sceneCamera, true, 2).Planes;
-            FrustumPlanes frozenGame = culler.BeginCamera(_camera, true, 2).Planes;
-            for (int i = 0; i < FrustumPlanes.Count; i++){
-                Assert.AreEqual(game[i], frozenScene[i], $"scene view plane {i} must be the game camera's while frozen");
-                Assert.AreEqual(game[i], frozenGame[i], $"game plane {i} changed while frozen");
-            }
+            FrustumPlanes game = culler.BeginCamera(_camera, 1).Planes;
+            FrustumPlanes scene = culler.BeginCamera(sceneCamera, 1).Planes;
+            AssertPlanesOf(_camera, game, "game camera");
+            AssertPlanesOf(sceneCamera, scene, "Scene view");
+            Assert.AreNotEqual(game.P0, scene.P0, "the two cameras must look at different things");
 
-            FrustumPlanes refreshed = culler.BeginCamera(sceneCamera, false, 3).Planes;
-            for (int i = 0; i < FrustumPlanes.Count; i++)
-                Assert.AreEqual(own[i], refreshed[i], $"scene view plane {i} must be its own again once unfrozen");
+            _camera.transform.SetPositionAndRotation(new Vector3(500f, 50f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            CameraCullState moved = culler.BeginCamera(_camera, 2);
+            AssertPlanesOf(_camera, moved.Planes, "moved game camera");
+            Assert.AreEqual((float3)_camera.transform.position, moved.FacingViewpoint, "the facing is judged from where the camera is now");
+            Assert.AreNotEqual(game.P0, moved.Planes.P0, "the planes must follow the camera");
+            AssertPlanesOf(sceneCamera, culler.BeginCamera(sceneCamera, 2).Planes, "Scene view after the game camera moved");
 
             Object.Destroy(sceneObject);
             yield return null;
+        }
+
+        private void AssertPlanesOf(Camera cam, in FrustumPlanes planes, string what){
+            FrustumPlanes expected = FrustumPlanes.FromCamera(cam, _planeScratch);
+            for (int i = 0; i < FrustumPlanes.Count; i++) Assert.AreEqual(expected[i], planes[i], $"{what}: plane {i}");
         }
 
         [UnityTest]
@@ -616,9 +586,7 @@ namespace Engine.Tests.PlayMode{
             uint visibleOn = 0, visibleOff = 0, allocated = 0;
             int totalPages = 0;
             FrameTimes on = new(), off = new();
-            if (failure == null){
-                renderer.FreezeCulling = true; // fixed viewpoint even if the player drifts
-                yield return null;
+            if (failure == null){ // the cameras are copies and stand still, even if the player drifts
                 try{
                     Assert.IsTrue(culler.TryGetState(cam, out CameraCullState state),
                         $"game camera '{cam.name}' has no cull state ({culler.CameraCount} cameras culled, frame {Time.frameCount})");
@@ -664,7 +632,7 @@ namespace Engine.Tests.PlayMode{
             yield return PlayModeFixtures.ReloadWorldWithDrawDistance(originalDrawDistance); // later tests expect the suite's world
             Assert.IsNull(failure, failure);
 
-            LogTiming($"culling on, partitions out of reach {(renderer.CullUnreachable ? "left out" : "drawn")}", on);
+            LogTiming("culling on", on);
             LogTiming("culling off", off);
             Debug.Log($"solid buffer 0 at the fixed viewpoint (draw distance {TimingDrawDistance}, {TimingCameraCount} cameras): {visibleOn} pages with culling on, {visibleOff} with culling off, {totalPages} solid pages in total");
             Assert.AreEqual(allocated, visibleOff);

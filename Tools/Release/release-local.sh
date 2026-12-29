@@ -8,11 +8,12 @@
 #     --yes              publish without asking once more
 # Run it in Git Bash at the root of a checkout of master that matches origin/master, with the Unity Editor closed
 # on that checkout. UNITY_EXE overrides the Editor path (default: the Hub's folder of ProjectVersion.txt's version).
+# Unity runs on a desktop of its own (Docs/Tools/quiet_unity.py), so a build never takes the keyboard focus.
 # The archives and the Unity logs go to Builds/Release/<version>/ (gitignored).
 set -euo pipefail
 
 usage() {
-  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -78,6 +79,11 @@ if [ ! -x "$unity" ]; then
   exit 1
 fi
 
+if ! python -c "" > /dev/null 2>&1; then
+  echo "no Python: Docs/Tools/quiet_unity.py starts Unity with it" >&2
+  exit 1
+fi
+
 next=$(bash "$here/next-version.sh" "$bump")
 read -r previous version <<< "$next"
 tag="v$version"
@@ -91,7 +97,8 @@ build() { # <BuildTarget> <-buildTarget name> <platform> <executable>
   local target=$1 switch=$2 platform=$3 executable=$4 start
   start=$(date +%s)
   echo "building $platform ..."
-  if ! "$unity" -batchmode -quit -projectPath "$(cygpath -w "$root")" -buildTarget "$switch" \
+  # quiet_unity.py adds -batchmode and this checkout as -projectPath, and gives back Unity's exit code.
+  if ! python "$root/Docs/Tools/quiet_unity.py" --unity "$(cygpath -w "$unity")" -quit -buildTarget "$switch" \
     -executeMethod Engine.Editor.Build.ReleaseBuild.BuildFromCommandLine \
     -customBuildTarget "$target" -customBuildPath "$(cygpath -w "$out/$platform/$executable")" \
     -buildVersion "$version" -logFile "$(cygpath -w "$out/unity-$platform.log")"; then

@@ -160,17 +160,21 @@ namespace Engine.Tests.PlayMode{
                 if (seen > 0) Add(camera, $"{what}: {seen} pixels show what is left out, the first at {leftOut[first]:F3}, the picture at {whole[first]:F3}", first);
             }
 
-            /// <summary>The distances of a frame that keeps other partitions than the walk found.</summary>
+            /// <summary>
+            ///     The distances of a frame that keeps other partitions than the walk found. The view and the world are those of the
+            ///     last walk, so no new one writes over them.
+            /// </summary>
             private float[] DistancesOf(Camera camera, ReachedPartitions reached, uint[] kept, uint[] others){
-                VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
-                renderer.FreezeCulling = true; // no walk writes over them
+                ViewWalk walk = PlayModeFixtures.GetPrivateField<ViewWalk>(VoxelWorldRenderer.Instance, "_viewWalk");
+                int walks = walk.Walks;
                 reached.Bits.SetData(others);
                 try{
-                    return Distances(camera, true);
+                    float[] distances = Distances(camera, true);
+                    Assert.AreEqual(walks, walk.Walks, "a walk wrote over the partitions this picture is made of");
+                    return distances;
                 }
                 finally{
                     reached.Bits.SetData(kept);
-                    renderer.FreezeCulling = false;
                 }
             }
 

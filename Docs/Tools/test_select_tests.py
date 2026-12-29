@@ -446,6 +446,10 @@ class QuietStart(unittest.TestCase):
         given = ["-BatchMode", "-projectPath", quiet_unity.ROOT, "-quit"]
         self.assertEqual([quiet_unity.unity_exe(), *given], quiet_unity.command(given, "another project"))
         self.assertNotIn("-batchmode", quiet_unity.command(["-quit"], editor=True))
+        with mock.patch.object(quiet_unity, "QuietProcess") as quiet:
+            quiet.return_value.wait.return_value, quiet.return_value.returncode = 3, 3
+            self.assertEqual(3, quiet_unity.main(["--minutes", "1", "--unity", "D:/U/Unity.exe", "-quit"]))
+        self.assertEqual(["D:/U/Unity.exe", "-batchmode", "-projectPath", quiet_unity.ROOT, "-quit"], quiet.call_args.args[0])
 
     def test_a_process_runs_on_the_other_desktop_and_gives_its_exit_code(self):
         self.assertEqual(7, quiet_unity.QuietProcess([self.PYTHON, "-c", self.DESKTOP, quiet_unity.DESKTOP]).wait(30))
