@@ -129,7 +129,7 @@ namespace Engine.Scripts.WorldGen.Graph{
         }
 
         /// <summary>
-        ///     Fritsch–Carlson tangents per lane, the same steps as NestedSpline (v1): secants, averaged where they agree in
+        ///     Fritsch–Carlson tangents per lane: secants, averaged where they agree in
         ///     sign, then the limiter over every segment in order (limiting segment k changes the tangent segment k + 1 starts
         ///     with). The compile-time derivation for constant values runs this method too, so stored tangents equal run-time
         ///     ones bit for bit.

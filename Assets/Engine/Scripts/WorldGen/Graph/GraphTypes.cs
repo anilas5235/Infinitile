@@ -147,8 +147,8 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const int Linear = 1;
 
         /// <summary>
-        ///     Monotone cubic Hermite with Fritsch–Carlson tangents from the values at each position (v1's
-        ///     NestedSpline MonotoneCubic): values that are splines themselves give their tangents per lane.
+        ///     Monotone cubic Hermite with Fritsch–Carlson tangents from the values at each position:
+        ///     values that are splines themselves give their tangents per lane.
         /// </summary>
         public const int Monotone = 2;
 

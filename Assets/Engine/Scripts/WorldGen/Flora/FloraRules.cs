@@ -27,7 +27,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Parametric tree species with variants. Set exactly one of the three species fields.")]
         public TreeSpecies SpeciesTree;
 
-        [Tooltip("Optional template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates). The density generator places its templates instead of the species above; the v1 generator keeps the species.")]
+        [Tooltip("Optional template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates). Its templates grow instead of the species above.")]
         public TextAsset TemplateSet;
 
         [Tooltip("Voxels of the template set this rule replaces (for example oak leaves with autumn leaves), so one set serves several looks. Orientation suffixes carry over.")]
@@ -49,44 +49,44 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("When true, the plant grows only on columns under water (as deep as a negative MinHeightAboveWater allows); rules without it grow on land and, with a negative minimum, in water.")]
         public bool RequiresWaterGround;
 
-        [Tooltip("When true, the plant grows only below the tree line (WorldGenSettings tree line). For trees and bushes; grass and rocks continue higher.")]
+        [Tooltip("When true, the plant grows only below the tree line (surface rules). For trees and bushes; grass and rocks continue higher.")]
         public bool StopsAtTreeLine;
 
         [Tooltip("When true, the plant never grows on a snow-covered column or on bare stone (ground of a biome whose top block is its stone block).")]
         public bool RequiresSoil;
 
-        [Tooltip("Density generator: the plant thins out over this many blocks under the column's tree line, from its full probability down to none at the line (0 = no thinning).")]
+        [Tooltip("The plant thins out over this many blocks under the column's tree line, from its full probability down to none at the line (0 = no thinning).")]
         [Min(0)]
         public int TreeLineFade;
 
-        [Tooltip("Density generator: the plant grows only within this many blocks under the column's tree line (0 = at any height), e.g. low bushes right below the line.")]
+        [Tooltip("The plant grows only within this many blocks under the column's tree line (0 = at any height), e.g. low bushes right below the line.")]
         [Min(0)]
         public int TreeLineBand;
 
-        [Tooltip("Density generator: a height the line of the fade and the band never lies above, moved by the tree-line wobble as the surface rules move it (0 = the tree line alone). Mountain meadows end at 200, so its trees thin out and its krummholz grows under the meadow edge.")]
+        [Tooltip("A height the line of the fade and the band never lies above, moved by the tree-line wobble as the surface rules move it (0 = the tree line alone). Mountain meadows end at 200, so its trees thin out and its krummholz grows under the meadow edge.")]
         [Min(0)]
         public int TreeLineCeiling;
 
-        [Tooltip("Density generator: the plant grows only where the column's temperature (the one the tree line reads) lies in [x, y). Both 0 = any temperature.")]
+        [Tooltip("The plant grows only where the column's temperature (the one the tree line reads) lies in [x, y). Both 0 = any temperature.")]
         public Vector2 TemperatureRange;
 
-        [Tooltip("Density generator: the plant grows only in the foot belt, in front of a steep rise of the massifs. A belt rule beside a rule of the same species makes that species denser there.")]
+        [Tooltip("The plant grows only in the foot belt, in front of a steep rise of the massifs. A belt rule beside a rule of the same species makes that species denser there.")]
         public bool OnlyInFootBelt;
 
-        [Tooltip("Density generator: the plant grows only on banks: within a few blocks of water and at most 2 blocks above its surface (with a negative MinHeightAboveWater also in the shallows). Reeds, tall grass and trees along rivers and lakes.")]
+        [Tooltip("The plant grows only on banks: within a few blocks of water and at most 2 blocks above its surface (with a negative MinHeightAboveWater also in the shallows). Reeds, tall grass and trees along rivers and lakes.")]
         public bool RequiresBankGround;
 
-        [Tooltip("Density generator: the plant grows only near lakes and wide rivers, not near narrow ones. Use it together with bank ground.")]
+        [Tooltip("The plant grows only near lakes and wide rivers, not near narrow ones. Use it together with bank ground.")]
         public bool OnlyAtWideWater;
 
-        [Tooltip("Density generator, together with bank ground: the plant grows at most this many blocks from the line between land and water, on either side of it (0 = no limit). For single reeds in the shallows that do not run out into a flat lake. Values above 8 count as 8.")]
+        [Tooltip("Together with bank ground: the plant grows at most this many blocks from the line between land and water, on either side of it (0 = no limit). For single reeds in the shallows that do not run out into a flat lake. Values above 8 count as 8.")]
         [Range(0, MaxShoreDistanceLimit)]
         public int MaxShoreDistance;
 
         /// <summary>The largest <see cref="MaxShoreDistance" />; every column within it is read.</summary>
         public const int MaxShoreDistanceLimit = 8;
 
-        [Tooltip("Density generator: keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one patch per cell, 5 blocks wide and at least 11 blocks from the next patch. 0 = everywhere. Values below 16 count as 16; larger = rarer.")]
+        [Tooltip("Keeps the plants of this rule apart, for plants that come as whole groups. The world is cut into cells of this many blocks, and the plant grows only in one patch per cell, 5 blocks wide and at least 11 blocks from the next patch. 0 = everywhere. Values below 16 count as 16; larger = rarer.")]
         [Min(0)]
         public int GroupCell;
 
@@ -112,7 +112,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("SpeciesVoxel stacks only: the voxel on top of the stack (kelp's top); empty: the species voxel all the way up.")]
         public VoxelConfig.Data.Voxel.Voxel StackTopVoxel;
 
-        [Tooltip("Density generator, SpeciesVoxel only: the lower part of the plant's tall form (tall reeds). In water the tall form stands on the floor and reaches 1 or 2 blocks above the surface; right at the water about a third of the plants are 2 blocks tall. Empty: the plant has no tall form.")]
+        [Tooltip("SpeciesVoxel only: the lower part of the plant's tall form (tall reeds). In water the tall form stands on the floor and reaches 1 or 2 blocks above the surface; right at the water about a third of the plants are 2 blocks tall. Empty: the plant has no tall form.")]
         public VoxelConfig.Data.Voxel.Voxel TallVoxel;
 
         [Tooltip("The top part of the tall form.")]
@@ -153,9 +153,6 @@ namespace Engine.Scripts.WorldGen.Flora{
     ///     same intervals.
     /// </summary>
     public struct FloraRuleDef{
-        /// <summary>Species id (1-based index into the config's species table; 0 = none).</summary>
-        public ushort Species;
-
         public float CumulativeStart;
         public float CumulativeEnd;
 
@@ -192,28 +189,20 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>1 when the plant grows neither on snow-covered columns nor on bare stone.</summary>
         public byte Soil;
 
-        /// <summary>
-        ///     The ground conditions the roll tests with one call: <see cref="CheckBeach" /> (<see cref="BeachGround" />),
-        ///     <see cref="CheckTreeLine" /> (<see cref="TreeLine" />) and <see cref="CheckSoil" /> (<see cref="Soil" />).
-        /// </summary>
-        public byte GroundChecks;
-
-        public const byte CheckBeach = 1, CheckTreeLine = 2, CheckSoil = 4;
-
-        /// <summary>Blocks under the tree line over which the plant thins out to none (density generator); 0 none.</summary>
+        /// <summary>Blocks under the tree line over which the plant thins out to none; 0 none.</summary>
         public int TreeLineFade;
 
-        /// <summary>The plant grows only within this many blocks under the tree line (density generator); 0 at any height.</summary>
+        /// <summary>The plant grows only within this many blocks under the tree line; 0 at any height.</summary>
         public int TreeLineBand;
 
-        /// <summary>The line of the tree-line checks never lies above this y plus the tree-line wobble (density generator); 0 the tree line alone.</summary>
+        /// <summary>The line of the tree-line checks never lies above this y plus the tree-line wobble; 0 the tree line alone.</summary>
         public int TreeLineCeiling;
 
-        /// <summary>The column temperature range [x, y) the plant grows in (density generator); used where <see cref="PositionChecks" /> has <see cref="CheckTemperature" />.</summary>
+        /// <summary>The column temperature range [x, y) the plant grows in; used where <see cref="PositionChecks" /> has <see cref="CheckTemperature" />.</summary>
         public float2 TemperatureRange;
 
         /// <summary>
-        ///     The density generator's position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
+        ///     The position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
         ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" />,
         ///     <see cref="CheckFootBelt" />, <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />) <see cref="CheckBank" />, <see cref="CheckWideWater" /> and <see cref="CheckGroupCell" /> (<see cref="GroupCell" />). All are pure functions of the position, so every chunk decides a column alike.
         /// </summary>
@@ -221,10 +210,10 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16, CheckBank = 32, CheckWideWater = 64, CheckGroupCell = 128;
 
-        /// <summary>The plant grows only in one patch per cell of this many blocks (density generator); 0 everywhere.</summary>
+        /// <summary>The plant grows only in one patch per cell of this many blocks; 0 everywhere.</summary>
         public int GroupCell;
 
-        /// <summary>With <see cref="CheckBank" />: the plant grows at most this many blocks from the water's edge (density generator); 0 no limit.</summary>
+        /// <summary>With <see cref="CheckBank" />: the plant grows at most this many blocks from the water's edge; 0 no limit.</summary>
         public int MaxShoreDistance;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>

@@ -17,27 +17,12 @@ namespace Engine.Scripts.Utils{
 
         public const int ChunkDepth = 32;
 
-        /// <summary>
-        ///     The build height the v1 generator was made for (AD-39): its height clamps, worm climb, ore range and
-        ///     flora top keep it, so v1 stays byte-identical until it is deleted (§16).
-        /// </summary>
-        internal const int LegacyChunkHeight = 256;
-
         internal const int MinChunkPosXYZ = 0;
         internal const int MaxXChunkPos = ChunkWidth - 1;
         internal const int MaxYChunkPos = ChunkHeight - 1;
         internal const int MaxZChunkPos = ChunkDepth - 1;
 
         internal const int VoxelsPerChunk = ChunkWidth * ChunkHeight * ChunkDepth;
-
-        /// <summary>Lowest Y level terrain height can be generated at (bedrock floor for surface terrain).</summary>
-        internal const int MinTerrainHeight = 100;
-
-        /// <summary>Highest Y level the v1 generator's terrain height can be generated at (AD-39: the legacy height).</summary>
-        internal const int MaxTerrainHeight = LegacyChunkHeight - 1;
-
-        /// <summary>Usable vertical span for terrain height generation.</summary>
-        internal const int TerrainHeightRange = MaxTerrainHeight - MinTerrainHeight;
 
         internal const int PartitionWidth = 32;
         internal const int PartitionHeight = 32;

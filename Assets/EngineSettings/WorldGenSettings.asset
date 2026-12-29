@@ -12,167 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a3025dd839ab71f45a64dc0bbf94576c, type: 3}
   m_Name: WorldGenSettings
   m_EditorClassIdentifier: 
-  Architecture: 0
-  Generator: 1
   MaterialMethod: 1
   MaterialBlendWidth: 32
-  MaterialSigma: 0.04
-  HeightMethod: 1
-  HeightBlendWidth: 32
-  HeightSigma: 0.04
-  WarpAmplitude: 24
-  WarpWavelength: 96
-  WarpOctaves: 2
-  LambdaTemperature: 1.5
-  LambdaHumidity: 2
-  LambdaContinental: 2
-  LambdaErosion: 1
-  LambdaPV: 0
-  LambdaHeight: 4
-  BiomeHeightSmoothing: 64
-  BiomeHeightOctaves: 2
-  BiomeHeightPeaks: 1
-  HeightMin: 50
-  HeightMax: 240
-  HeightSoftBand: 32
   WaterLevel: 127
   WaterVoxel: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
-  OctaveWavelengths:
-  - 512
-  - 256
-  - 128
-  - 64
-  - 32
-  - 16
-  GlobalOctaveWeights:
-  - 1
-  - 0.55
-  - 0.3
-  - 0.17
-  - 0.1
-  - 0.05
-  PeakWavelength: 192
-  WGain: 1.6
-  ClimateFrequencyScale: 0.85
-  temperatureProfile:
-    scale: 4000
-    persistance: 0.5
-    lacunarity: 2
-    octaves: 3
-  humidityProfile:
-    scale: 3200
-    persistance: 0.5
-    lacunarity: 2
-    octaves: 3
-  continentalLayer:
-    baseNoise:
-      scale: 3200
-      persistance: 0.5
-      lacunarity: 2
-      octaves: 5
-    warpNoise:
-      scale: 1800
-      persistance: 0.5
-      lacunarity: 2
-      octaves: 2
-    warpStrength: 400
-    redistributionCurve:
-      serializedVersion: 2
-      m_Curve:
-      - serializedVersion: 3
-        time: 0
-        value: 0.02
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.3
-        value: 0.12
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.4
-        value: 0.28
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.5
-        value: 0.42
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.6
-        value: 0.55
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 0.8
-        value: 0.78
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      - serializedVersion: 3
-        time: 1
-        value: 1
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
-        weightedMode: 0
-        inWeight: 0
-        outWeight: 0
-      m_PreInfinity: 2
-      m_PostInfinity: 2
-      m_RotationOrder: 4
-  ContinentalHumidityInfluence: 0.4
-  ContinentalTemperatureInfluence: 0.6
-  erosionProfile:
-    scale: 1600
-    persistance: 0.5
-    lacunarity: 2
-    octaves: 4
-  weirdnessProfile:
-    scale: 1000
-    persistance: 0.5
-    lacunarity: 2
-    octaves: 3
-  EnableClimateOverrides: 1
   IceVoxel: {fileID: 11400000, guid: a0254e99cf594614496c8d97c76c38f0, type: 2}
-  FreezeTemperature: 0.2
-  SnowLineHeight: 210
-  SnowLineNoiseAmplitude: 6
-  SnowLineNoiseWavelength: 48
-  FreezeNoiseAmplitude: 0.04
-  FreezeNoiseWavelength: 24
-  StrataPeriod: 7
-  StrataThickness: 2
-  StrataWarpAmplitude: 4
-  StrataWarpWavelength: 64
-  BeachWavelength: 128
-  BeachThreshold: 0.45
-  BeachRamp: 0.15
-  BeachWaterDistance: 16
   TreeSpacingRadius: 3
   FloraDensityNoise: 1
   TreesDensityWavelength: 96
@@ -185,57 +29,9 @@ MonoBehaviour:
   GroundDetailsDensityContrast: 2
   Caves:
     Enabled: 1
-    Cover: 8
-    CavernWavelength: 96
-    CavernVerticalWavelength: 48
-    CavernThreshold: 0.45
-    CavernEdgeRise: 0.6
-    CavernFloorRise: -0.15
-    CavernBandMin: 4
-    CavernBandMax: 90
-    CavernMaskWavelength: 384
-    CavernMaskThreshold: 0.35
-    PillarWavelength: 12
-    PillarVerticalWavelength: 96
-    PillarThreshold: 0.55
-    CavernDetailWavelength: 28
-    CavernDetailAmplitude: 0.3
-    CavernDetailRidged: 1
-    CavernWarpWavelength: 64
-    CavernWarpAmplitude: 20
-    WormCellSize: 64
-    WormsPerCell: 1.2
-    WormStartMinY: 20
-    WormLength:
-      Min: 96
-      Max: 224
-    WormMinRadius: 1.5
-    WormMaxRadius: 4
-    WormRadiusPeriod: 24
-    WormReach: 128
-    WormMaxPitch: 35
-    WormYawJitter: 6
-    WormPitchJitter: 4
-    WormTurnDamping: 0.8
-    WormBranchChance: 0.25
-    WormMinY: 3
-    WormLinks: 1
-    WormHallLinks: 1
-    WormSteer: 0.25
-    EntranceWavelength: 96
-    EntranceThreshold: 0.7
-    EntranceStartDepth: 4
     LavaVoxel: {fileID: 11400000, guid: b574c546e5456dc4784fdec84feb4e04, type: 2}
     ObsidianVoxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
     LavaLevel: 10
-    LavaMaskWavelength: 256
-    LavaMaskThreshold: -0.15
-    LavaPocketWavelength: 32
-    LavaPocketVerticalWavelength: 8
-    LavaPocketThreshold: 0.35
-    LavaPocketEdgeRise: 0.6
-    LavaPocketBandMin: 3
-    LavaPocketBandMax: 10
     Aquifers: 1
     AquiferFloodThreshold: 0.56
     AquiferSurfaceDepth: 10
@@ -1327,71 +1123,6 @@ MonoBehaviour:
     SinterVoxel: {fileID: 11400000, guid: f52fb2bf4a2043f0bf8c84d2049d98a9, type: 2}
     VolcanicGeodeFactor: 2
     VentReach: 0.5
-    Ores:
-    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 10
-      MaxY: 200
-      VeinsPerCell: 3
-      VeinSize:
-        Min: 6
-        Max: 12
-    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 5
-      MaxY: 110
-      VeinsPerCell: 2
-      VeinSize:
-        Min: 4
-        Max: 8
-    - Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 5
-      MaxY: 80
-      VeinsPerCell: 1
-      VeinSize:
-        Min: 4
-        Max: 8
-    - Ore: {fileID: 11400000, guid: 0690ee3ac77bf394fa1f396e1e4f62b3, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 5
-      MaxY: 70
-      VeinsPerCell: 1
-      VeinSize:
-        Min: 3
-        Max: 6
-    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 3
-      MaxY: 40
-      VeinsPerCell: 0.5
-      VeinSize:
-        Min: 3
-        Max: 6
-    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 3
-      MaxY: 20
-      VeinsPerCell: 0.25
-      VeinSize:
-        Min: 2
-        Max: 5
-    - Ore: {fileID: 11400000, guid: 0cbf5a2aff068ea4b80196dec20ed66f, type: 2}
-      Host: {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
-      MinY: 3
-      MaxY: 60
-      VeinsPerCell: 0.25
-      VeinSize:
-        Min: 2
-        Max: 4
-    - Ore: {fileID: 11400000, guid: 6915515f51d140246af59e3858a79add, type: 2}
-      Host: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
-      MinY: 3
-      MaxY: 255
-      VeinsPerCell: 0.25
-      VeinSize:
-        Min: 2
-        Max: 4
     DensityOres:
     - Ore: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -3373,4 +3104,3 @@ MonoBehaviour:
     SparseBiomes:
     - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
-  Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

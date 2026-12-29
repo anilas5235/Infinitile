@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Flora;
@@ -7,8 +6,7 @@ using UnityEngine;
 namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
     ///     Canonical JSON tree of a <see cref="WorldGenSettings" /> asset: every parameter that influences generation,
-    ///     with the <see cref="BiomeSet" /> and <see cref="TerrainSplineSet" /> contents inlined. Run manifests hash
-    ///     the text, so keys and values must not change for unchanged settings.
+    ///     with the <see cref="BiomeSet" />'s contents inlined. Run manifests hash the text, so keys and values must not change for unchanged settings.
     /// </summary>
     internal static class WorldGenSettingsJson{
         /// <summary>Serialized tree of <paramref name="settings" />; <paramref name="seed" /> adds the world seed.</summary>
@@ -18,62 +16,12 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         private static Dictionary<string, object> ToTree(WorldGenSettings s, int? seed){
             Dictionary<string, object> tree = new(){
-                ["Architecture"] = s.Architecture,
+                ["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel),
                 ["MaterialMethod"] = s.MaterialMethod,
                 ["MaterialBlendWidth"] = s.MaterialBlendWidth,
-                ["MaterialBorderWavelength"] = s.MaterialBorderWavelength,
-                ["MaterialSigma"] = s.MaterialSigma,
-                ["HeightMethod"] = s.HeightMethod,
-                ["HeightBlendWidth"] = s.HeightBlendWidth,
-                ["HeightSigma"] = s.HeightSigma,
-                ["WarpAmplitude"] = s.WarpAmplitude,
-                ["WarpWavelength"] = s.WarpWavelength,
-                ["WarpOctaves"] = s.WarpOctaves,
-                ["LambdaTemperature"] = s.LambdaTemperature,
-                ["LambdaHumidity"] = s.LambdaHumidity,
-                ["LambdaContinental"] = s.LambdaContinental,
-                ["LambdaErosion"] = s.LambdaErosion,
-                ["LambdaPV"] = s.LambdaPV,
-                ["BiomeHeightSmoothing"] = s.BiomeHeightSmoothing,
-                ["BiomeHeightOctaves"] = s.BiomeHeightOctaves,
-                ["BiomeHeightPeaks"] = s.BiomeHeightPeaks,
-                ["LambdaHeight"] = s.LambdaHeight,
-                ["HeightMin"] = s.HeightMin,
-                ["HeightMax"] = s.HeightMax,
-                ["HeightSoftBand"] = s.HeightSoftBand,
                 ["WaterLevel"] = s.WaterLevel,
                 ["WaterVoxel"] = VoxelName(s.WaterVoxel),
                 ["IceVoxel"] = VoxelName(s.IceVoxel),
-                ["OctaveWavelengths"] = s.OctaveWavelengths ?? Array.Empty<float>(),
-                ["GlobalOctaveWeights"] = s.GlobalOctaveWeights ?? Array.Empty<float>(),
-                ["PeakWavelength"] = s.PeakWavelength,
-                ["WGain"] = s.WGain,
-                ["ClimateFrequencyScale"] = s.ClimateFrequencyScale,
-                ["TemperatureProfile"] = ProfileTree(s.temperatureProfile),
-                ["HumidityProfile"] = ProfileTree(s.humidityProfile),
-                ["ContinentalLayer"] = LayerTree(s.continentalLayer),
-                ["ContinentalHumidityInfluence"] = s.ContinentalHumidityInfluence,
-                ["ContinentalTemperatureInfluence"] = s.ContinentalTemperatureInfluence,
-                ["ErosionProfile"] = ProfileTree(s.erosionProfile),
-                ["WeirdnessProfile"] = ProfileTree(s.weirdnessProfile),
-                ["EnableClimateOverrides"] = s.EnableClimateOverrides,
-                ["FreezeTemperature"] = s.FreezeTemperature,
-                ["SnowLineHeight"] = s.SnowLineHeight,
-                ["SnowLineNoiseAmplitude"] = s.SnowLineNoiseAmplitude,
-                ["SnowLineNoiseWavelength"] = s.SnowLineNoiseWavelength,
-                ["TreeLineHeight"] = s.TreeLineHeight,
-                ["TreeLineNoiseAmplitude"] = s.TreeLineNoiseAmplitude,
-                ["TreeLineNoiseWavelength"] = s.TreeLineNoiseWavelength,
-                ["FreezeNoiseAmplitude"] = s.FreezeNoiseAmplitude,
-                ["FreezeNoiseWavelength"] = s.FreezeNoiseWavelength,
-                ["StrataPeriod"] = s.StrataPeriod,
-                ["StrataThickness"] = s.StrataThickness,
-                ["StrataWarpAmplitude"] = s.StrataWarpAmplitude,
-                ["StrataWarpWavelength"] = s.StrataWarpWavelength,
-                ["BeachWavelength"] = s.BeachWavelength,
-                ["BeachThreshold"] = s.BeachThreshold,
-                ["BeachRamp"] = s.BeachRamp,
-                ["BeachWaterDistance"] = s.BeachWaterDistance,
                 ["TreeSpacingRadius"] = s.TreeSpacingRadius,
                 ["FloraDensityNoise"] = s.FloraDensityNoise,
                 ["TreesDensityWavelength"] = s.TreesDensityWavelength,
@@ -85,15 +33,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["GroundDetailsDensityWavelength"] = s.GroundDetailsDensityWavelength,
                 ["GroundDetailsDensityContrast"] = s.GroundDetailsDensityContrast,
                 ["Caves"] = CaveTree(s.Caves),
-                ["Biomes"] = BiomeSetTree(s.Biomes),
-                ["Splines"] = s.Splines ? s.Splines.ToTree() : null
+                ["Biomes"] = BiomeSetTree(s.Biomes)
             };
-            // The v2 keys are written only off their defaults, so the manifests of v1 runs keep their hash.
-            if (s.Generator != WorldGenerator.HeightField){
-                tree["Generator"] = s.Generator;
-                tree["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel);
-            }
-
             // Written only when there are feature rows, so the manifests of earlier runs keep their hash.
             if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
             // Likewise only with strata rules.
@@ -117,29 +58,6 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;
-        }
-
-        private static Dictionary<string, object> ProfileTree(NoiseProfileSettings p){
-            if (p == null) return null;
-            return new Dictionary<string, object>{
-                ["Scale"] = p.scale,
-                ["Persistance"] = p.persistance,
-                ["Lacunarity"] = p.lacunarity,
-                ["Octaves"] = p.octaves
-            };
-        }
-
-        private static Dictionary<string, object> LayerTree(WarpedNoiseLayerSettings l){
-            if (l == null) return null;
-            List<object> curve = new();
-            if (l.redistributionCurve != null)
-                foreach (Keyframe k in l.redistributionCurve.keys) curve.Add(new[]{ k.time, k.value });
-            return new Dictionary<string, object>{
-                ["BaseNoise"] = ProfileTree(l.baseNoise),
-                ["WarpNoise"] = ProfileTree(l.warpNoise),
-                ["WarpStrength"] = l.warpStrength,
-                ["RedistributionCurve"] = curve
-            };
         }
 
         private static List<object> FeatureTree(List<FeatureType> rows){
@@ -318,7 +236,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             };
         }
 
-        private static List<object> OreTree(List<OreRule> rules, bool shape){
+        private static List<object> OreTree(List<OreRule> rules){
             List<object> ores = new();
             if (rules == null) return ores;
             foreach (OreRule rule in rules){
@@ -327,34 +245,24 @@ namespace Engine.Scripts.WorldGen.Settings{
                     continue;
                 }
 
-                Dictionary<string, object> o = new(){
+                ores.Add(new Dictionary<string, object>{
                     ["Ore"] = VoxelName(rule.Ore),
                     ["Host"] = VoxelName(rule.Host),
                     ["MinY"] = rule.MinY,
                     ["MaxY"] = rule.MaxY,
                     ["VeinsPerCell"] = rule.VeinsPerCell,
-                    ["VeinSize"] = Range(rule.VeinSize)
-                };
-                if (shape){
-                    o["Shape"] = rule.Shape.ToString();
-                    o["Hosts"] = rule.Hosts.ToString();
-                    o["DeepOre"] = VoxelName(rule.DeepOre);
-                    o["Distribution"] = rule.Distribution.ToString();
-                    o["AirExposureDiscard"] = rule.AirExposureDiscard;
-                    List<object> biomes = new();
-                    if (rule.Biomes != null)
-                        foreach (Biome b in rule.Biomes) biomes.Add(b ? b.name : null);
-                    o["Biomes"] = biomes;
-                    List<object> prefer = new();
-                    if (rule.PreferHosts != null)
-                        foreach (VoxelConfig.Data.Voxel.Voxel v in rule.PreferHosts) prefer.Add(VoxelName(v));
-                    o["PreferHosts"] = prefer;
-                    o["PreferWeight"] = rule.PreferWeight;
-                    o["Region"] = rule.Region ?? "";
-                    o["Salt"] = rule.Salt;
-                }
-
-                ores.Add(o);
+                    ["VeinSize"] = Range(rule.VeinSize),
+                    ["Shape"] = rule.Shape.ToString(),
+                    ["Hosts"] = rule.Hosts.ToString(),
+                    ["DeepOre"] = VoxelName(rule.DeepOre),
+                    ["Distribution"] = rule.Distribution.ToString(),
+                    ["AirExposureDiscard"] = rule.AirExposureDiscard,
+                    ["Biomes"] = BiomeNames(rule.Biomes),
+                    ["PreferHosts"] = VoxelNames(rule.PreferHosts),
+                    ["PreferWeight"] = rule.PreferWeight,
+                    ["Region"] = rule.Region ?? "",
+                    ["Salt"] = rule.Salt
+                });
             }
 
             return ores;
@@ -377,59 +285,11 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         private static Dictionary<string, object> CaveTree(CaveSettings c){
             if (c == null) return null;
-            List<object> ores = OreTree(c.Ores, false), densityOres = OreTree(c.DensityOres, true);
-
             return new Dictionary<string, object>{
                 ["Enabled"] = c.Enabled,
-                ["Cover"] = c.Cover,
-                ["CavernWavelength"] = c.CavernWavelength,
-                ["CavernVerticalWavelength"] = c.CavernVerticalWavelength,
-                ["CavernThreshold"] = c.CavernThreshold,
-                ["CavernEdgeRise"] = c.CavernEdgeRise,
-                ["CavernFloorRise"] = c.CavernFloorRise,
-                ["CavernBandMin"] = c.CavernBandMin,
-                ["CavernBandMax"] = c.CavernBandMax,
-                ["CavernMaskWavelength"] = c.CavernMaskWavelength,
-                ["CavernMaskThreshold"] = c.CavernMaskThreshold,
-                ["PillarWavelength"] = c.PillarWavelength,
-                ["PillarVerticalWavelength"] = c.PillarVerticalWavelength,
-                ["PillarThreshold"] = c.PillarThreshold,
-                ["CavernDetailWavelength"] = c.CavernDetailWavelength,
-                ["CavernDetailAmplitude"] = c.CavernDetailAmplitude,
-                ["CavernDetailRidged"] = c.CavernDetailRidged,
-                ["CavernWarpWavelength"] = c.CavernWarpWavelength,
-                ["CavernWarpAmplitude"] = c.CavernWarpAmplitude,
-                ["WormCellSize"] = c.WormCellSize,
-                ["WormsPerCell"] = c.WormsPerCell,
-                ["WormStartMinY"] = c.WormStartMinY,
-                ["WormLength"] = Range(c.WormLength),
-                ["WormMinRadius"] = c.WormMinRadius,
-                ["WormMaxRadius"] = c.WormMaxRadius,
-                ["WormRadiusPeriod"] = c.WormRadiusPeriod,
-                ["WormReach"] = c.WormReach,
-                ["WormMaxPitch"] = c.WormMaxPitch,
-                ["WormYawJitter"] = c.WormYawJitter,
-                ["WormPitchJitter"] = c.WormPitchJitter,
-                ["WormTurnDamping"] = c.WormTurnDamping,
-                ["WormBranchChance"] = c.WormBranchChance,
-                ["WormMinY"] = c.WormMinY,
-                ["WormLinks"] = c.WormLinks,
-                ["WormHallLinks"] = c.WormHallLinks,
-                ["WormSteer"] = c.WormSteer,
-                ["EntranceWavelength"] = c.EntranceWavelength,
-                ["EntranceThreshold"] = c.EntranceThreshold,
-                ["EntranceStartDepth"] = c.EntranceStartDepth,
                 ["LavaVoxel"] = VoxelName(c.LavaVoxel),
                 ["ObsidianVoxel"] = VoxelName(c.ObsidianVoxel),
                 ["LavaLevel"] = c.LavaLevel,
-                ["LavaMaskWavelength"] = c.LavaMaskWavelength,
-                ["LavaMaskThreshold"] = c.LavaMaskThreshold,
-                ["LavaPocketWavelength"] = c.LavaPocketWavelength,
-                ["LavaPocketVerticalWavelength"] = c.LavaPocketVerticalWavelength,
-                ["LavaPocketThreshold"] = c.LavaPocketThreshold,
-                ["LavaPocketEdgeRise"] = c.LavaPocketEdgeRise,
-                ["LavaPocketBandMin"] = c.LavaPocketBandMin,
-                ["LavaPocketBandMax"] = c.LavaPocketBandMax,
                 ["Aquifers"] = c.Aquifers,
                 ["AquiferFloodThreshold"] = c.AquiferFloodThreshold,
                 ["AquiferSurfaceDepth"] = c.AquiferSurfaceDepth,
@@ -504,8 +364,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["SinterVoxel"] = VoxelName(c.SinterVoxel),
                 ["VolcanicGeodeFactor"] = c.VolcanicGeodeFactor,
                 ["VentReach"] = c.VentReach,
-                ["Ores"] = ores,
-                ["DensityOres"] = densityOres,
+                ["DensityOres"] = OreTree(c.DensityOres),
                 ["OreRegions"] = RegionTree(c.OreRegions),
                 ["RockHosts"] = VoxelNames(c.RockHosts),
                 ["DeepRockHosts"] = VoxelNames(c.DeepRockHosts),
@@ -651,7 +510,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         /// <summary>
-        ///     Adds the density generator's position conditions of <paramref name="rule" /> to its tree, each only when it is
+        ///     Adds the position conditions of <paramref name="rule" /> to its tree, each only when it is
         ///     set, so the text of a rule without them stays as it was.
         /// </summary>
         private static Dictionary<string, object> WithPositionConditions(FloraRule rule, Dictionary<string, object> tree){
@@ -698,7 +557,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["UnderBlock"] = VoxelName(b.UnderBlock),
                 ["StoneBlock"] = VoxelName(b.StoneBlock),
                 ["SnowTopBlock"] = VoxelName(b.SnowTopBlock),
-                ["FreezesWater"] = b.FreezesWater,
                 ["OwnSeaIce"] = b.OwnSeaIce,
                 ["SeaIceTemperature"] = b.SeaIceTemperature,
                 ["SeaIceWobble"] = b.SeaIceWobble,
@@ -709,18 +567,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["MeadowBlock"] = VoxelName(b.MeadowBlock),
                 ["BeachBlock"] = VoxelName(b.BeachBlock),
                 ["BeachHeight"] = b.BeachHeight,
-                ["TargetTemperature"] = b.TargetTemperature,
-                ["TargetHumidity"] = b.TargetHumidity,
-                ["TargetContinental"] = b.TargetContinental,
-                ["TargetErosion"] = b.TargetErosion,
-                ["TargetPV"] = b.TargetPV,
-                ["TargetHeight"] = b.TargetHeight,
-                ["TargetHeightIsFloor"] = b.TargetHeightIsFloor,
                 ["IsUnderwaterBiome"] = b.IsUnderwaterBiome,
-                ["HeightOffset"] = b.HeightOffset,
-                ["HeightAmplitude"] = b.HeightAmplitude,
-                ["OctaveWeights"] = b.OctaveWeights ?? Array.Empty<float>(),
-                ["Jaggedness"] = b.Jaggedness,
                 ["FloraRules"] = flora
             };
         }

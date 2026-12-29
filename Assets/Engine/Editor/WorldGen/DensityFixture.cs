@@ -49,11 +49,9 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     Makes <paramref name="settings" />, created in code, the plain world the hand-built tests and benchmarks stand on:
-        ///     the density generator with its base caves alone. The passes that are on by default are off here, because they
-        ///     would change the pinned test chunks; a test adds what it checks.
+        ///     the base caves alone. The passes that are on by default are off here, because they would change the pinned test chunks; a test adds what it checks.
         /// </summary>
         public static void UseTestWorld(WorldGenSettings settings){
-            settings.Generator = WorldGenerator.Density;
             settings.WaterLevel = TestWaterLevel;
             CaveSettings caves = settings.Caves;
             caves.Aquifers = caves.Canyons = caves.Carver = caves.SeaCaves = caves.FloorPools = caves.Dressing = caves.LargeVeins = caves.Geodes = false;

@@ -351,7 +351,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 b.BlendSums[id] += tap.K;
             }
 
-            // The 4 largest sums (ties: the lower id), then by id, so the pick walks them in biome order as v1 did.
+            // The 4 largest sums (ties: the lower id), then by id, so the pick walks them in biome order.
             int keep = math.min(4, touched);
             for (int k = 0; k < keep; k++){
                 int best = -1;
@@ -435,7 +435,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     The patchy pick (v1's <see cref="SurfacePick.PickPatchy" />): the first biome whose running weight exceeds
+        ///     The patchy pick: the first biome whose running weight exceeds
         ///     the threshold times Σ w, by id.
         /// </summary>
         private static byte Pick(int4 ids, float4 w, int count, float threshold01){
