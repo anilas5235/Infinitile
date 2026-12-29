@@ -13,10 +13,9 @@ The history of the old v1 height-field generator is archived in
 
 ## At a glance
 
-- **Which generator runs.** `WorldGenSettings.Generator` picks it (`WorldGenerator` in
-  `Scripts/WorldGen/Settings/WorldGenEnums.cs`). The shipped asset `Assets/EngineSettings/WorldGenSettings.asset`
-  sets `Generator: 1` = `Density` (DEC-167). The C# default is still `HeightField` (v1), so a settings object made
-  in code or a test without the asset gets v1.
+- **There is one generator**, the density generator. `WorldGenSettings.Generator` still exists and must say `Density`, as the
+  shipped asset `Assets/EngineSettings/WorldGenSettings.asset` does (DEC-167); `ChunkScheduler` refuses anything else. The C#
+  default is still `HeightField`, so settings made in code have to set it.
 - **Who runs it.** `ChunkScheduler` (`Scripts/Jobs/Chunk/ChunkScheduler.cs`) schedules
   `DensityChunkJob<TPrograms>` (`Scripts/Jobs/Chunk/DensityChunkJob.cs`) for a batch of chunk positions, one
   chunk per `SlicedParallelFor` index. `DensityChunk.Run` in the same file is the whole pass order in one method:
@@ -42,7 +41,7 @@ All inputs are data; nothing about the world's look is hard-coded in the passes.
 | Voxels and their plant ground class | `Resources/VoxelDataPackages/Standard/` (`DataImporter`, `VoxelRegistry`) | block ids for rules, ores, templates; `PlantGroundTable` |
 
 The v1-only fields of `WorldGenSettings` (architecture, λ weights, height splines, `TerrainSplineSet_Default.asset`,
-the v1 `Ores` list) stay in the asset until V7; the density generator ignores them. Its ores are
+the v1 `Ores` list) stay in the asset for now; the density generator ignores them. Its ores are
 `CaveSettings.DensityOres`.
 
 ## Start-up: what is built once
@@ -95,13 +94,13 @@ flowchart LR
 | 5 | **P2, biomes**: wetness test near sea level, box lookup per column with uniform 4 × 4 cells, dry-column rule; hard biome per column over the padded map | `BiomePasses.Biomes` | [§6](../../../Docs/WorldGenV2/design.html#s6) |
 | 6 | **P3, blend**: per-column outputs, then DistanceBlend at stride 2 with the 4 largest weights and the border noise; skipped when the padded map holds one biome | `DensityPasses.ColumnOutputs`, `BiomePasses.Blend` | [§12](../../../Docs/WorldGenV2/flora-tools.html#s12) |
 | 7 | **P5, fill and surface rules**: fluids and ice by the fluid rule, snow and the tree line, the rule lists top-down within the rule depth; then the caves are cut into the filled terrain (the cut after the rules) | `SurfacePass.Run` | [§7](../../../Docs/WorldGenV2/design.html#s7), [§8](../../../Docs/WorldGenV2/design.html#s8), [§9.1](../../../Docs/WorldGenV2/design.html#s9-1), [§10.16](../../../Docs/WorldGenV2/caves.html#s10-16) |
-| 8 | **P6, deep rock and ores**: obsidian, deep slate | `ChunkJob.PlaceObsidian`, `ChunkJob.PlaceDeepSlate` | [§10.4](../../../Docs/WorldGenV2/caves.html#s10-4), [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
+| 8 | **P6, deep rock and ores**: obsidian, deep slate | `ChunkPasses.PlaceObsidian`, `ChunkPasses.PlaceDeepSlate` | [§10.4](../../../Docs/WorldGenV2/caves.html#s10-4), [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
 | 9 | **P6b, strata** over the rock hosts; the ore-free skin is saved | `Strata.Run`, `Strata.SaveOreFree` | [§10.10](../../../Docs/WorldGenV2/caves.html#s10-10) |
-| 10 | **P6, veins and ores**: large veins, geodes, ore rules (each replaces only its host), then the ore-free skin is restored (DEC-367) | `ChunkJob.PlaceLargeVeins`, `PlaceGeodes`, `PlaceOres`, `Strata.RestoreOreFree` | [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
+| 10 | **P6, veins and ores**: large veins, geodes, ore rules (each replaces only its host), then the ore-free skin is restored (DEC-367) | `ChunkPasses.PlaceLargeVeins`, `PlaceGeodes`, `PlaceOres`, `Strata.RestoreOreFree` | [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
 | 11 | **P6c / P6d**: ponds and salt pans, petrified logs | `Ponds.Run`, `PetrifiedLogs.Run` | [§10.10](../../../Docs/WorldGenV2/caves.html#s10-10) |
 | 12 | **P8, flora**: single-block plants and multi-block template plants on the final ground, with the ring search for plants rooted in neighbour chunks | `FloraPass.Run` | [§11](../../../Docs/WorldGenV2/flora-tools.html#s11) |
-| 13 | **P7, bottom layer** (bedrock at y 0–2) | `ChunkJob.ApplyBottomLayer` | [§10.7](../../../Docs/WorldGenV2/caves.html#s10-7) |
-| 14 | **P9, write**: the voxel runs (`ChunkJob.WriteToChunkData`), the hard biome and the surface-source biome per column ([§6.8](../../../Docs/WorldGenV2/design.html#s6-8); the tint follows the material border, DEC-194) | `DensityChunkJob.Execute`, `DensityChunk.WriteBiomes` | [§2.2](../../../Docs/WorldGenV2/design.html#s2-2), [§6.8](../../../Docs/WorldGenV2/design.html#s6-8) |
+| 13 | **P7, bottom layer** (bedrock at y 0–2) | `ChunkPasses.ApplyBottomLayer` | [§10.7](../../../Docs/WorldGenV2/caves.html#s10-7) |
+| 14 | **P9, write**: the voxel runs (`ChunkPasses.WriteToChunkData`), the hard biome and the surface-source biome per column ([§6.8](../../../Docs/WorldGenV2/design.html#s6-8); the tint follows the material border, DEC-194) | `DensityChunkJob.Execute`, `DensityChunk.WriteBiomes` | [§2.2](../../../Docs/WorldGenV2/design.html#s2-2), [§6.8](../../../Docs/WorldGenV2/design.html#s6-8) |
 
 Steps 8, 10 and 13 need caves on (the benchmark's `GameCaves.None` turns them off with the caves); the strata (9)
 need the layout and the geology outputs; ponds and petrified logs need only the layout. `Run` returns `airFrom`, the layer from which the whole chunk is air
@@ -171,8 +170,8 @@ lava) and seals it against terrain water with a lazy halo ([§10.8](../../../Doc
 
 `Scripts/WorldGen/Geology/`: `GeologyPass` (P1g), `GeologyLayer` (the four provinces), `FeatureList` (salt domes,
 plutons, dykes, sills, … as data rows), `Strata` (rock layers per column by y interval, the datum, the ore-free
-skin), `Ponds`, `PetrifiedLogs`. The ore, deep-slate, vein and geode code is shared with v1 and lives in the
-`ChunkJob` partial classes (`Scripts/Jobs/Chunk/ChunkGenerationCaves.cs`, `ChunkGenerationVeins.cs`); the density
+skin), `Ponds`, `PetrifiedLogs`. The ore, deep-slate, vein and geode code lives in the
+`ChunkPasses` class (`Scripts/Jobs/Chunk/ChunkPasses.Ores.cs`, `ChunkPasses.Veins.cs`); the density
 generator calls it with its own rule list (`DensityOres`), ore regions and biome weights.
 
 ### Rivers (spec [§9.2](../../../Docs/WorldGenV2/design.html#s9-2))
@@ -241,7 +240,6 @@ categories (see `SystemOverview.md`, "Assemblies").
 | Geology, ores | `GeologyLayerTests`, `FaultTests`, `FeatureListTests`, `StrataTests`, `OreRegionTests` |
 | Flora | `DensityFloraTests`, `DensityTemplateFloraTests`, `PlantTemplateTests`, `FloraDensityFactorTests` |
 | Reports (explicit) | `WorldReportTests`, `DensityLookReportTests`, `DensityCaveReportTests`, `DensityFloraReportTests`, `DensityHallSpotsReportTests` |
-| v1 | `V1BurstEntryPointTests` only (a Burst error in a v1 entry point turns Burst off for every job) |
 
 ## Tools
 
@@ -257,14 +255,11 @@ categories (see `SystemOverview.md`, "Assemblies").
   and `template` (place a template, lay out a garden, save a plant as a template), in `Scripts/Commands/`; see the
   `playtest-screenshots` skill.
 
-## The v1 code still in the tree
+## What is left of v1
 
-The v1 height-field generator still compiles and runs when `Generator == HeightField`: `ChunkJob` (and its
-`ChunkGeneration*.cs` partials), `WorldGen/Core` (`WorldSampler`), `WorldGen/Classify`, `WorldGen/Height`, most of
-`WorldGen/Caves` (`Caverns`, `Worms`, `LavaPockets`, `CaveColumns`) and `TreeShape`. It stays until the switch
-phase V7, which deletes it (DEC-137: delete with v1; spec [§16](../../../Docs/WorldGenV2/plan.html#s16) V7). Parts the density generator reuses stay:
-`WriteToChunkData`, the ore / vein / geode / deep-slate / bottom-layer code, `WorldGen/Noise`, `WorldGen/Blending`,
-`Hash` and `HashSalts`. Do not extend v1 code; put new generation work in the density passes.
+The code of the v1 height-field generator is gone (DEC-137). Its settings and their Burst mirrors are still there and nothing reads
+them (`WorldGen/Classify`, `WorldGen/Height`, the noise profiles, the cavern, worm and lava pocket fields), and so are the
+parametric trees (`TreeShape`, `TreeSpecies`). Do not use them for new work.
 
 ## Where to change what
 

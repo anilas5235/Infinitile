@@ -20,6 +20,9 @@ struct VoxelVertexData
     float2 faceUv;
     uint4 packed;
     float3 normal; // the quad's normal, for the face shade
+    #ifdef VOXEL_PLANTS
+    bool farLeaf; // is_far_leaf
+    #endif
 };
 
 // How far the surface of a liquid sits below the top of its top block (VoxelRenderConstants.LiquidSurfaceDrop).
@@ -59,6 +62,9 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         v.faceUv = 0;
         v.packed = 0;
         v.normal = 0;
+        #ifdef VOXEL_PLANTS
+        v.farLeaf = false;
+        #endif
         return v;
     }
 
@@ -99,7 +105,10 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
     #ifdef VOXEL_PLANTS
     // The cut-out shader draws plants and leaves, never a liquid
-    corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
+    const bool leaf = get_cutout(p.packed);
+    v.farLeaf = leaf && is_far_leaf(p.position, _WorldSpaceCameraPos);
+    if (leaf) corner += leaf_sway(p.packed, p.position + corner, cornerID, _WorldSpaceCameraPos);
+    else corner += plant_sway(p.packed, p.position, corner, _WorldSpaceCameraPos);
     #else
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;
@@ -388,8 +397,11 @@ float biome_fog_amount(const float dist)
 #define BIOME_FOG_SKY_MIN 2.0f
 #define BIOME_FOG_SKY_FULL 8.0f
 
-// How much of the biome fog lies on a surface with sky light level sky (0-15, its corners over the face), 0 to 1: the
-// mist hangs in the open air, so it neither veils nor lights up the walls of a cave seen from outside.
+// The air in front of a surface underground that stays clear, in blocks: a cave wall beside the camera keeps its own
+// colour, and a cave mouth further away lies behind the mist like the rock around it (DEC-1225).
+#define BIOME_FOG_CLEAR 24.0f
+
+// How open to the sky a surface with sky light level sky lies (0-15, its corners over the face), 0 to 1.
 float biome_fog_exposure(const float sky)
 {
     return saturate((sky - BIOME_FOG_SKY_MIN) / (BIOME_FOG_SKY_FULL - BIOME_FOG_SKY_MIN));
@@ -419,8 +431,9 @@ float horizon_fog_amount(const float3 positionWS)
     return (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
 }
 
-// Blends color into the biome fog (AD-186), as far as the surface's sky light sky (0-15) lets it
-// (biome_fog_exposure), then into the horizon fog. The sky colour is only worked out where there is fog.
+// Blends color into the biome fog (AD-186): over the whole way to a surface under the open sky, without the first
+// BIOME_FOG_CLEAR blocks to one without sky light (sky, 0-15; biome_fog_exposure), and linear between; then into the
+// horizon fog. The sky colour is only worked out where there is fog.
 float3 apply_horizon_fog(const float3 color, const float3 positionWS, const float sky)
 {
     const float3 to = positionWS - _WorldSpaceCameraPos;
@@ -429,7 +442,9 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS, const floa
     if (_VoxelBiomeFog.a > 0.0f)
     {
         const float3 mist = _VoxelBiomeFogParams.z > 0.5f ? veiled_sky_color(normalize(to)) : biome_fog_color();
-        result = lerp(result, mist, biome_fog_amount(length(to)) * biome_fog_exposure(sky));
+        const float dist = length(to);
+        const float clear_air = min(dist, BIOME_FOG_CLEAR) * (1.0f - biome_fog_exposure(sky));
+        result = lerp(result, mist, biome_fog_amount(dist - clear_air));
     }
 
     const float fog = horizon_fog_amount(positionWS);

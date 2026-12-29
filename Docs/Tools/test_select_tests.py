@@ -17,7 +17,7 @@ import quiet_unity  # noqa: E402
 import select_tests as st  # noqa: E402
 
 S = "Assets/Engine/Scripts/"
-RENDER, UI, CAVES, GEOLOGY = S + "Render/GpuCuller.cs", "Assets/Scripts/UI/HudInput.cs", S + "WorldGen/Caves/Worms.cs", S + "WorldGen/Geology/VolcanoShapes.cs"
+RENDER, UI, CAVES, GEOLOGY = S + "Render/GpuCuller.cs", "Assets/Scripts/UI/HudInput.cs", S + "WorldGen/Caves/CaveDecor.cs", S + "WorldGen/Geology/VolcanoShapes.cs"
 SHARED, DOC, TILE = S + "VoxelConfig/Data/Voxel/Voxel.cs", "Docs/README.md", "Assets/Engine/Resources/Artwork/KenneyDerived/moss.png"
 RULES = st.load_rules()
 

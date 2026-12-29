@@ -112,8 +112,8 @@ namespace Engine.Tests.Performance{
                 for (int r = 0; r < Repeat; r++){
                     UnsafeUtility.MemCpy(Work.GetUnsafePtr(), Source.GetUnsafeReadOnlyPtr(), (long)Source.Length * sizeof(ushort));
                     switch (Part){
-                        case PartObsidian: ChunkJob.PlaceObsidian(Work, WorldGen); break;
-                        case PartDeepSlate: ChunkJob.PlaceDeepSlate(Work, Origin, WorldGen, TopY); break;
+                        case PartObsidian: ChunkPasses.PlaceObsidian(Work, WorldGen); break;
+                        case PartDeepSlate: ChunkPasses.PlaceDeepSlate(Work, Origin, WorldGen, TopY); break;
                         case PartStrata:
                             if (WorldGen.Layout.HasBoxes && Terrain.Geology.IsCreated){
                                 Strata.Run(Work, WorldGen, Origin.xz, ref b, TopY);
@@ -123,9 +123,9 @@ namespace Engine.Tests.Performance{
                             }
 
                             break;
-                        case PartVeins: ChunkJob.PlaceLargeVeins(Work, Origin, WorldGen, TopY); break;
-                        case PartGeodes: ChunkJob.PlaceGeodes(Work, Origin, WorldGen, TopY); break;
-                        case PartOres: ChunkJob.PlaceOres(Work, Origin, WorldGen, TopY, hard); break;
+                        case PartVeins: ChunkPasses.PlaceLargeVeins(Work, Origin, WorldGen, TopY); break;
+                        case PartGeodes: ChunkPasses.PlaceGeodes(Work, Origin, WorldGen, TopY); break;
+                        case PartOres: ChunkPasses.PlaceOres(Work, Origin, WorldGen, TopY, hard); break;
                     }
                 }
 

@@ -121,7 +121,7 @@ namespace UI{
             }
         }
 
-        /// <summary>Whether plants sway in the wind; on until the player switches it off.</summary>
+        /// <summary>Whether plants and leaves sway in the wind; on until the player switches it off.</summary>
         public static bool Wind{
             get => PlayerPrefs.GetInt(WindKey, 1) != 0;
             private set{

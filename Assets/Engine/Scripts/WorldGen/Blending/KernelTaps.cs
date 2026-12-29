@@ -16,8 +16,8 @@ namespace Engine.Scripts.WorldGen.Blending{
     /// <summary>
     ///     Precomputed kernel of one blend stage. The column p sees the lattice points
     ///     q = (s·i, s·j) with |q − p| &lt; R; which offsets those are depends only on the phase (p mod s), so the tap
-    ///     list is stored once per phase (s² phases, at most 4) in a fixed order. The cached chunk path and the pure
-    ///     sampler walk the same list, so the summation order and the float result are identical.
+    ///     list is stored once per phase (s² phases, at most 4) in a fixed order, so the summation
+    ///     order and the float result are the same everywhere.
     /// </summary>
     public struct KernelSet{
         /// <summary>Lattice stride s = clamp(floor(R/4), 1, 2).</summary>

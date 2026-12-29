@@ -150,8 +150,7 @@ Never add `-quit`. It needs the Library of the worktree (`unity-cli`) and no Edi
   only with the owner's go (`editor-queue-timing`).
 
 DEC-72 ("flora tests without caves") was made for the old generator's flora tests; only `FloraFixture` still switches the
-caves off. Ask the coordinator before a new flora test relies on that. `V1BurstEntryPointTests` goes with the old
-generator's code: until then a Burst error in one of its entry points turns Burst off for every job.
+caves off. Ask the coordinator before a new flora test relies on that.
 
 Order of work: edit → recompile → EditMode → PlayMode → slow tests → play-test and screenshots, so hangs and crashes hit
 as late as possible. Run PlayMode tests in an Editor that has not just held a manual Play session.
@@ -249,6 +248,7 @@ if it does not.
 | `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
 | Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
 | `PipelineThroughputTests` frame count over its limit (887 > 860, 889 > 860) or flight mesh share under 0.5 (0.42) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
+| An allocation test fails with a stray GC allocation in the first run after a compile | Cause unknown; it did not come back on the repeat | Repeat the test once. If it fails again, it is real: "Ad-hoc checks" says how to find it |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
 | `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |

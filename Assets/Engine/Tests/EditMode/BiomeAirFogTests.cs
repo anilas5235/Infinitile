@@ -104,13 +104,16 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt(){
+        public void Shaders_KeepTheMistOffNearCaveWalls_AndDrawItInFrontOfFarCaveMouths(){
             const string dir = "Assets/Engine/Shaders/Urp/Shaders/";
             string common = File.ReadAllText(dir + "VoxelShaderCommon.hlsl");
             Assert.AreEqual(VoxelPostProcessHandler.AirFogSkyLightMin, Define(common, "BIOME_FOG_SKY_MIN"),
                 "the surfaces fade in from the same sky light as the camera");
             Assert.AreEqual(VoxelPostProcessHandler.AirFogSkyLightFull, Define(common, "BIOME_FOG_SKY_FULL"));
-            StringAssert.Contains("biome_fog_amount(length(to)) * biome_fog_exposure(sky)", common, "the mist is scaled by the surface's sky light");
+            Assert.AreEqual(24, Define(common, "BIOME_FOG_CLEAR"), "the clear air in front of a dark surface (DEC-1225)");
+            StringAssert.Contains("const float clear_air = min(dist, BIOME_FOG_CLEAR) * (1.0f - biome_fog_exposure(sky));", common,
+                "all of the way under the open sky, without the clear air where no sky light is");
+            StringAssert.Contains("biome_fog_amount(dist - clear_air)", common, "the mist over the rest of the way");
             StringAssert.Contains("if (fog > 0.0f) result = lerp(result, horizon_fog_color(normalize(to)), fog);", common,
                 "the horizon fog stays as it is: far overhangs and crown undersides still fade into the sky");
             Assert.AreEqual(1, Regex.Matches(common, @"biome_fog_exposure\(").Count - 1, "only the biome mist uses the sky light ramp");
