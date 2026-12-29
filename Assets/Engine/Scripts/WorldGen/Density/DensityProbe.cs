@@ -93,8 +93,8 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<byte> Seam;
 
         /// <summary>
-        ///     With <see cref="DensityProbe.RunFlora" />: the wet columns the beaches read, [z][x] over <see cref="ShoreMap.Side" />
-        ///     from <see cref="ShoreMap.Margin" /> before the chunk: 0 dry, 1 wet, 2 not computed.
+        ///     With <see cref="DensityProbe.RunFlora" />: the wet columns a beach can read, all of them computed, [z][x] over <see cref="ShoreMap.Side" />
+        ///     from <see cref="ShoreMap.Margin" /> before the chunk: 0 dry, 1 wet.
         /// </summary>
         public NativeArray<byte> ShoreWet;
 

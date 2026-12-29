@@ -245,8 +245,11 @@ namespace Engine.Scripts.Jobs.Chunk{
                 FloraPass.Probe(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, ref b, ref probe, (int*)FloraRule.GetUnsafePtr(),
                     (byte*)FloraAnchor.GetUnsafePtr(), (short*)FloraTop.GetUnsafePtr(), (short*)RingHeights.GetUnsafePtr(), (byte*)RingRunBelow.GetUnsafePtr(),
                     (byte*)OwnRaw.GetUnsafePtr(), (byte*)RingCarved.GetUnsafePtr());
-                b.Shore.CopyTo((byte*)ShoreWet.GetUnsafePtr());
                 SeamProbe.All(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, (byte*)Seam.GetUnsafePtr(), ref b, ref probe);
+                ShorePass.Make(ref b);
+                b.Shore.Missing = ~b.Shore.Known;
+                ShorePass.Fill(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen.Seed, Origin, WorldGen.WaterLevel, ref b, ref probe);
+                b.Shore.CopyTo((byte*)ShoreWet.GetUnsafePtr());
             }
 
             b.Dispose();

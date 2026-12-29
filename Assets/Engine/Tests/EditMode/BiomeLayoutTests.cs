@@ -5,7 +5,10 @@ using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using UnityEditor;
 using UnityEngine;
 
@@ -150,6 +153,8 @@ namespace Engine.Tests.EditMode{
                 }
 
                 System.Random r = new(seed);
+                List<float> points = new();
+                List<int> nearest = new();
                 int[] k = new int[P];
                 int gaps = 0, cell = 0;
                 while (true){
@@ -166,6 +171,8 @@ namespace Engine.Tests.EditMode{
 
                             // The message is built only on a mismatch: formatting it for every point cost most of the run.
                             int expected = lookup.BruteForce(p), actual = lookup.Lookup(p);
+                            points.AddRange(p);
+                            nearest.Add(expected);
                             if (expected != actual) Assert.AreEqual(expected, actual, $"gap cell point {string.Join(", ", p)}");
                         }
                     }
@@ -180,6 +187,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.Greater(gaps, 0, "the random layout has gaps");
+                CheckCompiled(lookup, points, nearest);
             }
             finally{
                 lookup.Dispose();
@@ -239,58 +247,72 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Lookup_AnyStartBox_EqualsBruteForce_TiesToo([NUnit.Framework.Range(0, 3)] int seed){
+        public void Lookup_TiedBoxes_EqualsBruteForce([NUnit.Framework.Range(0, 3)] int seed){
             BiomeLayout layout = TiedLayout(seed);
             BiomeLookup lookup = Compile(layout);
             try{
                 System.Random r = new(seed + 77);
                 int ties = 0;
-                for (int i = 0; i < 4000; i++){
+                for (int i = 0; i < 20000; i++){
                     float[] p = EighthsPoint(r);
                     int expected = lookup.BruteForce(p);
                     if (Nearest(lookup, p) > 1) ties++;
-                    for (int start = -1; start < lookup.BoxCount; start++){
-                        int actual = lookup.Lookup(p, start);
-                        if (expected != actual) Assert.AreEqual(expected, actual, $"start {start}, point {string.Join(", ", p)}");
-                    }
+                    int actual = lookup.Lookup(p);
+                    if (expected != actual) Assert.AreEqual(expected, actual, $"point {string.Join(", ", p)}");
                 }
 
-                Assert.Greater(ties, 50, "points with two or more nearest boxes");
+                Assert.Greater(ties, 250, "points with two or more nearest boxes");
             }
             finally{
                 lookup.Dispose();
             }
         }
 
-        /// <summary>The land lookup as the biome pass asks it: each point starts with the box of the point before. No order of the points changes a box.</summary>
+        /// <summary>The lookup in compiled code, as the generator runs it.</summary>
+        [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
+        private unsafe struct LookupJob : IJob{
+            [ReadOnly] public BiomeLookup Lookup;
+            [ReadOnly] public NativeArray<float> Points;
+            public NativeArray<int> Boxes;
+
+            public void Execute(){
+                float* points = (float*)Points.GetUnsafeReadOnlyPtr();
+                for (int i = 0; i < Boxes.Length; i++) Boxes[i] = Lookup.Lookup(points + i * BiomeBox.Parameters);
+            }
+        }
+
+        /// <summary>Compiled code finds the same boxes as managed code, at equal distances too.</summary>
+        private static void CheckCompiled(BiomeLookup lookup, List<float> points, List<int> expected){
+            using NativeArray<float> climate = new(points.ToArray(), Allocator.TempJob);
+            using NativeArray<int> boxes = new(expected.Count, Allocator.TempJob);
+            new LookupJob{ Lookup = lookup, Points = climate, Boxes = boxes }.Run();
+            for (int i = 0; i < boxes.Length; i++)
+                if (boxes[i] != expected[i]) Assert.AreEqual(expected[i], boxes[i], $"compiled, point {string.Join(", ", points.GetRange(i * P, P))}");
+        }
+
+        /// <summary>The land lookup where the biome pass asks it: in an ocean's climate, far outside most land boxes. Managed and compiled.</summary>
         [Test]
-        public void Lookup_ShippedLand_IsTheSameInEveryOrderOfTheColumns(){
+        public void Lookup_ShippedLand_EqualsBruteForce_InAnOceansClimate(){
             BiomeLayout layout = Shipped();
             BiomeLayoutData data = BiomeLayoutData.Create(layout, null, Allocator.Persistent);
             try{
                 System.Random r = new(23);
                 const int count = 8000;
-                float[][] points = new float[count][];
-                int[] expected = new int[count];
+                List<int> nearest = new();
+                List<float> points = new();
                 int gaps = 0;
                 for (int i = 0; i < count; i++){
-                    points[i] = i % 4 == 0 ? EighthsPoint(r) : RandomPoint(r, layout);
-                    // Half of them in an ocean's climate, where the pass asks the land lookup.
-                    if (i % 2 == 0) points[i][BiomeBox.Continentalness] = -0.2f - 1.1f * (float)r.NextDouble();
-                    expected[i] = data.Land.BruteForce(points[i]);
-                    if (Nearest(data.Land, points[i]) > 0) gaps++;
+                    float[] p = i % 4 == 0 ? EighthsPoint(r) : RandomPoint(r, layout);
+                    if (i % 2 == 0) p[BiomeBox.Continentalness] = -0.2f - 1.1f * (float)r.NextDouble();
+                    int expected = data.Land.BruteForce(p), actual = data.Land.Lookup(p);
+                    nearest.Add(expected);
+                    points.AddRange(p);
+                    if (Nearest(data.Land, p) > 0) gaps++;
+                    if (expected != actual) Assert.AreEqual(expected, actual, $"point {string.Join(", ", p)}");
                 }
 
                 Assert.Greater(gaps, count / 4, "points outside every land box");
-                int[] forward = Enumerable.Range(0, count).ToArray();
-                int[][] orders ={ forward, forward.Reverse().ToArray(), forward.OrderBy(_ => r.Next()).ToArray(), forward.OrderBy(i => expected[i]).ToArray() };
-                for (int o = 0; o < orders.Length; o++){
-                    int box = -1;
-                    foreach (int i in orders[o]){
-                        box = data.Land.Lookup(points[i], box);
-                        if (box != expected[i]) Assert.AreEqual(expected[i], box, $"order {o}, point {string.Join(", ", points[i])}");
-                    }
-                }
+                CheckCompiled(data.Land, points, nearest);
             }
             finally{
                 data.Dispose();

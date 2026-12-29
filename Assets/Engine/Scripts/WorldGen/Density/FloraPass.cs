@@ -629,9 +629,16 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (!LineAllows(cfg.FloraRules[r], at, top, ctx.Origin, ctx.Foot, cfg, ref b)) continue;
                 ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, math.max(view.X0, x - RuleReach), math.max(view.Z0, z - RuleReach),
                     math.min(view.X1, x + RuleReach), math.min(view.Z1, z + RuleReach), ref b, ref counters);
-                if (ShorePass.MayReach(cfg.SurfaceRules, b.Lattice, surface, x, z))
-                    ShorePass.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, cfg.WaterLevel, x, z, ref b, ref counters);
-                if (!SoilAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) continue;
+                // Only a column at a beach whose shore lies on the far side reads water past the padded biome map, and only then is it computed.
+                bool allows;
+                b.Shore.Missing = 0;
+                while (true){
+                    allows = SoilAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b);
+                    if (b.Shore.Missing == 0) break;
+                    ShorePass.Fill(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, cfg.WaterLevel, ref b, ref counters);
+                }
+
+                if (!allows) continue;
                 grid.Rule[g] = r;
                 if (cfg.FloraRules[r].GroupCell > 0 && Fit(ref ctx, cfg, grid, ref ring, x, z, ref b, ref counters) == 0) grid.Rule[g] = -1;
             }
