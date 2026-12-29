@@ -65,6 +65,12 @@ namespace Engine.Scripts.Settings{
         public Shader smokeShader;
 
         /// <summary>
+        ///     Draws the borders of chunks and partitions (Hidden/Engine/WorldBorders, <see cref="Render.WorldBorders" />) when the
+        ///     console asks for them; without it none show.
+        /// </summary>
+        public Shader borderShader;
+
+        /// <summary>
         ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its day, dusk and night keys are
         ///     blended by the sun's height (SkyPalette) for the sky and the horizon fog alike, so the fog meets the sky.
         ///     Empty keeps the scene's skybox.

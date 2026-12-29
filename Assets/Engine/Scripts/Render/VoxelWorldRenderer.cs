@@ -291,6 +291,9 @@ namespace Engine.Scripts.Render{
         /// <summary>The smoke over the deep sea's chimneys; null without its shader in the settings.</summary>
         public ChimneySmoke Smoke{ get; private set; }
 
+        // borders of chunks and partitions as lines; null without its shader
+        private WorldBorders _borders;
+
         protected override void Awake(){
             base.Awake();
 
@@ -382,6 +385,7 @@ namespace Engine.Scripts.Render{
                 Crumbs = Ornament(() => new BreakCrumbs(rSettings, world), "Broken blocks throw no crumbs");
             if (rSettings.smokeShader)
                 Smoke = Ornament(() => new ChimneySmoke(rSettings.smokeShader, world), "The chimneys do not smoke");
+            if (rSettings.borderShader) _borders = new WorldBorders(rSettings.borderShader);
         }
 
         /// <summary>
@@ -559,6 +563,8 @@ namespace Engine.Scripts.Render{
             Crumbs = null;
             SafeDispose(Smoke);
             Smoke = null;
+            SafeDispose(_borders);
+            _borders = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -651,6 +657,7 @@ namespace Engine.Scripts.Render{
             if (DrawClouds) _clouds?.Draw(cam);
             Crumbs?.Draw(cam);
             if (DrawSmoke) Smoke?.Draw(cam);
+            _borders?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }
