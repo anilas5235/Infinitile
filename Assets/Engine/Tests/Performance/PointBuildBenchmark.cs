@@ -46,9 +46,6 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void PointBuild_Shipped_MsPerChunk(){
-            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath);
-            Assert.IsNotNull(shader, "PointBuilder.compute not found");
-
             ushort[] all = AllDrawn(_registry);
             ushort[] solids = all.Where(id => _registry.GetVoxelGenData().VoxelRenderDefs[id].MeshLayer == MeshLayer.Solid)
                 .ToArray();
@@ -57,7 +54,23 @@ namespace Engine.Tests.Performance{
                 .ToArray();
             Assert.GreaterOrEqual(solids.Length, 3);
             Assert.IsNotEmpty(liquids);
+            MeasureBuild("PointBuild ms/chunk", (x, y, z) => VoxelAt(x, y, z, solids, liquids, all), LightAt);
+        }
 
+        /// <summary>
+        ///     The same for a chunk of closed forest: ground with a crown over it, seven leaf blocks high with holes, on trunks. Each
+        ///     leaf face looks at the cells round its corners (still_corners in PointBuilder.compute).
+        /// </summary>
+        [Test]
+        [Performance]
+        public void PointBuild_Forest_MsPerChunk(){
+            ushort stone = _registry.GetIdOrThrow("std:Stone"), log = _registry.GetIdOrThrow("std:LogOak"), leaves = _registry.GetIdOrThrow("std:Leaves");
+            MeasureBuild("PointBuild forest ms/chunk", (x, y, z) => ForestAt(x, y, z, stone, log, leaves), (_, y, _) => (ushort)(y > 110 ? 0xF000 : 0x8000));
+        }
+
+        private void MeasureBuild(string row, System.Func<int, int, int, ushort> voxelAt, System.Func<int, int, int, ushort> lightAt){
+            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath);
+            Assert.IsNotNull(shader, "PointBuilder.compute not found");
             ChunkIntervalStore store = new(64, 32, shader);
             PointBuilderHandler handler = new(shader, _registry.VoxelRenderDefBuffer, _registry.QuadTexPairBuffer,
                 _registry.QuadBuffer);
@@ -68,8 +81,8 @@ namespace Engine.Tests.Performance{
                 for (int dz = -1; dz <= 1; dz++){
                     int2 chunk = mainChunk + new int2(dx, dz);
                     IntervalRange voxels = default, light = default;
-                    Upload(store, ref voxels, ChunkValues(chunk, (x, y, z) => VoxelAt(x, y, z, solids, liquids, all)));
-                    Upload(store, ref light, ChunkValues(chunk, LightAt));
+                    Upload(store, ref voxels, ChunkValues(chunk, voxelAt));
+                    Upload(store, ref light, ChunkValues(chunk, lightAt));
                     voxelLists[chunk] = voxels;
                     lightLists[chunk] = light;
                 }
@@ -82,7 +95,7 @@ namespace Engine.Tests.Performance{
                 }
 
                 int points = 0;
-                SampleGroup group = new("PointBuild ms/chunk", SampleUnit.Millisecond);
+                SampleGroup group = new(row, SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                     points = 0;
                     Stopwatch watch = Stopwatch.StartNew();
@@ -98,7 +111,7 @@ namespace Engine.Tests.Performance{
                     if (i >= WarmupCount) Measure.Custom(group, watch.Elapsed.TotalMilliseconds / ChunksPerSample);
                 }
 
-                TestContext.WriteLine($"{points / ChunksPerSample} points per chunk, {all.Length} drawn voxel ids");
+                TestContext.WriteLine($"{points / ChunksPerSample} points per chunk");
             }
             finally{
                 handler.Dispose();
@@ -141,6 +154,13 @@ namespace Engine.Tests.Performance{
             if (y <= height + 20 && h % 7 == 0) return all[h / 7 % (uint)all.Length];
             if (y <= 104) return liquids[0];
             return 0;
+        }
+
+        private static ushort ForestAt(int x, int y, int z, ushort stone, ushort log, ushort leaves){
+            int height = 96 + (int)(Hash(x >> 3, 0, z >> 3) % 3);
+            if (y <= height) return stone;
+            if (y <= 108 && x % 6 == 0 && z % 6 == 0) return log;
+            return y is >= 103 and < 110 && Hash(x, y, z) % 10 < 8 ? leaves : (ushort)0;
         }
 
         private static ushort LightAt(int x, int y, int z){

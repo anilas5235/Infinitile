@@ -4,11 +4,12 @@ Shader "Hidden/Engine/TargetOutline"
     // vertex shader widens on screen to _Width pixels (at 1080 lines, scaled with the screen height) and lengthens by
     // half a width at both ends, so the corners close. Drawn after the liquids, which would blend over it as it writes no
     // depth (the order: MeshAndRenderPipeline.md, "Drawing order"), depth tested, and pulled a little towards the camera so
-    // the edges show on the block's own faces.
+    // the edges show on the block's own faces. Round a leaf block it moves with the block in the wind (TargetOutline.hlsl).
     Properties
     {
         _Color ("Color", Color) = (0, 0, 0, 0.7)
         _Width ("Width (pixels at 1080 lines)", Float) = 3
+        _StillCorners ("Corners that stand still in the wind (bits)", Float) = 255
     }
     SubShader
     {
@@ -23,13 +24,16 @@ Shader "Hidden/Engine/TargetOutline"
             Cull Off
 
             HLSLPROGRAM
+            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "TargetOutline.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float _Width;
+                float _StillCorners;
             CBUFFER_END
 
             // How far the lines move towards the camera, in blocks
@@ -50,6 +54,7 @@ Shader "Hidden/Engine/TargetOutline"
             float4 ToClip(float3 positionOS)
             {
                 float3 positionWS = TransformObjectToWorld(positionOS);
+                positionWS += outline_sway(positionOS, (uint)_StillCorners, positionWS, _WorldSpaceCameraPos);
                 positionWS += normalize(GetCameraPositionWS() - positionWS) * TOWARDS_CAMERA;
                 return TransformWorldToHClip(positionWS);
             }
