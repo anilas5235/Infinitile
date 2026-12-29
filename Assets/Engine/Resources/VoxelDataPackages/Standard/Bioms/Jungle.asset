@@ -63,8 +63,6 @@ MonoBehaviour:
     DepthRange: {x: 0, y: 0}
   FloraRules:
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 7ad4cfcbb508f42036f9fde9cc0c9b26, type: 2}
     TemplateSet: {fileID: 4900000, guid: c5b7b12d4587425c87bef553b958b798, type: 3}
     TemplateSwaps: []
     Probability: 0.035
@@ -86,8 +84,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: b6248174d5a343c581689da2c5ee5813, type: 2}
     TemplateSet: {fileID: 4900000, guid: 7919b791bdee467abd4987936095004c, type: 3}
     TemplateSwaps: []
     Probability: 0.015
@@ -109,8 +105,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.3
@@ -132,8 +126,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 1653fb421732b40f15db13b9cd478b0c, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.15
@@ -155,8 +147,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 12368be73f319f7d7302c8ab0392474b, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.01
@@ -178,8 +168,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: c350f330a6ba0cd1be86188a1788be4a, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.01
@@ -201,8 +189,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 39248a9365e015b4bb07794dc052f7e6, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.01
@@ -224,8 +210,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: c2d66ad6eaf4a614881874103b307da0, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.005
@@ -247,8 +231,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 4b3d4dd7d0804deb9c28f705e80260d7, type: 2}
     TemplateSet: {fileID: 4900000, guid: 0c161ddbe5764f41a74045da16811ecd, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 717e752d88b00d64eb6f6f5e6622a136, type: 2}
@@ -272,8 +254,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: dca061bd895b4c2c87359a9e323624d7, type: 2}
     TemplateSet: {fileID: 4900000, guid: e8a09e7a4f034206b9b4dd9497679adb, type: 3}
     TemplateSwaps: []
     Probability: 0.00002
@@ -295,8 +275,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 0}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 11400000, guid: 7ad4cfcbb508f42036f9fde9cc0c9b26, type: 2}
     TemplateSet: {fileID: 4900000, guid: c5b7b12d4587425c87bef553b958b798, type: 3}
     TemplateSwaps: []
     Probability: 0.035
@@ -318,8 +296,6 @@ MonoBehaviour:
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
     Probability: 0.12
