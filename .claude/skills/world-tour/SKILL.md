@@ -31,15 +31,14 @@ which git ignores. Start from a fresh `origin/master`, or from the commit that i
 between: the report names it (`dump` writes it into `dump.txt`). Run from the root of your worktree, with no Editor open on it:
 
 ```bash
-Q="<the coordinator's queue.md>"; L=(--queue "$Q" --line EDITOR2 --name world-tour)   # again in every new shell
-python Docs/Tools/world_tour/run.py dump 1337,4711,90210 "${L[@]}"     # in the background
+python Docs/Tools/world_tour/run.py dump 1337,4711,90210 --name world-tour     # in the background
 python Docs/Tools/world_tour/check.py                                  # every seed; 4 processes, about 1 GB each
 for s in 1337 4711 90210; do python Docs/Tools/world_tour/lists.py tour $s; done
-python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" "${L[@]}"   # in the background
+python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" --name world-tour   # in the background
 ```
 
 - **The dump test is not in master yet.** `run.py dump` runs the report test `WorldDumpTests`, which waits in the
-  branch `claude/world-dump-test` until version 2.0 is out. While
+  branch `claude/world-dump-test` (draft PR 328) until version 2.0 is out; do not delete that branch. This paragraph goes with its merge. While
   `Assets/Engine/Tests/EditMode/WorldDumpTests.cs` is missing, fetch it and never commit it with other work:
   `git fetch origin claude/world-dump-test && git checkout FETCH_HEAD -- Assets/Engine/Tests/EditMode/WorldDumpTests.cs Assets/Engine/Tests/EditMode/WorldDumpTests.cs.meta`.
   The two files are staged then, so commit by file name only. Take them out at the end with `git rm -f` and both names.
@@ -113,7 +112,8 @@ False alarms of the pictures, all seen in the tour for 2.0:
   sky. Take such a picture twice in the list and drop the first.
 - Black shapes, leaves without a tree or a gap far away stand at the edge of the loaded world. They are gone from close
   by. That the world ends there without fog is decided (DEC-109, DEC-661).
-- An eye inside a cloud sees white, and one inside leaves sees green.
+- An eye inside a cloud sees white, one inside leaves sees green, and one inside rock sees dark faces that float. Read the voxel at
+  the eye before you look for a fault in the renderer.
 - The land biomes that `locate` finds near a coast are photographed from the sea.
 - Places of `canyon`, `shield`, `old_sea`, `folded`, `fault`, `volcanic`, `maar` and `river` are often
   kinds of rock below the ground: from above nothing shows their name.

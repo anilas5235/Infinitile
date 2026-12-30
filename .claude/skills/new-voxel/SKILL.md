@@ -33,12 +33,12 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - **The owner picks every look.** Give 2–3 options per voxel, with your recommendation first. Name them
   `<tile>_<code>` (L1, G5, CE …) so the owner can answer with a code. Ask each decision as a choice, not as an
   open question.
+- **Two rounds failed? Stop tweaking.** Go back to the base tile, offer about five clearly different directions, and combine what the owner picks.
 - **The owner signs off every merge.** Open the PR, say "ready for owner review" with the PR number and sha to the
   coordinator, and stop. Never merge yourself. To update the branch, merge origin/master into it; don't rebase or
   force-push.
-- **Hand the names over.** Once the names are fixed, write them into a note in the shared notes folder (see
-  `worldgen-v2-2026-11-21/v6g-strata-voxel-names.md`) so the phase session can wire placement. Placement (biomes,
-  host classes, densities) is the phase session's job, not yours.
+- **Hand the names over.** Once the names are fixed, write them into the PR text and your report so the
+  phase session can wire placement. Placement (biomes, host classes, densities) is the phase session's job, not yours.
 - **Keep the spec in step.** If the picks change the spec's voxel list (other names, more voxels than planned, a new
   voxel instead of reusing one), add DEC rows to `Docs/Decisions.html` in the voxel PR, or name each change in the
   hand-over note for the phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin
@@ -51,7 +51,8 @@ Tool skills cover the rest; this skill doesn't repeat them:
 ## 1. Tile art: the Kenney style
 
 New tiles must look like the Kenney Voxel Pack (CC0), not like generated detail. We extend the Kenney set with tiles
-derived from it. Never use Minecraft, Faithful or CC BY-SA packs.
+derived from it. Never use Minecraft, Faithful or CC BY-SA packs. The
+**shape** of a plant or cave piece does follow Minecraft's silhouette from the first round (owner; smooth slim cones were turned down).
 
 **Rules (owner, 2026-11-25 … 11-29):**
 - Start from a **recoloured Kenney tile**: `Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles/*.png`
@@ -95,6 +96,8 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs.
 - **Tone against the neighbours, by number.** Measure the mean brightness against the blocks around it. Gravel read
   too dark at 127 next to cobblestone 149 and stone 157. Fix G2 moved its mean 60 % toward the Kenney stone mean and
   kept the detail.
+- **Ice** looks turned down, do not retry: a glass frame, sand, snow grain or stone as the base, squares without streaks, strong streaks,
+  royal blue for blue ice, grey packed ice. **Till:** angular stones, blue-grey, small dots of stone. **Loess:** lime nodules, deeper ochre.
 - **Ores** are the Kenney ore shapes cut out and laid on the new rock (`ore_on`). Check visibility as the luminance
   contrast of the ore pixels against the host. On light stone, Kenney's own ores sit at 1.1–2.0 and are told apart
   by hue. On dark deep slate, an ore below ~1.3 vanishes.
@@ -159,6 +162,7 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
    list of `Standard.asset`, and a row in `PlaceablePlantTests`. One asset per inventory entry; pieces and larger
    sizes go into the asset of their plant. Without one it is a plain block, and `ShippedPlants_SayWhatHoldsThem`
    fails for the foliage layer (engine spec §18.8).
+   A new small plant that stands alone gets a `randomOffset` like its neighbours (`MeshAndRenderPipeline.md`).
    A flat plant (crossed planes) that should move in the wind also gets `sway: 1`, wood `sway: 2`, and a line in
    `PlantWindTests.SwayingVoxels_AreTheFlatPlants`; 3D models and pieces on walls stand still.
 5. **Biome tint:** grass-like tiles that the biome colours are grey tint tiles (`make_tint_tiles.py`,
@@ -176,11 +180,13 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
   Each sheet shows every new tile as a patch or layer **inside its neighbour/host block** (the Kenney original), at
   1× (128 px), at 32/16/8 px (box-filtered like the mipmaps, ~30/60/120 blocks away), in day light and in cave light
   (×0.45), plus a 3×3 tiling for repeats.
+- **A block for large walls is shown on a wall of about 8 × 6 blocks** before the owner picks. A 3 × 3 sheet hid a lattice of dots once,
+  and the pick had to be taken back; the test wall of the template is only 4 wide.
 - Add a "mixed up with?" column: the existing blocks a new tile could be confused with (for a white, every white).
   Show a new white **from round 1** as a 2-block layer inside every existing white, side by side. Chalk and Kaolin
   each took three rounds without that view.
 - Send the sheets to the owner. Put them in your notes folder, show them with SendUserFile or an artifact, and ask
-  the pick as a choice. Rejected looks go into the batch's memory or notes ("do not retry").
+  the pick as a choice. Rejected looks go into this skill or the DEC row ("do not retry").
 - **In-game test wall** (after the picks, before the PR):
   - Take an Editor slot and enter Play mode. Build the wall with [test_wall_template.cs](test_wall_template.cs)
     (`unity cmd eval --result-only -- "$(cat test_wall.cs)"`); placement and camera notes are in
@@ -212,6 +218,7 @@ twice (#102 waited for #103).
 | `DataImporterTests.StandardPackage_RegistersEveryVoxelWithUniqueIds` | a duplicate name or id, a null entry | fix the asset or list |
 | `VoxelVariantTests.StandardPackage_BaseIdsMatchSnapshot` | an existing voxel was renamed, removed or moved | append only; update `StandardOrder` only for an owner-approved rename |
 | `PointBuildTests.BuildPoints_MatchesRecordedPoints` (partition 3 hash) | the texture ids of the first 63 base voxels change | re-record the hash in the same PR, with a comment saying why |
+| `ShippedChunkHashTests` | new voxels shift later voxel ids; expected | map the new ids out: the old pins must come back. Then re-record |
 | `DataImporterTests.ShippedWorldGenSettings_*` | a voxel is wired into biomes or flora | phase session's job; keep them green if you touch them |
 
 **When the PointBuildTests hash changes:** the test hashes the GPU points of the first 63 base voxels
@@ -262,5 +269,5 @@ needed. If it fails, find which of these you did, then re-record.
 2. Open the PR (template in [reference.md](reference.md)): a table of voxels with the owner's pick codes, rejected
    options, ΔE look-alike pairs, the tools, and checks (test wall, hash, the chosen tests).
 3. Message the coordinator "ready for owner review" with the PR number, the head sha, and what the owner should look at.
-4. Save the batch's picks and taste notes as a memory (`<batch>-voxels-<date>.md`) and link it to
-   `feedback-kenney-tile-style`.
+4. The picks stand in the DEC rows. What the owner said about taste beyond them, and looks turned down, goes into section 1 of
+   this skill, in the same PR.

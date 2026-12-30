@@ -170,6 +170,8 @@ timeout 60 unity cmd capture game_view --source camera --width 1920 --height 108
   a lighting-neutral look the V6a tours disabled `DayNightCycle` and called
   `Engine.Scripts.Render.VoxelLightingGlobals.Set(1f, UnityEngine.Color.white, 0.75f)`. Liquid fog comes from
   `UnderwaterFogFeature` (a URP renderer feature), not from RenderSettings.
+- **Blocks set by console or eval are lost when their chunk unloads.** Go to the spot first, then build there.
+- **Fog values changed by an eval** show only after `VoxelPostProcessHandler._airFogColumn` is reset: the fog is kept per column.
 - **The player still edits blocks in a shot session.** The left mouse button and Enter break, the right button
   places. Do not click into the Game view or press Enter while it has focus. If a hole shows up anyway, turn the
   editor off: `UnityEngine.Object.FindFirstObjectByType<Player.VoxelEditor>().enabled = false;` (the end of a hold

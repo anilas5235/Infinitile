@@ -17,16 +17,15 @@ A script picks them from the changed files. Do not pick by hand:
 
 ```bash
 python Docs/Tools/select_tests.py          # what this branch needs, why, and the commands
-# the same, and runs it (Editor closed); takes the lock line you were given and frees it at the end
-python Docs/Tools/select_tests.py --run --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR2 --name <session>
+# the same, and runs it (Editor closed); takes a free lock line and frees it at the end
+python Docs/Tools/select_tests.py --run --name <session>
 ```
 
 Start `--run` in the background (`run_in_background`), it can take longer than a shell call may. Before every start it reads
-queue.md, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
+the queue, counts the open Unitys and the free memory, and refuses with a sentence when a timing runs, all places are taken
 or less than 6 GB are free. Between its runs it waits up to 10 min for a place.
-`--line` takes only a line that is FREE and not kept for another session (`NEXT: …`), or already yours, and reads it back, because two sessions
-can write at the same moment. Without `--line` you write the line yourself. If you stop the script, free the line and
-tell the session that waits; also check that its Unity is gone (`Get-Process Unity`).
+It takes the first line that is free or already yours; `--line EDITOR2` takes that one and no other. If you stop the script, free the
+line (`editor_queue.py free <session>`) and check that its Unity is gone (`Get-Process Unity`).
 **Do not end a run by force while its import workers are busy** (the start, an import): they can hang while Windows ends them and
 go on eating processor time. On 2026-12-29 three did, 2.6 cores together, and neither `Stop-Process` nor `taskkill` helped, only the
 owner as administrator. Let the import finish, or stop the script between two of its runs.
@@ -64,6 +63,8 @@ After a merge from master, or a fix after the run, ask the script with the commi
 python Docs/Tools/select_tests.py --tested <commit>
 ```
 
+On master itself it names the tests for everything that changed since then.
+
 - **Nothing to repeat** when only documents or code of another area came in. The old result counts; name both commits.
 - **Repeat your parts** when master brought a change in an area of yours, or a shared file. If yours is the shared file,
   only the area that came in.
@@ -73,27 +74,28 @@ python Docs/Tools/select_tests.py --tested <commit>
 
 ### The daily run
 
-Once a day, while the owner is away, one session runs everything on master: plain and slow EditMode tests, PlayMode, the
-the window tests, then the benchmarks as a plain check and the timing gates. It covers every PR merged since the last green run.
+Once a day one session runs everything on master, which covers every PR merged since the last green run. The coordinator starts it, asks the owner for the timing part, and reads the line. It has two parts:
 
 ```bash
-git fetch && git switch --detach origin/master      # in a clean worktree of its own, Editor closed
-python Docs/Tools/select_tests.py --big --window --log "<notes>/daily-tests.md" --queue "<notes>/overnight-2026-11-29/queue.md" --line EDITOR --name <session>
+git fetch && git switch --detach origin/master                       # in a clean worktree of its own, Editor closed
+python Docs/Tools/select_tests.py --big --name <session>              # every test, no window, beside others: about 38 min
+python Docs/Tools/select_tests.py --big --timing --name <session>     # benchmarks and timing gates, alone and on the screen: 10 to 12 min
 ```
 
-- Run it in the background. It takes one slot and about 38 min for the tests, 4 min for the benchmarks and 6 min for the gates.
-- **The benchmarks and the gates are timing** and come last. The script then writes `timing` on its
-  line, so nobody new starts, and waits up to 60 min until no other line is taken and no other Unity runs; it prints for
-  whom it waits. Sessions that hold a line may finish. What found no place stands in the log line as "not started", and
-  the line is then PARTIAL, not RED. The owner's go for a timing (`editor-queue-timing`) is still yours to get first.
-  `--window` adds the gates: they open an Editor on the screen and take the focus, so use it only when nobody sits at the PC;
-  without it the log line says PARTIAL.
-- **The log** `<notes>/daily-tests.md` gets one line: time, commit, GREEN, PARTIAL or RED, counts, the PRs since the last
-  green run, failures.
+- Run them in the background, in any order, also hours apart. `--dry` says what a call would do. `--window` does both in one call.
+- **The second part is a timing:** the owner's go comes first, and nobody sits at the PC (`editor-queue-timing`). The script says so
+  on its line, waits up to 60 min until it is alone, and gives the all-clear at the end.
+- **The log** is `daily-tests.md` beside the queue (`editor_queue.py show` prints where, and its last lines). Every call adds one line: time, commit,
+  GREEN, PARTIAL or RED, counts, the PRs since the last green run, failures. The second part turns the line GREEN when the first
+  was green on the same code; commits that differ only in documents, skills and tools count as the same. What found no place stands
+  there as "not started", and the line is PARTIAL.
+- The benchmarks only show that they run; no limit is checked. For their numbers there is the full suite (`Docs/Performance/README.md`).
 - It also fails when a slow test that exists is not among those that ran.
-- **RED:** the line names the failed tests and the PRs that can have done it. Run one failed test again alone first (known
-  noise is below), then tell the coordinator the test, the message and the PRs. The next PR waits for the fix only when it
-  touches the same area.
+- **Up to three red tests run once more, each alone.** One that passes then does not make the line RED, but stands there as "red once,
+  passed alone". The same name twice in a week is a fault to look for: only known noise (below) may do that.
+- **RED:** the line names the failed tests and the PRs that can have done it. Tell the coordinator the test, the message and the
+  PRs. Back to GREEN leads only a new run of that part, on the fixed master. The fix is a session and a PR of its own; the next PR
+  waits for it only when it touches the same area.
 - Before a release, the last line must be GREEN for the release commit.
 
 ## How the selection stays right
@@ -210,9 +212,7 @@ completed. Where the results land decides what is safe:
 | shared copies of both | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\` (`Application.persistentDataPath`, written by the Performance Testing package) | **no**: one folder for every Editor, the last run wins. Do not read it |
 
 Both `Temp` files are deleted when a run starts, so a file that is there belongs to the last run that finished in
-your worktree, and no file means no run has finished yet. The perf JSON write has not been proven in a live
-benchmark run yet: check that `Temp/PerformanceTestResults.json` exists after your first one, and say so in the PR
-if it does not.
+your worktree, and no file means no run has finished yet.
 
 - **Live counts while a run goes:** `test status` (async runs). It stays the source for "is it still running"
   and for counts before the run ends. When the run has ended, save the failures:
@@ -252,12 +252,23 @@ if it does not.
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
 | `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |
+| The run dies with "device removed" or "device lost", and Windows shows LiveKernelEvent 141 or a restart of the graphics driver | An old problem of the PC the project is made on, not of the code | Repeat the run it hit. No bug hunt |
 | Every world test fails, ScriptableObjects null | A copied Library with stale MonoScripts | `unity-cli`, Library copy |
 
 Expected failures with **Burst off** (coverage, the Burst-off check): 14 noise-graph tests (Mono float bits move
 `GraphCodeHash`, so the shipped generated code no longer matches), `DataImporterTests.ShippedWorldGenSettings_*`
 over their 180 s timeout (10–14 min each), and the PlayMode timing gates. A failure is Burst-only when it fails
 with Burst on and passes with Burst off. That points to stale Burst or a Burst-only bug, not to the logic.
+
+## Writing a test
+
+- **See it fail once.** A new check, or a new shortcut that skips work, is proven only when the test turns red on purposely broken code:
+  take out each condition once, then put it back. The benchmark chunks alone miss such errors.
+- **A feature of the interface gets PlayMode tests**, not only tests of its logic (owner). Picture tests of a menu work without a
+  window through `PanelSettings.targetTexture`. `WaitForEndOfFrame` never returns without a window and hangs the run: use `yield return null`.
+- **Buttons:** never `InputTestFixture` in the PlayMode tests, it passes alone and breaks the whole run; use `PlayerButtonRig`. In the
+  game, a flag "button is held" needs a `ButtonCancel.Hook`, or it sticks after the window lost the focus.
+- A check of whole chunks looks at both sides of a chunk border.
 
 ## Ad-hoc checks
 
@@ -268,7 +279,8 @@ a test like that `[Explicit]` plus `[Category(TestTiers.Report)]` if it stays in
 To find an allocation behind `AllocationTests.EngineStep_DoesNotAllocateDuringFlight`, use the profiler
 `Recorder.Get("GC.Alloc")`: `FilterToCurrentThread()`, `enabled = true`, run the call, `enabled = false`,
 `CollectFromAllThreads()`, then read `sampleBlockCount`. `GC.GetAllocatedBytesForCurrentThread()` always reads 0
-under this Editor's Mono. Build log strings only after the probe ends.
+under this Editor's Mono. Build log strings only after the probe ends. A probe inside
+another probe switches the outer one off, so measure one call at a time.
 
 For memory peaks, a background PowerShell loop over `Get-Process Unity` can write `PrivateMemorySize64` per second
 to a CSV during a run. Line the peak up with the test start times in TestResults.xml. Private bytes is the number
