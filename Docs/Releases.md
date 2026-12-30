@@ -135,7 +135,10 @@ the release `vX.Y.Z` "Infinitile X.Y.Z" appears with:
 - `Infinitile-X.Y.Z-linux-x64.tar.gz`: `tar -xzf …`, then start `./Infinitile.x86_64`.
 
 Each archive holds one folder `Infinitile-X.Y.Z-<platform>/`. The `*_DoNotShip` and `*_ButDontShipItWithYourGame`
-folders are left out.
+folders are left out. Beside the game lies `THIRD-PARTY-NOTICES.txt` from the root of the repository, the license texts of
+the fonts and libraries in the game (DEC-1281). `package.sh` stops when it is missing. **Look at it again when a package, a
+font or the Unity version changes:** what the player holds stands in its `Infinitile_Data/Managed` and `ScriptingAssemblies.json`,
+the texts in `LICENSE*` and `Third Party Notices.md` of each folder in `Library/PackageCache`, some only at the top of a shader.
 
 ### Highlights (how an agent drafts them)
 

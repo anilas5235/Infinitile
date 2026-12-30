@@ -14,8 +14,8 @@ Each entry is checked against two rules:
 - **Budgets** (initial targets per chunk and worker, to be confirmed on the target machine): generation 1.5 ms
   without blending (`None`) and 3 ms with the spatial blend methods; light 1 ms on natural terrain.
 
-The tables below keep the numbers of every baseline. Only the three latest result files stay in this folder;
-the older ones were removed (2026-10-21 and later) and are in the git history
+The tables below keep the numbers of every baseline. Only the result file of the last one, 2026-11-19 on Unity
+6000.3.28f1, stays in this folder; the older ones were removed and are in the git history
 (`git log --diff-filter=D -- Assets/Engine/Tests/Performance/Baselines`).
 
 ## 2026-10-17 — first baseline (`2026-10-17-editmode-baseline.json`)

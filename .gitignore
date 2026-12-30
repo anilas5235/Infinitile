@@ -76,5 +76,21 @@ crashlytics-build.properties
 
 # JetBrains Rider
 .idea/
+# Visual Studio Code, solution files of newer IDEs
+.vscode/
+*.slnx
+
+# Scenes that Unity saves after a crash
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
+
+# Python
+__pycache__/
+*.pyc
+
+# Claude Code: worktrees and settings of one PC
+.claude/worktrees/
+.claude/settings.local.json
+
 # agent helper scripts (unity run_script), not part of the project
 /AgentScripts/
