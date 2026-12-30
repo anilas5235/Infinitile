@@ -145,6 +145,7 @@ namespace Engine.Tests.PlayMode{
             Press(RowOf("Inventory").Q<Button>(className: "kr__reset"));
             yield return null;
             Assert.AreEqual("E", TextOf(Caps("Inventory")[0]));
+            Assert.AreSame(Caps("Inventory")[0], Hud.focusController.focusedElement, "the arrow is gone, its key has the focus");
             Assert.AreEqual("M", TextOf(Caps("Move mode")[0]), "the other one keeps its new key");
 
             Set("SwitchSprint", true);

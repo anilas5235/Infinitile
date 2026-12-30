@@ -222,7 +222,7 @@ namespace UI{
             view.Swap = Box("kr__swap", row);
             Box("kr__swap-icon", view.Swap).Add(new HudGlyph(GlyphKind.Swap, Accent));
             view.Swap.Add(view.Other = Text("", "kr__other"));
-            row.Add(view.Reset = ResetButton(() => ResetKeys(view)));
+            row.Add(view.Reset = ResetButton(() => ResetKeys(view), () => view.Caps[0]));
             for (int slot = 0; slot < 2; slot++){
                 VisualElement column = Box("kr__col", row);
                 if (slot < view.Caps.Length) column.Add(view.Caps[slot] = KeyButton(view, slot));
@@ -252,8 +252,15 @@ namespace UI{
             return button;
         }
 
-        private static Button ResetButton(Action clicked){
-            Button button = PlainButton(new Button(clicked));
+        /// <summary>
+        ///     The arrow that puts a setting back; "kr__reset--on" shows it. It is gone after its click, so the setting's
+        ///     own control takes the focus.
+        /// </summary>
+        private static Button ResetButton(Action reset, Func<VisualElement> control){
+            Button button = PlainButton(new Button(() => {
+                reset();
+                control().Focus();
+            }));
             button.AddToClassList("kr__reset");
             button.Add(new HudGlyph(GlyphKind.Reset, new Color32(200, 207, 217, 255)));
             return button;

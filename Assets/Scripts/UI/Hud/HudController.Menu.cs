@@ -44,6 +44,7 @@ namespace UI{
         private Texture2D _dimTexture;
         private Label _menuVersion;
         private VisualElement _menu, _menuMain, _menuSettings, _menuWarn, _drawLine, _textureTileRow, _aaTileRow;
+        private readonly List<(Button Arrow, Func<bool> Changed)> _resets = new();
         private ChoiceField _drawField, _rateField;
         private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _menuWind, _settingsBack;
         private Label _menuStoreEstimate;
@@ -81,9 +82,18 @@ namespace UI{
             AddGlyph("menu-warn-icon", GlyphKind.Warning, Accent);
 
             BindChoices();
+            _resets.Clear();
             _drawField = AddChoiceField("menu-draw-distance");
             _rateField = AddChoiceField("menu-frame-rate");
             BuildVideoTiles();
+            AddReset("menu-draw-distance", () => VoxelWorld.Instance && _pickedDraw != VoxelWorld.Instance.ShippedDrawDistance,
+                () => PickDrawDistance(VoxelWorld.Instance.ShippedDrawDistance));
+            AddReset("menu-frame-rate", () => !GameSettings.VSync && GameSettings.FrameRate != GameSettings.DefaultFrameRate,
+                () => PickFrameRate(GameSettings.DefaultFrameRate));
+            AddReset("menu-texture-filter", () => GameSettings.CurrentTextureMode is{ } mode && mode != GameSettings.DefaultTextureMode,
+                () => PickTextureMode(GameSettings.DefaultTextureMode));
+            AddReset("menu-anti-aliasing", () => GameSettings.CurrentAntiAliasing(Camera.main) != GameSettings.DefaultAntiAliasing,
+                () => PickAntiAliasing(GameSettings.DefaultAntiAliasing));
             BindScreen();
             BindControls();
 
@@ -217,16 +227,34 @@ namespace UI{
 
         // ── Settings page ────────────────────────────────────────────────────
 
+        /// <summary>
+        ///     The arrow of a row of the Graphics page, left of its control. It does what picking the shipped value by hand
+        ///     does; its room stays when it is not there.
+        /// </summary>
+        private void AddReset(string place, Func<bool> changed, Action reset){
+            VisualElement control = Root.Q(place);
+            VisualElement row = control.parent;
+            row.Q(className: "kr__reset")?.RemoveFromHierarchy();
+            Button arrow = ResetButton(reset, () => control.Q(className: "t--on") ?? control[0]);
+            arrow.EnableInClassList("kr__reset--tiles", control[0].ClassListContains("t--small"));
+            row.Insert(1, arrow); // after the name
+            _resets.Add((arrow, changed));
+        }
+
+        /// <summary>An arrow is there only while its setting differs from the shipped value.</summary>
+        private void RefreshResets(){
+            foreach ((Button arrow, Func<bool> changed) in _resets) arrow.EnableInClassList("kr__reset--on", changed());
+        }
+
         /// <summary>Shows the current choices: the world's draw distance, VSync and the saved frame cap.</summary>
         private void RefreshSettings(){
             VoxelWorld world = VoxelWorld.Instance;
             int current = world ? world.DrawDistance : 0;
             _drawChoices.Clear();
             _drawChoices.AddRange(GameSettings.DrawDistances);
-            if (current > 0 && !_drawChoices.Contains(current)){
-                _drawChoices.Add(current);
-                _drawChoices.Sort();
-            }
+            foreach (int other in new[]{ current, world ? world.ShippedDrawDistance : 0 })
+                if (other > 0 && !_drawChoices.Contains(other)) _drawChoices.Add(other);
+            _drawChoices.Sort();
 
             _drawField.Block.parent.SetEnabled(world);
             _pickedDraw = current;
@@ -254,6 +282,7 @@ namespace UI{
             RefreshChoice(_drawField);
             _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance && VoxelWorld.CanDrawAt(_pickedDraw));
             RefreshStoreEstimate();
+            RefreshResets();
         }
 
         /// <summary>
@@ -333,6 +362,7 @@ namespace UI{
                 _rateField.Choices.Add(new Choice(rate > 0 ? $"{rate}" : "Uncapped", rate == saved, () => PickFrameRate(rate)));
             RefreshChoice(_rateField);
             _rateField.Block.parent.SetEnabled(!vSync);
+            RefreshResets();
         }
 
         // ── Video ────────────────────────────────────────────────────────────
@@ -387,6 +417,7 @@ namespace UI{
                 _aaTiles[i].EnableInClassList("t--on", GameSettings.AntiAliasingModes[i].Mode == aa);
 
             _menuWind.EnableInClassList("switch--on", VoxelWind.On);
+            RefreshResets();
         }
 
         /// <summary>Leaves Play mode in the Editor; quits the player otherwise.</summary>

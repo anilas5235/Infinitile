@@ -22,6 +22,9 @@ namespace UI{
         /// <summary>Frame caps the menu offers, in frames per second; 0 is no cap.</summary>
         public static readonly int[] FrameRates = { 60, 90, 120, 300, 0 };
 
+        /// <summary>No cap.</summary>
+        public const int DefaultFrameRate = 0;
+
         /// <summary>
         ///     Texture modes the menu offers, as the player reads them. Trilinear without the sharp texel lookup stays
         ///     an engine mode for the settings asset, not a player choice.
@@ -58,6 +61,13 @@ namespace UI{
         /// <summary>The anisotropic level older builds saved; the level is the settings asset's now, so it is deleted.</summary>
         private const string ObsoleteAnisoLevelKey = "settings.anisoLevel";
 
+        private static AntiAliasing? _sceneAntiAliasing; // null until a choice replaces it
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ForgetLastSession(){
+            _sceneAntiAliasing = null;
+        }
+
         /// <summary>The saved draw distance in chunks; 0 when none is saved (the settings asset's applies).</summary>
         public static int DrawDistance{
             get => PlayerPrefs.GetInt(DrawDistanceKey, 0);
@@ -67,9 +77,9 @@ namespace UI{
             }
         }
 
-        /// <summary>The saved frame cap in frames per second; 0 is no cap (the default).</summary>
+        /// <summary>The saved frame cap in frames per second; 0 is no cap.</summary>
         public static int FrameRate{
-            get => Mathf.Max(PlayerPrefs.GetInt(FrameRateKey, 0), 0);
+            get => Mathf.Max(PlayerPrefs.GetInt(FrameRateKey, DefaultFrameRate), 0);
             set{
                 PlayerPrefs.SetInt(FrameRateKey, Mathf.Max(value, 0));
                 PlayerPrefs.Save();
@@ -149,6 +159,9 @@ namespace UI{
             }
         }
 
+        /// <summary>The settings asset's texture mode.</summary>
+        public static VoxelTextureFilterMode DefaultTextureMode => VoxelWorld.Instance.Settings.Renderer.textureFilter.mode;
+
         /// <summary>Saves <paramref name="mode" /> and switches the running world to it at once.</summary>
         public static void ChangeTextureMode(VoxelTextureFilterMode mode){
             TextureMode = mode;
@@ -166,6 +179,9 @@ namespace UI{
             };
         }
 
+        /// <summary>The anti-aliasing the main camera has in the scene, before a choice of the player.</summary>
+        public static AntiAliasing DefaultAntiAliasing => _sceneAntiAliasing ?? CurrentAntiAliasing(Camera.main);
+
         /// <summary>Saves <paramref name="mode" /> and applies it to <paramref name="cam" /> at once.</summary>
         public static void ChangeAntiAliasing(Camera cam, AntiAliasing mode){
             SavedAntiAliasing = mode;
@@ -180,6 +196,7 @@ namespace UI{
             if (!cam) return;
             cam.allowMSAA = false;
             if (!cam.TryGetComponent(out UniversalAdditionalCameraData data)) return;
+            _sceneAntiAliasing ??= CurrentAntiAliasing(cam);
             data.antialiasing = mode switch{
                 AntiAliasing.Fxaa => AntialiasingMode.FastApproximateAntialiasing,
                 AntiAliasing.Smaa => AntialiasingMode.SubpixelMorphologicalAntiAliasing,

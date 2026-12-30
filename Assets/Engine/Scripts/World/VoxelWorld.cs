@@ -515,6 +515,9 @@ namespace Engine.Scripts.World{
         /// <summary>The draw distance the running world is built with (chunks in each direction).</summary>
         public int DrawDistance => settings.Chunk.ActiveDrawDistance;
 
+        /// <summary>The draw distance of a world nobody chose one for: the settings asset's, or what the graphics card can hold.</summary>
+        public int ShippedDrawDistance => LargestDrawDistance(settings.Chunk.DrawDistance);
+
         /// <summary>
         ///     The main-thread time the engine's scheduler may use in the current frame, in milliseconds, after the
         ///     frame cap; 0 when the limit is switched off or the world is not running.
