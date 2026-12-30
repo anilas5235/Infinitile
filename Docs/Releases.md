@@ -21,10 +21,13 @@ The coordinator keeps this block true from the first step of "Before a release" 
 
 - **Until it is out, only documents, skills, helper scripts and what the owner picks for 2.0 go into `master`.** A change to the game means:
   tests again for what it touches, and a new dry run.
-- Done on `1e126019`: tests, benchmarks and gates, comparison with the last measured commit ([Performance](Performance/README.md)), world tour,
-  dry run (both players built), start check, the owner's tour in that player.
-- Open: the owner's last picks (display settings, mushrooms, private data out of the files), then tests and dry run on the new commit,
-  a 4K measurement of the build, the README (PR 326), the owner's go.
+- Done on `1e126019`: comparison with the last measured commit ([Performance](Performance/README.md)), world tour, the owner's tour in the
+  player of its dry run.
+- Done on `825dd7d3`: the build measured in 4K, all 61 places reach 120 fps at p95
+  ([result](Performance/player/2026-12-30-825dd7d3-3840x2160.md)). After it only the reset arrows of the Graphics page came in (PR 339).
+- Done on `d3a4f2bc`, the release state: all tests, benchmarks and gates (GREEN in the daily log), dry run (made on the branch of PR 339, the
+  same files) and start check.
+- Open: the README (PR 341), the owner's go.
 - Waits until after it: the world dump test (PR 328; its text says what goes with it).
 
 ## Which number goes up
