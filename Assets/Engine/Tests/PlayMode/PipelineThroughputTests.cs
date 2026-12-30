@@ -132,16 +132,14 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(run.NearCoverage, run.WindowCoverage,
                 $"meshed share of the columns within {NearRadius} of the focus against the whole draw window");
             Assert.AreEqual(0, run.DispatchedWithoutVoxels, "partitions without a voxel that got a mesh job");
-            // The main-thread budget bounds the scheduler's share of a frame: the flight has more work than fits,
-            // so turns are cut, and a frame exceeds the budget by one item of work at most. Under the 60 frames cap
-            // the budget takes half the frame's spare time (2 ms + 4.17 ms with the shipped share 0.5): the draw
-            // window is meshed 0.587 to 0.594 on average in the flight (0.60 without a budget, 0.40 with the budget
-            // alone), the scheduler's 95th percentile is 6.2 ms against the limit of 8.17 ms, and 115 to 130
-            // frames are cut (Editor). This limit holds without a budget too (6.6 to 6.9 ms): that
-            // the budget works is held by Flight_Uncapped_SchedulerStaysWithinTwiceTheBudget.
+            // The main-thread budget bounds the scheduler's share of a frame, and a frame exceeds it by one item of
+            // work at most. Under the 60 frames cap the budget takes half the frame's spare time (2 ms + 4.17 ms with
+            // the shipped share 0.5). Whether the flight has more work than fits depends on how fast the chunks are
+            // built: with a fast generator no turn is cut (95th percentile 2.9 ms against the limit of 8.17 ms,
+            // Editor), so cut turns are not asked for here. The limit does not show either that the budget works:
+            // Flight_Uncapped_SchedulerStaysWithinTwiceTheBudget and FreshWorld_UnderATightBudget_IsBuiltTheSame do.
             float budget = VoxelWorld.Instance.Settings.Scheduler.mainThreadBudgetMs;
             Assert.Greater(budget, 0f, "the shipped settings bound the main-thread work per frame");
-            Assert.Greater(run.FramesCut, 0, "frames in which the budget stopped a turn");
             Assert.LessOrEqual(run.SchedulerP95Ms, run.EffectiveBudgetMs + budget,
                 $"scheduler main-thread ms per frame at the 95th percentile, against the budget after the frame cap " +
                 $"({run.EffectiveBudgetMs:0.##} ms) plus the budget");
