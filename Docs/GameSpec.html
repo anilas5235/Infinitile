@@ -151,13 +151,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">39 items: 32 open, 7 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
+  <span class="chip">40 items: 32 open, 8 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-44 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.14</b> · 2026-12-30 · PR (display settings) — GAME-44 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
   <li><b>v1.13</b> · 2026-12-30 · PR (start screen) — GAME-15 is built with Unity's own splash screen: the game's logo, then "Made with Unity" (DEC-1279).</li>
   <li><b>v1.12</b> · 2026-12-29 · PR (documents for 2.0) — GAME-34 is built (DEC-1210…DEC-1214, DEC-1216); saved worlds are planned for release 2.1; what exists today no longer names the old generator; §9 marks what is settled.</li>
   <li><b>v1.11</b> · 2026-12-28 · PR (smoke of the vents) — GAME-38: the chimneys of the deep sea smoke (DEC-1206, AD-418).</li>
@@ -242,6 +243,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-43">GAME-43</a></td><td>Obsolete <code>MeshWriteData.uvRegion</code> (CS0618)</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-44">GAME-44</a></td><td>Display settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-50">GAME-50</a></td><td>Audio system and sound effects</td><td>Audio</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-51">GAME-51</a></td><td>Main menu music</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-12</span>, <span class="nw">GAME-50</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-52">GAME-52</a></td><td>Sound settings page</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
@@ -528,7 +530,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code>, <code>ChangeDrawDistance</code> (Esc menu, DEC-111), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
 <tr><td>Voxel ids</td><td><code>"package:Name"</code> → base id in registration order; turned variants are appended after all bases and <strong>shift whenever a base voxel is added</strong>. ROT-02: data that is ever persisted stores the base id plus the orientation</td><td><code>TopLevelRegistry</code>, <code>VoxelVariantTable</code></td></tr>
 <tr><td>Player</td><td>Position + body yaw + <code>LookController.Pitch</code>; <code>PlayerControllerManager.Mode</code> Walking / Flying / Spectator; spawn waits for ground (<code>HoldUntilGrounded</code>)</td><td><code>Assets/Scripts/Player</code></td></tr>
-<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370); backpack and hotbar in <code>PlayerPrefs</code> by name (DEC-113)</td><td><code>UI/GameSettings.cs</code></td></tr>
+<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370), <code>ViewSettings</code> (field of view, brightness, size of the HUD) and <code>GameScreen</code> (window mode, monitor, resolution; GAME-44); backpack and hotbar in <code>PlayerPrefs</code> by name (DEC-113)</td><td><code>UI/GameSettings.cs</code>, <code>UI/ViewSettings.cs</code>, <code>Engine/Scripts/Screens</code></td></tr>
 <tr><td>Time of day</td><td><code>DayNightCycle.TimeOfDay</code> (0–24)</td><td><code>Render/DayNightCycle.cs</code></td></tr>
 <tr><td>Scenes, file IO</td><td>Only <code>SampleScene</code>, no main menu; no file IO for game data (only the goal run writes its report)</td><td><code>Assets/Scenes</code></td></tr>
 <tr><td>Product</td><td><code>productName: Infinitile</code>, <code>companyName: anilas5235</code> → <code>%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile</code>. The concept's P0 (rename before any save ships) is done (release builds, PR #71).</td><td>ProjectSettings</td></tr>
@@ -545,7 +547,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Inventory + hotbar</td><td>Yes, per world</td><td><code>player.json</code></td><td>By block <strong>name</strong> (+ orientation); count field reserved for survival</td></tr>
 <tr><td>Time of day</td><td>Yes</td><td><code>world.json</code></td><td><code>DayNightCycle.TimeOfDay</code></td></tr>
 <tr><td>World meta</td><td>Yes</td><td><code>world.json</code></td><td>Name, id, created, last played, play time, game mode (creative)</td></tr>
-<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, keys, look and hold or toggle, later volumes</td></tr>
+<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, window mode, monitor, resolution, field of view, brightness, size of the HUD, keys, look and hold or toggle, later volumes</td></tr>
 </table>
 <h4>Kept chunks</h4>
 <ul class="tight">
@@ -1007,6 +1009,20 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Depends on</dt><dd>— (recorded on 6000.3.11f1; the Editor is on 28f1 since PR #78, and the use is still in the code; check the warning and the replacement on 28f1).</dd>
 <dt>Open picks</dt><dd>None.</dd>
 <dt>Cost</dt><dd>None.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-44">
+<h3><span class="id">GAME-44</span>Display settings <span class="st">DONE</span></h3>
+<dl class="f">
+<dt>What</dt><dd>The Graphics page has the window mode (borderless, exclusive, window), the monitor and its resolutions, the size of the HUD and its text, the field of view and the brightness (DEC-1270…DEC-1275). F11, or Alt and Enter, switches between full screen and window from anywhere; the key can be changed. A change that may leave no picture asks whether to keep it and goes back by itself.</dd>
+<dt>Origin</dt><dd><q>Warum öffent der Build nicht full screen? Es fehlen auch noch die settings dazu, welcher Bild schirm fullscreen, window, borderless window,.... und andere.</q> — owner, 2026-12-30.</dd>
+<dt>Depends on</dt><dd>—. The full screen key is on the Controls page (GAME-42).</dd>
+<dt>The start (AD-442)</dt><dd>The saved choice is applied before the splash screen and wins over the window Unity remembers in the registry; without one the game is borderless at the native size, on the monitor it opens on. Unity makes its window before any code of the game runs, so a remembered window of another size can be seen for a moment. A start with a window on its command line, a measurement run and a test neither read nor save the choice.</dd>
+<dt>Brightness (AD-443)</dt><dd>A gamma in the colour table URP builds for every frame anyway: no pass of its own, and at 100 % the volume is off.</dd>
+<dt>Size of the HUD (AD-444)</dt><dd>The scale of the panel settings. The large step is limited to what leaves 1500 x 864 units, the room the inventory needs, so on a very wide screen it is smaller than 125 %.</dd>
+<dt>Cost</dt><dd>No pass and no work per frame beyond a look at the window's place and size twice a second. A wider field of view shows more chunks; that is not measured yet.</dd>
+<dt>Not tried</dt><dd>Linux: exclusive full screen is not offered there, and nobody has tested the rest.</dd>
 </dl>
 </div>
 
