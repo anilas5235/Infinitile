@@ -857,6 +857,9 @@
     top: 0;
     right: 0;
     bottom: 0;
+    /* for the card, the one child without a place of its own */
+    align-items: center;
+    justify-content: center;
     color: rgb(244, 241, 234);
     /* Hidden until the HudController opens it. */
     display: none;
@@ -1040,10 +1043,8 @@
 /* Left-anchored like the main page; the right edge keeps 40px off the screen edge on narrow screens
    (4:3 is about 1663px wide at the 1920x1080 reference, match 0.5), 1520px at most. */
 .card {
-    position: absolute;
-    left: 180px;
-    top: 130px;
-    right: 40px;
+    position: absolute; /* in the middle: see .menu */
+    width: 96%;
     max-width: 1520px;
     padding: 22px 28px 30px 28px;
     border-width: 2px;
@@ -1381,6 +1382,18 @@
 .list__scroll {
     height: 720px;
     flex-shrink: 1;
+}
+
+/* The bar has its place whether it is there or not, so the rows never move sideways. */
+.list__scroll .unity-scroller--vertical {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.list__scroll .unity-scroll-view__content-container {
+    padding-right: 26px;
 }
 
 .kr {
@@ -2242,16 +2255,6 @@
     --unity-selection-color: rgba(242, 179, 61, 0.4);
 }
 
-/* ── The small HUD: the pages keep to the middle ── */
-
-.hud--small .card {
-    left: 50%;
-    top: 200px;
-    right: auto;
-    width: 1520px;
-    margin-left: -760px;
-}
-
 /* ── The large HUD ───────────────────────────────────────────────────────
    A larger HUD has less room (HudScale: 1500 x 864 at least), so the windows sit closer to the edges. */
 
@@ -2294,11 +2297,6 @@
 .hud--large .menu__main {
     left: 90px;
     top: 90px;
-}
-
-.hud--large .card {
-    left: 40px;
-    top: 40px;
 }
 
 .hud--large #menu-settings-page {

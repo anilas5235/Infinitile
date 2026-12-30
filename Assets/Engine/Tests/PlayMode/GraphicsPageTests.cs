@@ -197,6 +197,12 @@ namespace Engine.Tests.PlayMode{
             yield return Frames(3);
             ScrollView list = Hud.Q<ScrollView>("graphics-list");
             Assert.LessOrEqual(list.contentContainer.layout.height, list.contentViewport.layout.height + 0.5f);
+            Rect before = Field("menu-resolution").worldBound;
+            Choose("menu-draw-distance", "4");
+            yield return Frames(3);
+            Assert.IsTrue(list.verticalScroller.resolvedStyle.display == DisplayStyle.Flex, "the waiting button makes it longer");
+            Rect after = Field("menu-resolution").worldBound;
+            Assert.AreEqual((before.xMin, before.xMax), (after.xMin, after.xMax), "the bar moves nothing sideways");
         }
 
         // ── The key ──────────────────────────────────────────────────────────
@@ -392,6 +398,8 @@ namespace Engine.Tests.PlayMode{
                             faults.Add($"{at}: the tiles leave the row \"{((Label)name).text}\"");
                     }
 
+                    Vector2 off = Hud.Q("menu-settings-page").worldBound.center - Hud.worldBound.center;
+                    if (off.magnitude > 2f) faults.Add($"{at}: the card lies {off} beside the middle");
                     foreach (string field in new[]{ "menu-draw-distance", "menu-window-mode", "menu-monitor", "menu-resolution", "menu-frame-rate" }){
                         Hud.Q<ScrollView>("graphics-list").ScrollTo(Field(field));
                         yield return Frames(2);
