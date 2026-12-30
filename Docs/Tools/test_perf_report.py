@@ -14,6 +14,8 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perf_report as pr  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf_suite"))
+import compare_eval as ce  # noqa: E402
 
 ROWS = ["Class.Ocean", "Class.Lowland", "Typical", "Biome.Jungle", "Biome.Desert", "Volcanic.maar", "Cave.geode", "Land.river"]
 EXAMPLE = pr.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf_suite", "tour-example.json"))  # a Unity test holds its names against the player's
@@ -340,6 +342,69 @@ def sample_page(path):
         new["explained"]["Biome.Jungle/light"] = "The jungle has denser leaves since this version."
         with open(path, "w", encoding="utf-8") as f:
             f.write(pr.page(pr.Judged(new, old), "made up"))
+
+
+class Compare(unittest.TestCase):
+    """compare_eval.py: which starts count, and what is said against the limit."""
+
+    def compare(self, limit, *more, stage="", **starts):
+        """starts: _1A=(control, row) or (control, row, rows with the focus); stage: another one for the control"""
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "rows"), "w") as file:
+                file.write(f"control|Biome.A|control|-{'|' + stage if stage else ''}\nmoss|Biome.B|moss|{limit}\n")
+            for start, (control, row, *focus) in starts.items():
+                done = os.path.join(folder, f"{start[1:-1]}-{start[-1]}", "pass1")
+                os.makedirs(done)
+                for name, group, value in (("control", "Biome.A", control), ("moss", "Biome.B", row)):
+                    with open(os.path.join(done, name + ".json"), "w") as file:
+                        json.dump({"Results": [{"SampleGroups": [{"Name": f"{group}/{name == 'control' and stage or 'generation'}", "Median": value}]}]}, file)
+                with open(os.path.join(done, "focused"), "w") as file:
+                    file.write("x 1\n" * (focus[0] if focus else 2))
+                open(os.path.join(done, "done"), "w").close()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ce.main([folder, *more])
+            return out.getvalue()
+
+    CALM = {"_1A": (7.0, 8.0), "_2B": (7.02, 8.12), "_3B": (7.0, 8.10), "_4A": (7.0, 8.02)}
+
+    def test_the_chunks_of_a_result_as_a_pinned_list(self):
+        runs = os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "..", "Performance", "runs")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "pinned.json")
+            self.assertEqual(0, pr.main(["pinned", os.path.join(runs, "2026-12-29-5264ebf7.json"), path]))
+            with open(path) as file:
+                given = json.load(file)
+        rows = {s["row"]: s for s in given["samples"]}
+        self.assertEqual(73, len(rows))
+        self.assertEqual({"x": 0, "z": -16}, rows["Class.Ocean"]["chunks"][0])
+        self.assertNotIn("eye", rows["Class.Ocean"])
+        self.assertEqual(130.6, round(rows["Biome.Jungle"]["eye"]["y"], 1))
+
+    def test_the_limit(self):
+        self.assertIn("+0.090 ms after the control's +0.010: HELD (0.3)", self.compare(0.3, **self.CALM))
+        self.assertIn("OVER THE LIMIT (0.05)", self.compare(0.05, **self.CALM))
+        self.assertIn("UNDECIDED against the limit 0.095", self.compare(0.095, **self.CALM))
+        self.assertIn("HELD (0.3)", self.compare(0.3, stage="light", **self.CALM))
+        self.assertIn("no limit", self.compare("-", **self.CALM))
+        self.assertEqual("", self.compare(0.3, "--again", **self.CALM).strip())
+
+    def test_a_disturbed_start_is_repeated_and_does_not_count(self):
+        slow = {**self.CALM, "_3B": (7.4, 8.9)}
+        self.assertEqual("B", self.compare(0.3, "--again", **slow).strip())
+        said = self.compare(0.3, **slow)
+        self.assertIn("NO VERDICT", said)
+        self.assertIn("* 3-B was disturbed and does not count: control +5", said)
+        slow["_r1B"] = (7.0, 8.10)
+        self.assertEqual("", self.compare(0.3, "--again", **slow).strip())
+        self.assertIn("+0.090 ms after the control's +0.010: HELD (0.3)", self.compare(0.3, **slow))
+        self.assertEqual("A", self.compare(0.3, "--again", **{**self.CALM, "_4A": (7.0, 8.0, 1)}).strip())
+        twice = {**self.CALM, "_5A": (7.0, 8.0), "_6B": (7.4, 8.9), "_7B": (7.4, 8.9), "_8A": (7.0, 8.0)}
+        self.assertIn("LOOK: only starts of B", self.compare(0.3, **twice))
+        self.assertEqual("B B", self.compare(0.3, "--again", **twice).strip())
+
+    def test_a_trial_gets_no_verdict(self):
+        self.assertIn("NO VERDICT", self.compare(0.3, _dryA=(7.0, 8.0, 0), _dryB=(7.0, 8.0, 0)))
 
 
 if __name__ == "__main__":
