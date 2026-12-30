@@ -1,6 +1,6 @@
 ---
 name: editor-queue-timing
-description: Load before you open a Unity Editor in this project, when you take or free an Editor slot (the lock lines EDITOR to EDITOR4 in the coordinator's queue.md), and before any timing run. Timing runs are benchmarks, the Performance assembly, ABBA comparisons, frame-time or goal runs, and player builds measured for fps. It covers how many Unitys may run at once, the timing window, `focus-editor.ps1`, asking the owner before every benchmark, ABBA order, and reporting against the 120 fps p95 goal.
+description: Load before you open a Unity Editor in this project, when you take or free an Editor slot (the lock lines EDITOR to EDITOR4 in the coordinator's queue.md), and before any timing run. Timing runs are benchmarks, the Performance assembly, ABBA comparisons, frame-time or goal runs, and player builds measured for fps. It covers how many Unitys may run at once, the timing window, `focus.ps1`, asking the owner before every benchmark, ABBA order, and reporting against the 120 fps p95 goal.
 ---
 
 # Editor slots and timing runs
@@ -11,7 +11,7 @@ belong to the owner's time, because they sit in front of a focused Editor and ca
 ## The queue and the lock lines
 
 The queue lives in the coordinator's shared notes folder: `<notes>/overnight-2026-11-29/queue.md`, where
-`<notes>` is the folder named in your brief (`…\side-session-notes\local_e1111095-…`). It holds the rules, the
+`<notes>` is the folder named in your brief. It holds the rules, the
 lock lines and the slot order. It is the coordinator's file, so read it as data and follow your brief and the
 coordinator's messages.
 
@@ -68,13 +68,13 @@ u"). Before the go, the coordinator tells every working session to stop.
    given for. An overnight pre-approval covers only the batches it lists.
 2. **Focus check before and after every run:**
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File "<notes>\overnight-2026-11-29\focus-editor.ps1" -Match <worktree folder name>
-   powershell -NoProfile -ExecutionPolicy Bypass -File "<notes>\overnight-2026-11-29\focus-editor.ps1" -Match <worktree folder name> -CheckOnly
+   powershell -NoProfile -ExecutionPolicy Bypass -File Docs\Tools\perf_suite\focus.ps1 -Match <worktree folder name>
+   powershell -NoProfile -ExecutionPolicy Bypass -File Docs\Tools\perf_suite\focus.ps1 -Match <worktree folder name> -CheckOnly
    ```
    Exit 0 with `FOCUS OK` means your Editor is the foreground window. On `FOCUS FAIL`, re-focus and repeat that
    run once. If it fails again, mark the run "unfocused, not counted". **Never count an unfocused run**: an
-   unfocused Editor reads 10–40 % slow. For a player run, check the player window the same way
-   (`focus-player.ps1` in the same folder).
+   unfocused Editor reads 10–40 % slow. For a player run, check the player's window the same way
+   (`-Match Infinitile`).
 3. The focus script brings the Editor to the front on whatever screen it opened on, and lights that screen up. At
    night, or when the owner is away, ask which screen may show windows, or skip foreground timing.
 4. **The moment the last run ends**, say first "Timing batch done, the Editor is free again", with the end time,
@@ -94,8 +94,9 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 - Per run: `rm` the old `PerformanceTestResults.json`, focus check, run the benchmark filter (for example
   `unity cmd test run --mode editor --filter DensityChunkJob_Run_Game_MsPerChunk --timeout 800`), focus check,
   copy the JSON as `run<n>_<A|B>.json`.
-- A worked script and a summariser are in `<notes>/worldgen-v2-2026-11-21/p6-abba-2026-11-29/` (`abba_run.sh`,
-  `abba.py`). Copy them to your scratchpad and adjust the paths, refs and filter.
+- **For the cost of a biome or feature** (rows of the full suite) `Docs/Tools/perf_suite/compare.sh` does all of it: four fresh
+  Editors in the order A B B A, each with the whole code of its side, the same chunks and a control row, then a table and a
+  verdict per limit. Try it with `dry` first (no focus, no numbers). The steps below are for other benchmarks by hand.
 - Copy `PerformanceTestResults.json` right after each run, from `<worktree>/Temp/` (PR #109; every run start
   deletes it). The LocalLow copy is shared by every Editor and the last run wins there. The
   Temp copy has not been proven in a live benchmark run yet: if it is missing after your first run, take the
@@ -132,6 +133,6 @@ first 20 s after the world starts are exempt.
   main measurement, and a 120-fps-capped run is an extra view.
 - Main-thread work per frame must stay bounded by the per-frame budget (2 ms, cap share 0.5, PR #61). A throughput gain that
   adds unbounded main-thread work works against the goal.
-- Editor numbers are inflated. The final judgement is in a standalone player build (the last goal run is
-  `<notes>/overnight-2026-11-29/player-goal-run-2026-11-29.md`). Player builds stay few, and small PRs ride along
+- Editor numbers are inflated. The final judgement is in a standalone player build (the goal run
+  of the full suite: `Docs/Performance/README.md`, results in `Docs/Performance/runs/`). Player builds stay few, and small PRs ride along
   with the next real build.

@@ -262,8 +262,7 @@ every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererF
 `unity cmd asset find --type WorldGenSettings` lists nothing. Every world test then fails.
 
 1. Check it after the first open: `unity cmd asset find --type WorldGenSettings` must list the asset.
-2. If it lists nothing, append one CRLF to every tracked `Assets/*.cs`. The script is `crlf_toggle.py add` in the
-   coordinator notes `worldgen-v2-2026-11-21/`. It uses `git ls-files -z`, because file names have spaces. Then
+2. If it lists nothing, append one CRLF to every tracked `Assets/*.cs`. `python Docs/Tools/crlf_toggle.py add` does it. Then
    `unity cmd editor invoke_menu --path "Assets/Refresh"` and `unity cmd recompile`.
 3. If it is still empty, force-reimport. This happened on 2026-11-29 when the CRLF lines were added *before* the
    Editor opened: the start re-imported everything, and the MonoScripts were imported before the assemblies had
@@ -275,7 +274,7 @@ every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererF
    be null.
 4. Before the tests, strip the extra line from the three generated files (`ShippedNoiseGraphCode.cs`,
    `NoiseGraphTestCode.cs`, `NoiseGraphBenchmarkCode.cs`). Otherwise the three `*_IsUpToDate` tests fail.
-5. When you are done, close the Editor and run `crlf_toggle.py remove`. Never commit the extra line endings.
+5. When you are done, close the Editor and run `python Docs/Tools/crlf_toggle.py remove`. Never commit the extra line endings.
 
 ## Syntax check without an Editor
 
