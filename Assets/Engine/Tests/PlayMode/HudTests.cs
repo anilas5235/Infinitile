@@ -60,17 +60,13 @@ namespace Engine.Tests.PlayMode{
             Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
             Assert.AreEqual(9, hud.Q("hotbar").childCount, "hotbar slots");
             StringAssert.Contains("FPS", hud.Q<Label>("fps").text);
-            VisualElement hints = hud.Q("hints");
-            Assert.AreEqual(3, hints.childCount, "key hints: panels, inventory, menu");
-            Assert.AreEqual("F3", hints[0].Q<Label>().text, "the panels key");
 
             // the panels start hidden and do not read the culling counts back; F3 shows them
             Assert.AreEqual(DisplayStyle.None, hud.Q("debug-left").resolvedStyle.display, "left panels hidden at start");
             Assert.AreEqual(DisplayStyle.None, hud.Q("debug-right").resolvedStyle.display, "right panels hidden at start");
-            Assert.AreEqual("show panels", hints[0].Q<Label>(className: "hint__text").text, "the panels hint");
             Assert.IsFalse(VoxelWorldRenderer.Instance.CollectCullingStats, "no culling readback while hidden");
             yield return ShowPanels(hud);
-            Assert.AreEqual("hide panels", hints[0].Q<Label>(className: "hint__text").text, "the panels hint");
+            Assert.IsTrue(VoxelWorldRenderer.Instance.CollectCullingStats, "culling readback while shown");
 
             // the panels refresh every 0.1 s; wait for one refresh with the camera at rest
             yield return new WaitForSecondsRealtime(0.25f);
@@ -135,15 +131,15 @@ namespace Engine.Tests.PlayMode{
                 yield return null;
                 Assert.AreEqual(DisplayStyle.Flex, hud.Q("menu-settings-page").resolvedStyle.display, "settings page");
                 Assert.AreEqual(DisplayStyle.None, hud.Q("menu-main").resolvedStyle.display, "main page hidden");
-                CollectionAssert.AreEqual(new[]{ "4", "6", "8", "10", "12", "16" }, Texts(hud.Q("menu-draw-distance")));
-                VisualElement now = hud.Q("menu-draw-distance").Q(className: "badge")?.parent;
-                Assert.IsNotNull(now, "the current draw distance has a badge");
-                Assert.AreEqual($"{VoxelWorld.Instance.DrawDistance}", ((Button)now).text);
-                Assert.IsTrue(now.ClassListContains("t--on"), "the current draw distance is picked");
-                Assert.IsFalse(hud.Q<Button>("menu-apply").enabledSelf, "Apply waits for another distance");
+                string drawn = $"{VoxelWorld.Instance.DrawDistance}";
+                List<string> distances = new(){ "4", "6", "8", "10", "12", "16" };
+                CollectionAssert.AreEqual(distances.ConvertAll(d => d == drawn ? d + " NOW" : d), Listed(document, "menu-draw-distance"),
+                    "the current draw distance has a badge");
+                Assert.AreEqual(drawn, hud.Q("menu-draw-distance").Q<Button>().text, "the current draw distance is picked");
+                Assert.IsFalse(hud.Q<Button>("menu-apply").enabledSelf, "the button waits for another distance");
+                Assert.AreEqual(DisplayStyle.None, hud.Q("menu-draw-line").resolvedStyle.display, "and is out of the way until then");
                 StringAssert.StartsWith("GPU interval store ", hud.Q<Label>("menu-store-estimate").text);
-                CollectionAssert.AreEqual(new[]{ "60", "90", "120", "300", "Uncapped" },
-                    Texts(hud.Q("menu-frame-rate")));
+                CollectionAssert.AreEqual(new[]{ "60", "90", "120", "300", "Uncapped" }, Listed(document, "menu-frame-rate"));
                 Assert.IsNotNull(hud.Q<Button>("menu-vsync"));
 
                 // Video: the shipped texture mode (sharp texels) and the camera's SMAA are lit; no anisotropic row
@@ -179,7 +175,6 @@ namespace Engine.Tests.PlayMode{
             for (int i = 0; i < 30; i++) yield return null;
             VisualElement hud = FindHud(out UIDocument document);
             Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
-            Assert.AreEqual("inventory", hud.Q("hints")[1].Q<Label>(className: "hint__text").text, "inventory hint");
 
             VisualElement inventory = hud.Q("inventory");
             Assert.IsNotNull(inventory, "inventory element");
@@ -801,6 +796,21 @@ namespace Engine.Tests.PlayMode{
             using NavigationSubmitEvent submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
+        }
+
+        /// <summary>Opens a field of the settings, reads its list with the badges, and closes it with the menu key.</summary>
+        private static List<string> Listed(UIDocument document, string row){
+            VisualElement hud = document.rootVisualElement.Q("hud");
+            Press(hud.Q(row).Q<Button>());
+            List<string> texts = new();
+            foreach (VisualElement entry in hud.Q<ScrollView>("choice-list").Children()){
+                string text = ((Button)entry).text;
+                entry.Query<Label>(className: "badge").ForEach(badge => text += " " + badge.text);
+                texts.Add(text);
+            }
+
+            document.gameObject.SendMessage("MenuBack");
+            return texts;
         }
 
         /// <summary>The texts of the picked tiles of a row (class t--on).</summary>

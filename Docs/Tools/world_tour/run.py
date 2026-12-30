@@ -1,7 +1,7 @@
 """The two steps of a world tour that need Unity. Each starts its own on the desktop nobody sees, and ends it.
 
-    python Docs/Tools/world_tour/run.py dump 1337,4711 [--random 48] [--only Forest,cave] --queue <queue.md> --line EDITOR2 --name <session>
-    python Docs/Tools/world_tour/run.py shoot Logs/tour/lists/1337-*.json              --queue <queue.md> --line EDITOR2 --name <session>
+    python Docs/Tools/world_tour/run.py dump 1337,4711 [--random 48] [--only Forest,cave] --name <session>
+    python Docs/Tools/world_tour/run.py shoot Logs/tour/lists/1337-*.json --name <session>
 
 dump     writes the blocks, the light and maps of places in the world to --dump (default Logs/tour). An area
          takes about 80 MB; three seeds with 48 random areas each were 370 areas, 30 GB and 10 min. --only takes places
@@ -71,8 +71,6 @@ def say(text):
 
 def start_allowed(args):
     select_tests.refuse_open_project()
-    if not args.queue:
-        print("queue.md was not read (--queue): look yourself whether a timing run is on.")
     why = select_tests.may_start(args.queue, False, 600, args.line)
     if why:
         sys.exit(f"Not started: {why}")
@@ -229,12 +227,9 @@ def main():
     parser.add_argument("--random", type=int, default=48, help="random areas per seed: only they say how often something is")
     parser.add_argument("--only", default="")
     parser.add_argument("--minutes", type=int, default=180, help="Unity is stopped after this time")
-    parser.add_argument("--queue", metavar="QUEUE.MD")
-    parser.add_argument("--line", metavar="EDITOR2")
-    parser.add_argument("--name", help="the name of the session")
+    select_tests.queue_options(parser)
     args = parser.parse_args()
-    if args.line and not (args.queue and args.name):
-        parser.error("--line needs --queue and --name")
+    select_tests.find_the_line(args)
     what = "writes the world to disk for a tour, no window" if args.step == "dump" else "pictures of a world tour, no window"
     return select_tests.on_the_line(args, what, lambda: (dump if args.step == "dump" else shoot)(args))
 

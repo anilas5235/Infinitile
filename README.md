@@ -54,3 +54,5 @@ the parts, the data flow and the folders.
 
 MIT License, see [LICENSE](LICENSE). **Provided as-is with no support.** Do what you want with it, but please provide
 attribution.
+
+The fonts and libraries in the game have their own licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), also in every download.

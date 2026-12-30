@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.4 · 2026-12-10 · fixes from the final docs review</div>
+  <div class="ver">v1.14 · 2026-12-30</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -151,13 +151,16 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">39 items: 33 open, 6 done (GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
+  <span class="chip">41 items: 33 open, 8 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
+  <li><b>v1.14</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
+  <li><b>v1.13</b> · 2026-12-30 · PR (start screen) — GAME-15 is built with Unity's own splash screen: the game's logo, then "Made with Unity" (DEC-1279).</li>
   <li><b>v1.12</b> · 2026-12-29 · PR (documents for 2.0) — GAME-34 is built (DEC-1210…DEC-1214, DEC-1216); saved worlds are planned for release 2.1; what exists today no longer names the old generator; §9 marks what is settled.</li>
   <li><b>v1.11</b> · 2026-12-28 · PR (smoke of the vents) — GAME-38: the chimneys of the deep sea smoke (DEC-1206, AD-418).</li>
   <li><b>v1.10</b> · 2026-12-28 · PR (break crumbs) — GAME-30 is built (DEC-1200…DEC-1204, AD-416, AD-417).</li>
@@ -198,7 +201,7 @@ td > a:only-child{white-space:nowrap}
   <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. Engine spec rule R8 holds here too: no requirement IDs, dates, quotes or history in code or anything the Editor shows; code comments may cite DEC, AD and § numbers only, a § outside the WorldGen v2 spec names its spec, and text the Editor shows carries no spec references at all.</li>
   <li><strong>Fields of an item.</strong> What: a short description. Origin: the owner's words and the date. Depends on: other items or Engine or WorldGen v2 spec IDs. Open picks: design questions that go to the owner as options, recommendation first, before any code. Cost: a note against the frame-time goal where it matters.</li>
   <li><strong>Frame-time goal.</strong> Engine spec PERF-13 (DEC-104): 120 fps or more at p95, frame time ≤ 8.33 ms, no stutters the player notices. The scheduler's main-thread budget is 2 ms per frame (PERF-17); no managed allocations per frame in steady state (PERF-04). A feature that adds main-thread work per frame brings its own measurement and keeps the goal run at its numbers.</li>
-  <li><strong>UI rule.</strong> No permanent how-to text in menus or panels (like <q>Esc: resume</q> or <q>Drag blocks here</q>). The key hint row is the exception. This holds for every UI item here.</li>
+  <li><strong>UI rule.</strong> No permanent how-to text in menus or panels (like <q>Esc: resume</q> or <q>Drag blocks here</q>). There is no exception since 2026-12-30: the row of key hints is gone too (DEC-1269), the keys stand on the Controls page and its overview (GAME-42). This holds for every UI item here.</li>
   <li><strong>Assets.</strong> Every outside asset (sound, music, font, texture) needs a source and a licence check before it ships, recorded like the Kenney set and the Lilita One font (OFL).</li>
 </ul>
 
@@ -224,7 +227,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-12">GAME-12</a></td><td>P3 Main menu, world list, per-world settings</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span>, <span class="nw">GAME-11</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-13">GAME-13</a></td><td>P4 Inventory into the world</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-14">GAME-14</a></td><td>P5 Later save work</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-11</span>, <span class="nw">GAME-12</span></td><td>later</td></tr>
-<tr><td><a href="#GAME-15">GAME-15</a></td><td>Own intro instead of the Unity splash</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-12</span> (optional)</td><td>later</td></tr>
+<tr><td><a href="#GAME-15">GAME-15</a></td><td>Own logo before the Unity splash</td><td>Persistence</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-20">GAME-20</a></td><td>Wall torch</td><td>Content</td><td>normal</td><td><span class="nw">ROT-02</span>, <span class="nw">GAME-07</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-21">GAME-21</a></td><td>More light blocks (lamps, lanterns)</td><td>Content</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-30">GAME-30</a></td><td>Block break particles</td><td>Feel</td><td>normal</td><td>—</td><td>done</td></tr>
@@ -241,6 +244,8 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-43">GAME-43</a></td><td>Obsolete <code>MeshWriteData.uvRegion</code> (CS0618)</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-44">GAME-44</a></td><td>Inventory tabs: saved hotbars, found nearby</td><td>UI</td><td>normal</td><td><span class="nw">GAME-13</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-45">GAME-45</a></td><td>Display settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-50">GAME-50</a></td><td>Audio system and sound effects</td><td>Audio</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-51">GAME-51</a></td><td>Main menu music</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-12</span>, <span class="nw">GAME-50</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-52">GAME-52</a></td><td>Sound settings page</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
@@ -319,7 +324,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <li>Enable per game (recommended; each world records which mods it was saved with, M.3) or per world.</li>
 <li>Name clash with <code>std</code> or another mod: refuse the second mod and show the error (recommended), or let the later one win.</li>
 </ul></dd>
-<dt>Cost</dt><dd>Start-up only.</dd>
+<dt>Cost</dt><dd>Start-up only. Traps in today’s import: a bad texture, a second package with the same prefix or a broken biome file stops the import instead of being skipped; two loaders read the packages; nothing checks the limit of 2,048 textures; biomes, plants and ores point to assets, not names.</dd>
 </dl>
 </div>
 
@@ -419,7 +424,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <dt>Origin</dt><dd>Split out of GAME-01 for this spec. The owner's items that need it: <q>add to TODO list: survival mode</q>, <q>add to TODO list: block breaking animation (survival only)</q>, <q>add to TODO list: torch item drop when block below breaks</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-01 (mode and counts).</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Mining time per block type, and whether tools exist (tools need GAME-03).</li><li>What drops: the block itself, or something else (stone → cobble, leaves → sapling, grass → dirt).</li><li>Drop look: a small spinning block, or the flat icon.</li><li>Pickup radius, merge of nearby drops, despawn time.</li></ul></dd>
-<dt>Cost</dt><dd>Item entities are the risk: a Rigidbody per drop is too expensive in large numbers. Use a pooled, simple mover (gravity plus a voxel lookup for the floor, no PhysX), cap the live count, merge drops close to each other. No allocation per drop (PERF-04). A tree felled at once must not create a stutter.</dd>
+<dt>Cost</dt><dd>Item entities are the risk: a Rigidbody per drop is too expensive in large numbers. Use pooled drops that move with the player's <code>VoxelBoxMover</code> on the voxel data (there is no PhysX in the game), cap the live count, merge drops close to each other. No allocation per drop (PERF-04). A tree felled at once must not create a stutter.</dd>
 </dl>
 </div>
 
@@ -441,7 +446,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <dt>Origin</dt><dd>From the growing-plants item (GAME-05): <q>Needs a tick/update system for placed blocks, which doesn't exist yet</q> — coordinator's note on the owner's item, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. Its changes go through the normal edit path, so the chunk is saved by GAME-11.</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Random ticks (a few random voxels per loaded chunk per tick) or scheduled ticks (a queue of voxels with a due time), or both.</li><li>Tick rate, and which chunks tick (all loaded, or only near the player).</li><li>Whether ticks continue while a chunk is unloaded (catch up on load by elapsed time).</li></ul></dd>
-<dt>Cost</dt><dd>At draw distance 12 there are 625 chunks in the draw window and 961 loaded (the load window is the draw distance + 3, <code>ChunkSettings.LoadDistanceAt</code>). The search for tickable voxels runs in a Burst job on workers; applying the changes is main-thread edit work and goes under the frame budget (PERF-17), sliced across frames. Each changed voxel rebuilds its partition's mesh and light, so many changes in one frame cost mesh-stage time; changes are batched per partition. Needs its own benchmark row (PERF-03).</dd>
+<dt>Cost</dt><dd>At draw distance 12 there are 625 chunks in the draw window and 961 loaded (the load window is the draw distance + 3, <code>ChunkSettings.LoadDistanceAt</code>). The search for tickable voxels runs in a Burst job on workers; applying the changes is main-thread edit work and goes under the frame budget (PERF-17), sliced across frames. Each changed voxel rebuilds its partition's mesh and light, so many changes in one frame cost mesh-stage time; changes are batched per partition. Risk: a finished mesh is thrown away while a newer build of the same partition waits, so a partition that ticks faster than it is built would never get its new picture; collect the ticks, or show every second build. Needs its own benchmark row (PERF-03).</dd>
 </dl>
 </div>
 
@@ -462,8 +467,8 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <dt>What</dt><dd>Mobs (animals, creatures) in general, and spawning that depends on day and night (<code>DayNightCycle</code> exists) and probably on the light level (the light system gives sky and block light per voxel). Needs pathfinding on voxels, AI, models and animation, a spawn and despawn budget per frame, and saving. A concept session first.</dd>
 <dt>Origin</dt><dd><q>add to TODO list: mobs in general, day/night mob spawning</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-01 (hostile mobs make sense in survival); GAME-11 for saving (D2 saves voxels only; mobs need their own records in the world folder, a new design pick).</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>Which mobs first: passive animals per biome, or hostile night mobs.</li><li>Light level and time of day that allow spawning.</li><li>Model style that fits the voxel look; animation (rigid parts or skinned).</li><li>Simulation range: only near the player (colliders exist only near it), frozen elsewhere.</li><li>Saved or not: passive mobs saved, hostile ones despawned.</li></ul></dd>
-<dt>Cost</dt><dd>The largest of all items. Pathfinding in Burst jobs on workers, an AI update with a per-frame cap, a spawn and despawn budget under PERF-17, pooled mob objects (PERF-04), instanced drawing. A spawn check reads light and voxels near the player only. The goal run must hold with a typical mob count; the count is capped.</dd>
+<dt>Open picks</dt><dd><ul class="tight"><li>Which mobs first: passive animals per biome, or hostile night mobs.</li><li>Light level and time of day that allow spawning.</li><li>Model style that fits the voxel look; animation (rigid parts or skinned).</li><li>Simulation range: only near the player, frozen elsewhere.</li><li>Saved or not: passive mobs saved, hostile ones despawned.</li></ul></dd>
+<dt>Cost</dt><dd>The largest of all items. Mobs move with the player's <code>VoxelBoxMover</code>, not a mover of their own. Pathfinding in Burst jobs on workers, an AI update with a per-frame cap, a spawn and despawn budget under PERF-17, pooled mob objects (PERF-04), instanced drawing. A spawn check reads light and voxels near the player only. The goal run must hold with a typical mob count; the count is capped.</dd>
 </dl>
 </div>
 
@@ -527,7 +532,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code>, <code>ChangeDrawDistance</code> (Esc menu, DEC-111), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
 <tr><td>Voxel ids</td><td><code>"package:Name"</code> → base id in registration order; turned variants are appended after all bases and <strong>shift whenever a base voxel is added</strong>. ROT-02: data that is ever persisted stores the base id plus the orientation</td><td><code>TopLevelRegistry</code>, <code>VoxelVariantTable</code></td></tr>
 <tr><td>Player</td><td>Position + body yaw + <code>LookController.Pitch</code>; <code>PlayerControllerManager.Mode</code> Walking / Flying / Spectator; spawn waits for ground (<code>HoldUntilGrounded</code>)</td><td><code>Assets/Scripts/Player</code></td></tr>
-<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370); backpack and hotbar in <code>PlayerPrefs</code> by name (DEC-113)</td><td><code>UI/GameSettings.cs</code></td></tr>
+<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370), <code>ViewSettings</code> (field of view, brightness, size of the HUD) and <code>GameScreen</code> (window mode, monitor, resolution; GAME-45); backpack and hotbar in <code>PlayerPrefs</code> by name (DEC-113)</td><td><code>UI/GameSettings.cs</code>, <code>UI/ViewSettings.cs</code>, <code>Engine/Scripts/Screens</code></td></tr>
 <tr><td>Time of day</td><td><code>DayNightCycle.TimeOfDay</code> (0–24)</td><td><code>Render/DayNightCycle.cs</code></td></tr>
 <tr><td>Scenes, file IO</td><td>Only <code>SampleScene</code>, no main menu; no file IO for game data (only the goal run writes its report)</td><td><code>Assets/Scenes</code></td></tr>
 <tr><td>Product</td><td><code>productName: Infinitile</code>, <code>companyName: anilas5235</code> → <code>%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile</code>. The concept's P0 (rename before any save ships) is done (release builds, PR #71).</td><td>ProjectSettings</td></tr>
@@ -544,7 +549,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Inventory + hotbar</td><td>Yes, per world</td><td><code>player.json</code></td><td>By block <strong>name</strong> (+ orientation); count field reserved for survival</td></tr>
 <tr><td>Time of day</td><td>Yes</td><td><code>world.json</code></td><td><code>DayNightCycle.TimeOfDay</code></td></tr>
 <tr><td>World meta</td><td>Yes</td><td><code>world.json</code></td><td>Name, id, created, last played, play time, game mode (creative)</td></tr>
-<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, keys, look and hold or toggle, later volumes</td></tr>
+<tr><td>Game settings</td><td>Stay global</td><td><code>PlayerPrefs</code></td><td>Draw distance, frame rate, vSync, window mode, monitor, resolution, field of view, brightness, size of the HUD, keys, look and hold or toggle, later volumes</td></tr>
 </table>
 <h4>Kept chunks</h4>
 <ul class="tight">
@@ -602,6 +607,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
     { "block": "base:Stone", "count": null }, … ]
 }</code></pre></div>
 </div>
+<p>To change in the example: the position is stored as chunk number plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
 <h4>Region file <code>.ivr</code> (binary, little endian)</h4>
 <pre><code>Header   "IVRG" | u16 format | u8 regionSide (16) | u8 compression (0 none, 1 deflate) | u16 chunkHeight | i32 rx | i32 rz
 Table    256 × { u32 offset | u32 length | u32 crc32 | u8 kind }   kind 0 = none, 1 = snapshot edited, 2 = snapshot ring
@@ -612,8 +618,8 @@ Records  per chunk, each compressed on its own:
 <ul class="tight">
   <li><strong>Chunk height:</strong> the header stamps the chunk height (512 from WorldGen v2's H1); a record's runs cover 32 · 32 · chunkHeight voxels. A file with another height is not loaded as is (no saves exist before H1, so there is nothing to convert).</li>
   <li><strong>Size:</strong> a kept chunk is 15–20 k runs, 60–80 KB raw, 15–25 KB deflated. A region with a build area holds 25–110 records, ≈ 0.5–2.5 MB. The cache keeps records compressed, so a save deflates only changed chunks, then writes the whole file (≈ 10–30 ms of IO-thread time for 2 MB).</li>
-  <li><strong>Palette by name + orientation per record:</strong> new, removed and re-ordered voxels or packages don't break a save (ROT-02). A record is rewritten alone, without touching other chunks' palettes.</li>
-  <li><strong>Unknown name</strong> on load (voxel deleted or renamed): a visible placeholder block; the original name is kept, so the next save writes it back unchanged. A <code>voxel-renames.json</code> table (old → new) handles deliberate renames.</li>
+  <li><strong>Palette by name + orientation per record:</strong> new, removed and re-ordered voxels or packages don't break a save (ROT-02). A record is rewritten alone, without touching other chunks' palettes. The palette also has to store the number of layers (snow) and whether the voxel stands in liquid, and the record the biomes per column and the cave biome cells, by name; else grass, water and fog get other colours after loading.</li>
+  <li><strong>Unknown name</strong> on load (voxel deleted or renamed): a visible placeholder block; the original name is kept, so the next save writes it back unchanged. A <code>voxel-renames.json</code> table (old → new) handles deliberate renames. The registry closes before a world opens, so it reserves a range of placeholder ids, one per unknown name. The same holds for hotbar and backpack: an unknown block empties its slot today, and the next save would lose it.</li>
   <li><strong>Write = whole region file:</strong> serialise, write <code>r.X.Z.ivr.tmp</code>, flush to disk, <code>File.Replace(tmp, target, bak)</code>. Regions hold at most a few MB, so a rewrite is cheap and needs no sector allocator.</li>
   <li><strong>Compression:</strong> Deflate through <code>System.IO.Compression</code> (in Unity's .NET Standard 2.1, Mono and IL2CPP, no package).</li>
   <li><strong>Corruption:</strong> CRC per record. A bad record or unreadable file: the file is moved aside (<code>r.X.Z.ivr.corrupt-&lt;date&gt;</code>), the <code>.bak</code> is tried, else the chunks load as unedited. Never a crash.</li>
@@ -637,12 +643,13 @@ Unload of a kept chunk ──► snapshot its interval list (1 item) ──► I
 Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunks (1 item each) ──► IO: deflate,
                                                                                 write tmp + replace</code></pre>
 <ul class="tight">
+  <li><strong>First step:</strong> one event per edited chunk from every way of writing (single edit, group, more than 64 voxels, written columns), and KeepSet listens to that. <code>VoxelsEdited</code> does not fire for more than 64 voxels, so a console <code>fill</code> would not be saved.</li>
   <li><strong>KeepSet + RegionCache</strong> (new, owned by <code>VoxelWorld</code>, outside <code>ChunkManager</code>): which chunks are kept, and their latest records (compressed). Because they are not part of the chunk store, unload, <code>Regenerate</code> and <code>ChangeDrawDistance</code> keep edits even before anything is written: they rebuild <code>ChunkManager</code> and the schedulers, and the new scheduler gets the same cache. This also ends the loss within a session (walk away and back) where nothing goes to disk (tests, goal run, Editor Play).</li>
   <li><strong>RegionCache:</strong> regions within the load distance + one region, plus every dirty one. A clean region outside that ring is dropped; a dirty one is saved first (in a session without disk it stays in memory instead).</li>
   <li><strong>Gate:</strong> the data stage dispatches only a chunk whose region is ready (read, or known absent from the directory listing taken at world open). Prefetch runs ahead of the focus, so the gate should almost never hold a chunk.</li>
   <li><strong>IO thread:</strong> one dedicated background thread, not a Unity job (file reads block, job workers must not). Palette names → ids are resolved there once per record, with a read-only dictionary built at world open.</li>
   <li><strong>Decode job</strong> (Burst): inflated runs + id table → the chunk's interval list and <code>OccupiedPartitions</code>. Kept chunks skip <code>ChunkJob</code> entirely, so the generator's hot loop is not touched (no PrepareChunkMaps risk).</li>
-  <li><strong>Snapshot:</strong> copying a loaded chunk's interval list (15–20 k nodes) is a memcpy on the main thread; the conversion to runs + palette and Deflate run on the IO thread.</li>
+  <li><strong>Snapshot:</strong> copying a loaded chunk's interval list (15–20 k nodes) is a memcpy on the main thread; the conversion to runs + palette and Deflate run on the IO thread. It is taken in the one place where a chunk is unloaded, before its data is freed; that covers reuse by the pool, <code>Regenerate</code> and a new draw distance too. Quitting adds one pass over all loaded kept chunks.</li>
 </ul>
 <h4>When to save</h4>
 <ul class="tight">
@@ -657,7 +664,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>Kept chunks (edited + ring 2) never change: the build and 64 blocks around it stay exactly as built.</li>
   <li>Every other chunk comes from the current generator. After a tuning release a seam (a step, a cut tree, a cave ending flat, a water edge) can appear on the chunk grid 64 blocks from a build; nowhere closer.</li>
   <li><code>world.json</code> stamps <code>generatorVersion</code> + <code>settingsHash</code>; each record stamps the pair that built it. The world list shows "terrain updated" when the current pair differs from the one last played.</li>
-  <li><code>generatorVersion</code> is a constant in code, bumped by hand when generator code changes output; <code>settingsHash</code> comes from <code>WorldGenSettings.ToCanonicalJson</code>. The golden-hash test (P2) fails on any output change, so a missed bump is caught.</li>
+  <li><code>generatorVersion</code> is a constant in code, bumped by hand when generator code changes output; <code>settingsHash</code> comes from <code>WorldGenSettings.ToCanonicalJson</code>, which does not contain the noise graph, surface rules, biome boxes, template sets, ponds and logs yet: add them before the first save, with a test that fails for every settings field that is neither written nor on a list of exceptions. The golden-hash test (P2) fails on any output change, so a missed bump is caught.</li>
   <li>Float determinism no longer matters for saved land (it is stored, not regenerated). It only decides whether regenerated land matches on both sides of a seam on another machine (§3.7).</li>
 </ul>
 <h4>Tests, Editor and the goal run (Q10)</h4>
@@ -676,7 +683,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>Record an edit: mark chunk + ring</td><td>main</td><td>&lt; 1 µs (25 set inserts on the first edit)</td><td>part of the edit (which already runs a sync light job)</td></tr>
 <tr><td>Read + parse a region (≤ 2.5 MB, records stay compressed)</td><td>IO</td><td>1–5 ms</td><td>not on main</td></tr>
 <tr><td>Decode a kept chunk (inflate + runs → interval list)</td><td>worker</td><td>≈ 0.2–0.5 ms, against 5–7 ms generation</td><td>not on main</td></tr>
-<tr><td>Save: copy one kept chunk's interval list</td><td>main</td><td>20–60 µs (15–20 k nodes × 6 B)</td><td>one item per chunk, sliced by <code>FrameBudget</code></td></tr>
+<tr><td>Save: copy one kept chunk's interval list</td><td>main</td><td>20–60 µs (15–20 k nodes × 8 B)</td><td>one item per chunk, sliced by <code>FrameBudget</code></td></tr>
 <tr><td>Runs + palette + deflate one chunk</td><td>IO</td><td>≈ 1–2 ms</td><td>not on main</td></tr>
 <tr><td>Write a region (whole file)</td><td>IO</td><td>≈ 10–30 ms for 2 MB</td><td>not on main</td></tr>
 <tr><td>Save on quit</td><td>main waits</td><td>&lt; 1 s for typical worlds</td><td>quit only</td></tr>
@@ -702,7 +709,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h3 id="s3-7">3.7 Generator changes and determinism</h3>
 <h4>Is generation bit-identical?</h4>
 <p class="small">Read on <code>feature/hud-settings-menu</code>, Burst 1.8.28, Mathematics 1.2.1, 2026-11-17.</p>
-<p class="small"><b>Changed since the read</b> (note 2026-12-09): the list describes the v1 generator. <code>ChunkJobTerrainFirstTests</code> was deleted in PR #107 (<code>350a6b0b</code>), so no test guards the generator jobs' Burst options any more; the shipped <code>DensityChunkJob</code> carries the same options, and the noise-graph tests (<code>NoiseGraphEquivalenceTests</code>, <code>NoiseGraphNodeTests</code>) compile their own test jobs with them. The cave worms are no longer the only transcendental code: the v2 generator has transcendental <code>math</code> calls in <code>OreVeins.cs</code>, <code>Ponds.cs</code> and <code>Strata.cs</code> as well.</p>
+<p class="small"><b>Changed since the read</b> (note 2026-12-09): the list describes the v1 generator. <code>ChunkJobTerrainFirstTests</code> was deleted in PR #107 (<code>350a6b0b</code>), so no test guards the generator jobs' Burst options any more; the shipped <code>DensityChunkJob</code> carries the same options, and the noise-graph tests (<code>NoiseGraphEquivalenceTests</code>, <code>NoiseGraphNodeTests</code>) compile their own test jobs with them. The cave worms are no longer the only transcendental code: the v2 generator has transcendental <code>math</code> calls in <code>OreVeins.cs</code>, <code>Ponds.cs</code>, <code>Strata.cs</code>, <code>CaveDecor.cs</code> and <code>ChunkPasses.Ores.cs</code> as well.</p>
 <ul class="tight">
   <li>Every job that runs the sampler is <code>[BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]</code> (GEN-16, guarded by a test in <code>ChunkJobTerrainFirstTests</code>). <code>CompileSynchronously</code> keeps the Editor from running the managed fallback while Burst compiles.</li>
   <li>Noise is the project's own <code>SeededSimplex</code>: integer hash gradients + float add, mul, floor. No <code>Mathf</code>, <code>UnityEngine.Random</code> or <code>System.Random</code> in the generator. Flora spacing and placement are integer hashes.</li>
@@ -755,6 +762,16 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 
 <h3 id="s3-9">3.9 Phases</h3>
 <p>Order (Q7): P1 → P2 → P3 → P4; P4 may go any time after the inventory PR (#72, merged) and P1. P0 of the concept (rename the product to Infinitile before any save ships) is done. Each phase is one item below, with its scope, size, risks and tests.</p>
+<p>Preparations, before or with P1 and P2:</p>
+<ul class="tight">
+  <li>the points marked in §3.4 and §3.5: one event per edited chunk, the full palette, placeholder ids, the full settings hash;</li>
+  <li>check a record before use: its runs add up to the chunk, every index is valid;</li>
+  <li>waiting for a region keeps the loading stage awake;</li>
+  <li>the measuring runs load the active scene, which will be the menu;</li>
+  <li>the inventory moves out of the HUD, and the game code gets an assembly of its own;</li>
+  <li>measure how long a world takes to start;</li>
+  <li>pin the shipped chunks by block names, not ids, and test whole chunks with a few more seeds.</li>
+</ul>
 
 <div class="item" id="GAME-10">
 <h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">LATER</span></h3>
@@ -786,7 +803,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world uses today's spawn. <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
 <dt>Origin</dt><dd><q>make game menu with + multiple worlds</q>, <q>worlds settings like seed and so on</q>, <q>add to TODO list: main menu with world selection</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-10, GAME-11. GAME-41 and GAME-51 hook into this menu.</dd>
-<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
+<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). Does a world get a border, and where (DEC-1228 set none for now)? Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
 <dt>Cost</dt><dd>Menu only; the world is not running behind it.</dd>
 <dt>Tests</dt><dd>Create → folder and manifest; rename keeps the folder; delete removes it; Play loads the right seed; <code>HudTests</code> extended.</dd>
 </dl>
@@ -816,12 +833,11 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-15">
-<h3><span class="id">GAME-15</span>Own intro instead of the Unity splash <span class="st">LATER</span></h3>
+<h3><span class="id">GAME-15</span>Own logo before the Unity splash <span class="st">DONE</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Replace Unity's standard "Made with Unity" splash with an own intro (logo, the A tile cube of the app icon). First the licence check: an earlier look said that the splash can only be turned off on a paid plan; Unity's announcement of September 2024 says the splash is optional for Unity Personal from Unity 6 on. Check <em>Player Settings → Splash Image → Show Splash Screen</em> on 6000.3.28f1 with the owner's Personal licence before deciding.</dd>
-<dt>Origin</dt><dd><q>replaced standard "made with unity" intro</q> — owner, 2026-11-17.</dd>
-<dt>Depends on</dt><dd>— (GAME-12 if the intro leads into the main menu).</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>If the splash can be turned off: own intro, or no intro at all.</li><li>If not: keep Unity's splash with an own logo after it, or a paid plan (owner).</li><li>Intro length and whether a key skips it.</li></ul></dd>
+<dt>What</dt><dd>The game starts with its own logo, the cube of the app icon with a light rim over the name on the tiles of the pause menu, for 3 seconds, then "Made with Unity" for 2, both on the same near-black background and only fading. It is Unity's own splash screen (<em>Player Settings → Splash Image</em>, draw mode All Sequential): no scene and no code of ours, no sound, no key to skip. <code>Assets/Art/SplashLogo.png</code> is drawn by <code>Docs/Tools/make_splash_logo.py</code>. The Unity logo stays by the owner's wish, so whether the licence lets it be turned off no longer matters.</dd>
+<dt>Origin</dt><dd><q>replaced standard "made with unity" intro</q> — owner, 2026-11-17; <q>mit einen eigen zuerst und dann "made with Unity". keep it simple</q> — owner, 2026-12-30.</dd>
+<dt>Decisions</dt><dd>DEC-1279: <a href="Decisions.html#dec-1279">Decisions.html</a>.</dd>
 <dt>Cost</dt><dd>None during play.</dd>
 </dl>
 </div>
@@ -880,7 +896,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-32">
 <h3><span class="id">GAME-32</span>Block placement preview <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Show where, and in which orientation for rotated voxels (Engine spec §18), the selected hotbar block would be placed: a translucent ghost block or an outline at the target cell. The looked-at ray already exists (collider-based, same reach as block interaction, PR #70).</dd>
+<dt>What</dt><dd>Show where, and in which orientation for rotated voxels (Engine spec §18), the selected hotbar block would be placed: a translucent ghost block or an outline at the target cell. The looked-at ray already exists (on the voxel data, with the true shapes and the same reach as block interaction).</dd>
 <dt>Origin</dt><dd><q>add to TODO list: block placement preview</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. GAME-20 adds the wall/standing choice to the preview.</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Ghost or outline.</li><li>Colour when placement is blocked (player inside the cell, no support).</li><li>On by default, or a setting.</li></ul></dd>
@@ -1010,6 +1026,32 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </dl>
 </div>
 
+<div class="item" id="GAME-44">
+<h3><span class="id">GAME-44</span>Inventory tabs: saved hotbars and found nearby <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>Save and load whole hotbars, and list the blocks around the player. The inventory shows both tabs greyed today.</dd>
+<dt>Origin</dt><dd>DEC-113, “Not built”.</dd>
+<dt>Depends on</dt><dd>GAME-13 for hotbars saved per world.</dd>
+<dt>Open picks</dt><dd>Build them, or take the tabs out.</dd>
+<dt>Cost</dt><dd>Found nearby reads the loaded chunks only when it is opened.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-45">
+<h3><span class="id">GAME-45</span>Display settings <span class="st">DONE</span></h3>
+<dl class="f">
+<dt>What</dt><dd>The Graphics page has the window mode (borderless, exclusive, window), the monitor and its resolutions, the size of the HUD and its text, the field of view and the brightness (DEC-1270…DEC-1275). F11, or Alt and Enter, switches between full screen and window from anywhere; the key can be changed. A change that may leave no picture asks whether to keep it and goes back by itself.</dd>
+<dt>Origin</dt><dd><q>Warum öffent der Build nicht full screen? Es fehlen auch noch die settings dazu, welcher Bild schirm fullscreen, window, borderless window,.... und andere.</q> — owner, 2026-12-30.</dd>
+<dt>Depends on</dt><dd>—. The full screen key is on the Controls page (GAME-42).</dd>
+<dt>The start (AD-442)</dt><dd>The saved choice is asked for before the splash screen and wins over the window Unity remembers in the registry; without one the game is borderless at the native size, on the monitor it opens on. Unity makes its window before any code of the game runs, so the splash screen can begin in a remembered window of another size. Another monitor and the place of a window take more steps: they come after the splash screen. A start with a window on its command line, a measurement run and a test neither read nor save the choice.</dd>
+<dt>What the system does (AD-442)</dt><dd>The size a window is dragged to and the monitor it is dragged to become the choice; a minimised window, or one nobody could take hold of, tells nothing. A mode the system takes away (exclusive full screen can end when another window comes to the front) is shown in the menu, but the choice stays saved, and it is tried once more when the player is back. A window that opens out of reach is put in the middle.</dd>
+<dt>Brightness (AD-443)</dt><dd>A gamma in the colour table URP builds for every frame anyway: no pass of its own, and at 100 % the volume is off.</dd>
+<dt>Size of the HUD (AD-444)</dt><dd>The scale of the panel settings. The large step is limited to what leaves 1500 x 864 units, the room the inventory needs, so on a very wide screen it is smaller than 125 %.</dd>
+<dt>Cost</dt><dd>No pass and no work per frame beyond a look at the window's place and size twice a second. A wider field of view shows more chunks; that is not measured yet.</dd>
+<dt>Not tried</dt><dd>Linux: exclusive full screen is not offered there, and nobody has tested the rest.</dd>
+</dl>
+</div>
+
 <!-- ============================================================ -->
 <h2 id="s7">7 · Audio</h2>
 <p>The game has no audio today: no mixer, no sources, no assets. The owner's item, 2026-11-17: <q>add to TODO list: main menu music and sound settings + music and sounds effects in general</q>. It is split into three items.</p>
@@ -1056,7 +1098,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>What</dt><dd>Gamepad support for the whole game: movement, look (stick sensitivity, dead zone), jump, fly and spectator, block break and place, hotbar, menus and HUD (UI Toolkit focus navigation). All input goes through <code>InputSystem_Actions.inputactions</code> since PR #70, and the inventory already has gamepad (PR #72), so most of the work is bindings and menu navigation. F3 stays on the keyboard.</dd>
 <dt>Origin</dt><dd><q>add to TODO list: in-game controls page in settings + controller support for the howl game</q> — owner, 2026-11-17 (second part; the first is GAME-42).</dd>
 <dt>Depends on</dt><dd>—. GAME-42 shows its bindings.</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>Which controllers (Xbox, PlayStation, Switch Pro, Steam Deck).</li><li>Button glyphs per device in the key hint row (the one place hints are allowed).</li><li>Typing in the voxel search list with a gamepad: on-screen keyboard, or browse by category only.</li></ul></dd>
+<dt>Open picks</dt><dd><ul class="tight"><li>Which controllers (Xbox, PlayStation, Switch Pro, Steam Deck).</li><li>Button glyphs per device on the Controls page (GAME-42), which names the buttons in words today.</li><li>Typing in the voxel search list with a gamepad: on-screen keyboard, or browse by category only.</li></ul></dd>
 <dt>Cost</dt><dd>None beyond input reading.</dd>
 </dl>
 </div>
@@ -1065,11 +1107,11 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h2 id="s9">9 · Stays in focus (not in this spec)</h2>
 <p>These open items are terrain-first world generation (and related) or engine core, so they stay on the current list and in WorldGenSpec (owner, 2026-11-17; since 2026-12-09 the Engine spec and the WorldGen v2 spec). Notes of 2026-12-09 mark what is done since.</p>
 <ul class="tight">
-  <li>Scheduler follow-ups, Engine spec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); settled by the player on the voxel data: §16.22, 16.23 (DEC-1150); open: §16.18, 16.20.</i></li>
+  <li>Scheduler follow-ups, Engine spec §16.15–16.23. <i>Done: §16.15…16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); settled by the player on the voxel data: §16.22, 16.23 (DEC-1150); open: §16.20.</i></li>
   <li>The leak-report task (the "Found N leak(s)" reports after PlayMode runs). <i>Done: the reports are an artifact of the test setup; the check for a real leak is in the <code>unity-tests</code> skill.</i></li>
   <li>The Editor upgrade to 6000.3.28f1. <i>Done: PR #78, 2026-11-19.</i></li>
   <li>The full EditMode + PlayMode coverage run. <i>Done (68.0 % of lines, heavy fixtures left out); the batch recipe is in the <code>unity-tests</code> skill.</i></li>
-  <li>The figure for the mountain massifs in the docs.</li>
+  <li>The figure for the mountain massifs in the docs. <i>Without an object: it belonged to the old generator.</i></li>
   <li>Flora gallery tuning. <i>Without an object: the gallery is gone with the old trees (DEC-1243).</i></li>
   <li>The semester documentation.</li>
   <li>Leaf rendering: the flat look and the clipping, and how transparency is handled (sorting, cut-out vs blend, water next to leaves). Only the wind sway is here (GAME-34). <i>Done: cut-out leaves, DEC-118, PR #77.</i></li>

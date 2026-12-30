@@ -130,7 +130,10 @@ namespace UI{
         Swap,
 
         /// <summary>An arrow that points up; turn the element for the other ways.</summary>
-        Arrow
+        Arrow,
+
+        /// <summary>A corner that points down: opens a list.</summary>
+        Open
     }
 
     /// <summary>A small mouse with one button or the wheel filled, for the name of a mouse button.</summary>
@@ -360,6 +363,14 @@ namespace UI{
                     Polygon(painter, P(12f, 3f), P(20.5f, 12f), P(15.5f, 12f), P(15.5f, 21f), P(8.5f, 21f), P(8.5f, 12f),
                         P(3.5f, 12f));
                     painter.Fill();
+                    break;
+                case GlyphKind.Open:
+                    painter.lineWidth = 3.4f * scale;
+                    painter.BeginPath();
+                    painter.MoveTo(P(5f, 9f));
+                    painter.LineTo(P(12f, 16f));
+                    painter.LineTo(P(19f, 9f));
+                    painter.Stroke();
                     break;
             }
         }

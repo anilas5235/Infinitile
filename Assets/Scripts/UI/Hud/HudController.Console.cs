@@ -273,7 +273,7 @@ namespace UI{
                     break;
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
-                    SubmitConsole(_conField.value);
+                    if (!evt.altKey) SubmitConsole(_conField.value); // with Alt it switches full screen
                     break;
                 case KeyCode.UpArrow:
                     SetConsoleText(_console.HistoryPrevious(_conField.value));
