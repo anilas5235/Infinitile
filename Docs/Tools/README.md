@@ -1,6 +1,6 @@
 # Docs/Tools
 
-Python scripts that draw the game's art and the review sheets for the owner, plus the scripts of the performance runs, the world tour and the docs split script. They run
+Python scripts that draw the game's art and the review sheets for the owner, plus the scripts of the performance runs and the world tour. They run
 outside Unity (no Editor needed) with Python 3 and Pillow; some also need numpy or scipy. Run them from the project root, write to a scratch
 folder, and copy only the picked files into `Assets/`. Each script's docstring has the details.
 
@@ -37,7 +37,6 @@ runs it with `Docs/Tools` on `sys.path`, so the shape modules import from here.
 | `make_water_pattern.py` | `water_ripples.png`, the tileable liquid pattern of Water (DEC-119) | `python Docs/Tools/make_water_pattern.py <out png>` | Pillow, numpy | `Assets/Engine/Docs/MeshAndRenderPipeline.md` |
 | `make_splash_logo.py` | `Assets/Art/SplashLogo.png`, the logo of the start screen: the cube of the app icon and the name on the tiles of the pause menu (DEC-1279) | `python Docs/Tools/make_splash_logo.py [<out png>]` | Pillow | GAME-15 |
 | `shots/*.json` | reusable shot lists for the game's shot runner (`shots <name>` in the console, `ShotRunner.Run` from a shell); `ShotListTests` reads every one | in game, not with Python | – | `playtest-screenshots`, `new-voxel` |
-| `split_v2_spec.py` | the one-time split of the WorldGen v2 spec into `Docs/WorldGenV2/` and `Docs/Decisions.html` (PR #155, 2026-12-09) with its byte-for-byte purity check; kept as the record of that move, not for new runs (the part files are edited by hand since) | `python Docs/Tools/split_v2_spec.py [--from-git <ref>] [--verify-only]` | standard library, `git` | none |
 
 Install the libraries with `python -m pip install pillow numpy scipy`. A change to `make_tiles.py` or the shape
 modules is an asset change: `select_tests.py` picks the Smoke set for it.

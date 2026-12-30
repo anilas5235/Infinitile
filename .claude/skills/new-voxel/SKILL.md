@@ -253,7 +253,7 @@ needed. If it fails, find which of these you did, then re-record.
 - **Older voxel assets lack newer fields.** Assets such as Calcite.asset predate `alphaCutout`, `biomeTint` and
   `biomeTintMask`, and copies inherit that. Unity adds the fields with defaults the next time it saves an asset.
   That's harmless. Commit it for your own new assets, but never commit that re-serialisation for unrelated ones.
-- **Line endings:** the repo relies on `core.autocrlf` (`.gitattributes` covers only `*.sh`). Before you commit, check
+- **Line endings:** `.gitattributes` stores every text file with LF. Before you commit, check
   that `git ls-files --eol <new files>` shows `i/lf` for every new text file (.asset, .meta, .py, .md).
 - **No Python in Bash heredocs with `"\n"` literals**: they turned into real newlines and broke the strata scripts.
   Write a .py file with the Write/Edit tool instead.
