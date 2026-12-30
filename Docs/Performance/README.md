@@ -120,7 +120,7 @@ Only those that belong to no decision.
 
 | Date, commits | What it showed |
 |---|---|
-| 2026-12-30, 1e126019 against 825dd7d3 (2.0) | Not timed, an estimate from the code: under +0.02 ms per chunk (limit +0.2, DEC-1163). In the generator only the flora of four forest biomes got one more rule, with the same noise and one more comparison per column. Benchmarks 41 of 41 and gates 9 of 9 on 825dd7d3, scheduler p95 2.90 ms in the capped flight and 1.19 in the free one |
+| 2026-12-30, 1e126019 against 825dd7d3 (2.0) | Not timed, an estimate from the code: under +0.02 ms per chunk (limit +0.2, DEC-1163). In the generator only the flora of four forest biomes got one more rule, with the same noise and one more comparison per column. Benchmarks 41 of 41 and gates 9 of 9 on 825dd7d3 and on d3a4f2bc, the release state, which only adds arrows to the menu; there scheduler p95 2.94 ms in the capped flight and 1.24 in the free one |
 | 2026-12-30, 5264ebf7 against 1e126019 (2.0) | Nothing slower. Mean of the six classes: generation 7.63 → 7.58 ms, light 2.90 → 2.87 (the control), points 2.67 → 2.74; two good starts a side, limit +0.3 ms. The gates on 1e126019: 9 of 9, scheduler p95 3.03 ms in the capped flight and 1.29 in the free one |
 | 2026-12-29, the swamps of DEC-1195, cadecefd against 37409dc6 | Swamp chunks −0.06 ms, the lowered belt around them −0.33, typical chunks −0.07 (limit +0.1) |
 | 2026-12-29, the distances of DEC-1216 and DEC-1217, one player of 936c3e53 | Graphics card: plants to 128 instead of 96 blocks +0.00 ms; the limits for water and light patterns save 0.02 to 0.07 ms |

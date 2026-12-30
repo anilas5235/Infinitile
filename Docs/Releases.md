@@ -23,10 +23,11 @@ The coordinator keeps this block true from the first step of "Before a release" 
   tests again for what it touches, and a new dry run.
 - Done on `1e126019`: comparison with the last measured commit ([Performance](Performance/README.md)), world tour, the owner's tour in the
   player of its dry run.
-- Done on `825dd7d3`: all tests, benchmarks and gates (GREEN in the daily log), and the build measured in 4K: all 61 places reach 120 fps at p95
-  ([result](Performance/player/2026-12-30-825dd7d3-3840x2160.md)).
-- Open: what the change after that commit owes (PR 339, reset arrows on the Graphics page: its tests, a new dry run and start check),
-  the README (PR 326), the owner's go.
+- Done on `825dd7d3`: the build measured in 4K, all 61 places reach 120 fps at p95
+  ([result](Performance/player/2026-12-30-825dd7d3-3840x2160.md)). After it only the reset arrows of the Graphics page came in (PR 339).
+- Done on `d3a4f2bc`, the release state: all tests, benchmarks and gates (GREEN in the daily log), dry run (made on the branch of PR 339, the
+  same files) and start check.
+- Open: the README (PR 341), the owner's go.
 - Waits until after it: the world dump test (PR 328; its text says what goes with it).
 
 ## Which number goes up
