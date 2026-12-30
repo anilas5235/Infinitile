@@ -1,4 +1,3 @@
-using System;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
@@ -32,19 +31,6 @@ namespace UI{
             foreach (InputBinding binding in action.bindings)
                 if (KeyNames.Character(binding.effectivePath) != '\0') return false;
             return true;
-        }
-
-        /// <summary>The first key of an action as the player reads it ("F3", "Esc"), "" without one.</summary>
-        public static string KeyOf(InputAction action){
-            if (action == null) return "";
-            foreach (InputBinding binding in action.bindings){
-                string path = binding.effectivePath;
-                if (string.IsNullOrEmpty(path) || path.StartsWith("<Gamepad>", StringComparison.Ordinal)) continue;
-                string name = KeyNames.Of(path);
-                return path is KeyNames.LeftButton or KeyNames.RightButton or KeyNames.MiddleButton ? name + " button" : name;
-            }
-
-            return "";
         }
     }
 }

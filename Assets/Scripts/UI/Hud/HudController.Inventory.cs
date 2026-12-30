@@ -486,7 +486,7 @@ namespace UI{
         }
 
         private void HandleInventoryInput(){
-            if (Pressed(_confirm) && _tab == TabAll) PutFirstMatch();
+            if (Pressed(_confirm) && !AltHeld && _tab == TabAll) PutFirstMatch();
             HotbarKeyInInventory(PressedSlot());
             HandlePad();
             if (_invOpen && _focusSearchFrame >= 0 && Time.frameCount >= _focusSearchFrame){

@@ -412,7 +412,7 @@ class Runs(unittest.TestCase):
         self.assertIn("Rivers_AreSeldom", st.missing_tests("Slow", "^Slow(Caves)$", results(("RiverStretchTests", "Rivers_AreSeldom", "Skipped"))))
         self.assertIn(f"of {len(there)} slow", st.missing_tests("Slow", "^Slow$", results()))
         self.assertIsNone(st.missing_tests("Slow", "^Slow$", results(*[(*name.split("."), "Passed") for name in there])))
-        self.assertEqual(5, len(st.play_mode_tests("Window")))
+        self.assertEqual(6, len(st.play_mode_tests("Window")))
         self.assertIn("EveryPlant", st.missing_tests("Window", "^Window$", results()))
         plain = "^(AreaEngine|AreaCaves)$;" + st.NOT_EXPLICIT
         self.assertIsNone(st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Failed"))))

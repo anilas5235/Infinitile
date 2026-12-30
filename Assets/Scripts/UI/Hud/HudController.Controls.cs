@@ -37,7 +37,7 @@ namespace UI{
 
         private readonly List<KeyView> _keyViews = new();
         private VisualElement _controlsPanel, _keyCatcher;
-        private ScrollView _controlsList;
+        private ScrollView _controlsList, _graphicsList;
         private Button _pageGraphics, _pageControls, _controlsReset, _controlsOverview;
         private Button _invertSwitch, _sprintHold, _sprintToggle, _sneakHold, _sneakToggle;
         private SliderInt _sensitivity; // in tenths, so that a step of the keyboard or the gamepad is one
@@ -53,6 +53,7 @@ namespace UI{
         private void BindControls(){
             _controlsPanel = Root.Q("controls-panel");
             _controlsList = Root.Q<ScrollView>("controls-list");
+            _graphicsList = Root.Q<ScrollView>("graphics-list");
             _keyCatcher = Root.Q("key-catcher");
             _pageGraphics = Root.Q<Button>("page-graphics");
             _pageControls = Root.Q<Button>("page-controls");
@@ -69,6 +70,7 @@ namespace UI{
             _controlsReset.clicked += ResetControls;
             _controlsOverview.clicked += OpenOverview;
             _controlsList.RegisterCallback<NavigationMoveEvent>(FollowFocus);
+            _graphicsList.RegisterCallback<NavigationMoveEvent>(FollowFocus);
             // While a key is picked, nothing pressed reaches the menu
             foreach (Action<VisualElement> hold in new Action<VisualElement>[]{ Hold<KeyDownEvent>, Hold<KeyUpEvent>,
                          Hold<NavigationSubmitEvent>, Hold<NavigationCancelEvent>, Hold<NavigationMoveEvent> }) hold(_menu);
@@ -84,6 +86,7 @@ namespace UI{
             _controlsReset.clicked -= ResetControls;
             _controlsOverview.clicked -= OpenOverview;
             _controlsList.UnregisterCallback<NavigationMoveEvent>(FollowFocus);
+            _graphicsList.UnregisterCallback<NavigationMoveEvent>(FollowFocus);
             foreach (Action<VisualElement> free in new Action<VisualElement>[]{ Free<KeyDownEvent>, Free<KeyUpEvent>,
                          Free<NavigationSubmitEvent>, Free<NavigationCancelEvent>, Free<NavigationMoveEvent> }) free(_menu);
             UnbindOverview();
@@ -98,7 +101,8 @@ namespace UI{
         }
 
         private void SwallowWhilePicking<T>(T evt) where T : EventBase<T>, new(){
-            if (_picking == Picking.No) return;
+            // Alt and Enter switches full screen and presses no button
+            if (_picking == Picking.No && !(evt is NavigationSubmitEvent && AltHeld)) return;
             evt.StopImmediatePropagation();
             _menu.focusController?.IgnoreEvent(evt);
         }
@@ -140,6 +144,7 @@ namespace UI{
             StopPicking();
             _swapA = _swapB = null;
             ControlSettings.SaveSensitivity();
+            ViewSettings.Save();
         }
 
         // ── The list ─────────────────────────────────────────────────────────
@@ -383,9 +388,9 @@ namespace UI{
         }
 
         private void FollowFocus(NavigationMoveEvent evt){
-            _controlsList.schedule.Execute(() => {
-                if (_controlsList.focusController?.focusedElement is VisualElement focused && _controlsList.Contains(focused))
-                    _controlsList.ScrollTo(focused);
+            ScrollView list = (ScrollView)evt.currentTarget;
+            list.schedule.Execute(() => {
+                if (list.focusController?.focusedElement is VisualElement focused && list.Contains(focused)) list.ScrollTo(focused);
             });
         }
 
@@ -520,12 +525,10 @@ namespace UI{
             ShowKeyNames();
         }
 
-        /// <summary>The keys that stand outside the menu: on the hotbar and in the hints.</summary>
+        /// <summary>The keys that stand outside the menu: on the hotbar.</summary>
         private void ShowKeyNames(){
             KeyNames.Refresh();
             RefreshSlotKeys();
-            BuildHints();
-            RefreshHints();
         }
     }
 }

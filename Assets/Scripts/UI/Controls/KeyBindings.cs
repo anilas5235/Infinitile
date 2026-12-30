@@ -68,6 +68,7 @@ namespace UI{
             (SlotId + "9", KeyGroup.Hotbar, "Slot 9"),
             ("Hud/Inventory", KeyGroup.Windows, "Inventory"),
             ("Hud/Console", KeyGroup.Windows, "Console"),
+            ("Hud/FullScreen", KeyGroup.Windows, "Full screen"),
             ("Hud/TogglePanels", KeyGroup.Debug, "Debug panels")
         };
 

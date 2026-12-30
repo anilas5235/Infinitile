@@ -61,6 +61,7 @@ Assets/
 │   │   ├── Inventory/         # Player block inventory model (hotbar + backpack, save by block name)
 │   │   ├── Jobs/              # Schedulers and job definitions
 │   │   ├── Render/            # GPU rendering pipeline (Post/: underwater fog, post-processing)
+│   │   ├── Screens/           # The game's window: mode, monitor, resolution; HUD size, brightness
 │   │   ├── Settings/          # Engine settings and configuration
 │   │   ├── ThirdParty/        # Third-party libraries and utilities
 │   │   ├── Utils/             # Math, logging, and shared helpers
