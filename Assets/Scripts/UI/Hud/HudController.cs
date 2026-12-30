@@ -112,6 +112,7 @@ namespace UI{
             HandleInput();
             UpdateMouse();
             UpdateQuestion();
+            UpdateChoices();
             UpdateConsole();
             _console?.Tick(); // a big voxel edit runs on over several frames
 

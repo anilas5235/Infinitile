@@ -6,6 +6,7 @@ namespace Engine.Scripts.Screens{
     public sealed class SystemScreen : IGameScreen{
         private readonly List<DisplayInfo> _displays = new();
         private AsyncOperation _move;
+        private int _on;
 
         // Other systems fall back to borderless without saying so, and the menu would show the wrong mode
         public bool HasExclusive => Application.platform == RuntimePlatform.WindowsPlayer;
@@ -33,7 +34,11 @@ namespace Engine.Scripts.Screens{
             Screen.GetDisplayLayout(_displays);
             foreach (DisplayInfo display in _displays)
                 MonitorInfo.Add(into, display.name, new Vector2Int(display.width, display.height), display.workArea);
-            if (into.Count > 0) return Mathf.Max(_displays.IndexOf(Screen.mainWindowDisplayInfo), 0);
+            if (into.Count > 0){
+                int on = _displays.IndexOf(Screen.mainWindowDisplayInfo);
+                if (on >= 0) _on = on; // while something changes the two may not fit together
+                return Mathf.Min(_on, into.Count - 1);
+            }
 
             // A system that names no monitors still has the one the game is on
             Resolution own = Screen.currentResolution;

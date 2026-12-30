@@ -19,6 +19,9 @@ namespace Engine.Scripts.Screens{
         /// <summary>How many looks at the screen a change takes; below 0 it never comes.</summary>
         public int Delay;
 
+        /// <summary>How many times it still answers exclusive full screen with borderless, as a system does without the focus.</summary>
+        public int Refusals;
+
         private WindowMode _mode, _nextMode;
         private Vector2Int _size, _nextSize, _position, _nextPosition;
         private int _nextOn, _wait = -1;
@@ -70,6 +73,11 @@ namespace Engine.Scripts.Screens{
             Calls.Add($"{mode} {size.x}x{size.y}");
             _nextOn = On;
             _nextMode = mode;
+            if (mode == WindowMode.Exclusive && Refusals > 0){
+                Refusals--;
+                _nextMode = WindowMode.Borderless;
+            }
+
             _nextSize = size;
             _nextPosition = _position;
             Later(false);
@@ -80,6 +88,11 @@ namespace Engine.Scripts.Screens{
             _mode = mode;
             _size = size;
             On = on;
+        }
+
+        /// <summary>Where the window lies, without a move of the game: dragged, minimised or left there by the last run.</summary>
+        public void Put(Vector2Int position){
+            _position = position;
         }
 
         private void Later(bool moves){
@@ -94,6 +107,7 @@ namespace Engine.Scripts.Screens{
             _mode = _nextMode;
             _size = _nextSize;
             _position = _nextPosition;
+            if (_moves && _mode == WindowMode.Window && _size.x > Connected[_nextOn].Size.x) return; // most of it is still on the old monitor
             On = _nextOn;
         }
     }

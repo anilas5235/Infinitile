@@ -10,6 +10,7 @@ namespace Engine.Scripts.Screens{
         private const int FewestLines = 720; // smaller pictures are not offered
         private const int FewestSizes = 3; // with fewer of the monitor's shape, the other shapes are offered too
         private const float SameShape = 0.02f;
+        private const int Border = 16; // a maximised window lies this far over the edge at most
         private const int TitleBar = 64; // kept free over a window, so that it can be taken hold of; enough at 175 %
 
         /// <summary>The index of the saved monitor, or <paramref name="fallback" /> when it is gone or none is saved.</summary>
@@ -62,8 +63,13 @@ namespace Engine.Scripts.Screens{
         /// <summary>Whether enough of a window at this place is on the monitor to take hold of it.</summary>
         public static bool Reachable(Vector2Int position, Vector2Int size, MonitorInfo monitor){
             RectInt area = monitor.WorkArea;
-            return position.y >= area.y - 1 && position.y < area.yMax - TitleBar &&
+            return position.y >= area.y - Border && position.y < area.yMax - TitleBar &&
                    position.x + size.x > area.x + TitleBar && position.x < area.xMax - TitleBar;
+        }
+
+        /// <summary>Whether anything of it is on the monitor; the system keeps a minimised window far away.</summary>
+        public static bool Visible(Vector2Int position, Vector2Int size, MonitorInfo monitor){
+            return new RectInt(Vector2Int.zero, monitor.Size).Overlaps(new RectInt(position, size));
         }
 
         /// <summary>

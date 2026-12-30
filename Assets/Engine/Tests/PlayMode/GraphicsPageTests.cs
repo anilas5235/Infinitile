@@ -121,6 +121,30 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(Hd, _saved[^1].Size);
         }
 
+        /// <summary>The new picture can come after the player has left the menu, and even opened something else.</summary>
+        [UnityTest]
+        public IEnumerator Question_ComesEvenWhenTheMenuWasClosed([Values("", "console")] string open){
+            yield return OpenPage();
+            Choose("menu-window-mode", "Exclusive");
+            _window.Delay = 60;
+            Press(Apply);
+            yield return Tap(Keys.escapeKey);
+            yield return Tap(Keys.escapeKey);
+            Assert.IsFalse(Shown("graphics-list"));
+            Assert.IsFalse(Shown("screen-ask"));
+            if (open == "console") yield return Tap(Keys.tKey);
+            Assert.IsTrue(GameScreen.Switcher.Busy, "still on its way");
+            yield return Wait(() => Shown("screen-ask"), "the question");
+            yield return Frames(3);
+            Assert.IsFalse(Shown("con-bar"));
+            Assert.AreSame(Hud.Q("screen-back"), Hud.focusController.focusedElement);
+            _window.Delay = 0;
+            Press(Hud.Q<Button>("screen-keep"));
+            yield return Frames(2);
+            Assert.IsFalse(Shown("screen-ask"));
+            Assert.AreEqual(WindowMode.Exclusive, _saved[^1].Mode);
+        }
+
         [UnityTest]
         public IEnumerator OtherMonitor_IsPicked(){
             yield return OpenPage();
@@ -221,10 +245,10 @@ namespace Engine.Tests.PlayMode{
 
             yield return Tap(Keys.tKey); // the console
             yield return Frames(3);
-            Assert.IsTrue(Shown("console"));
+            Assert.IsTrue(Shown("con-bar"));
             yield return Tap(Keys.f11Key);
             yield return Wait(() => _window.Mode == WindowMode.Window, "while a command is typed");
-            Assert.IsTrue(Shown("console"));
+            Assert.IsTrue(Shown("con-bar"));
             yield return Tap(Keys.escapeKey);
         }
 

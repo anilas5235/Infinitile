@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Engine.Scripts.Screens{
     /// <summary>
-    ///     The game's own window. The player's saved choice is applied before the splash screen and wins over the window
+    ///     The game's own window. The player's saved choice is asked for before the splash screen and wins over the window
     ///     Unity remembers from the last run of any kind. A start with a window on its command line, a measurement run
     ///     or a test (<see cref="AutomatedRun" />) keeps the window it has: nothing is read or saved then. In the
     ///     Editor the choices only go to a <see cref="PretendScreen" />.
@@ -75,7 +75,10 @@ namespace Engine.Scripts.Screens{
             Settled = null;
         }
 
-        /// <summary>As early as Unity lets the game touch its window, so that the first picture is already the right one.</summary>
+        /// <summary>
+        ///     As early as Unity lets the game touch its window. Mode and size are asked for here; what takes more steps
+        ///     (another monitor, the place of a window) goes on after the splash screen, with the first <see cref="Ticker" />.
+        /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
         private static void ApplySaved(){
             if (Application.isEditor || AutomatedRun.Active || SaysWindow(Environment.GetCommandLineArgs())) return;
@@ -98,6 +101,10 @@ namespace Engine.Scripts.Screens{
         private sealed class Ticker : MonoBehaviour{
             private void Update(){
                 s_switcher?.Tick(Now);
+            }
+
+            private void OnApplicationFocus(bool has){
+                s_switcher?.Focus(has);
             }
 
             private void OnApplicationQuit(){

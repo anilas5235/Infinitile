@@ -38,6 +38,7 @@ namespace UI{
         private VisualElement _choiceLayer;
         private ScrollView _choiceList;
         private ChoiceField _openChoice;
+        private Button _firstChoice; // waits for the focus
         private int _choiceCancelled = -1;
 
         private void BindChoices(){
@@ -115,11 +116,16 @@ namespace UI{
 
             Show(_choiceLayer, true);
             PlaceChoices(field.Block.worldBound, _menuSettings.worldBound, field.Choices.Count * ChoiceRow + ChoiceFrame);
-            _choiceList.schedule.Execute(() => {
-                if (_openChoice != field || first == null) return;
-                first.Focus();
-                _choiceList.ScrollTo(first);
-            });
+            _firstChoice = first;
+        }
+
+        /// <summary>The list takes the focus once it is drawn: before that no entry can have it.</summary>
+        private void UpdateChoices(){
+            if (_openChoice == null || _firstChoice == null) return;
+            _firstChoice.Focus();
+            if (_choiceLayer.focusController?.focusedElement != _firstChoice) return;
+            _choiceList.ScrollTo(_firstChoice);
+            _firstChoice = null;
         }
 
         /// <summary>Below the field, or above it where more of the list fits; a list too long for both scrolls.</summary>
@@ -138,6 +144,7 @@ namespace UI{
             if (_openChoice == null) return;
             ChoiceField field = _openChoice;
             _openChoice = null;
+            _firstChoice = null;
             Show(_choiceLayer, false);
             _choiceList.Clear();
             field.Block.Focus(); // the way through the page goes on where it was

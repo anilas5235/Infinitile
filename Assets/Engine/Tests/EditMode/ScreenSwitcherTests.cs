@@ -148,6 +148,40 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(_screen.Calls);
         }
 
+        /// <summary>The last run left it where nobody can take hold of it; mode, size and monitor are right.</summary>
+        [Test]
+        public void Start_WithTheWindowOutOfReach_PutsItInTheMiddle(){
+            _screen.Outside(WindowMode.Window, Small, 0);
+            _screen.Put(new Vector2Int(100, -500));
+            Restart(ScreenChoice.Parse("mode=Window;window=1280x720;monitor=Monitor A"));
+            CollectionAssert.AreEqual(new[]{ "move 0 at 1280,696" }, _screen.Calls);
+            _screen.Put(new Vector2Int(-8, -8)); // maximised: the edges lie outside
+            Restart(ScreenChoice.Parse("mode=Window;window=1280x720;monitor=Monitor A"));
+            Assert.IsEmpty(_screen.Calls);
+        }
+
+        /// <summary>The start is asked for before the splash screen, and the first frame comes seconds later.</summary>
+        [Test]
+        public void SplashScreen_TakesNothingOffTheTimeOfAMove(){
+            _screen.Delay = 6;
+            _switcher.Start(ScreenChoice.Parse("mode=Borderless;monitor=Monitor B"), _now);
+            _now += 8d;
+            Run(3d);
+            Assert.AreEqual(1, _screen.On);
+            CollectionAssert.AreEqual(new[]{ "move 1" }, _screen.Calls, "it was not cut off");
+        }
+
+        /// <summary>A click on another window during the splash screen: the system gives borderless instead.</summary>
+        [Test]
+        public void Start_ThatLosesExclusive_TriesOnceMore(){
+            _screen.Refusals = 1;
+            Restart(new ScreenChoice{ Exclusive = true, Monitor = "Monitor A" });
+            Run(6d);
+            Assert.AreEqual(WindowMode.Exclusive, _screen.Mode);
+            Assert.AreEqual(WindowMode.Exclusive, _switcher.Choice.Mode);
+            CollectionAssert.AreEqual(new[]{ "Exclusive 3840x2160", "Exclusive 3840x2160" }, _screen.Calls);
+        }
+
         // ── Keep it? ─────────────────────────────────────────────────────────
 
         [Test]
@@ -245,6 +279,27 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(new[]{ "Borderless 3840x2160", "move 1", "Exclusive 1920x1080" }, _screen.Calls);
         }
 
+        /// <summary>While most of a window is on the old monitor, the system still counts it there.</summary>
+        [Test]
+        public void LargeWindowToASmallerMonitor_ShrinksFirst([Values] bool intoFullScreen){
+            Applied(WindowMode.Window);
+            _screen.Outside(WindowMode.Window, new Vector2Int(3800, 1900), 0);
+            Run(2d);
+            _screen.Calls.Clear();
+            double before = _now;
+            _switcher.Apply(new ScreenChoice{ Windowed = !intoFullScreen, Monitor = "Monitor B", WindowSize = _switcher.Choice.WindowSize }, _now);
+            while (_switcher.Busy && _now < before + 10d) Run(0.1d);
+            Assert.Less(_now - before, 2d, "nothing had to be given up");
+            Assert.AreEqual(1, _screen.On);
+            StringAssert.StartsWith("Window ", _screen.Calls[0]);
+            StringAssert.StartsWith("move 1 ", _screen.Calls[1]);
+            Assert.IsTrue(_switcher.Asking);
+            _switcher.GoBack();
+            Run(1d);
+            Assert.AreEqual(0, _screen.On);
+            Assert.AreEqual(new Vector2Int(3800, 1900), _screen.Size, "the old window is back");
+        }
+
         [Test]
         public void OtherMonitor_OffersItsOwnSizeUntilTheGameIsThere(){
             CollectionAssert.AreEqual(new[]{ Hd }, _switcher.Sizes(1));
@@ -303,11 +358,25 @@ namespace Engine.Tests.EditMode{
             Applied(WindowMode.Window);
             _screen.Outside(WindowMode.Window, Small, 1);
             Run(2d);
-            Assert.AreEqual("Monitor B", _saved[^1].Monitor ?? "Monitor B");
+            Assert.AreEqual("Monitor B", _saved[^1].Monitor);
             _switcher.Toggle(_now);
             Run();
             Assert.AreEqual(1, _screen.On);
             Assert.AreEqual(Hd, _screen.Size);
+        }
+
+        /// <summary>Without a monitor of its own the choice stays free: the player has not moved anything.</summary>
+        [Test]
+        public void MonitorIsOnlyNoted_WhenTheWindowLeftOne(){
+            Applied(WindowMode.Window);
+            _screen.Outside(WindowMode.Window, Small, 0);
+            Run(2d);
+            Assert.IsTrue(string.IsNullOrEmpty(_saved[^1].Monitor), "it is still where it opened");
+
+            _screen.Connected.RemoveAt(0); // unplugged: the system moves the window
+            _screen.Outside(WindowMode.Window, new Vector2Int(1300, 720), 0);
+            Run(2d);
+            Assert.IsTrue(string.IsNullOrEmpty(_saved[^1].Monitor), "nobody chose the other one");
         }
 
         /// <summary>Windows moves the full screen picture along when a monitor is unplugged.</summary>
@@ -321,14 +390,84 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("Monitor B", _switcher.Choice.Monitor);
         }
 
+        /// <summary>Full screen can end when another window takes the focus. The player did not choose that.</summary>
         [Test]
-        public void ModeChangedByTheSystem_IsShownInTheMenu(){
-            int changed = 0;
+        public void ModeChangedByTheSystem_IsShownInTheMenu_AndNotSaved(){
+            Applied(WindowMode.Exclusive);
+            _switcher.Keep();
+            int changed = 0, saved = _saved.Count;
             _switcher.Changed += () => changed++;
-            _screen.Outside(WindowMode.Window, Small, 0);
-            Run(1d);
-            Assert.AreEqual(WindowMode.Window, _switcher.Choice.Mode);
+            _switcher.Focus(false);
+            _screen.Outside(WindowMode.Borderless, Uhd, 0);
+            Run(3d);
+            Assert.AreEqual(WindowMode.Borderless, _switcher.Choice.Mode, "the menu shows what is there");
             Assert.Greater(changed, 0);
+            _switcher.Close();
+            Assert.AreEqual(saved, _saved.Count, "the choice stays saved");
+        }
+
+        [Test]
+        public void ModeChangedByTheSystem_IsTriedOnceMore_WhenThePlayerIsBack(){
+            Applied(WindowMode.Exclusive);
+            _switcher.Keep();
+            _switcher.Focus(false);
+            _screen.Outside(WindowMode.Borderless, Uhd, 0);
+            _screen.Refusals = 100;
+            _screen.Calls.Clear();
+            Run(1d);
+            Assert.IsEmpty(_screen.Calls, "not while the player is away");
+            for (int i = 0; i < 8; i++){ // each try costs the focus and brings it back
+                _switcher.Focus(true);
+                Run(1d);
+            }
+
+            Assert.AreEqual(1, _screen.Calls.Count, "no fight with the system");
+            Assert.AreEqual(WindowMode.Borderless, _switcher.Choice.Mode);
+            Assert.AreEqual(WindowMode.Exclusive, _saved[^1].Mode);
+
+            _screen.Refusals = 0;
+            Run(10d);
+            _switcher.Focus(true);
+            Run(1d);
+            Assert.AreEqual(WindowMode.Exclusive, _screen.Mode, "the next time the player comes back");
+            Assert.AreEqual(WindowMode.Exclusive, _switcher.Choice.Mode);
+            Assert.IsFalse(_switcher.Asking);
+        }
+
+        /// <summary>What the player does while the system's mode is there is a choice again.</summary>
+        [Test]
+        public void ModeChangedByTheSystem_EndsWithThePlayersNextChoice(){
+            Applied(WindowMode.Exclusive);
+            _switcher.Keep();
+            _switcher.Focus(false);
+            _screen.Outside(WindowMode.Borderless, Uhd, 0);
+            Run(1d);
+            _switcher.Toggle(_now);
+            Run();
+            Assert.AreEqual(WindowMode.Window, _screen.Mode);
+            _switcher.Toggle(_now);
+            Run();
+            Assert.AreEqual(WindowMode.Exclusive, _screen.Mode, "the key finds the full screen the player chose");
+
+            _screen.Outside(WindowMode.Borderless, Uhd, 0);
+            Run(1d);
+            Applied(WindowMode.Window);
+            Assert.AreEqual(WindowMode.Window, _saved[^1].Mode);
+            _switcher.Focus(true);
+            Run(12d);
+            Assert.AreEqual(WindowMode.Window, _screen.Mode);
+        }
+
+        [Test]
+        public void ModeTakenWhileItIsAsked_GoesBack(){
+            Applied(WindowMode.Exclusive);
+            Assert.IsTrue(_switcher.Asking);
+            _screen.Outside(WindowMode.Borderless, Uhd, 0);
+            Run(1d);
+            Assert.IsFalse(_switcher.Asking);
+            Assert.AreEqual(WindowMode.Borderless, _switcher.Choice.Mode);
+            _switcher.Close();
+            Assert.IsEmpty(_saved);
         }
 
         [Test]
@@ -347,6 +486,12 @@ namespace Engine.Tests.EditMode{
             _screen.Outside(WindowMode.Window, new Vector2Int(900, 600), 0);
             _switcher.Close();
             Assert.AreEqual(new Vector2Int(900, 600), _saved[^1].WindowSize);
+
+            int saved = _saved.Count;
+            _screen.Outside(WindowMode.Window, new Vector2Int(160, 28), 0);
+            _screen.Put(new Vector2Int(-32000, -32000));
+            _switcher.Close();
+            Assert.AreEqual(saved, _saved.Count, "a minimised window tells nothing");
 
             Make(new PretendScreen(Uhd));
             Applied(Hd);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.Screens;
+using Engine.Scripts.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -238,6 +239,12 @@ namespace UI{
 
         private void OnScreenChanged(){
             if (!GameScreen.Switcher.Choice.Equals(_shownScreen)) _screenPicked = false; // switched with the key, or gone back
+            if (GameScreen.Switcher.Asking && !_menuOpen && !WorldFailure.Happened){
+                // The menu was closed before the new picture came: the question stands over it
+                if (_consoleOpen) SetConsole(false);
+                SetMenu(true);
+            }
+
             if (_menuOpen) RefreshScreen();
         }
 
@@ -248,14 +255,16 @@ namespace UI{
             if (ask == shown) return;
             Show(_ask, ask);
             _askedSeconds = -1;
-            // Whoever sees nothing and presses a key goes back
-            if (ask) _askBack.schedule.Execute(() => _askBack.Focus());
-            else _modeField.Block.Focus();
+            if (!ask) _modeField.Block.Focus();
         }
 
         private void UpdateQuestion(){
             ScreenSwitcher screen = GameScreen.Switcher;
-            if (!screen.Asking || screen.SecondsLeft == _askedSeconds) return;
+            if (!screen.Asking) return;
+            // Whoever sees nothing and presses a key goes back. The button takes the focus once it is drawn.
+            Focusable focused = Root.focusController?.focusedElement;
+            if (focused != _askBack && focused != _askKeep) _askBack.Focus();
+            if (screen.SecondsLeft == _askedSeconds) return;
             _askedSeconds = screen.SecondsLeft;
             _askBackText.text = $"Go back ({_askedSeconds})";
         }

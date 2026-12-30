@@ -7,8 +7,8 @@ namespace Engine.Scripts.Screens{
     ///     Brings the window to what the player chose, in the steps the system needs: leave exclusive full screen, move to
     ///     the monitor, set mode and size, put a window in its place. A change that can leave the player without a picture
     ///     has to be confirmed with <see cref="Keep" /> in time, else it goes back by itself. What the player does to the
-    ///     window by hand (its size, another monitor, the system's own full screen) becomes the choice.
-    ///     Call <see cref="Tick" /> every frame.
+    ///     window by hand (its size, another monitor) becomes the choice. A mode the system took away does not: it stays
+    ///     saved, and is tried once more when the player is back. Call <see cref="Tick" /> every frame.
     /// </summary>
     public sealed class ScreenSwitcher{
         /// <summary>Seconds the player has to confirm a change.</summary>
@@ -17,10 +17,12 @@ namespace Engine.Scripts.Screens{
         private const double StepLimit = 3d; // a system that never answers does not stop the game
         private const double SizeLimit = 1d; // a window may come out smaller than asked for
         private const double LookEvery = 0.5d;
+        private const double TryAgainAfter = 10d; // a try can cost the focus itself: never one after the other
 
         private enum Step{
             None,
             Leaving,
+            Fitting,
             Moving,
             Setting,
             Placing
@@ -35,11 +37,14 @@ namespace Engine.Scripts.Screens{
         private Step _step;
         private double _now, _stepStart, _nextLook, _deadline;
         private int _target;
-        private bool _placeWindow, _ask;
+        private bool _placeWindow, _ask, _ticked;
         private ScreenChoice _before;
+        private ScreenChoice? _lost; // what the mode was before the system changed it
+        private bool _back; // the player came back to the game, or it has just started
+        private double _lastTry = double.NegativeInfinity;
         private Vector2Int _wantedSize, _seenSize;
         private (Vector2Int Position, Vector2Int Desktop) _seen;
-        private string _placeMonitor;
+        private string _placeMonitor, _home;
         private Vector2Int _place;
 
         /// <param name="screen">The window to work on.</param>
@@ -97,6 +102,7 @@ namespace Engine.Scripts.Screens{
         /// <summary>The saved choice when the game starts. It was confirmed when it was saved.</summary>
         public void Start(ScreenChoice saved, double now){
             _now = now;
+            _back = true;
             if (!HasExclusive) saved.Exclusive = false;
             Look();
             if (saved.OwnSize != Vector2Int.zero && _screen.Mode == WindowMode.Exclusive && _monitors[Current].Key == saved.Monitor){
@@ -117,7 +123,9 @@ namespace Engine.Scripts.Screens{
             RememberPlace();
             _ask = ScreenRules.Risky(Choice, choice, MonitorOf(choice) != Current);
             Begin(choice);
-            if (!_ask) Save();
+            if (_ask) return;
+            _lost = null;
+            Save();
         }
 
         /// <summary>From full screen into the window and back, as F11 does.</summary>
@@ -128,6 +136,8 @@ namespace Engine.Scripts.Screens{
             RememberPlace();
             ScreenChoice choice = Choice;
             if (choice.Windowed) choice = Watched(choice);
+            if (_lost is{ } lost) choice.Exclusive = lost.Exclusive;
+            _lost = null;
             choice.Windowed = !choice.Windowed;
             Begin(choice);
             Save();
@@ -137,6 +147,7 @@ namespace Engine.Scripts.Screens{
         public void Keep(){
             if (!Asking) return;
             Asking = false;
+            _lost = null;
             Save();
             Changed?.Invoke();
         }
@@ -152,15 +163,26 @@ namespace Engine.Scripts.Screens{
         public void Close(){
             if (Busy || Asking || _screen.Mode != Choice.Mode) return;
             Look();
+            if (!ScreenRules.Visible(_screen.Position, _screen.Size, _monitors[Current])) return; // minimised
             ScreenChoice choice = Choice.Windowed ? Watched(Choice) : OnMonitor(Choice);
             if (choice.Equals(Choice)) return;
             Choice = choice;
             Save();
         }
 
+        /// <summary>The window came to the front or lost its place there. Full screen can end with that.</summary>
+        public void Focus(bool has){
+            _back = has;
+        }
+
         /// <summary>Goes on with a change, counts down, and looks what happened to the window from outside.</summary>
         public void Tick(double now){
             _now = now;
+            if (!_ticked){
+                _ticked = true;
+                _stepStart = now; // the start began before the splash screen; the time until here was not the system's
+            }
+
             if (Busy){
                 if (StepOver()) Next();
                 return;
@@ -187,9 +209,20 @@ namespace Engine.Scripts.Screens{
                 Take(Step.Leaving);
                 SetScreen(WindowMode.Borderless, _monitors[Current].Size);
             }
+            else if (_target != Current && _screen.Mode == WindowMode.Window && Fitting() != _screen.Size){
+                // A window larger than the monitor it moves to would still count for the old one
+                Take(Step.Fitting);
+                SetScreen(WindowMode.Window, Fitting());
+            }
             else MoveOrSet();
 
             Changed?.Invoke();
+        }
+
+        /// <summary>The window's size, no larger than it is going to be on the monitor it moves to.</summary>
+        private Vector2Int Fitting(){
+            Vector2Int size = Choice.Windowed && Choice.WindowSize != Vector2Int.zero ? Choice.WindowSize : _screen.Size;
+            return Vector2Int.Min(_screen.Size, ScreenRules.WindowSize(size, _monitors[_target]));
         }
 
         private void MoveOrSet(){
@@ -232,7 +265,11 @@ namespace Engine.Scripts.Screens{
                     return Current == _target;
                 case Step.Placing: return true;
                 default:
-                    WindowMode mode = _step == Step.Leaving ? WindowMode.Borderless : Choice.Mode;
+                    WindowMode mode = _step switch{
+                        Step.Leaving => WindowMode.Borderless,
+                        Step.Fitting => WindowMode.Window,
+                        _ => Choice.Mode
+                    };
                     return _screen.Mode == mode && (_screen.Size == _wantedSize || time >= SizeLimit);
             }
         }
@@ -240,6 +277,7 @@ namespace Engine.Scripts.Screens{
         private void Next(){
             switch (_step){
                 case Step.Leaving:
+                case Step.Fitting:
                     Look();
                     MoveOrSet();
                     return;
@@ -248,7 +286,8 @@ namespace Engine.Scripts.Screens{
                     _target = Current; // a system that does not move windows leaves it where it is
                     SetGoal();
                     return;
-                case Step.Setting when _placeWindow && _screen.Mode == WindowMode.Window:
+                case Step.Setting when _screen.Mode == WindowMode.Window &&
+                                       (_placeWindow || !ScreenRules.Reachable(_screen.Position, _screen.Size, _monitors[_target])):
                     MonitorInfo monitor = _monitors[_target];
                     Vector2Int size = _screen.Size;
                     Vector2Int place = _placeMonitor == monitor.Key && ScreenRules.Reachable(_place, size, monitor)
@@ -296,15 +335,23 @@ namespace Engine.Scripts.Screens{
             _placeMonitor = _monitors[Current].Key;
         }
 
-        /// <summary>The choice with the window's size and monitor of now. A saved monitor that is gone stays saved.</summary>
+        /// <summary>
+        ///     The choice with the window's size and monitor of now. A minimised window, or one the player could not take
+        ///     hold of again, tells nothing.
+        /// </summary>
         private ScreenChoice Watched(ScreenChoice choice){
+            if (!ScreenRules.Reachable(_screen.Position, _screen.Size, _monitors[Current])) return choice;
             choice.WindowSize = Vector2Int.Max(_screen.Size, ScreenRules.SmallestWindow);
             return OnMonitor(choice);
         }
 
+        /// <summary>
+        ///     Notes the monitor the window went to. Without a saved one only when it left the monitor it was on. When that
+        ///     one is gone, nobody chose the other: it stays saved.
+        /// </summary>
         private ScreenChoice OnMonitor(ScreenChoice choice){
-            bool there = _monitors.Exists(monitor => monitor.Key == choice.Monitor);
-            if (there) choice.Monitor = _monitors[Current].Key;
+            string from = string.IsNullOrEmpty(choice.Monitor) ? _home : choice.Monitor, on = _monitors[Current].Key;
+            if (on != from && _monitors.Exists(monitor => monitor.Key == from)) choice.Monitor = on;
             return choice;
         }
 
@@ -312,26 +359,74 @@ namespace Engine.Scripts.Screens{
         private void Rest(){
             _seenSize = _screen.Size;
             _seen = (_screen.Position, _screen.Desktop);
+            _home = _monitors[Current].Key;
+        }
+
+        private static ScreenChoice InModeOf(ScreenChoice choice, ScreenChoice other){
+            choice.Windowed = other.Windowed;
+            choice.Exclusive = other.Exclusive;
+            return choice;
+        }
+
+        /// <summary>The mode the system took away is there again, or it is time to try it.</summary>
+        private bool ModeComesBack => _lost is{ } lost && !Asking &&
+                                      (_screen.Mode == lost.Mode || _back && _now - _lastTry >= TryAgainAfter);
+
+        private void BringModeBack(){
+            Choice = InModeOf(Choice, _lost.Value);
+            _lost = null;
+            if (_screen.Mode == Choice.Mode){
+                Settled?.Invoke();
+                Changed?.Invoke();
+                return;
+            }
+
+            _back = false;
+            _lastTry = _now;
+            Begin(Choice);
+        }
+
+        /// <summary>
+        ///     Not the player's doing: their own keys go through <see cref="Toggle" />. The menu shows what is there, the
+        ///     saved choice stays. A change nobody has confirmed goes back.
+        /// </summary>
+        private void ModeTaken(){
+            if (Asking){
+                GoBack();
+                return;
+            }
+
+            ScreenChoice choice = Choice;
+            _lost ??= choice;
+            choice.Mode = _screen.Mode;
+            Choice = choice;
+            _seenSize = _screen.Size;
+            Settled?.Invoke();
+            Changed?.Invoke();
         }
 
         private void LookFromOutside(){
             (Vector2Int, Vector2Int) seen = (_screen.Position, _screen.Desktop);
-            if (!Shown && seen == _seen && _screen.Mode == Choice.Mode && _screen.Size == _seenSize &&
+            if (!Shown && !ModeComesBack && seen == _seen && _screen.Mode == Choice.Mode && _screen.Size == _seenSize &&
                 (!Choice.Windowed || Choice.WindowSize == Vector2Int.Max(_seenSize, ScreenRules.SmallestWindow))) return;
             _seen = seen;
             int count = _monitors.Count;
             string on = _monitors[Current].Key;
             Look();
+            if (ModeComesBack){
+                BringModeBack();
+                return;
+            }
+
+            if (_screen.Mode != Choice.Mode){
+                ModeTaken();
+                return;
+            }
+
             bool moved = _monitors[Current].Key != on;
-            WindowMode mode = _screen.Mode;
             Vector2Int size = _screen.Size;
             ScreenChoice choice = Choice;
-            if (mode != choice.Mode){
-                choice.Mode = mode;
-                choice = OnMonitor(choice);
-                Settled?.Invoke();
-            }
-            else if (mode == WindowMode.Window){
+            if (choice.Windowed){
                 // While it is being dragged the size changes from look to look
                 if (size == _seenSize) choice = Watched(choice);
             }
@@ -349,7 +444,7 @@ namespace Engine.Scripts.Screens{
         }
 
         private void Save(){
-            ScreenChoice choice = Choice;
+            ScreenChoice choice = _lost is{ } lost ? InModeOf(Choice, lost) : Choice;
             choice.OwnSize = Vector2Int.zero;
             if (choice.Mode == WindowMode.Exclusive){
                 if (string.IsNullOrEmpty(choice.Monitor)) choice.Monitor = _monitors[Current].Key;
