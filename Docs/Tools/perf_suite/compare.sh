@@ -3,7 +3,8 @@
 # with the whole code of its side. For a few rows of the suite; the full suite is run.sh.
 #
 #   bash Docs/Tools/perf_suite/compare.sh <set folder> <checkout> dry      A and B once on a desktop nobody sees: whether it
-#                                                                          works, and to fill the Library. No numbers
+#                                                                          works, and to fill the Library. No numbers.
+#                                                                          Needs a lock line: editor_queue.py take, then free
 #   python Docs/Tools/editor_queue.py during <session> "cost of <what>" -- bash Docs/Tools/perf_suite/compare.sh <set folder> <checkout> measure
 #                                                                          the four starts that count, 13 to 20 min. Takes the
 #                                                                          screen and the focus: only with the owner's yes.

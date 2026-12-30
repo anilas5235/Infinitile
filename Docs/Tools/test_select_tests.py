@@ -153,6 +153,17 @@ class Repeat(unittest.TestCase):
         finally:
             st.git = git
 
+    def test_on_master_every_change_since_the_tested_commit_counts(self):
+        def fake(*words):
+            return {"merge-base": "abc\n", "rev-parse": "abc\n"}.get(words[0]) or (RENDER if words[0] == "diff" and "old" in words else "")
+
+        for head, expected in (("abc\n", set(picked(RENDER).parts)), ("branch\n", set())):
+            shown = []
+            with mock.patch.object(st, "git", lambda *w, h=head: h if w[0] == "rev-parse" else fake(*w)), mock.patch.object(st, "report", lambda s, *_: shown.append(set(s.parts))), \
+                    mock.patch.object(sys, "argv", ["select_tests.py", "--tested", "old"]), mock.patch.object(sys, "stdout", mock.Mock()):
+                st.main()
+            self.assertEqual([expected], shown)
+
     def test_new_voxels_from_master_repeat_smoke(self):
         self.assertEqual({"Smoke", "ChunkHash"}, repeated([RENDER], [TILE]))
 
@@ -606,6 +617,46 @@ class Live(unittest.TestCase):
         self.assertNotIn("EditMode", line)
         self.assertIn(" RED ", self.big({"Gate": list("abcd")}, again=True, timing=True)[1])
         self.assertIn(" PARTIAL ", self.big({})[1])
+
+    def test_up_to_three_red_tests_run_once_more_alone(self):
+        runs = st.big_runs()
+        slow, gate = (next(r for r in runs if r[0] == n) for n in ("Slow", "Gate"))
+
+        def result(*cases):
+            r = mock.Mock(cases=[{"fullname": n, "result": s} for n, s in cases])
+            r.failed = lambda: [c for c in r.cases if c["result"] == "Failed"]
+            return r
+
+        asked = []
+
+        def once_more(again, folder, *_, only=None):
+            asked.append((again[0][0], only))
+            return [(again[0][0], 1.0, result((only + "(1)", "Passed"), ("A.B", "Failed")), None)]
+
+        with mock.patch.object(st, "execute", once_more), contextlib.redirect_stdout(io.StringIO()):
+            done = [("Slow", 1.0, result(("F.T(1)", "Failed"), ("F.U", "Passed")), None), ("Gate", 1.0, result(("A.B", "Failed")), None)]
+            self.assertEqual([("F.T(1)", True), ("A.B", False)], st.alone_again(done, [slow, gate], "x", self.args()))
+            self.assertEqual([("Slow", "F.T"), ("Gate", "A.B")], asked)
+            many = [("Slow", 1.0, result(*((f"F.T{n}", "Failed") for n in range(4))), None)]
+            self.assertEqual([], st.alone_again(many, [slow], "x", self.args()))
+
+    def test_show_names_the_unitys_and_says_when_a_line_is_missing(self):
+        self.assertEqual("tree-x", eq.project_of(r'"C:\U\Unity.exe" -batchmode -projectPath "N:\a b\tree-x" -runTests'))
+        self.assertEqual("tree-x", eq.project_of("Unity.exe -projectpath N:/a/tree-x/ -quit"))
+        self.assertEqual("unknown project", eq.project_of("Unity.exe -batchmode"))
+        self.unitys = {7}
+        with mock.patch.object(eq, "whose", lambda ids: [(7, "tree-x", "10:00")]), mock.patch.object(eq, "at_the_pc", lambda: (0, "x")):
+            out = self.do("show")[1]
+            self.assertIn("Unity 7: tree-x", out)
+            self.assertIn("ATTENTION: 1 running, but only 0 lines taken", out)
+            st.write_line(self.queue, "EDITOR", "TAKEN by x: tests, no timing", "x")
+            self.assertNotIn("ATTENTION", self.do("show")[1])
+            log = self.args().log
+            with open(log, "w", encoding="utf-8") as file:
+                file.write(st.NEW_LOG + "- 2026-12-30 10:00 abc GREEN 38 min\n")
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                eq.show(self.queue, log)
+            self.assertIn("abc GREEN", shown.getvalue())
 
     def test_dry_starts_and_writes_nothing(self):
         args, out = self.args(dry=True, timing=True), io.StringIO()

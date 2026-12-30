@@ -979,12 +979,12 @@ def pull_requests(commit):
 
 
 def alone_again(done, runs, folder, args):
-    """Repeats the red benchmarks and gates once, each alone: [(name, whether it passed)]. More than three are no accident."""
-    red = [(run, case["fullname"]) for run in runs if is_timed(run) for name, _, r, _ in done if name == run[0] and r for case in r.failed()]
+    """Repeats the red tests once, each alone: [(name, whether it passed)]. More than three are no accident."""
+    red = [(run, case["fullname"]) for run in runs for name, _, r, _ in done if name == run[0] and r for case in r.failed()]
     found = []
     for run, name in red if len(red) <= 3 else []:
         print(f"Once more, alone: {name}")
-        _, _, r, _ = execute([run], os.path.join(folder, "again"), args.queue, 20, args.line, args.name, "a red gate once more", only=name.split("(")[0])[0]
+        _, _, r, _ = execute([run], os.path.join(folder, "again"), args.queue, 20, args.line, args.name, "a red test once more", only=name.split("(")[0])[0]
         found.append((name, r is not None and any(c["fullname"] == name and c["result"] == "Passed" for c in r.cases)))
     return found
 
@@ -1138,7 +1138,11 @@ def main():
         paths = sorted(set(committed + open_changes) - set(churn))
         if churn:
             print(f"Not counted, the Editor rewrites them and they are not committed: {', '.join(churn)}\n")
-    selection = again(args.tested, paths, rules) if args.tested else select(paths, rules)
+    if args.tested and git("merge-base", args.base, "HEAD").strip() == git("rev-parse", "HEAD").strip():  # on master, every change since then counts
+        committed = git("diff", "--name-only", "--no-renames", args.tested, "HEAD").splitlines()
+        selection = select(sorted(set(committed + [p for p in uncommitted() if not CHURN.search(p)])), rules)
+    else:
+        selection = again(args.tested, paths, rules) if args.tested else select(paths, rules)
     report(selection, args.out, bool(args.tested))
     if not args.run or not selection.parts:
         return 0

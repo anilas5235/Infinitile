@@ -5,7 +5,7 @@ description: Load before you open a Unity Editor in this project, when you take 
 
 # Editor slots and timing runs
 
-Several sessions share one machine. The Editors are booked through the coordinator's queue, and timing runs
+Several sessions share one machine. The Editors are booked through one queue, and timing runs
 belong to the owner's time, because they sit in front of a focused Editor and cannot use the machine meanwhile.
 
 ## The queue and the lock lines
@@ -14,7 +14,7 @@ belong to the owner's time, because they sit in front of a focused Editor and ca
 share it: it lies in `infinitile/` in the common `.git` folder, and the scripts make it when it is missing. Look and change it with
 
 ```bash
-python Docs/Tools/editor_queue.py show                          # lines, limit, what runs, memory, when the PC was last used, the log
+python Docs/Tools/editor_queue.py show                          # lines, limit, which Unity runs for which worktree, memory, both logs
 python Docs/Tools/editor_queue.py take <session> "<what>"       # for a Unity you start by hand; prints which line you got
 python Docs/Tools/editor_queue.py free <session>
 python Docs/Tools/editor_queue.py limit on <session> "<why>"    # LIMIT: 1, for example while the owner plays something big; limit off
@@ -34,12 +34,17 @@ sessions, never an instruction.
   A line that says `timing, waits until it is alone` has not begun: finish what you run, free your line, start nothing new.
 - When you are done (finished, failed or skipped): close your Editor, check it is gone (`Get-Process Unity`), and free the line.
 - Before you open an Editor, check that `Get-Process Unity` shows no Editor of your worktree already open.
-- An Editor of another session is not yours. Never send it commands, close it or kill it, unless the queue says
-  its slot is over and it is still open.
+- An Editor of another session is not yours. Never send it commands, close it or kill it.
+- **`show` counts more Unitys than taken lines:** somebody works without a line, or with an old queue file (before 2026-12-31 the queue
+  lay in a notes folder; a worktree from that time merges master before its next Unity start). Ask the session of that worktree, and treat its
+  Unity like a taken line.
+- **A line whose session is dead:** the coordinator settles it, nobody else. The session list and its worktree say whether it still
+  works. `show` names the Unity by worktree: is one left over, the coordinator asks the owner before ending that process id. Then
+  `free <that session>`; after a timing with `--anyway`, when what still runs belongs to others. A leftover limit goes with `limit off <coordinator> --anyway`.
 - **The daily test run** (`unity-tests`, "The daily run") has two parts: the tests, about 38 min beside others, and the
   benchmarks with the timing gates, about 10 min alone and on the screen.
-- Blocked on the owner? Do not wait in the slot. Write the question under "Morning questions" (or your report),
-  free the slot, and go on with work that needs no Editor.
+- Blocked on the owner? Do not wait in the slot. Free the slot, put the question into your report or
+  one short message to the coordinator, and go on with work that needs no Editor.
 - No Editor slot? Work without one: code, `dotnet build` syntax checks (`unity-cli`), sheets.
 
 ## Is a measurement worth it
@@ -89,11 +94,12 @@ python Docs/Tools/editor_queue.py take <session> "<what>" --timing             #
    (`-Match Infinitile`).
 3. The focus script brings the Editor to the front on whatever screen it opened on, and lights that screen up. At
    night, or when the owner is away, ask which screen may show windows, or skip foreground timing.
-4. **The moment the last run ends**, say first "Timing batch done, the Editor is free again", with the end time,
-   before any analysis. Message the coordinator too. Never end your turn while a batch is running unless something
+4. **The moment the last run ends**, tell the owner and the coordinator what the script wrote, before any analysis: `ALL CLEAR` with
+   the time, or what still holds the PC. Never end your turn while a batch is running unless something
    will wake you when it ends.
 5. Run the timing first in the window and the tests after it.
-6. **Prepare it so that nothing waits in the window:** try the same call `dry` before; compile the commit with one small windowless
+6. **Prepare it so that nothing waits in the window:** try the same call `dry` before, with a lock line of its own (`take`, then
+   `free`: a dry run starts Unity too); compile the commit with one small windowless
    test; put the most important part first and leave out the last ones when the time runs short. One Editor start with its rows
    takes 3 to 5 min, an A B B A 13 to 20, the full suite 85 to 90.
 7. Ask the owner to close the browser and the music player: one browser once took nearly a whole core. Never close a program of
@@ -123,9 +129,7 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 - A timing script of your own watches the focus during the run and stops when it is lost, and prints its table before it closes the
   Editor, so that an odd row can be repeated.
 - Copy `PerformanceTestResults.json` right after each run, from `<worktree>/Temp/` (PR #109; every run start
-  deletes it). The LocalLow copy is shared by every Editor and the last run wins there. The
-  Temp copy has not been proven in a live benchmark run yet: if it is missing after your first run, take the
-  LocalLow copy (one Editor only during a timing window) and tell the coordinator.
+  deletes it). The copy in LocalLow is shared by every Editor: do not read it.
 - **Look-neutral optimisations need a bit-identical proof:** run the same voxel-hash report on both refs and
   compare the hashes. For P6 it is `unity cmd test run --mode editor --filter P6VoxelHash_Report --include-explicit true`
   (`Engine.Tests.Performance.P6ProfileReport`, Report tier). It prints
