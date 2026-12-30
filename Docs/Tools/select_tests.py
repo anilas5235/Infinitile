@@ -584,7 +584,10 @@ def peak_gb(process):
 
 
 def is_timing(state):
-    """Whether a lock line speaks of a timing; "no timing" anywhere in it settles that it is none."""
+    """Whether a lock line speaks of a timing. What a timing of the scripts writes settles it, whatever the description says;
+    else "no timing" anywhere in it settles that it is none."""
+    if any(words in state for words in (WAITS, RUNS, HOLD)):
+        return True
     words = r"(?:timings?|ABBA|benchmarks?|goal run)\b"
     return bool(re.search(r"\b" + words, state, re.I)) and not re.search(r"\b(?:no|not a|without)\b[^,;.:]*\b" + words, state, re.I)
 
@@ -647,12 +650,14 @@ def may_time(queue, window, patience, line=None, name=None, what="", then=RUNS):
 
     def says(words):
         state = line_state(queue, line) or ""
-        return is_held_by(state, name) and words in state and is_timing(state) == is_timing(words)
+        return is_held_by(state, name) and words in state and is_timing(state) == is_timing(words) and not at_work(state)
 
     def tell(words):
-        """Writes the line unless it says so already. Two timings may ask at once, and only one gets the word."""
-        state = keep_next(f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, {words}", line_state(queue, line) or "")
-        return says(words) or write_line(queue, line, state, f"{name}: {what}, {words}.", lambda old: is_held_by(old, name) and not (is_timing(state) and timing_elsewhere(queue_text(queue), line)))
+        """Writes the line unless it says so already. Two timings may ask at once, and only one gets the word. It names this
+        process, so that a second call can tell a running timing from one that was killed; HOLD outlives its process."""
+        at = "" if words == HOLD else f"process {os.getpid()}, "
+        state = keep_next(f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, {at}{words}", line_state(queue, line) or "")
+        return says(words) or write_line(queue, line, state, f"{name}: {what}, {words}.", lambda old: is_held_by(old, name) and not at_work(old) and not (is_timing(state) and timing_elsewhere(queue_text(queue), line)))
 
     while True:
         kept = line and says(HOLD)
@@ -768,7 +773,33 @@ def write_line(queue, line, state, note, only_if=lambda old: True):
 
 
 def is_held_by(state, name):
-    return bool(re.match(rf"TAKEN(?: since [\d: -]+)? by {re.escape(name)}(?![\w-])", state))
+    return bool(re.match(rf"TAKEN(?: since [\d: -]+)? by {re.escape(name)}\s*(?::|$)", state))
+
+
+def is_kept_for_another(state, name):
+    """Whether the note NEXT names others only. A name that begins another one does not count."""
+    kept = re.search(r"\bNEXT\b:? *(.*)", state)
+    return bool(kept) and name not in [part.strip() for part in re.split(r"[,;.:()]|\band\b|\bthen\b", kept.group(1))]
+
+
+def at_work(state):
+    """The id of the script that wrote this lock line, when it still runs and is not this one, or None."""
+    found = re.search(rf"\bprocess (\d+), (?:no timing|{WAITS}|{RUNS}|{SECOND})", state)
+    return int(found.group(1)) if found and int(found.group(1)) != os.getpid() and is_python(int(found.group(1))) else None
+
+
+def is_python(process):
+    """Whether this process id runs and is a Python. Windows gives the id of a dead process to another one later."""
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel.OpenProcess(0x1000, False, process)
+    if not handle:
+        return False
+    handle, code, name, size = ctypes.c_void_p(handle), ctypes.c_uint32(), ctypes.create_unicode_buffer(1024), ctypes.c_uint32(1024)
+    kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+    kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size))
+    kernel.CloseHandle(handle)
+    return code.value == 259 and os.path.basename(name.value).lower().startswith("py")
 
 
 def keep_next(state, old):
@@ -811,26 +842,31 @@ def end_timing(queue, line, name):
 def a_line_for(queue, name):
     """The line the session holds, else the first that is free and not kept for somebody else, or None."""
     states = re.findall(r"^(EDITOR\d*): *(.*)$", queue_text(queue), re.M)
-    kept = {line: re.search(r"\bNEXT\b:? *(.*)", state) for line, state in states}
     held = [line for line, state in states if is_held_by(state, name)]
-    free = [line for line, state in states if state.startswith("FREE") and not (kept[line] and name not in kept[line].group(1))]
+    free = [line for line, state in states if state.startswith("FREE") and not is_kept_for_another(state, name)]
     return (held + free + [None])[0]
 
 
 def take_line(queue, line, name, what, wait=2):
     """Takes a free lock line and reads it back, because a session can write by hand at the same moment.
     Returns (whether it was taken here, why it may not be used)."""
+    if ":" in name:
+        return False, f"A session's name has no colon: {name}"
     state = line_state(queue, line)
     if state is None:
         return False, f"queue.md has no line {line}."
     if is_held_by(state, name):
-        if not any(words in state for words in (WAITS, RUNS, SECOND)):
+        if at_work(state):
+            return False, f"another run of {name} is still at work on {line} (process {at_work(state)}). For a timing of several parts: editor_queue.py take --timing."
+        if not any(words in state for words in (WAITS, RUNS, SECOND)) and not re.search(r"\bprocess \d+, no timing", state):
             return False, None
+        left = still_open() if RUNS in state else None
+        if left:
+            return False, f"the last timing of {name} on {line} left something open: {left}. Close what is yours, then editor_queue.py free."
         # Only this script writes that, and a run that was killed could not take it back.
         fresh = f"TAKEN since {datetime.datetime.now():%H:%M %Y-%m-%d} by {name}: {what}, no timing"
         return write_line(queue, line, keep_next(fresh, state), f"{name}: {what}.", lambda old: old == state), None
-    kept = re.search(r"\bNEXT\b:? *(.*)", state)
-    if not state.startswith("FREE") or kept and name not in kept.group(1):
+    if not state.startswith("FREE") or is_kept_for_another(state, name):
         return False, f"{line} is not free for {name}: {state}"
 
     def timed():
@@ -850,11 +886,18 @@ def take_line(queue, line, name, what, wait=2):
     return (True, None) if state == mine else (False, f"another session took {line} at the same moment: {state}")
 
 
+def give_back(queue, line, name, before, note, written=(WAITS, RUNS, SECOND)):
+    """Lets a line that was held before say again what it said then, when a timing has written on it."""
+    now = line_state(queue, line)
+    if now != before and any(words in now for words in written) and not at_work(now):
+        write_line(queue, line, keep_next(before, now), f"{name}: {note}", lambda old: old == now and is_held_by(old, name))
+
+
 def on_the_line(args, what, work):
     """Runs work() while the lock line is held. Frees the line when it was taken here, else it says what it said before."""
     taken, before = False, None
     if args.line:
-        taken, why = take_line(args.queue, args.line, args.name, what)
+        taken, why = take_line(args.queue, args.line, args.name, f"{what}, process {os.getpid()}")
         if why:
             sys.exit(f"Not started: {why}")
         before = line_state(args.queue, args.line)
@@ -867,8 +910,7 @@ def on_the_line(args, what, work):
         elif taken:
             free_line(args.queue, args.line, args.name)
         elif args.line:
-            if any(words in now for words in (WAITS, RUNS, SECOND)):
-                write_line(args.queue, args.line, keep_next(before, now), f"{args.name}: {what} done.", lambda old: old == now and is_held_by(old, args.name))
+            give_back(args.queue, args.line, args.name, before, f"{what} done.")
 
 
 def refuse_open_project():
@@ -955,7 +997,8 @@ def done_before(log, head):
     for commit, state, counts in lines[-10:]:
         if same_code(commit, head):
             names = set(re.findall(r"(\w+) \d+/\d+", counts))
-            done = done - names if state == "RED" else done | names
+            crashed = set(re.findall(r"(\w+) -(?=,|\s|$)", counts))  # or not started: beside something red, neither proves anything
+            done = done - names - crashed if state == "RED" else done | names
     return done
 
 

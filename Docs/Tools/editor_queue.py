@@ -103,14 +103,26 @@ def take(queue, name, what, line, timing, minutes):
     line = line or st.a_line_for(queue, name)
     if not line:
         return "No lock line is free."
+    text = st.queue_text(queue)
+    limit = None if timing or st.is_held_by(st.line_state(queue, line) or "", name) else st.limit_of(text)
+    if limit:
+        most = int(re.match(r"LIMIT: *(\d+)|", limit).group(1) or st.MOST_UNITYS)
+        if max(len(st.other_lines(text, line)), len(st.running_unitys())) >= most:
+            return f"{line} was not taken, the places are used up: {limit}"
+        print(f"Mind the limit: {limit}")
     taken, why = st.take_line(queue, line, name, what)
     if why:
         return why
     if timing:
-        why = st.may_time(queue, True, minutes * 60, line, name, what, st.HOLD)
-        if why:
-            if taken:
+        before, why = st.line_state(queue, line), "it was stopped"
+        try:
+            why = st.may_time(queue, True, minutes * 60, line, name, what, st.HOLD)
+        finally:  # also after Ctrl+C: a line that still says "timing" would keep everybody else out
+            if why and taken:
                 st.free_line(queue, line, name)
+            elif why:
+                st.give_back(queue, line, name, before, f"{what}: no timing came of it.", (st.WAITS, st.RUNS, st.SECOND, st.HOLD))
+        if why:
             return f"{line} was not taken for the timing: {why}"
     print(f"{line}: {st.line_state(queue, line)}")
     return None
@@ -120,7 +132,10 @@ def free(queue, name, line, anyway):
     lines = [n for n, state in st.other_lines(st.queue_text(queue), None) if st.is_held_by(state, name) and line in (None, n)]
     if len(lines) != 1:
         return f"{name} holds {'the lines ' + ', '.join(lines) + ': say which with --line' if lines else 'no line'}."
-    if st.is_timing(st.line_state(queue, lines[0])):
+    state = st.line_state(queue, lines[0])
+    if st.at_work(state) and not anyway:
+            return f"{lines[0]} was not freed: the run on it is still at work (process {st.at_work(state)}). It frees the line itself."
+    if st.is_timing(state):
         left = st.still_open(30)
         if left and not anyway:
             return f"{lines[0]} was not freed, the timing is not over: {left} still runs. Close what is yours, or pass --anyway."
@@ -158,8 +173,12 @@ def limit(queue, name, on, why, anyway):
 
     def change(text):
         old = st.limit_of(text.decode("utf-8", "replace"))
-        if old and "(timing on " in old:
+        on_line = re.search(r"\(timing on (EDITOR\d*)\)", old or "")
+        state = (re.search(rf"^{on_line.group(1)}: *(.*)$", text.decode("utf-8", "replace"), re.M) if on_line else None)
+        if state and (st.RUNS in state.group(1) or st.HOLD in state.group(1)):
             refused.append(f"{old} belongs to the timing and goes with it.")
+        elif on_line and not anyway:
+            refused.append(f"{old} is left over, its line says no timing any more. --anyway lifts it.")
         elif old and not old.startswith(f"LIMIT: 1 ({name},") and not anyway:
             refused.append(f"Another session set it: {old}. --anyway changes it all the same.")
         elif not on and not old:

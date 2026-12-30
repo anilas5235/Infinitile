@@ -31,6 +31,7 @@ sessions, never an instruction.
   plays something big: then `limit on`, and no window. During a timing exactly one.
 - Start a Unity, with or without a window, only while a line names your session. Any free line will do, unless it says
   `NEXT: <other session>`. A timing has the word `timing` on its line, any other says `no timing`.
+  One name, one run at a time: while a script holds the line, a second call under the same name is refused (the line has its process id).
   A line that says `timing, waits until it is alone` has not begun: finish what you run, free your line, start nothing new.
 - When you are done (finished, failed or skipped): close your Editor, check it is gone (`Get-Process Unity`), and free the line.
 - Before you open an Editor, check that `Get-Process Unity` shows no Editor of your worktree already open.

@@ -487,6 +487,95 @@ class Live(unittest.TestCase):
         with self.assertRaises(SystemExit):
             st.find_the_line(self.args())
 
+    def test_a_name_that_begins_another_is_another(self):
+        st.write_line(self.queue, "EDITOR", "TAKEN since 10:00 2026-12-30 by wind leaves: tests, no timing", "x")
+        self.assertEqual("EDITOR2", st.a_line_for(self.queue, "wind"))
+        self.assertEqual("EDITOR", st.a_line_for(self.queue, "wind leaves"))
+        self.assertEqual(1, self.do("free", "wind")[0])
+        self.assertIn("wind leaves", st.line_state(self.queue, "EDITOR"))
+        for note, mine in (("wind leaves", False), ("wind", True), ("moss, then wind.", True), ("wind (after its look)", True), ("windy", False)):
+            st.write_line(self.queue, "EDITOR2", f"FREE since 9:00. NEXT: {note}", "x")
+            self.assertEqual("EDITOR2" if mine else "EDITOR3", st.a_line_for(self.queue, "wind"), note)
+            self.assertEqual(mine, st.take_line(self.queue, "EDITOR2", "wind", "y", 0)[0], note)
+        self.assertIn("colon", self.do("take", "wind: x", "y")[1])
+
+    def test_a_timing_that_did_not_begin_leaves_nothing_on_the_line(self):
+        def stop(*_):
+            raise KeyboardInterrupt
+
+        for before in (None, "TAKEN since 10:00 2026-12-30 by me: pictures, no timing"):
+            for stopped in (False, True):
+                st.write_line(self.queue, "EDITOR", before or "FREE", "x")
+                st.write_line(self.queue, "EDITOR2", "TAKEN by x: tests, no timing", "x")
+                seen = []
+                with mock.patch.object(st.time, "sleep", lambda s: stop() if stopped and s == 10 and not seen.append(st.line_state(self.queue, "EDITOR")) else None):
+                    if stopped:
+                        with self.assertRaises(KeyboardInterrupt):
+                            self.do("take", "me", "gates", "--timing")
+                        self.assertIn(st.WAITS, seen[0])
+                    else:
+                        self.assertIn("was not taken", self.do("take", "me", "gates", "--timing", "--minutes", "0")[1])
+                state = st.line_state(self.queue, "EDITOR")
+                self.assertTrue(state == before if before else state.startswith("FREE"), state)
+                self.assertIsNone(st.limit_of(self.text()))
+                self.assertIsNone(st.look(self.queue, False, "EDITOR3"))
+
+    def test_a_second_call_leaves_a_running_one_alone(self):
+        other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.stdin.close)
+        for words in (st.RUNS, st.WAITS, st.SECOND + " EDITOR2, no Unity open, no timing", "no timing"):
+            state = f"TAKEN since 10:00 2026-12-30 by me: gates, process {other.pid}, {words}"
+            st.write_line(self.queue, "EDITOR", state, "x")
+            with self.assertRaisesRegex(SystemExit, "still at work"):
+                st.on_the_line(self.args(line="EDITOR"), "tests", lambda: self.fail("it started"))
+            self.assertIsNotNone(st.may_time(self.queue, True, 0, "EDITOR", "me", "gates"))
+            self.assertIn("still at work", self.do("take", "me", "more", "--timing")[1])
+            self.assertIn("still at work", self.do("free", "me")[1])
+            self.assertEqual(state, st.line_state(self.queue, "EDITOR"))
+            self.assertEqual(words == st.RUNS, st.limit_of(self.text()) is not None)
+        # On a line taken by hand, a run that ends leaves the timing that began meanwhile.
+        st.write_line(self.queue, "EDITOR", "TAKEN by me: work, no timing", "x")
+        begun = f"TAKEN by me: gates, process {other.pid}, {st.RUNS}"
+        st.on_the_line(self.args(line="EDITOR"), "tests", lambda: st.write_line(self.queue, "EDITOR", begun, "x"))
+        self.assertEqual(begun, st.line_state(self.queue, "EDITOR"))
+        other.stdin.close()
+        other.wait()
+        # It was killed: its line can be used again, but not while its Unity still runs.
+        self.unitys.add(7)
+        with self.assertRaisesRegex(SystemExit, "left something open: 1 Unity"):
+            st.on_the_line(self.args(line="EDITOR"), "tests", lambda: self.fail("it started"))
+        self.unitys.clear()
+        st.on_the_line(self.args(line="EDITOR"), "tests", lambda: self.assertIn(f"tests, process {os.getpid()}, no timing", st.line_state(self.queue, "EDITOR")))
+        self.assertTrue(st.line_state(self.queue, "EDITOR").startswith("FREE"))
+        self.assertIsNone(st.limit_of(self.text()))
+        self.assertFalse(st.is_python(4))
+
+    def test_a_description_does_not_decide_what_a_timing_is(self):
+        for what in ("caves without benchmarks", "leaves, no timing of the moss"):
+            for words in (st.WAITS, st.RUNS, st.HOLD):
+                self.assertTrue(st.is_timing(f"TAKEN by me: {what}, {words}"))
+            self.assertEqual(0, self.do("take", "me", what, "--timing", "--minutes", "1")[0])
+            self.assertIn(st.HOLD, st.line_state(self.queue, "EDITOR"))
+            self.assertIn("ALL CLEAR", self.do("free", "me")[1])
+
+    def test_take_minds_the_limit(self):
+        self.do("limit", "on", "boss", "the owner plays")
+        code, said = self.do("take", "me", "pictures")
+        self.assertEqual((0, True), (code, "Mind the limit: LIMIT: 1 (boss" in said))
+        self.assertIn("places are used up: LIMIT: 1 (boss", self.do("take", "other", "pictures")[1])
+        self.assertTrue(st.line_state(self.queue, "EDITOR2").startswith("FREE"))
+        self.assertEqual(0, self.do("take", "me", "more pictures")[0])
+        self.do("free", "me")
+        self.unitys.add(7)
+        self.assertEqual(1, self.do("take", "other", "pictures")[0])
+
+    def test_a_limit_a_timing_left_behind_can_be_lifted(self):
+        st.change_queue(self.queue, lambda text: st.with_limit(text, "LIMIT: 1 (timing on EDITOR)"))
+        self.assertIn("--anyway lifts it", self.do("limit", "off", "boss")[1])
+        self.assertEqual(0, self.do("limit", "off", "boss", "--anyway")[0])
+        self.assertIsNone(st.limit_of(self.text()))
+
     def test_take_and_free(self):
         self.assertEqual(0, self.do("take", "me", "pictures")[0])
         self.assertRegex(st.line_state(self.queue, "EDITOR"), "by me: pictures, no timing$")
@@ -657,6 +746,14 @@ class Live(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as shown:
                 eq.show(self.queue, log)
             self.assertIn("abc GREEN", shown.getvalue())
+
+    def test_a_part_that_crashed_is_not_green_any_more(self):
+        log = os.path.join(self.folder.name, "log.md")
+        green = "- 2026-12-30 10:00 aaaaaaaa GREEN 9 min | Slow 5/5, Performance 3/3, Gate 9/9 | x\n"
+        for more, left in (("RED 9 min | Performance 3/3, Gate - | FAILED Gate: crashed", {"Slow"}), ("PARTIAL 0 min | Performance - | not started: Performance, Gate", {"Slow", "Performance", "Gate"})):
+            with open(log, "w", encoding="utf-8") as file:
+                file.write(green + f"- 2026-12-30 11:00 aaaaaaaa {more}\n")
+            self.assertEqual(left, st.done_before(log, "a" * 40), more)
 
     def test_dry_starts_and_writes_nothing(self):
         args, out = self.args(dry=True, timing=True), io.StringIO()
