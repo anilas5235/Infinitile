@@ -7,7 +7,7 @@ namespace Engine.Scripts.Utils{
     ///         There is no instance creation logic, so you must ensure the singleton is created in the scene.
     ///     </para>
     /// </summary>
-    /// <remarks>Author: Niklas Borchers. Use <see cref="Instance" /> to access the active object.</remarks>
+    /// <remarks>Use <see cref="Instance" /> to access the active object.</remarks>
     [DefaultExecutionOrder(-100)]
     public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour{
         /// <summary>

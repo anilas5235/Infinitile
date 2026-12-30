@@ -15,6 +15,8 @@ and this skill is the short form for a task session.
   `origin/master`). A second PR from the same worktree gets a new `claude/…` branch cut from `origin/master`. If
   commits land on master by accident, move them to a branch and reset local master to `origin/master`, but only if
   they are unpushed.
+- **Before the first commit in a clone, check `git config user.email`:** it must be the GitHub noreply address
+  (`...@users.noreply.github.com`). The commit history is public, and an address in it stays.
 - One PR per task. Do not start the next PR of a phase before the previous one is merged, unless the brief says
   so.
 - **Update a PR by merging, never by rebasing:** `git fetch`, then `git merge --no-edit origin/master`, check it
