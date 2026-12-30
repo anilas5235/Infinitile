@@ -23,6 +23,7 @@ live in `Assets/Engine/Docs/`.
 | What to do before a release, how it is made, and the releases so far | [Releases.md](Releases.md) | |
 | The results of the full performance suite, one file per run, and how to start a run | [Performance/README.md](Performance/README.md) | |
 | The art and review-sheet scripts | [Tools/README.md](Tools/README.md) | |
+| Pictures of the Kenney voxel pack the game does not use (figures, items, 25 tiles) | [Art/kenney-voxel-pack](Art/kenney-voxel-pack) | CC0; outside `Assets`, so they are in no build |
 | Step-by-step recipes for agents | the skills in [.claude/skills](../.claude/skills) | see below |
 
 ## Where new text goes

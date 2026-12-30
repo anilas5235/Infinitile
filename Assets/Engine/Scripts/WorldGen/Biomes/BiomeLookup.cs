@@ -221,9 +221,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
         public readonly int BruteForce(float[] p){
             fixed (float* f = p) return BruteForce(f);
         }
-
-        /// <summary>Cells of the grid along each parameter.</summary>
-        public readonly int CellsAlong(int d) => Axes[5 + d] + 1;
     }
 
     /// <summary>Statistics of a compiled lookup, for the validator and the Layout tab.</summary>

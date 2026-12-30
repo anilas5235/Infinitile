@@ -10,8 +10,6 @@ namespace Engine.Scripts.Render{
     ///     <c>packed.z</c> = ao | volume fog slot &lt;&lt; 8 | surface alpha (unorm8) &lt;&lt; 16 | glow &lt;&lt; 24.
     /// </summary>
     internal static class PointLightPacking{
-        internal const int OpaqueAttenuation = 15;
-
         internal static uint4 UnpackCorners(uint bits){
             return new uint4(bits & 0xF, bits >> 4 & 0xF, bits >> 8 & 0xF, bits >> 12 & 0xF);
         }

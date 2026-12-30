@@ -1,5 +1,8 @@
 # High Speed Priority Queue for C&#35;
 
+This folder holds only the two queues the engine uses, `GenericPriorityQueue` and `SimpleFastPriorityQueue`; the text below is
+the original one and names more.
+
 ### Features ###
 
 * Faster (for path-finding, at least) than any other C# priority queue out there!

@@ -62,18 +62,5 @@ namespace Engine.Tests.EditMode{
 
             return peak;
         }
-
-        /// <summary>Histogram of <paramref name="values" /> over [<paramref name="min" />, <paramref name="max" />] as a log line.</summary>
-        internal static string Histogram(float[] values, float min, float max, int bins = 10){
-            int[] counts = new int[bins];
-            foreach (float v in values){
-                int bin = math.clamp((int)((v - min) / (max - min) * bins), 0, bins - 1);
-                counts[bin]++;
-            }
-
-            string[] parts = new string[bins];
-            for (int i = 0; i < bins; i++) parts[i] = (100f * counts[i] / values.Length).ToString("F1") + "%";
-            return string.Join(" ", parts);
-        }
     }
 }

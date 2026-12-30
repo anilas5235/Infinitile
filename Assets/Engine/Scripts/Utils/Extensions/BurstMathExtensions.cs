@@ -159,15 +159,9 @@ namespace Engine.Scripts.Utils.Extensions{
     }
 
     /// <summary>
-    ///     Common integer and floating-point vector constants used throughout the engine.
+    ///     Common integer vector constants used throughout the engine.
     /// </summary>
     public static class VectorConstants{
-        /// <summary>Represents the zero vector (0, 0, 0).</summary>
-        public static readonly int3 Int3Zero = new(0, 0, 0);
-
-        /// <summary>Represents the one vector (1, 1, 1).</summary>
-        public static readonly int3 Int3One = new(1, 1, 1);
-
         /// <summary>Represents the up vector (0, 1, 0).</summary>
         public static readonly int3 Int3Up = new(0, 1, 0);
 
@@ -194,30 +188,6 @@ namespace Engine.Scripts.Utils.Extensions{
             Int3Up,
             Int3Down
         };
-
-        /// <summary>Represents the zero vector (0, 0, 0).</summary>
-        public static readonly float3 Float3Zero = new(0, 0, 0);
-
-        /// <summary>Represents the one vector (1, 1, 1).</summary>
-        public static readonly float3 Float3One = new(1, 1, 1);
-
-        /// <summary>Represents the up vector (0, 1, 0).</summary>
-        public static readonly float3 Float3Up = new(0, 1, 0);
-
-        /// <summary>Represents the down vector (0, -1, 0).</summary>
-        public static readonly float3 Float3Down = new(0, -1, 0);
-
-        /// <summary>Represents the right vector (1, 0, 0).</summary>
-        public static readonly float3 Float3Right = new(1, 0, 0);
-
-        /// <summary>Represents the left vector (-1, 0, 0).</summary>
-        public static readonly float3 Float3Left = new(-1, 0, 0);
-
-        /// <summary>Represents the forward vector (0, 0, 1).</summary>
-        public static readonly float3 Float3Forward = new(0, 0, 1);
-
-        /// <summary>Represents the backward vector (0, 0, -1).</summary>
-        public static readonly float3 Float3Backward = new(0, 0, -1);
     }
 
     /// <summary>

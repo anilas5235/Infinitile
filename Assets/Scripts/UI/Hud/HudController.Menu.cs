@@ -51,9 +51,6 @@ namespace UI{
         private int _pickedDraw;
         private string _drawError; // why the last change of the draw distance failed, until something is picked
 
-        /// <summary>The Esc menu is open (either page).</summary>
-        public bool MenuOpen => _menuOpen;
-
         private void BindMenu(){
             _menu = Root.Q("menu");
             _menuMain = Root.Q("menu-main");

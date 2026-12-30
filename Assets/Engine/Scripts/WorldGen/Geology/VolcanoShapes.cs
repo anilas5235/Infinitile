@@ -544,16 +544,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             return LavaFlow.Of(f).Arms;
         }
 
-        /// <summary>The arm that runs the flow's whole length.</summary>
-        public static int FlowWhole(in Feature f){
-            return LavaFlow.Of(f).Whole;
-        }
-
-        /// <summary>Where the flow forks, in blocks down it from the crest band's end.</summary>
-        public static float FlowFork(in Feature f){
-            return LavaFlow.Of(f).Fork;
-        }
-
         /// <summary><see cref="LavaFlow.Way" /> of the flow of <paramref name="f" />.</summary>
         public static float FlowWay(in Feature f, int arm, float t){
             return LavaFlow.Of(f).Way(arm, t);

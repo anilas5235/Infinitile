@@ -178,7 +178,7 @@ and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShar
   `FrameCap` reads the cap in force every frame (vertical sync with the display's refresh rate wins over
   `Application.targetFrameRate`), so a cap changed at run time is followed from the next frame; vertical sync
   forced by the driver or by the Editor's game view is not seen and keeps the plain budget. The shipped game
-  runs uncapped (vertical sync 0 on both quality levels, no target frame rate) unless the player picks a frame
+  runs uncapped (vertical sync 0 in the one quality level, no target frame rate) unless the player picks a frame
   rate in the menu; only the PlayMode tests cap at 60. The share is read once when the world is built; 0 gives the
   plain budget in every frame.
 - **A fast cap limits the budget.** A frame cap shorter than 8.33 ms leaves less time than the budget assumes, so

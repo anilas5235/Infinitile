@@ -56,7 +56,8 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs. The
 
 **Rules (owner, 2026-11-25 … 11-29):**
 - Start from a **recoloured Kenney tile**: `Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles/*.png`
-  (stone, greystone, dirt, sand, trunk_side, leaves …), 128×128. Then add **at most a few flat shapes**, the size of
+  (stone, greystone, dirt, sand, trunk_side, leaves …), 128×128. The tiles, items and figures of the pack the game does not use lie in
+  `Docs/Art/kenney-voxel-pack/`: copy one into the folder above before a script or a voxel uses it. Then add **at most a few flat shapes**, the size of
   that tile's own big details. Example: coarse dirt is Kenney dirt ×0.97/0.96 plus 5 pebbles.
 - **Blend with the neighbour block.** Keep the base colour close to the block it sits next to or inside, and keep
   detail shapes inside the tile edges (`inner_shapes`).
