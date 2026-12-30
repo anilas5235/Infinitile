@@ -5,7 +5,7 @@ The repository `anilas5235/Infinitile` is **public**. The owner decides and judg
 
 **Goals:** 120 fps at p95 (8.33 ms) without stutters you notice; at most 10 ms to generate a chunk (mean of the six classes).
 
-**Where things stand:** `Docs/Releases.md` has the releases, `Docs/GameSpec.html` §1 what comes next, `Docs/WorldGenV2/plan.html` §16
+**Where things stand:** `Docs/Releases.md` has the releases and the one in work, `Docs/GameSpec.html` §1 what comes next, `Docs/WorldGenV2/plan.html` §16
 the world generator's phases, `gh pr list` the open work.
 
 ## Where to look

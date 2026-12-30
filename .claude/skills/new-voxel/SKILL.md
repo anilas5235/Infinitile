@@ -37,9 +37,8 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - **The owner signs off every merge.** Open the PR, say "ready for owner review" with the PR number and sha to the
   coordinator, and stop. Never merge yourself. To update the branch, merge origin/master into it; don't rebase or
   force-push.
-- **Hand the names over.** Once the names are fixed, write them into a note in the shared notes folder (see
-  `worldgen-v2-2026-11-21/v6g-strata-voxel-names.md`) so the phase session can wire placement. Placement (biomes,
-  host classes, densities) is the phase session's job, not yours.
+- **Hand the names over.** Once the names are fixed, write them into the PR text and your report so the
+  phase session can wire placement. Placement (biomes, host classes, densities) is the phase session's job, not yours.
 - **Keep the spec in step.** If the picks change the spec's voxel list (other names, more voxels than planned, a new
   voxel instead of reusing one), add DEC rows to `Docs/Decisions.html` in the voxel PR, or name each change in the
   hand-over note for the phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin

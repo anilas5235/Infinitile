@@ -19,7 +19,7 @@ and this skill is the short form for a task session.
   so.
 - **Update a PR by merging, never by rebasing:** `git fetch`, then `git merge --no-edit origin/master`, check it
   compiles and the tests you owe still pass, then `git push`. A rebase needs `push --force`, and force-push is
-  blocked in this setup. A stacked branch also just merges `origin/master` after the lower PR is squash-merged.
+  blocked in this setup. A stacked branch also just merges `origin/master` after the lower PR is merged.
 - **Never** `git stash` / `git stash pop` (the stash is shared by all worktrees), and never `git reset --hard` on
   shared work. Set work aside with a WIP commit instead.
 
@@ -68,6 +68,7 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
 - Spec and doc dates are absolute (2026-11-29, not "today"). New DECs go into `Docs/Decisions.html`, as-built text
   into the spec's main text and version log (`Docs/README.md` says where). Hand spec text to the coordinator unless
   your brief lets you edit the HTML.
+- **The commit address is public.** On a new PC set `git config user.email` to the noreply address GitHub shows under Settings, Emails.
 - Write a bare `@name` in a PR or issue only for a real login you mean to notify.
 
 ## Review findings

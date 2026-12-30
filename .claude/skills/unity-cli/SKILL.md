@@ -29,6 +29,11 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
   `token`, `bearer` or `authorization` (`grep -viE 'token|bearer|authorization'`). Never print the licence or CLI
   auth output either.
 
+## The CLI on a new PC
+
+`winget install Unity.CLI`, then the owner signs in with `unity auth login`; `unity --version` shows that it is there (1.4.0 on
+2026-12-30). The package `com.unity.pipeline` in the project answers its `unity cmd …`.
+
 ## Which Editor you talk to
 
 - Every worktree runs its own Editor, and several can be open. `unity cmd` finds the Editor from the current
@@ -36,7 +41,7 @@ You open an Editor only while you hold an Editor slot. See the `editor-queue-tim
   or `--pid <pid>`.
 - `unity status` lists every Editor (port, project, version, PID). **Do not call it while a PlayMode run is
   going**: with older packages it logged an error that failed `GpuCullingTests`. Use `Get-Process Unity` to see
-  which Editors are up, and read `MainWindowTitle`, which names the worktree.
+  which Editors are up; `python Docs/Tools/editor_queue.py show` names the worktree of each.
 - Command names changed with pipeline 1.0.0 (`test run`, `capture game_view`, `editor invoke_menu`,
   `editor.playmode start`). The CLI still maps several old names (`recompile`, `recompile_status`, `eval`).
   With an Editor connected, `unity cmd --query <word>` searches the commands and
@@ -265,6 +270,15 @@ your own wait loop too. A tripped run is a failed run until you have shown other
 
 ## Library copy: every ScriptableObject loads as null
 
+A new worktree has no `Library`. Copy the one of a worktree with the same Unity version **that has no Editor open** (`show` names the open
+ones), before the first start:
+
+```powershell
+robocopy "<other worktree>\Library" "<your worktree>\Library" /E /MT:16 /NFL /NDL /NP
+```
+
+Exit codes below 8 are fine. Where there is none, the first start imports everything, which takes long.
+
 A Library copied from another worktree saves the full import (2.1 GB, about 30 s to copy), but the copy can load
 every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererFeatures` in the log, and
 `unity cmd asset find --type WorldGenSettings` lists nothing. Every world test then fails.
@@ -305,6 +319,6 @@ dotnet builds during a timing window.**
 
 Since PR #109 every Editor also writes `TestResults.xml` and `PerformanceTestResults.json` to its own project's
 `Temp` folder and deletes both when a run starts, so read those. `unity cmd test status` stays the source for live
-counts. The perf JSON write has not been proven in a live benchmark run yet. With two Editors, `Editor.log` belongs to the one opened last,
+counts. With two Editors, `Editor.log` belongs to the one opened last,
 so the other Editor's compile errors and Burst errors may not be in it. `unity-tests` says how to read results
 safely.

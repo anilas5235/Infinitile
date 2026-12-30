@@ -13,6 +13,19 @@ and `v0.3.0` were made by hand.
 | Next version, release notes, packing | `Tools/Release/next-version.sh`, `compose-notes.sh`, `package.sh` |
 | Local fallback (this PC) | `Tools/Release/release-local.sh` |
 
+## Release in work
+
+The coordinator keeps this block true from the first step of "Before a release" on, and empties it when the release is out.
+
+**2.0.0** (`major`), state of 2026-12-30:
+
+- **Until it is out, only documents, skills, helper scripts and what the owner picks for 2.0 go into `master`.** A change to the game means:
+  tests again for what it touches, and a new dry run.
+- Done on `1e126019`: tests, benchmarks and gates, comparison with the last measured commit ([Performance](Performance/README.md)), world tour,
+  dry run (both players built), start check.
+- Open: the owner's tour in the player of the dry run, the README (PR 326), the owner's go.
+- Waits until after it: the world dump test (PR 328; its text says what goes with it).
+
 ## Which number goes up
 
 The owner picks the bump each time a release is started:
@@ -62,17 +75,20 @@ licence (for example after you sign in again in the Hub, or when activation fail
 
 ## Before a release
 
-In this order. A fix that changes the game after step 1 starts again at the step it touches (`select_tests.py --tested <commit>`
-says which tests).
+In this order. A fix that changes the game after step 2: `select_tests.py --tested <tested commit>` on master says which tests run
+again, and the dry run is made new.
 
-1. **Everything green on the release commit:** `select_tests.py --big` (tests) and `--big --timing` (benchmarks and gates, needs the
-   owner's yes and the PC alone). The last lines of `daily-tests.md` in the live folder must say GREEN for this commit (skill `unity-tests`).
-2. **Cost against the last measured commit:** `perf_suite/compare.sh` with the rows in [Performance/README.md](Performance/README.md),
+1. **A world tour** when the world changed (skill `world-tour`). It finds things, and the owner picks what is fixed before the release.
+   Nothing that costs the PC alone starts before those fixes are merged.
+2. **Everything green on the release commit:** `select_tests.py --big` (tests) and `--big --timing` (benchmarks and gates, needs the
+   owner's yes and the PC alone). `editor_queue.py show` prints the last daily runs: one must say GREEN for this commit (skill `unity-tests`).
+3. **Cost against the last measured commit:** `perf_suite/compare.sh` with the rows in [Performance/README.md](Performance/README.md),
    "Before a release". The result goes into its table. After a big change, the full suite instead.
-3. **A world tour** when the world changed (skill `world-tour`). The owner picks what is fixed before the release.
-4. **Dry run on GitHub** (`gh workflow run release.yml --ref master -f bump=<number> -f dry_run=true`): the version is right, both players are packed, both have their Burst library.
-5. **Start check** of the Windows player out of the dry run's archive, on a desktop nobody sees:
+4. **Dry run on GitHub** (`gh workflow run release.yml --ref master -f bump=<patch, minor or major> -f dry_run=true`): the version is right, both players are packed, both have their Burst library.
+5. **Start check** of the Windows player of the dry run, on a desktop nobody sees. `gh run list --workflow release.yml` gives the id; unpack
+   the zip that comes:
    ```bash
+   gh run download <id> -n release-windows-x64 -D <folder>
    python Docs/Tools/quiet_unity.py --minutes 1 --editor --unity "<folder>/Infinitile.exe" -logFile "<folder>/../start-check.log"
    ```
    It ends itself after the minute with exit code 124. The log must show the world being built and no exception.
@@ -123,7 +139,7 @@ folders are left out.
 ### Highlights (how an agent drafts them)
 
 1. The agent lists what was merged since the last release:
-   `gh pr list --state merged --base master --search "merged:>$(gh release view --json publishedAt --jq .publishedAt)"`.
+   `gh pr list --state merged --base master --limit 1000 --search "merged:>$(gh release view --json publishedAt --jq .publishedAt)"`.
 2. It writes three to six player-facing bullets into a Markdown file outside the repo.
 3. The owner reads them and gives the bump and the go for that exact version.
 4. The agent runs the `gh workflow run` line above with that file.

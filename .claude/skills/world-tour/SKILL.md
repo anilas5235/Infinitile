@@ -38,7 +38,7 @@ python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" --name w
 ```
 
 - **The dump test is not in master yet.** `run.py dump` runs the report test `WorldDumpTests`, which waits in the
-  branch `claude/world-dump-test` until version 2.0 is out. While
+  branch `claude/world-dump-test` (draft PR 328) until version 2.0 is out; do not delete that branch. This paragraph goes with its merge. While
   `Assets/Engine/Tests/EditMode/WorldDumpTests.cs` is missing, fetch it and never commit it with other work:
   `git fetch origin claude/world-dump-test && git checkout FETCH_HEAD -- Assets/Engine/Tests/EditMode/WorldDumpTests.cs Assets/Engine/Tests/EditMode/WorldDumpTests.cs.meta`.
   The two files are staged then, so commit by file name only. Take them out at the end with `git rm -f` and both names.

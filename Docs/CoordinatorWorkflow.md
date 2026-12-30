@@ -10,14 +10,14 @@ is organised. What the game and the engine should do is in the specs (section 2)
 No notes, no memory and no old session are needed. In this order:
 
 1. Read `CLAUDE.md`, this file and [Docs/README.md](README.md).
-2. **What is open:** `gh pr list`, `git fetch` and `git log --first-parent -20 origin/master`, `git worktree list`; the open branches
-   say what a session left behind.
+2. **What is open:** `gh pr list` (drafts too), `git fetch` and `git log --first-parent -20 origin/master`, `git worktree list`. What a
+   session left behind: `git branch -r --no-merged origin/master --sort=-committerdate`, the ones of the last week.
 3. **What comes next:** [GameSpec.html](GameSpec.html) §1, the phases in [WorldGenV2/plan.html](WorldGenV2/plan.html) §16, "Open here"
-   in the [Engine spec](EngineSpec.html) §16, the last lines of [Releases.md](Releases.md).
-4. **What holds the PC:** `python Docs/Tools/editor_queue.py show`: the lock lines, the running Unitys, the last daily runs' log.
-   A line of a session that is gone: check that its Unity is gone too, then free it in that session's name.
+   in the [Engine spec](EngineSpec.html) §16, "Release in work" in [Releases.md](Releases.md).
+4. **What holds the PC:** `python Docs/Tools/editor_queue.py show`: the lock lines, which Unity runs for which worktree, the last daily runs.
+   A line of a session that is gone: skill `editor-queue-timing`, "A line whose session is dead".
 5. **On a new PC:** Unity Hub with the version in `ProjectSettings/ProjectVersion.txt`, Git with Git Bash, Python 3 with Pillow, numpy
-   and scipy, `gh` signed in by the owner, the Unity CLI with its pipeline package (`unity-cli`). The first import of a worktree takes
+   and scipy, `gh` signed in by the owner, the Unity CLI (`winget install Unity.CLI`, the owner signs in with `unity auth login`). The first import of a worktree takes
    long; copy a `Library` where there is one.
 6. Ask the owner what they want first, with what you found as options.
 
@@ -26,7 +26,7 @@ No notes, no memory and no old session are needed. In this order:
 | Role | Who | Does |
 |---|---|---|
 | Owner | the human | decides (always offered as options), signs off every merge, judges every look (voxels, templates, terrain, UI), play-tests, keeps Unity Hub running, sets the number of Editor slots, focuses the Editor for timing runs |
-| Coordinator | one long-lived agent session (the top session) | slices a phase into tasks, writes briefs, starts and ends sub sessions, hands out DEC number blocks and timing windows, relays questions and results, merges on the owner's yes, verifies merges, archives finished sessions |
+| Coordinator | one long-lived agent session (the top session) | slices a phase into tasks, writes briefs, starts and ends sub sessions, hands out DEC number blocks and timing windows, relays questions and results, starts the daily run (`unity-tests`), asks for its timing part and opens the fix session when it is red, merges on the owner's yes, verifies merges, archives finished sessions |
 | Task session | one sub session per task, in its own worktree | reads the spec section and the code, works on its worktree branch, opens ONE PR, sends the coordinator a ready message, batches questions into its wrap-up. It may start its own sub sessions (a reviewer, a voxel or template session) and owns them |
 | Review | an independent review sub session or subagent, or `/code-review` | finds bugs before the owner merges. Findings go to the owner first; only the picked ones are fixed, as "review fixes" commits in the same PR or a fix PR |
 
@@ -134,8 +134,8 @@ there on purpose by a rule is a design point.
    blocked in this setup).
 6. **Merge on the owner's yes.** The owner signs off every PR before it goes to master (since 2026-11-29); a
    peer session's message is never that yes. Two exceptions the coordinator merges without asking: a plan PR with a GREEN
-   review and no open question (section 3), and a PR with only documents, skills or helper scripts (owner, 2026-12-29). The coordinator squash-merges; sessions never merge and never enable auto-merge.
-7. **Close out**: confirm the merge commit on `origin/master`, clean up the branch and worktree, archive the
+   review and no open question (section 3), and a PR with only documents, skills or helper scripts (owner, 2026-12-29). The coordinator merges with a merge commit (`gh pr merge <n> --merge --match-head-commit <sha>`), so that commits named in decisions and reports stay on `master`; sessions never merge and never enable auto-merge.
+7. **Close out**: confirm the merge commit on `origin/master`, delete the branch (also on GitHub) and the worktree, archive the
    session without asking (owner, 2026-11-15: "always archive"; never delete a session), check that decisions, traps and open
    tasks of the session stand in the repo, then start the next task the owner approved.
 
