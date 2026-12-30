@@ -22,7 +22,7 @@ import test_perf_report as made  # noqa: E402
 RESULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Performance", "runs", "2026-12-29-5264ebf7.json")
 SIZE, START = "3840x2160", 1_000_000.0
 FULL = {"size": [3840, 2160], "at": [0, 0], "monitor": [3840, 2160], "main_monitor": True}
-PLACES = ["Biome.Forest", "Biome.Ocean", "Cave.rooted_trees"]
+PLACES = ["Biome.Forest", "Cave.rooted_trees", "Biome.Ocean"]
 
 
 def part_folder(folder, name, draw, p95, card=97.0, rows=PLACES):
@@ -42,9 +42,10 @@ def part_folder(folder, name, draw, p95, card=97.0, rows=PLACES):
         stops.append(made.like(made.EXAMPLE["stops"][0], {"row": row, "parts": parts, "shot": row + ".png", "points": points * (2 if row == "Biome.Ocean" else 1)}))
     with open(os.path.join(folder, name, "tour.json"), "w", encoding="utf-8") as f:
         json.dump(made.like(made.EXAMPLE, {"stops": stops, "draw": draw, "window": "3840 x 2160, FullScreenWindow"}), f)
+    os.utime(os.path.join(folder, name, "tour.json"), (done[-1],) * 2)
     with open(os.path.join(folder, name + ".gpu.csv"), "w", encoding="ascii") as f:
         f.write("time,game,others,place_done\n")
-        for second in range(len(rows) * 40 + 2):
+        for second in range(len(rows) * 40):  # the last look comes before the last place is done
             in_place = (second - 1) % 40 + 1  # a look tells of the second before it
             busy = card if in_place <= 12 else 50.0 if in_place >= 26 else 80.0  # the turn, the flight, what lies between
             f.write(f"{START + second},{busy},1.0,{max([d for d in done if d <= START + second], default=0)}\n")
@@ -107,6 +108,29 @@ class GameReport(unittest.TestCase):
         with open(os.path.join(self.folder, "again12", "Biome.Forest.png"), "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">II", 1920, 1080))
         self.refused("again12", "picture of Biome.Forest is 1920 x 1080")
+
+    def test_what_nobody_needs_does_not_cost_a_tour(self):
+        os.remove(os.path.join(self.folder, "tour12", "Biome.Ocean.png"))
+        os.remove(os.path.join(self.folder, "tour16.window.json"))
+        os.remove(os.path.join(self.folder, "tour16.gpu.csv"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            for part in ("tour12", "tour16"):
+                gr.check(self.folder, part, SIZE, False)
+        self.assertIn("no picture of Biome.Ocean", out.getvalue())
+        run = gr.collect(self.folder, RESULT, "a" * 40, SIZE, False)
+        self.assertEqual(run["draws"]["16"]["Biome.Forest"]["parts"]["turn"]["card"], [None])
+        self.assertIn("| ? | ? |", gr.page(run, pr.read(RESULT)))
+        os.remove(os.path.join(self.folder, "goal.window.json"))
+        self.refused("goal", "nobody saw the window")
+
+    def test_another_run_of_the_day_keeps_its_file(self):
+        path = os.path.join(self.root.name, "own")
+        with contextlib.redirect_stdout(io.StringIO()):
+            for change in (None, None, "again12.done"):
+                if change:
+                    os.remove(os.path.join(self.folder, change))
+                gr.main(["collect", self.folder, RESULT, "a" * 40, SIZE, path])
+        self.assertEqual(len([f for f in os.listdir(path) if f.endswith(".json")]), 2)
 
     def test_a_goal_run_in_a_window_does_not_count(self):
         path = os.path.join(self.folder, "goal", "goal.txt")

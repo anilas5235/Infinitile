@@ -18,7 +18,8 @@
 #   --places       a result of the suite in Docs/Performance/runs: its places are visited, its frame times stand beside the new ones
 #   --commit       the commit the game was built from: a release does not say it
 #   --size         of the picture; full screen on the main monitor
-#   --only         these places alone; --dry: out of sight, every part a tenth as long
+#   --only         these places alone, without the goal run
+#   --dry          out of sight, and the tours a tenth as long; nothing of it counts
 #
 # A run with --only, --no-everyday, --passes 1 or --dry is a try: its result stays in the run folder.
 #
@@ -47,7 +48,7 @@ ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(
 OTHERS="another Editor or the game is open"
 BAD="HashMap is full|Burst error|Crash!!!" # in a log: the run is worth nothing
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player" WINDOW=(-screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}") STARTER=()
+LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player" OWN="Unity|Infinitile" WINDOW=(-screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}") STARTER=()
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
 # Every look has an end: a PowerShell that hangs must not hold the run.
@@ -57,7 +58,7 @@ eval_(){ cmd 25 eval -- "$1" | grep -viE 'token|bearer|authorization' | grep -v 
 cpu(){ hidden -Command "Get-Process | Where-Object CPU | ForEach-Object { '{0};{1};{2}' -f \$_.Id,\$_.ProcessName,[int]\$_.CPU }" | tr -d '\r' > "$1"; }
 # What other programs computed between two looks of cpu. <name> <seconds>; writes <name> and, with the largest one, <name>-top
 others(){
-  awk -F';' -v s="$2" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~/^(Unity|Infinitile)/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
+  awk -F';' -v s="$2" -v own="^($OWN)" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~own{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
 }
 # "<how many Editors are open>;<open or closed: this checkout>;<process id of the Editor this run started>", or nothing when the look failed
 editors(){ hidden -File "$TOOLS/editors.ps1" -Project "$ROOTW" -Mark "${LOG:-no log yet}" | tr -d '\r' | grep -xE '[0-9]+;(open|closed);[0-9 ]*'; }
@@ -137,7 +138,11 @@ player(){
     hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null || { sleep 5; hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null; } || { fail 5 "$name: the player does not get the focus"; }
   fi
   watch "$name" "$id"
-  timeout "$cap" tail --pid=$job -f /dev/null || { fail 9 "$name took longer than $cap s"; }
+  while kill -0 $job 2>/dev/null; do
+    [ $DRY = yes ] || [ ! -s "$WATCH" ] || fail 5 "$name: another window came to the front, $(head -1 "$WATCH" | tr -d '\r')"
+    [ $(( $(date +%s) - began )) -lt "$cap" ] || fail 9 "$name took longer than $cap s"
+    sleep 2
+  done
   wait $job || code=$?
   PLAYERJOB=""
   watched "$name" $(( $(date +%s) - began - 15 ))
@@ -147,7 +152,15 @@ player(){
   [ -z "$bad" ] || fail 9 "$name: the game logged errors, see $PASS/$name.log: $bad"
 }
 
-[ -z "$GIVEN" ] || { . "$TOOLS/game.sh"; exit; }
+# Nobody is there to start it again: a part that was disturbed is repeated, the finished ones stay.
+if [ -n "$GIVEN" ]; then
+  for n in 1 2 3; do
+    ( . "$TOOLS/game.sh" ); code=$?
+    case $code in 0|1|8|130) exit $code;; esac
+    [ $n = 3 ] || { say "start $n ended with $code, the next one follows in a minute"; sleep 60; }
+  done
+  exit $code
+fi
 
 [ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
 closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed; the run opens its own"

@@ -60,15 +60,24 @@ def places(result, path, only, slowest):
 # ------------------------------------------------------------------------------------------------------------- check
 
 def picture_size(path):
+    """None without a whole picture: the game may end before its last one is on the disk."""
+    if not os.path.exists(path) or os.path.getsize(path) < 24:
+        return None
     with open(path, "rb") as f:
         return "%d x %d" % struct.unpack(">II", f.read(24)[16:])
 
 
 def check(folder, part, size, dry):
     """Refuses a part whose picture was not as large as asked for, not on the main monitor, or that did not end well."""
-    window = pr.read(os.path.join(folder, part + ".window.json"))
+    seen = os.path.join(folder, part + ".window.json")
+    if os.path.exists(seen):
+        window = pr.read(seen)
+    elif part == "goal":  # the first part; later the game itself says enough
+        raise pr.Refused(f"{part}: nobody saw the window, so its monitor is unknown")
+    else:
+        window = None
     wide, high = (int(n) for n in size.split("x"))
-    if window.get("size") != [wide, high] or window.get("monitor") != [wide, high] or not window.get("main_monitor"):
+    if window is not None and (window.get("size") != [wide, high] or window.get("monitor") != [wide, high] or not window.get("main_monitor")):
         raise pr.Refused(f"{part}: the window does not fill the main monitor with {named(size)}: {window or 'no window'}")
     if part == "goal":
         path = os.path.join(folder, "goal", "goal.txt")
@@ -82,7 +91,9 @@ def check(folder, part, size, dry):
     _, stops = pr.tour_of(os.path.join(folder, part, "tour.json"), visible, dry, named(size))
     for row, stop in stops.items():
         drawn = picture_size(os.path.join(folder, part, stop["shot"]))
-        if drawn != named(size):
+        if drawn is None:
+            print(f"{part}: no picture of {row}, its numbers count all the same")
+        elif drawn != named(size):
             raise pr.Refused(f"{part}: the picture of {row} is {drawn}")
 
 
@@ -91,9 +102,11 @@ def check(folder, part, size, dry):
 class Card:
     """How busy the graphics card was: the looks of game_watch.py, one a second, each over the second before it."""
 
-    def __init__(self, path):
-        with open(path, encoding="ascii") as f:
-            self.looks = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
+    def __init__(self, path, tour):
+        self.looks, self.end = [], os.path.getmtime(tour) if os.path.exists(tour) else 0
+        if os.path.exists(path):
+            with open(path, encoding="ascii") as f:
+                self.looks = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f) if None not in row.values()]
 
     def busy(self, start, end):
         """Percent between two times for all programs, or None without a whole second in between: the game waits for the others too."""
@@ -105,11 +118,13 @@ class Card:
 
     def done_after(self, time):
         """When the tour wrote its result the next time: the end of the place whose picture was taken then."""
-        return min((look["place_done"] for look in self.looks if look["place_done"] > time), default=None)
+        return min((done for done in [look["place_done"] for look in self.looks] + [self.end] if done > time), default=None)  # the last one can fall after the last look
 
 
 def card_at(card, shot, kinds):
     """Percent per part of a place. The turn ends with the picture, the look from above follows it, the flight is the last."""
+    if not os.path.exists(shot):
+        return dict.fromkeys(kinds)
     taken = os.path.getmtime(shot)
     done = card.done_after(taken)
     times = {"turn": (taken - SHOT_AFTER - 10, taken - SHOT_AFTER), "above": (taken + 1, taken + 5.5), "flight": (done - 14.5, done) if done else (0, 0)}
@@ -133,7 +148,7 @@ def collect(folder, against, commit, size, dry):
     for name in ("goal", "tour12", "tour16", "again12", "again16"):
         if not os.path.exists(os.path.join(folder, name + ".done")):
             continue
-        card = Card(os.path.join(folder, name + ".gpu.csv"))
+        card = Card(os.path.join(folder, name + ".gpu.csv"), os.path.join(folder, name, "tour.json"))
         used, seconds = (int(n) for n in re.findall(r"\d+", text_of(folder, name + "-others")))
         others.append({"where": name, "used": used, "seconds": seconds, "most": text_of(folder, name + "-others-top"), "card": card.others()})
         if name == "goal":
@@ -220,7 +235,7 @@ def page(run, before):
     lines += ["", f"The finished game alone, full screen on the main monitor. This is not a run of the suite. The numbers at {old_size} are from [{run['against']}](../runs/{run['against']}), "
               f"an earlier build ({before['commit'][:8]}).", "",
               "Times in ms. Two numbers in a cell are two looks, each in a fresh game. \"Card busy\" is the share of the time the graphics card drew, by Windows' own counter, one look a "
-              f"second: from {CARD} % on the card is the limit, up to {PROCESSOR} % the processor. The tables show the slowest part of every place; the worst frame and the frames over 16.67 ms are those of all its parts. The file beside this page has every part.", ""]
+              f"second, on average over the part: from {CARD} % on the card is the limit, up to {PROCESSOR} % the processor. The tables show the slowest part of every place; the worst frame and the frames over 16.67 ms are those of all its parts. The file beside this page has every part.", ""]
     if run["goal"]:
         lines += ["## Goal run, draw distance 12", "", f"| Phase | {old_size} p95 | p95 | p99 | Worst frame | Card busy | Limit |", "|---|---|---|---|---|---|---|"]
         for phase, part in run["goal"].items():
@@ -269,7 +284,11 @@ def main(argv=None):
         else:
             run = collect(args.folder, args.result, args.commit, args.size, args.dry)
             os.makedirs(args.to, exist_ok=True)
-            name = os.path.normpath(os.path.join(args.to, f"{run['date'][:10]}-{args.commit[:8]}-{args.size}"))
+            first = name = os.path.normpath(os.path.join(args.to, f"{run['date'][:10]}-{args.commit[:8]}-{args.size}"))
+            for number in range(2, 100):  # another run of the same day keeps its file
+                if not os.path.exists(name + ".json") or pr.read(name + ".json")["draws"] == run["draws"]:
+                    break
+                name = f"{first}-{number}"
             with open(name + ".json", "w", encoding="utf-8", newline="\n") as f:
                 f.write(pr.dump(run, flat_below=3) + "\n")
             with open(name + ".md", "w", encoding="utf-8", newline="\n") as f:
