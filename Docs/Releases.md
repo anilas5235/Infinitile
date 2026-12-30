@@ -60,6 +60,30 @@ licence (for example after you sign in again in the Hub, or when activation fail
 `Unity_lic.ulf` into `UNITY_LICENSE` again. If the account has two-factor sign-in and activation fails, the
 [GameCI activation page](https://game-ci.com/docs/github/activation) explains what to do.
 
+## Before a release
+
+In this order. A fix that changes the game after step 1 starts again at the step it touches (`select_tests.py --tested <commit>`
+says which tests).
+
+1. **Everything green on the release commit:** `select_tests.py --big` (tests) and `--big --timing` (benchmarks and gates, needs the
+   owner's yes and the PC alone). The last lines of `daily-tests.md` in the live folder must say GREEN for this commit (skill `unity-tests`).
+2. **Cost against the last measured commit:** `perf_suite/compare.sh` with the rows in [Performance/README.md](Performance/README.md),
+   "Before a release". The result goes into its table. After a big change, the full suite instead.
+3. **A world tour** when the world changed (skill `world-tour`). The owner picks what is fixed before the release.
+4. **Dry run on GitHub** (`gh workflow run release.yml --ref master -f bump=<number> -f dry_run=true`): the version is right, both players are packed, both have their Burst library.
+5. **Start check** of the Windows player out of the dry run's archive, on a desktop nobody sees:
+   ```bash
+   python Docs/Tools/quiet_unity.py --minutes 1 --editor --unity "<folder>/Infinitile.exe" -logFile "<folder>/../start-check.log"
+   ```
+   It ends itself after the minute with exit code 124. The log must show the world being built and no exception.
+6. **The owner's tour** in that same player.
+7. **Texts:** the highlights (below), the README with its pictures, the version logs of the specs.
+8. **The owner's go** for exactly this version and bump. Then start the release, look at the finished page, and add the row to the
+   table above.
+
+**A big release** is `bump=major` with a hand-written text as the highlights and `pr_list=false`: the list of all PRs would bury it.
+End that text with the link to all changes (`…/compare/<last tag>...<new tag>`).
+
 ## Making a release
 
 Releases are made from `master` and published straight away as **Latest**.
@@ -77,6 +101,9 @@ Releases are made from `master` and published straight away as **Latest**.
 Packing fails if a player has no Burst library: `Infinitile_Data/Plugins/x86_64/lib_burst_generated.dll` on Windows,
 `lib_burst_generated.so` on Linux. Both players are cross-built on the Linux runner, where a Burst compile failure is
 only a warning. Without that library the jobs would run as slow managed code.
+
+Nobody has started the Linux player on a Linux machine yet. Until then the release text says so. The first try is a start, a flight
+and `-goalrun`.
 
 From a terminal, with highlights drafted in a file:
 
@@ -97,7 +124,7 @@ folders are left out.
 
 1. The agent lists what was merged since the last release:
    `gh pr list --state merged --base master --search "merged:>$(gh release view --json publishedAt --jq .publishedAt)"`.
-2. It writes three to six player-facing bullets into a Markdown file in the session notes folder, not in the repo.
+2. It writes three to six player-facing bullets into a Markdown file outside the repo.
 3. The owner reads them and gives the bump and the go for that exact version.
 4. The agent runs the `gh workflow run` line above with that file.
 

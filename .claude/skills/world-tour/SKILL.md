@@ -112,7 +112,8 @@ False alarms of the pictures, all seen in the tour for 2.0:
   sky. Take such a picture twice in the list and drop the first.
 - Black shapes, leaves without a tree or a gap far away stand at the edge of the loaded world. They are gone from close
   by. That the world ends there without fog is decided (DEC-109, DEC-661).
-- An eye inside a cloud sees white, and one inside leaves sees green.
+- An eye inside a cloud sees white, one inside leaves sees green, and one inside rock sees dark faces that float. Read the voxel at
+  the eye before you look for a fault in the renderer.
 - The land biomes that `locate` finds near a coast are photographed from the sea.
 - Places of `canyon`, `shield`, `old_sea`, `folded`, `fault`, `volcanic`, `maar` and `river` are often
   kinds of rock below the ground: from above nothing shows their name.

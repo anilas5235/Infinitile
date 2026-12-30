@@ -106,7 +106,8 @@ restart as a routine step, and never close an Editor the owner is working in. Te
    `unity cmd scene open --path Assets/Scenes/SampleScene.unity`.
 4. Close: `unity close "<worktree>"`. It exits **without saving**. If the Editor still answers and the owner might
    have edits open, ask first. If `close` fails on a hung Editor, end the big `Unity.exe` whose PID `unity close`,
-   `unity status` or `Get-Process Unity` shows: `Stop-Process -Id <pid> -Force`. Check afterwards that it is gone.
+   `unity status` or `Get-Process Unity` shows: `Stop-Process -Id <pid> -Force`. Check afterwards that it is gone,
+   and wait about 20 s before the next `unity open`.
 5. After a crash or kill, delete any leftover `Assets/InitTestScene<guid>.unity` and its `.meta`. A pending async
    test run resumes on its own after the restart.
 
@@ -141,6 +142,9 @@ column samples) do not fit, so write an EditMode test for those. Keep each eval 
   Editor.log as `Burst error BC10xx`. After that, every job runs managed, 25× slower, and the tests stay green.
   After you add or change Burst code, grep for `Burst error`. Direct-call methods must not return structs and must
   not take `bool` (mark bool fields `[MarshalAs(UnmanagedType.U1)]`).
+- **Burst can be off without a word** after the first Editor start on a new branch: jobs about 40 times slower, Burst reports "on",
+  no error in the log, all tests green. Before a timing, or before you say "Burst is on", run
+  `ShippedVolcanoChunks_KeepTheirHash` twice: the second takes about 1 s with Burst and 35 s without. If it is slow, switch Burst off and on.
 - **Stale Burst after a CLI recompile.** This hits after struct layout changes (`WorldGenConfig`, `BiomeDef`,
   `CaveConfig` and other job structs), and after a failed compile round. The Burst job keeps running the OLD
   method body. Typical symptoms: garbage indices, `IndexOutOfRange` inside jobs, dozens of unrelated failures, a
@@ -159,6 +163,9 @@ column samples) do not fit, so write an EditMode test for those. Keep each eval 
   the next domain reload in `DomainUnloadAutoFree` (Engine spec PERF-19). Use `Allocator.Persistent` there.
   `Allocator.Temp` inside a job lives until the whole job completes, so jobs that make a chunk per index run
   through `SlicedParallelFor`.
+- **A new counter that reads 0 everywhere** is stale Burst until shown otherwise.
+- **Compute shaders fail as quietly:** `?:` on a struct does not compile in HLSL, the kernel becomes invalid and every point test
+  returns 0 points. Use `if`.
 
 ## Fail fast: timeouts, the watchdog, hang signatures
 
@@ -252,6 +259,7 @@ your own wait loop too. A tripped run is a failed run until you have shown other
 | Garbage indices, `IndexOutOfRange` in jobs, `Failed to resolve field` | stale Burst after a struct change | The Burst traps steps: toggle, touch + recompile, restart |
 | COMPILE ERROR, `error CS…` | your code | Fix it, then Refresh + recompile |
 | SAFE MODE | compile errors at Editor start | Fix the code from a shell (no Editor commands work), then restart |
+| "Asset Store license revoked" at the start | Hub or licence service | Restart your own Editor (helped twice). A lost Personal licence only the owner can bring back, in the Hub |
 | Every ScriptableObject is null after opening a copied Library | Library copy | The Library copy recipe below |
 | Dialog "File access error: unable to open the specified log file" at start, `unity open` never returns | a bad `-logFile` path, usually an MSYS path (`/n/…`) from Git Bash | Close the dialog, stop the orphaned `unity open` process, reopen with a Windows log path (step 2) |
 
