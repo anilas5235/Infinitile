@@ -4,6 +4,7 @@
     python Docs/Tools/perf_report.py check <TestResults.xml>
     python Docs/Tools/perf_report.py check-player <pass folder> [--only] [--dry]
     python Docs/Tools/perf_report.py report <result.json> [--against <result.json> | --alone] [--html <file>]
+    python Docs/Tools/perf_report.py pinned <result.json> <pinned.json>
 
 A run folder is what Docs/Tools/perf_suite/run.sh leaves: run.json and one folder pass1, pass2 … per Editor start,
 each with suite.json (the Performance Testing results of FullPerfSuite), suite.xml (which tests ran and passed),
@@ -11,6 +12,8 @@ samples.json (the chunks and what they hold), everyday.json and everyday.xml (th
 player goal.txt (its goal run) and tour/tour.json (the frame times at every place). collect refuses a run with a failed
 test, a missing row or place, too few rounds or other chunks in its second pass, because a report on it would be wrong
 without a word. check does the first of these for one file, check-player looks at the player's half of one pass.
+
+pinned writes the chunk list of a result, for run.sh --pinned and compare.sh, when its run folder is gone.
 
 report compares with the last accepted run: results reach origin/master only with the owner's yes, so it is the newest
 older one that lies there, in the folder of this result. A pinned run is compared with the newest one that timed the same
@@ -693,6 +696,16 @@ def page(judged, against=""):
 
 # ------------------------------------------------------------------------------------------------------------- main
 
+def pinned_list(run):
+    """The chunks of a result as the suite's samples.json. "at" starts with the player's eye."""
+    samples = []
+    for name, row in run["rows"].items():
+        sample = {"row": name, "chunks": [{"x": x, "z": z} for x, z in row["chunks"]]}
+        at = run.get("places", {}).get(name, {}).get("at")
+        samples.append({**sample, "eye": dict(zip("xyz", at))} if at else sample)
+    return {"seed": run["seed"], "all": list(run["rows"]), "samples": samples}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -704,6 +717,9 @@ def main(argv=None):
     c = commands.add_parser("collect")
     c.add_argument("folder")
     c.add_argument("--out", help=f"instead of {RUNS}")
+    k = commands.add_parser("pinned")
+    k.add_argument("result")
+    k.add_argument("list")
     r = commands.add_parser("report")
     r.add_argument("result")
     r.add_argument("--against")
@@ -717,6 +733,10 @@ def main(argv=None):
         if args.command == "check-player":
             check_player(args.folder, args.only, args.dry)
             print("the player's half counts")
+            return 0
+        if args.command == "pinned":
+            with open(args.list, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(pinned_list(read_result(args.result)), f, indent=1)
             return 0
         if args.command == "collect":
             result = collect(args.folder)

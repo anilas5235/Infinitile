@@ -16,8 +16,11 @@ Before it starts:
   works in it meanwhile.
 
 ```bash
-bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
+python Docs/Tools/editor_queue.py during <session> "full performance suite" -- bash Docs/Tools/perf_suite/run.sh <run folder outside the repo>
 ```
+
+`during` keeps every other Unity of this PC away and says when it is free again. The run takes 85 to 90 min and about 120 MB for its
+player. `git fetch` before, so that it compares with the last accepted run.
 
 It builds the player once, without a window, into the run folder; a player in `Builds/` stays as it is. Then, twice: it
 opens the Editor, brings it to the front, times and closes it, and does the same with the player, full screen: the goal
@@ -49,10 +52,32 @@ commit. A run with `--only`, `--no-everyday` or `--passes 1` is a try too: its r
   the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`. That run is
   compared with the one that timed these chunks, and never becomes the last accepted run.
 
+## Compare two commits
+
+`Docs/Tools/perf_suite/compare.sh` says what a change costs in the chunk generation: four fresh Editors in the order A B B A, about
+15 min. How to call it stands at its top. Its set folder needs the chunks of an earlier run; the result file has them:
+`python Docs/Tools/perf_report.py pinned Docs/Performance/runs/<file>.json <set folder>/pinned.json`.
+
+**Before a release** the last measured commit is A and the release commit B, with these rows. The light job is the control, as long as its
+code did not change in between; when it did, take the full suite.
+
+```
+Ocean|Class.Ocean|Ocean|0.3
+Coast|Class.Coast|Coast|0.3
+Lowland|Class.Lowland|Lowland|0.3
+Massif|Class.Massif|Massif|0.3
+TallMassif|Class.TallMassif|TallMassif|0.3
+CoastalCliff|Class.CoastalCliff|CoastalCliff|0.3
+control|Class.Lowland|light|-|light
+```
+
 ## Keep a result
 
 The result file goes to master in a pull request of its own or with the change it measures. The newest one on master is the
-last accepted run, and the next run is compared with it. The raw files stay in the run folder.
+last accepted run, and the next run is compared with it. The raw files stay in the run folder, which may be deleted then.
+
+A comparison leaves one line: in the DEC of the change when it has one, else in the table "Comparisons" below. Name both commits, the
+starts that count, the difference and the limit.
 
 ## Runs so far
 
@@ -65,3 +90,15 @@ the everyday benchmarks.
 | Run | What it showed |
 |---|---|
 | [2026-12-29, 5264ebf7](runs/2026-12-29-5264ebf7.json) | The first whole run, so nothing to compare yet. All 61 places under 8.33 ms at p95, the slowest 4.30 ms (flight over the cloud forest). A mean chunk of the six classes: generation 7.4 ms, light 2.8 ms. Yellow: cinder cones 16.1 ms and volcano pipes 12.4 ms per chunk, cause not measured yet; light differs by 10 to 12 % between the passes in seven rows |
+
+## Comparisons
+
+Only those that belong to no decision.
+
+| Date, commits | What it showed |
+|---|---|
+| 2026-12-30, 5264ebf7 against 1e126019 (2.0) | Nothing slower. Mean of the six classes: generation 7.63 → 7.58 ms, light 2.90 → 2.87 (the control), points 2.67 → 2.74; two good starts a side, limit +0.3 ms. The gates on 1e126019: 9 of 9, scheduler p95 3.03 ms in the capped flight and 1.29 in the free one |
+| 2026-12-29, the swamps of DEC-1195, cadecefd against 37409dc6 | Swamp chunks −0.06 ms, the lowered belt around them −0.33, typical chunks −0.07 (limit +0.1) |
+| 2026-12-29, the distances of DEC-1216 and DEC-1217, one player of 936c3e53 | Graphics card: plants to 128 instead of 96 blocks +0.00 ms; the limits for water and light patterns save 0.02 to 0.07 ms |
+
+Not explained: one of twelve starts for DEC-1246 was 6 % slower as a whole and never again.

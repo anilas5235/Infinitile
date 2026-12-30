@@ -31,11 +31,10 @@ which git ignores. Start from a fresh `origin/master`, or from the commit that i
 between: the report names it (`dump` writes it into `dump.txt`). Run from the root of your worktree, with no Editor open on it:
 
 ```bash
-Q="<the coordinator's queue.md>"; L=(--queue "$Q" --line EDITOR2 --name world-tour)   # again in every new shell
-python Docs/Tools/world_tour/run.py dump 1337,4711,90210 "${L[@]}"     # in the background
+python Docs/Tools/world_tour/run.py dump 1337,4711,90210 --name world-tour     # in the background
 python Docs/Tools/world_tour/check.py                                  # every seed; 4 processes, about 1 GB each
 for s in 1337 4711 90210; do python Docs/Tools/world_tour/lists.py tour $s; done
-python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" "${L[@]}"   # in the background
+python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" --name world-tour   # in the background
 ```
 
 - **The dump test is not in master yet.** `run.py dump` runs the report test `WorldDumpTests`, which waits in the

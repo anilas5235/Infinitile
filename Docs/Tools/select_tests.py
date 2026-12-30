@@ -1,20 +1,26 @@
 """Picks the Unity tests a pull request needs from the files it changes, prints the commands, and runs them.
 
     python Docs/Tools/select_tests.py                     what this branch needs against origin/master, and why
-    python Docs/Tools/select_tests.py --run --queue <queue.md> --line EDITOR2 --name <session>
-                                                          the same, and runs it, never on the screen, when queue.md, the
-                                                          number of open Unitys and the free memory allow it; takes the
-                                                          lock line first and frees it at the end
+    python Docs/Tools/select_tests.py --run --name <session>
+                                                          the same, and runs it, never on the screen, when the queue, the
+                                                          number of open Unitys and the free memory allow it; takes a free
+                                                          lock line first (or --line EDITOR2) and frees it at the end
     python Docs/Tools/select_tests.py --tested <commit>   what must run again since the commit the tests ran on
     python Docs/Tools/select_tests.py --range A..B        what the changes from A to B need (a merged pull request: M^1..M)
     python Docs/Tools/select_tests.py --files a.cs b.json what these files need
     python Docs/Tools/select_tests.py --results r.xml     counts, failures and tests that have grown over 5 s
-    python Docs/Tools/select_tests.py --big --log <file>  the daily run: every test, one line in the log
+    python Docs/Tools/select_tests.py --big --name <session>
+                                                          the daily run: every test that may run beside others, one line in
+                                                          the daily log. --timing: its other part, the benchmarks and the
+                                                          timing gates, alone on the PC and on the screen, only with the
+                                                          owner's yes. --window: both parts. --dry: only says what it would do
     python Docs/Tools/select_tests.py --check             whether test_areas.json fits the files of the repository
 
 The file map is test_areas.json beside this script. A file no rule names picks everything, never less. On top of the map,
 a changed type brings the tests of every area whose fixtures name it, unless its rule says "users": "ignored". --run and --big start Unity, so they need an Editor
-slot (skill editor-queue-timing); the rules for pull requests are in the skill unity-tests.
+slot (skill editor-queue-timing); the rules for pull requests are in the skill unity-tests. The queue and the daily log lie in
+the folder infinitile of the git folder that all worktrees share, and are made when they are missing; editor_queue.py shows and
+changes the queue.
 """
 import argparse
 import ctypes
@@ -34,8 +40,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 RULES = os.path.join(HERE, "test_areas.json")
 TESTS = "Assets/Engine/Tests/EditMode/"
+KEEP_DAYS = 7  # how long a line stays in the log of queue.md
+NEW_QUEUE = """# Who may start a Unity on this PC
 
+All worktrees share this file. Look at it and change it with `python Docs/Tools/editor_queue.py`; the rules are in the skill
+editor-queue-timing. Start a Unity only while a line names your session. The word `timing` on a line: nothing else may start.
+`LIMIT: 1` above the lines: only one Unity at a time.
 
+EDITOR: FREE
+EDITOR2: FREE
+EDITOR3: FREE
+EDITOR4: FREE
+
+## Log (lines older than a week are cut)
+
+"""
+NEW_LOG = """# The daily run (select_tests.py --big)
+
+A release needs GREEN for its commit, or for one that differs only in documents, skills and tools.
+
+"""
 
 def read_areas():
     """The areas of TestAreas.cs: those of every code change, those of the world, and those that run only when a rule names them."""
@@ -53,6 +77,8 @@ PARTS = {"Smoke", "PlayMode", "Window", "World", "WholeWorld", "All", "Fixture"}
 SLOW_SECONDS = 5.0
 MOST_UNITYS, FREE_GB = 4, 6  # how many may run at once, and the memory a start needs (skill editor-queue-timing)
 WAITS, RUNS, SECOND = "timing, waits until it is alone", "timing, runs now", "waits for the timing on"  # what a timing writes on its lock line
+HOLD = "timing, keeps the PC until it is freed"  # a timing of several parts, taken with editor_queue.py
+HEAVY = ("infinitile.exe", "bee_backend.exe")  # what a timing cannot have beside it either: the game and Unity's compiler
 SLOW_TEST = re.compile(r"^\s*(?:\[[^\]\n]*\]\s*)*\[(?:[^\]\n]*,\s*)?SlowTest\b", re.M)
 BATCH, EDITOR, SCREEN = "no window", "a whole Editor on the hidden desktop", "an Editor on the screen, which takes the focus"  # how a run starts
 NOT_EXPLICIT = "!^Slow$;!^SlowPlayMode$;!^Window$;!^Gate$;!^Report$"
@@ -438,6 +464,8 @@ class Results:
             a["categories"] = re.findall(r'<property name="Category" value="([^"]*)"', body) + above.get(f"{a.get('classname')}.{a.get('methodname')}", [])
             message = re.search(r"<message>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</message>", body, re.S)
             a["message"] = message.group(1).strip() if message else ""
+            output = re.search(r"<output>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</output>", body, re.S)
+            a["output"] = output.group(1) if output else ""
             self.cases.append(a)
         # A set-up or tear-down that fails after its tests is only in the suite.
         for tag in re.finditer(r'<test-suite [^>]*result="Failed"[^>]*>', text):
@@ -473,6 +501,14 @@ def show_results(path):
     return r
 
 
+def show_gates(results):
+    """The timing gates one by one, with the lines of their output that hold a p95."""
+    for case in results.cases:
+        print(f"  {case['result']:<8}{case['seconds']:6.1f} s  {case['fullname']}")
+        for line in [line for line in case.get("output", "").splitlines() if "p95" in line][:6]:
+            print(f"      {line.strip()[:220]}")
+
+
 class ProcessEntry(ctypes.Structure):
     _fields_ = [("size", ctypes.c_uint32), ("usage", ctypes.c_uint32), ("id", ctypes.c_uint32), ("heap", ctypes.c_size_t), ("module", ctypes.c_uint32),
                 ("threads", ctypes.c_uint32), ("parent", ctypes.c_uint32), ("priority", ctypes.c_long), ("flags", ctypes.c_uint32), ("name", ctypes.c_wchar * 260)]
@@ -499,6 +535,20 @@ def running_unitys():
         more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     kernel.CloseHandle(snapshot)
     return {i for i, parent in found.items() if parent not in found}
+
+
+def running(names):
+    """Which of these programs run."""
+    kernel, entry, found = ctypes.windll.kernel32, ProcessEntry(), set()
+    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    snapshot = ctypes.c_void_p(kernel.CreateToolhelp32Snapshot(2, 0))
+    entry.size = ctypes.sizeof(entry)
+    more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        found |= {entry.name.lower()} & set(names)
+        more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel.CloseHandle(snapshot)
+    return sorted(found)
 
 
 def with_a_window(ids):
@@ -549,9 +599,9 @@ def timing_elsewhere(queue, line):
     return next((name for name, state in other_lines(queue, line) if is_timing(state)), None)
 
 
-def why_not_start(queue, window, unitys, windows, free, line=None, alone=False, begun=False):
-    """Why no Unity may start now, or None. queue: the text of the coordinator's queue.md, "" when it was not given.
-    line: the lock line this run holds. alone: for a timing, which needs the PC for itself. begun: parts of this run are done."""
+def why_not_start(queue, window, unitys, windows, free, line=None, alone=False, begun=False, heavy=()):
+    """Why no Unity may start now, or None. queue: the text of queue.md, "" when it was not given. line: the lock line this run
+    holds. alone: for a timing, which needs the PC for itself. begun: parts of this run are done. heavy: what else runs."""
     for name, state in other_lines(queue, line):
         # Who holds a line may finish while a timing still waits for it, or both would wait for each other.
         if is_timing(state) and not ((line or begun) and not alone and WAITS in state):
@@ -560,6 +610,8 @@ def why_not_start(queue, window, unitys, windows, free, line=None, alone=False, 
             return f"{name} is still taken: {state[:100]}"
     if alone and unitys:
         return f"{unitys} other Unity{' still runs' if unitys == 1 else 's still run'}."
+    if alone and heavy:
+        return f"{' and '.join(heavy)} still runs."
     limit = re.search(r"^LIMIT: *(\d+)", queue, re.M)
     limit = int(limit.group(1)) if limit else MOST_UNITYS
     if unitys >= limit:
@@ -574,7 +626,7 @@ def why_not_start(queue, window, unitys, windows, free, line=None, alone=False, 
 def look(queue, window, line=None, alone=False, begun=False):
     text = queue_text(queue) if queue else ""
     ids = running_unitys()
-    return why_not_start(text, window, len(ids), len(with_a_window(ids)) if window else 0, free_gb(), line, alone, begun)
+    return why_not_start(text, window, len(ids), len(with_a_window(ids)) if window else 0, free_gb(), line, alone, begun, running(HEAVY) if alone else ())
 
 
 def may_start(queue, window, patience=0, line=None, begun=False):
@@ -587,9 +639,10 @@ def may_start(queue, window, patience=0, line=None, begun=False):
         time.sleep(10)
 
 
-def may_time(queue, window, patience, line=None, name=None, what=""):
+def may_time(queue, window, patience, line=None, name=None, what="", then=RUNS):
     """None, or why not; waits up to patience seconds until the PC is free for a timing, and says for what. The lock line
-    says so before the last look, so that nobody starts in between: first that the timing waits, then that it runs."""
+    says so before the last look, so that nobody starts in between: first that the timing waits, then that it runs. A line
+    that keeps the PC for several timings already says enough."""
     end, told = time.monotonic() + patience, None
 
     def says(words):
@@ -602,9 +655,10 @@ def may_time(queue, window, patience, line=None, name=None, what=""):
         return says(words) or write_line(queue, line, state, f"{name}: {what}, {words}.", lambda old: is_held_by(old, name) and not (is_timing(state) and timing_elsewhere(queue_text(queue), line)))
 
     while True:
-        announced = not line or says(WAITS)
+        kept = line and says(HOLD)
+        announced = not line or kept or says(WAITS)
         why = look(queue, window, line, True)
-        if why is None and announced and (not line or tell(RUNS)):
+        if why is None and announced and (not line or kept or tell(then)):
             return None
         if line and not is_held_by(line_state(queue, line) or "", name):
             return f"{line} is not held by {name} any more."
@@ -642,9 +696,9 @@ def line_state(queue, line):
     return found.group(1).decode("utf-8", "replace").strip() if found else None
 
 
-def write_line(queue, line, state, note, only_if=lambda old: True):
-    """Sets a lock line and adds a line to the log below; every other byte stays. Does nothing when only_if refuses what the
-    line says now. Two runs of this script take turns, and a reader sees the old file or the new one."""
+def change_queue(queue, change):
+    """Replaces the bytes of queue.md by change(bytes), unless that is None. Two runs of this script take turns, and a reader
+    sees the old file or the new one."""
     lock, end_of_wait = queue + ".lock", time.monotonic() + 15
     while True:
         try:
@@ -655,15 +709,12 @@ def write_line(queue, line, state, note, only_if=lambda old: True):
                 break
             time.sleep(0.05)
     try:
-        text = read_queue(queue)
-        found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", text, re.M)
-        if not found or not only_if(found.group(1).decode("utf-8", "replace").strip()):
+        text = change(read_queue(queue))
+        if text is None:
             return False
-        end = b"\r\n" if b"\r\n" in text else b"\n"
-        text = text[:found.start()] + f"{line}: {state}".encode() + text[found.end():]
         new = f"{queue}.{os.getpid()}.new"
         with open(new, "wb") as file:
-            file.write(text + (b"" if text.endswith(b"\n") else end) + f"- {datetime.datetime.now():%H:%M} {line}: {note}".encode() + end)
+            file.write(text)
         for left in range(40, -1, -1):
             try:
                 os.replace(new, queue)
@@ -676,6 +727,44 @@ def write_line(queue, line, state, note, only_if=lambda old: True):
     finally:
         if os.path.exists(lock):
             os.remove(lock)
+
+
+def with_note(text, note):
+    """The text with a line at the end of its log, and without the lines of the log that are too old."""
+    end = b"\r\n" if b"\r\n" in text else b"\n"
+    now = datetime.datetime.now()
+    first = f"{now - datetime.timedelta(days=KEEP_DAYS):%Y-%m-%d}".encode()
+    text = re.sub(rb"^- (\d{4}-\d\d-\d\d) \d\d:\d\d [^\n]*(?:\n|\Z)", lambda m: m.group(0) if m.group(1) >= first else b"", text, flags=re.M)
+    return text + (b"" if text.endswith(b"\n") else end) + f"- {now:%Y-%m-%d %H:%M} {note}".encode() + end
+
+
+def with_limit(text, limit):
+    """The text with this LIMIT line above the lock lines, or without one for None."""
+    end = b"\r\n" if b"\r\n" in text else b"\n"
+    text = re.sub(rb"^LIMIT:[^\n]*(?:\n|\Z)", b"", text, flags=re.M)
+    return re.sub(rb"^EDITOR\d*:", lambda m: limit.encode() + end + m.group(0), text, count=1, flags=re.M) if limit else text
+
+
+def limit_of(text):
+    found = re.search(r"^LIMIT:[^\r\n]*", text, re.M)
+    return found.group(0) if found else None
+
+
+def write_line(queue, line, state, note, only_if=lambda old: True):
+    """Sets a lock line and adds a line to the log below; every other byte stays. Does nothing when only_if refuses what the
+    line says now. A timing that runs also sets LIMIT: 1, and its limit goes when the line says something else."""
+    def change(text):
+        found = re.search(rb"^" + line.encode() + rb": *([^\r\n]*)", text, re.M)
+        if not found or not only_if(found.group(1).decode("utf-8", "replace").strip()):
+            return None
+        text = text[:found.start()] + f"{line}: {state}".encode() + text[found.end():]
+        limit, own = limit_of(text.decode("utf-8", "replace")), f"LIMIT: 1 (timing on {line})"
+        runs = RUNS in state or HOLD in state
+        if runs and limit is None or limit == own and not runs:
+            text = with_limit(text, own if runs else None)
+        return with_note(text, f"{line}: {note}")
+
+    return change_queue(queue, change)
 
 
 def is_held_by(state, name):
@@ -693,6 +782,39 @@ def free_line(queue, line, name):
     """Frees the line, unless it is somebody else's by now."""
     if not write_line(queue, line, f"FREE since {datetime.datetime.now():%H:%M %Y-%m-%d} ({name} done, no Unity open)", f"{name} done, line free.", lambda old: is_held_by(old, name)):
         print(f"{line} was not freed: it is not held by {name} any more.")
+
+
+def still_open(patience=0):
+    """What a timing may have left running, or None. Unity's helpers need some seconds to go."""
+    end = time.monotonic() + patience
+    while True:
+        unitys, others = running_unitys(), running(HEAVY)
+        if not unitys and not others or time.monotonic() >= end:
+            return ", ".join(([f"{len(unitys)} Unity"] if unitys else []) + others) or None
+        time.sleep(2)
+
+
+def end_timing(queue, line, name):
+    """Frees the line of a timing, and says that the PC is free again only when that is true: nothing of the timing still runs,
+    no other line speaks of a timing, and nobody has limited the Unitys."""
+    left = still_open(30)
+    free_line(queue, line, name)
+    text = queue_text(queue)
+    other, limit = timing_elsewhere(text, None), limit_of(text)
+    why = f"{other} speaks of a timing" if other else f"it still says {limit}" if limit else f"still open: {left}" if left else None
+    note = f"the part of {name} is over, NOT all clear: {why}." if why else f"ALL CLEAR: the timing of {name} is over, Unitys may start again."
+    change_queue(queue, lambda old: with_note(old, note))
+    print(note, flush=True)
+    return why
+
+
+def a_line_for(queue, name):
+    """The line the session holds, else the first that is free and not kept for somebody else, or None."""
+    states = re.findall(r"^(EDITOR\d*): *(.*)$", queue_text(queue), re.M)
+    kept = {line: re.search(r"\bNEXT\b:? *(.*)", state) for line, state in states}
+    held = [line for line, state in states if is_held_by(state, name)]
+    free = [line for line, state in states if state.startswith("FREE") and not (kept[line] and name not in kept[line].group(1))]
+    return (held + free + [None])[0]
 
 
 def take_line(queue, line, name, what, wait=2):
@@ -739,10 +861,12 @@ def on_the_line(args, what, work):
     try:
         return work()
     finally:
-        if taken:
+        now = line_state(args.queue, args.line) if args.line else ""
+        if taken and any(words in now for words in (WAITS, RUNS)):
+            end_timing(args.queue, args.line, args.name)
+        elif taken:
             free_line(args.queue, args.line, args.name)
         elif args.line:
-            now = line_state(args.queue, args.line)
             if any(words in now for words in (WAITS, RUNS, SECOND)):
                 write_line(args.queue, args.line, keep_next(before, now), f"{args.name}: {what} done.", lambda old: old == now and is_held_by(old, args.name))
 
@@ -762,11 +886,9 @@ def is_timed(run):
     return run[2] == "Engine.Tests.Performance" or bool(re.search(r"(?<!!)\^\(?[\w|]*\bGate\b", run[3]))
 
 
-def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="", patience=3600):
-    """Runs one after the other. A timing waits up to patience seconds until it is alone on the PC."""
+def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="", patience=3600, only=None):
+    """Runs one after the other. A timing waits up to patience seconds until it is alone on the PC. only: this test alone."""
     refuse_open_project()
-    if not queue:
-        print("queue.md was not read (--queue): look yourself whether a timing run is on.")
     done = []
     for run in runs:
         try:
@@ -781,8 +903,10 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
             done.append((run[0], 0.0, None, why))
             break
         print(f"{datetime.datetime.now():%H:%M} {run[0]} ...", flush=True)
-        seconds, problem = run_unity(command(run, folder), minutes, run[4])
+        seconds, problem = run_unity(command(run, folder) + (["-testFilter", only] if only else []), minutes, run[4])
         results = show_results(os.path.join(folder, run[0] + ".xml")) if problem is None else None
+        if results is not None and run[0] == "Gate":
+            show_gates(results)
         if results is not None and results.count("Passed") == 0:
             problem = "no test passed: does the category filter still fit?"
         elif results is not None and run[0] in ("Slow", "SlowPlayMode", "Window", "Gate") and results.count("Skipped"):
@@ -800,14 +924,39 @@ def execute(runs, folder, queue=None, minutes=40, line=None, name=None, what="",
 
 # ---- The daily run ---------------------------------------------------------------------------------------------------
 
-def big_runs(gates):
+def big_runs(tests=True, timing=True):
     runs = [("EditMode", "EditMode", "Engine.Tests.EditMode", f"^Area({'|'.join(AREAS)})$;{NOT_EXPLICIT}", BATCH),
             ("Slow", "EditMode", "Engine.Tests.EditMode", "^Slow$", BATCH),
             ("PlayMode", "PlayMode", "Engine.Tests.PlayMode", NOT_EXPLICIT, BATCH),
             ("SlowPlayMode", "PlayMode", "Engine.Tests.PlayMode", "^SlowPlayMode$", BATCH),
             ("Window", "PlayMode", "Engine.Tests.PlayMode", "^Window$", EDITOR),
-            ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, BATCH)]
-    return runs + ([("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", SCREEN)] if gates else [])
+            ("Performance", "EditMode", "Engine.Tests.Performance", NOT_EXPLICIT, BATCH),
+            ("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", SCREEN)]
+    return [run for run in runs if (timing if is_timed(run) else tests)]
+
+
+def same_code(a, b):
+    """Whether two commits differ only in what needs no test: documents, skills, tools."""
+    if a == b or b.startswith(a):
+        return True
+    try:
+        return not select(git("diff", "--name-only", "--no-renames", a, b, "--").splitlines()).parts
+    except subprocess.CalledProcessError:
+        return False
+
+
+def done_before(log, head):
+    """The parts of the daily run that the log shows as green for the same code, so that tests and timing can run apart."""
+    if not os.path.exists(log):
+        return set()
+    with open(log, encoding="utf-8") as file:
+        lines = re.findall(r"^- \S+ \S+ (\w{7,40}) (GREEN|PARTIAL|RED) [^|\n]*\|([^|\n]*)", file.read(), re.M)
+    done = set()
+    for commit, state, counts in lines[-10:]:
+        if same_code(commit, head):
+            names = set(re.findall(r"(\w+) \d+/\d+", counts))
+            done = done - names if state == "RED" else done | names
+    return done
 
 
 def last_green(log):
@@ -829,36 +978,93 @@ def pull_requests(commit):
     return [p if isinstance(p, str) else p[0] or p[1] for p in merged_since(commit)]
 
 
+def alone_again(done, runs, folder, args):
+    """Repeats the red benchmarks and gates once, each alone: [(name, whether it passed)]. More than three are no accident."""
+    red = [(run, case["fullname"]) for run in runs if is_timed(run) for name, _, r, _ in done if name == run[0] and r for case in r.failed()]
+    found = []
+    for run, name in red if len(red) <= 3 else []:
+        print(f"Once more, alone: {name}")
+        _, _, r, _ = execute([run], os.path.join(folder, "again"), args.queue, 20, args.line, args.name, "a red gate once more", only=name.split("(")[0])[0]
+        found.append((name, r is not None and any(c["fullname"] == name and c["result"] == "Passed" for c in r.cases)))
+    return found
+
+
 def big(args, folder):
     git("fetch", "-q", "origin", "master")
     head, master = git("rev-parse", "HEAD").strip(), git("rev-parse", "origin/master").strip()
-    if head != master and not args.any_commit:
+    on_master = same_code(head, master)
+    if not on_master and not args.any_commit:
         sys.exit(f"The daily run tests master: HEAD is {head[:8]}, origin/master {master[:8]}. Check out origin/master, or pass --any-commit.")
     dirty = [p for p in uncommitted() if not CHURN.search(p)]
     if dirty:
         sys.exit("The worktree has changes, so the run would not test the commit:\n" + "\n".join(dirty[:10]))
+    runs = big_runs(not args.timing, args.timing or args.window)
+    if args.dry:
+        print(f"Would run on {head[:8]}, log {args.log}, green there already: {', '.join(sorted(done_before(args.log, head))) or 'nothing'}")
+        for run in runs:
+            print(f"  {run[0]}: {run[4]}{', alone on the PC' if is_timed(run) else ''}\n    {shown_command(command(run, folder), run[4])}")
+        print("A start now: " + (look(args.queue, args.timing, args.line, args.timing) or "allowed"))
+        return 0
     with open(args.log, "a", encoding="utf-8"):
         pass  # a wrong folder shows now, not after the run
-    green, start = last_green(args.log), time.monotonic()
+    green, before, start = last_green(args.log), done_before(args.log, head), time.monotonic()
     prs = pull_requests(green)
-    runs = big_runs(args.window)
-    done = execute(runs, folder, args.queue, 60, args.line, args.name, "daily run")
+    done = execute(runs, folder, args.queue, 60, args.line, args.name, "timing part of the daily run" if args.timing else "daily run")
+    again = alone_again(done, runs, folder, args)
+    passed = [name for name, well in again if well]
     ran = [name for name, seconds, _, _ in done if seconds]  # what found no place is missing, not broken
     left = [r[0] for r in runs if r[0] not in ran]
     why = "".join(f" ({problem})" for _, seconds, _, problem in done if not seconds)
     bad = [f"{name}: {problem}" for name, _, _, problem in done if problem and name in ran]
-    bad += [c["fullname"] for _, _, r, _ in done if r for c in r.failed()]
-    state = "RED" if bad else "GREEN" if args.window and head == master and not left else "PARTIAL"
+    bad += [c["fullname"] for _, _, r, _ in done if r for c in r.failed() if c["fullname"] not in passed]
+    whole = {r[0] for r in big_runs()} <= before | set(ran)
+    state = "RED" if bad else "GREEN" if on_master and whole and not left else "PARTIAL"
+    missing = [r[0] for r in big_runs() if r[0] not in before | set(ran) | set(left)]
     counts = ", ".join(f"{name} {r.count('Passed')}/{len(r.cases)}" if r else f"{name} -" for name, _, r, _ in done)
     line = (f"- {datetime.datetime.now():%Y-%m-%d %H:%M} {head[:8]} {state} {(time.monotonic() - start) / 60:.0f} min | {counts} | "
             f"merged since {green or 'the start'}: {' '.join(prs) or 'nothing new'}"
-            + ("" if args.window else " | gate tests not run") + (f" | not started: {', '.join(left)}{why}" if left else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
+            + (f" | not run yet: {', '.join(missing)}" if missing else "") + (f" | not started: {', '.join(left)}{why}" if left else "")
+            + (f" | red once, passed alone: {'; '.join(passed)}" if passed else "") + (" | FAILED " + "; ".join(bad) if bad else ""))
     with open(args.log, "a", encoding="utf-8", newline="\n") as file:
         file.write(line + "\n")
     print("\n" + line)
     if bad:
         print(f"One of these pull requests broke it (merged since the last green run): {' '.join(prs)}")
     return 1 if bad or left else 0
+
+
+# ---- The live files --------------------------------------------------------------------------------------------------
+
+def live_file(name, text):
+    """A file of the folder that all worktrees of this clone share, made with this text when it is missing."""
+    folder = os.path.join(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip(), "infinitile")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name).replace("\\", "/")
+    try:
+        with open(path, "x", encoding="utf-8", newline="\n") as file:
+            file.write(text)
+    except FileExistsError:
+        pass
+    return path
+
+
+def queue_options(parser):
+    parser.add_argument("--name", help="the name of the session, for the lock line")
+    parser.add_argument("--line", metavar="EDITOR2", help="with --name: this lock line and not the first free one")
+    parser.add_argument("--queue", metavar="QUEUE.MD", help="another queue than the one all worktrees share, for tests")
+
+
+def find_the_line(args):
+    """Fills in the queue and the lock line that were not given."""
+    if args.line and not args.name:
+        sys.exit("--line needs --name.")
+    args.queue = args.queue or live_file("queue.md", NEW_QUEUE)
+    if args.name and not args.line:
+        args.line = a_line_for(args.queue, args.name)
+        if not args.line:
+            sys.exit("Not started: no lock line is free. See python Docs/Tools/editor_queue.py show")
+    elif not args.name:
+        print("No --name: the queue is read, but no lock line says that this run is on.")
 
 
 # ---- The map's own check ---------------------------------------------------------------------------------------------
@@ -887,20 +1093,18 @@ def main():
     parser.add_argument("--range")
     parser.add_argument("--tested", metavar="COMMIT")
     parser.add_argument("--run", action="store_true")
-    parser.add_argument("--window", action="store_true", help="with --big: also the timing gates, in a window on the screen that takes the focus (ask the coordinator first); --run needs it for nothing")
-    parser.add_argument("--queue", metavar="QUEUE.MD", help="with --run or --big: the coordinator's queue.md, read before every start")
-    parser.add_argument("--line", metavar="EDITOR2", help="with --queue: take this lock line when it is free, and free it at the end")
-    parser.add_argument("--name", help="with --line: the name of the session")
+    queue_options(parser)
     parser.add_argument("--results", nargs="+", metavar="XML")
     parser.add_argument("--big", action="store_true")
-    parser.add_argument("--log", help="the daily run's log in the coordinator's notes")
+    parser.add_argument("--timing", action="store_true", help="with --big: only the benchmarks and the timing gates; takes the screen and the focus, only with the owner's yes")
+    parser.add_argument("--window", action="store_true", help="with --big: the tests and then the timing part, with the same yes")
+    parser.add_argument("--dry", action="store_true", help="with --big: check the commit and the queue, start nothing")
+    parser.add_argument("--log", help="with --big: another log than the one all worktrees share, for tests")
     parser.add_argument("--any-commit", action="store_true", help="with --big: test HEAD although it is not master")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--out", default=os.path.join(ROOT, "Logs", "select_tests"))
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    if args.line and not (args.queue and args.name):
-        parser.error("--line needs --queue and --name")
     if args.results:
         bad = False
         for path in args.results:
@@ -910,11 +1114,14 @@ def main():
             bad |= bool(results.failed()) or results.count("Passed") == 0
         return 1 if bad else 0
     if args.big:
-        if not args.log:
-            parser.error("--big needs --log")
-        if args.queue and not args.line:
-            parser.error("--big --queue needs --line and --name: the line must say when the timing runs")
-        return on_the_line(args, "daily run" + (" WITH A WINDOW ON THE SCREEN at its end" if args.window else ", no window"), lambda: big(args, args.out))
+        if not args.name:
+            parser.error("--big needs --name: the lock line must say when the timing runs")
+        args.log = args.log or live_file("daily-tests.md", NEW_LOG)
+        find_the_line(args)
+        if args.dry:
+            return big(args, args.out)
+        what = "benchmarks and timing gates ON THE SCREEN" if args.timing else "daily run" + (" WITH A WINDOW ON THE SCREEN at its end" if args.window else ", no window")
+        return on_the_line(args, what, lambda: big(args, args.out))
     rules = load_rules()
     if args.check:
         return check(rules)
@@ -935,6 +1142,7 @@ def main():
     report(selection, args.out, bool(args.tested))
     if not args.run or not selection.parts:
         return 0
+    find_the_line(args)
     done = on_the_line(args, f"tests of its branch, about {math.ceil(minutes(selection))} min, no window", lambda: execute(unity_runs(selection), args.out, args.queue, line=args.line, name=args.name))
     bad = any(problem or r.failed() for _, _, r, problem in done)
     return 1 if bad else 0

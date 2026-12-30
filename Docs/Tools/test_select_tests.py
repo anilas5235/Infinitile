@@ -2,6 +2,9 @@
 
     python Docs/Tools/test_select_tests.py
 """
+import contextlib
+import datetime
+import io
 import os
 import re
 import subprocess
@@ -13,6 +16,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_queue as eq  # noqa: E402
 import quiet_unity  # noqa: E402
 import select_tests as st  # noqa: E402
 
@@ -164,11 +168,11 @@ class Repeat(unittest.TestCase):
 
 class Runs(unittest.TestCase):
     def test_a_run_for_explicit_tests_leaves_nothing_out(self):
-        for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
+        for name, _, _, filters, _ in st.unity_runs(picked(CAVES, UI)) + st.big_runs():
             self.assertEqual(name in ("Slow", "SlowPlayMode", "Window", "Gate"), "!" not in filters, name)
 
     def test_only_the_timing_gates_start_on_the_screen(self):
-        for run in st.unity_runs(picked(CAVES, UI)) + st.big_runs(True):
+        for run in st.unity_runs(picked(CAVES, UI)) + st.big_runs():
             args, editor, gate = st.command(run, "out"), run[0] == "Window", run[0] == "Gate"
             self.assertEqual(not editor and not gate, "-batchmode" in args, run[0])
             with mock.patch.object(st.quiet_unity, "QuietProcess") as quiet, mock.patch.object(st.subprocess, "Popen") as loud:
@@ -178,7 +182,7 @@ class Runs(unittest.TestCase):
                 self.assertEqual(editor, quiet.call_args.kwargs["editor"], run[0])
             shown = st.shown_command(args, run[4])
             self.assertEqual((not gate, gate, editor), ("quiet_unity.py" in shown, "Unity.exe" in shown, "--editor" in shown), run[0])
-        self.assertNotIn(st.SCREEN, {r[4] for r in st.big_runs(False)})
+        self.assertNotIn(st.SCREEN, {r[4] for r in st.big_runs(timing=False)})
 
     def test_the_slow_tests_have_their_own_run(self):
         self.assertEqual({"EditMode", "Slow", "PlayMode", "Window"}, {r[0] for r in st.unity_runs(picked(CAVES, UI))})
@@ -268,7 +272,9 @@ class Runs(unittest.TestCase):
             self.assertNotRegex(text.decode("latin-1"), "[^\r]\n")
 
     def test_benchmarks_and_gates_are_timed_and_nothing_else(self):
-        self.assertEqual(["Performance", "Gate"], [r[0] for r in st.big_runs(True) if st.is_timed(r)])
+        self.assertEqual(["Performance", "Gate"], [r[0] for r in st.big_runs() if st.is_timed(r)])
+        self.assertEqual(["Performance", "Gate"], [r[0] for r in st.big_runs(tests=False)])
+        self.assertEqual(7, len(st.big_runs()))
         self.assertEqual([], [r[0] for r in st.unity_runs(picked(CAVES, UI)) if st.is_timed(r)])
         self.assertTrue(st.is_timed(("Gate", "PlayMode", "Engine.Tests.PlayMode", "^Gate$", st.SCREEN)))
 
@@ -308,7 +314,7 @@ class Runs(unittest.TestCase):
                 return st.may_time(queue, False, patience, "EDITOR", "me", "daily run")
 
             mine = "TAKEN since 10:00 2026-01-01 by me: daily run, no timing"
-            with mock.patch.object(st.time, "sleep", step), mock.patch.object(st, "running_unitys", lambda: unitys), mock.patch.object(st, "free_gb", lambda: 10.0):
+            with mock.patch.object(st.time, "sleep", step), mock.patch.object(st, "running_unitys", lambda: unitys), mock.patch.object(st, "running", lambda _: []), mock.patch.object(st, "free_gb", lambda: 10.0):
                 # Another run finishes: first its Unity goes, then its line.
                 lines(EDITOR=mine, EDITOR2="TAKEN by x: tests, no timing", EDITOR3="FREE")
                 steps += [unitys.clear, lambda: st.write_line(queue, "EDITOR2", "FREE", "done")]
@@ -355,7 +361,7 @@ class Runs(unittest.TestCase):
                 # queue.md that cannot be written ends the run, but keeps the results.
                 with mock.patch.object(st, "write_line", side_effect=PermissionError("locked")), mock.patch.object(st, "refuse_open_project"):
                     lines(EDITOR=mine)
-                    self.assertEqual([("Performance", 0.0, None, "locked")], st.execute(st.big_runs(False)[-1:], folder, queue, 1, "EDITOR", "me", "daily run"))
+                    self.assertEqual([("Performance", 0.0, None, "locked")], st.execute(st.big_runs(tests=False)[:1], folder, queue, 1, "EDITOR", "me", "daily run"))
                 # Without queue.md only the other Unitys count.
                 unitys.add(7)
                 steps.append(unitys.clear)
@@ -367,12 +373,12 @@ class Runs(unittest.TestCase):
             count, failed = lambda self, _: 1, lambda self: []
 
         with tempfile.TemporaryDirectory() as folder:
-            args = type("A", (), {"log": os.path.join(folder, "log.md"), "window": True, "queue": None, "line": None, "name": None, "any_commit": False})
-            names = [r[0] for r in st.big_runs(True)]
+            args = type("A", (), {"log": os.path.join(folder, "log.md"), "window": True, "timing": False, "dry": False, "queue": None, "line": None, "name": None, "any_commit": False})
+            names = [r[0] for r in st.big_runs()]
             for done, state in (([(n, 60.0, Green(), None) for n in names], "GREEN"),
                                 ([(n, 60.0, Green(), None) for n in names[:-2]] + [(names[-2], 0.0, None, "EDITOR2 is still taken")], "PARTIAL"),
                                 ([(names[0], 60.0, None, "does not compile")], "RED")):
-                with mock.patch.object(st, "execute", lambda *_: done), mock.patch.object(st, "git", lambda *_: "a" * 40), mock.patch.object(st, "uncommitted", list):
+                with mock.patch.object(st, "execute", lambda *_, **__: done), mock.patch.object(st, "git", lambda *_: "a" * 40), mock.patch.object(st, "uncommitted", list):
                     self.assertEqual(state != "GREEN", bool(st.big(args, folder)))
                 with open(args.log) as file:
                     line = file.read().splitlines()[-1]
@@ -400,6 +406,219 @@ class Runs(unittest.TestCase):
         plain = "^(AreaEngine|AreaCaves)$;" + st.NOT_EXPLICIT
         self.assertIsNone(st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Failed"))))
         self.assertEqual("no test ran of Caves", st.missing_tests("EditMode", plain, results(("SkyTests", "A", "Passed"), ("CanyonTests", "B", "Skipped"))))
+
+
+class Live(unittest.TestCase):
+    """The queue and the daily log that the scripts make themselves, and the command for the queue."""
+    TODAY = f"{datetime.datetime.now():%Y-%m-%d}"
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.queue = os.path.join(self.folder.name, "queue.md")
+        with open(self.queue, "w", encoding="utf-8", newline="\n") as file:
+            file.write(st.NEW_QUEUE)
+        self.unitys, self.heavy = set(), []
+        for name, fake in (("running_unitys", lambda: self.unitys), ("running", lambda names: self.heavy), ("free_gb", lambda: 10.0)):
+            patch = mock.patch.object(st, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(st.time, "sleep", lambda _: None)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(self.folder.cleanup)
+
+    def do(self, *words):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = eq.main(["--queue", self.queue, *words])
+        return code, out.getvalue()
+
+    def text(self):
+        return st.queue_text(self.queue)
+
+    def args(self, **more):
+        given = {"queue": self.queue, "line": None, "name": "me", "log": os.path.join(self.folder.name, "daily.md"), "window": False, "timing": False, "dry": False, "any_commit": False}
+        return type("A", (), {**given, **more})
+
+    def test_the_files_are_made_once_in_the_shared_git_folder(self):
+        with mock.patch.object(st, "git", lambda *_: self.folder.name + "\n"):
+            path = st.live_file("queue.md", st.NEW_QUEUE)
+            self.assertEqual(os.path.normpath(os.path.join(self.folder.name, "infinitile", "queue.md")), os.path.normpath(path))
+            st.write_line(path, "EDITOR", "TAKEN by x: y", "z")
+            self.assertEqual(path, st.live_file("queue.md", st.NEW_QUEUE))
+            self.assertEqual("TAKEN by x: y", st.line_state(path, "EDITOR"))
+            self.assertIsNone(st.last_green(st.live_file("daily-tests.md", st.NEW_LOG)))
+        self.assertEqual(4, len(re.findall(r"^EDITOR\d*: FREE$", st.NEW_QUEUE, re.M)))
+        self.assertIsNone(st.why_not_start(st.NEW_QUEUE, False, 3, 0, 10))
+        self.assertIsNone(st.why_not_start(st.NEW_QUEUE, False, 0, 0, 10, alone=True))
+
+    def test_only_old_lines_with_a_date_leave_the_log(self):
+        with open(self.queue, "a", encoding="utf-8", newline="\n") as file:
+            file.write(f"- 2026-01-01 10:00 EDITOR: old\n- 09:00 EDITOR: no date\n- {self.TODAY} 00:01 EDITOR: young\n- 2026-01-01 is a date in a rule\n")
+        st.write_line(self.queue, "EDITOR", "FREE", "new")
+        text = self.text()
+        self.assertNotIn(": old", text)
+        for kept in (": no date", ": young", "in a rule", "EDITOR: new"):
+            self.assertIn(kept, text)
+        self.assertRegex(text, rf"\n- {self.TODAY} \d\d:\d\d EDITOR: new\n$")
+
+    def test_a_session_without_a_line_gets_the_first_free_one(self):
+        st.write_line(self.queue, "EDITOR", "TAKEN by x: tests, no timing", "x")
+        st.write_line(self.queue, "EDITOR2", "FREE since 9:00. NEXT: trees", "x")
+        self.assertEqual("EDITOR3", st.a_line_for(self.queue, "me"))
+        self.assertEqual("EDITOR2", st.a_line_for(self.queue, "trees"))
+        self.assertEqual("EDITOR", st.a_line_for(self.queue, "x"))
+        args = self.args()
+        st.find_the_line(args)
+        self.assertEqual("EDITOR3", args.line)
+        for n in ("2", "3", "4"):
+            st.write_line(self.queue, "EDITOR" + n, "TAKEN by x: tests, no timing", "x")
+        with self.assertRaises(SystemExit):
+            st.find_the_line(self.args())
+
+    def test_take_and_free(self):
+        self.assertEqual(0, self.do("take", "me", "pictures")[0])
+        self.assertRegex(st.line_state(self.queue, "EDITOR"), "by me: pictures, no timing$")
+        self.assertEqual(1, self.do("take", "other", "pictures", "--line", "EDITOR")[0])
+        self.assertEqual(1, self.do("free", "other")[0])
+        self.assertEqual(0, self.do("free", "me")[0])
+        self.assertTrue(st.line_state(self.queue, "EDITOR").startswith("FREE"))
+        self.assertNotIn("ALL CLEAR", self.text())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.do("take", "me", "timing of the leaves")
+
+    def test_the_limit_belongs_to_who_set_it(self):
+        self.assertEqual(0, self.do("limit", "on", "boss", "the owner plays")[0])
+        self.assertRegex(self.text(), r"\nLIMIT: 1 \(boss, since .*: the owner plays\)\nEDITOR: ")
+        self.unitys.add(7)
+        self.assertIn("1 may", st.look(self.queue, False))
+        self.assertEqual(1, self.do("limit", "off", "me")[0])
+        self.assertIn("LIMIT: 1 (boss", self.text())
+        self.assertEqual(0, self.do("limit", "off", "boss")[0])
+        self.assertIsNone(st.limit_of(self.text()))
+        self.assertEqual(1, self.do("limit", "off", "boss")[0])
+
+    def test_all_clear_comes_only_when_the_timing_is_over(self):
+        self.assertEqual(0, self.do("take", "me", "two parts", "--timing")[0])
+        self.assertIn(st.HOLD, st.line_state(self.queue, "EDITOR"))
+        self.assertIn("LIMIT: 1 (timing on EDITOR)", self.text())
+        self.assertIn("timing run", st.look(self.queue, False, "EDITOR2"))
+        self.assertEqual(1, self.do("limit", "off", "me", "--anyway")[0])
+        # A part inside it leaves line and limit, also when it fails.
+        for work in (lambda: self.assertIsNone(st.may_time(self.queue, True, 0, "EDITOR", "me", "gates")), lambda: 1 / 0):
+            args = self.args()
+            st.find_the_line(args)
+            try:
+                st.on_the_line(args, "gates", work)
+            except ZeroDivisionError:
+                pass
+            self.assertIn(st.HOLD, st.line_state(self.queue, "EDITOR"))
+            self.assertIn("LIMIT: 1 (timing on EDITOR)", self.text())
+        self.assertNotIn("ALL CLEAR", self.text())
+        # Something of it still runs: it is not freed.
+        self.heavy.append("infinitile.exe")
+        with mock.patch.object(st.time, "monotonic", iter(range(0, 10000, 40)).__next__):
+            self.assertIn("still runs", self.do("free", "me")[1])
+        self.assertIn(st.HOLD, st.line_state(self.queue, "EDITOR"))
+        self.heavy.clear()
+        self.assertEqual(0, self.do("free", "me")[0])
+        self.assertIsNone(st.limit_of(self.text()))
+        self.assertEqual(1, self.text().count("ALL CLEAR"))
+
+    def test_no_all_clear_while_another_timing_or_a_limit_stands(self):
+        args = self.args(line="EDITOR")
+        time_it = lambda: self.assertIsNone(st.may_time(self.queue, True, 60, "EDITOR", "me", "gates"))  # noqa: E731
+
+        def then_another():
+            time_it()
+            self.assertIn("LIMIT: 1 (timing on EDITOR)", self.text())
+            st.write_line(self.queue, "EDITOR2", f"TAKEN by x: ABBA, {st.WAITS}", "x")
+
+        for work, words in ((then_another, "EDITOR2 speaks of a timing"), (time_it, None)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                st.on_the_line(args, "gates", work)
+            self.assertTrue(st.line_state(self.queue, "EDITOR").startswith("FREE"))
+            self.assertIsNone(st.limit_of(self.text()))
+            last = self.text().splitlines()[-1]
+            self.assertIn(f"NOT all clear: {words}" if words else "ALL CLEAR", last)
+            st.write_line(self.queue, "EDITOR2", "FREE", "x")
+        self.do("limit", "on", "boss", "the owner plays")
+        with contextlib.redirect_stdout(io.StringIO()):
+            st.on_the_line(args, "gates", time_it)
+        self.assertIn("NOT all clear: it still says LIMIT: 1 (boss", self.text().splitlines()[-1])
+        self.assertIn("LIMIT: 1 (boss", self.text())
+
+    def test_a_command_runs_as_a_timing_and_frees_the_pc(self):
+        seen = []
+
+        def run(command):
+            seen.append((command, st.line_state(self.queue, "EDITOR"), st.limit_of(self.text())))
+            return subprocess.CompletedProcess(command, len(seen) - 1)
+
+        with mock.patch.object(eq.subprocess, "run", run), mock.patch.object(eq, "git_bash", lambda: "B"):
+            self.assertEqual(0, self.do("during", "me", "cost of moss", "--minutes", "1", "--", "bash", "x.sh", "--line")[0])
+            self.assertEqual((["B", "x.sh", "--line"], "LIMIT: 1 (timing on EDITOR)"), (seen[0][0], seen[0][2]))
+            self.assertIn(st.RUNS, seen[0][1])
+            self.assertIn("ALL CLEAR", self.text().splitlines()[-1])
+            self.assertIn("ended with 1", self.do("during", "me", "cost of moss", "--", "x")[1])
+            self.assertEqual(2, self.text().count("ALL CLEAR"))
+            # Somebody else is still at work: nothing runs.
+            st.write_line(self.queue, "EDITOR2", "TAKEN by x: tests, no timing", "x")
+            self.assertIn("still taken", self.do("during", "me", "cost of moss", "--minutes", "0", "--", "x")[1])
+            self.assertEqual(2, len(seen))
+        self.assertTrue(st.line_state(self.queue, "EDITOR").startswith("FREE"))
+        self.assertTrue(eq.git_bash().lower().endswith("bash.exe"))
+
+    def test_a_timing_waits_for_the_game_too(self):
+        self.heavy.append("infinitile.exe")
+        self.assertIn("infinitile.exe still runs", st.look(self.queue, True, "EDITOR", True))
+        self.assertIsNone(st.look(self.queue, False, "EDITOR"))
+        self.assertIn("infinitile.exe", self.do("take", "me", "gates", "--timing", "--minutes", "0")[1])
+        self.assertTrue(st.line_state(self.queue, "EDITOR").startswith("FREE"))
+
+    def big(self, done, again=None, **more):
+        """One daily run whose parts end like this, and its line in the log."""
+        class R:
+            def __init__(self, red=()):
+                self.red = list(red)
+                self.cases = [{"fullname": n, "result": "Failed"} for n in red] + [{"fullname": "ok", "result": "Passed"}]
+                self.count, self.failed = lambda _: 1, lambda: self.cases[:len(self.red)]
+
+        def execute(runs, *_, only=None, **__):
+            if only:
+                r = R() if again else R([only])
+                r.cases.append({"fullname": only, "result": "Passed" if again else "Failed"})
+                return [(runs[0][0], 1.0, r, None)]
+            return [(run[0], 60.0, R(done.get(run[0], ())), None) for run in runs]
+
+        args = self.args(**more)
+        with mock.patch.object(st, "execute", execute), mock.patch.object(st, "git", lambda *_: "a" * 40), mock.patch.object(st, "uncommitted", list), contextlib.redirect_stdout(io.StringIO()):
+            code = st.big(args, self.folder.name)
+        with open(args.log) as file:
+            return code, file.read().splitlines()[-1]
+
+    def test_tests_and_timing_of_one_commit_make_a_green_run_together(self):
+        code, line = self.big({})
+        self.assertEqual((0, True, True), (code, " PARTIAL " in line, "not run yet: Performance, Gate" in line))
+        self.assertIn(" RED ", self.big({"Gate": ["g"]}, timing=True)[1])
+        code, line = self.big({"Gate": ["g"]}, again=True, timing=True)
+        self.assertEqual((0, True, True), (code, " GREEN " in line, "red once, passed alone: g" in line), line)
+        self.assertNotIn("EditMode", line)
+        self.assertIn(" RED ", self.big({"Gate": list("abcd")}, again=True, timing=True)[1])
+        self.assertIn(" PARTIAL ", self.big({})[1])
+
+    def test_dry_starts_and_writes_nothing(self):
+        args, out = self.args(dry=True, timing=True), io.StringIO()
+        with mock.patch.object(st, "execute", side_effect=AssertionError), mock.patch.object(st, "git", lambda *_: "a" * 40), mock.patch.object(st, "uncommitted", list), contextlib.redirect_stdout(out):
+            self.assertEqual(0, st.big(args, self.folder.name))
+        self.assertIn("Gate", out.getvalue())
+        self.assertEqual(["queue.md"], os.listdir(self.folder.name))
+
+    def test_the_same_code(self):
+        for paths, same in (([DOC], True), ([], True), ([DOC, CAVES], False)):
+            with mock.patch.object(st, "git", lambda *_: "\n".join(paths)):
+                self.assertEqual(same, st.same_code("a" * 40, "b" * 40))
+        self.assertTrue(st.same_code("aaaaaaaa", "a" * 40))
 
 
 class Files(unittest.TestCase):
