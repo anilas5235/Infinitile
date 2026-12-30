@@ -54,6 +54,12 @@ Which key does what and the player's changes to it (`KeyTable`), and what to wri
 (`KeyLabels`). The game puts the keys on the input actions (`KeyBindings` in
 `Assets/Scripts/UI/Controls`).
 
+### `Screens`
+The game's window (`GameScreen`): mode, monitor and size as the player chose them (`ScreenChoice`), brought there step by step
+(`ScreenSwitcher`) over the real window (`SystemScreen`) or, in the Editor and in tests, one that only remembers what it is
+told (`PretendScreen`). The rules without a window are in `ScreenRules`; the size of the HUD is `HudScale`, the brightness
+`PictureBrightness`. Decisions: AD-442…444 in `Docs/GameSpec.html`, GAME-45.
+
 ### `Jobs`
 Async and scheduled work for generation, lighting, and meshing.
 

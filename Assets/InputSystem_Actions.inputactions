@@ -576,6 +576,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "FullScreen",
+                    "type": "Button",
+                    "id": "3e0c4b0e-6f0b-4a4d-9d0b-2b0f5a7c1f11",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "Inventory",
                     "type": "Button",
                     "id": "ea6c3057-b172-4377-87b6-d1d2074c0e30",
@@ -743,12 +752,34 @@
                 },
                 {
                     "name": "",
+                    "id": "8a4f1c52-1d6e-4c39-8f57-6b1c0e9d2a11",
+                    "path": "<Keyboard>/f11",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "FullScreen",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "ca7ea34e-db96-4fc4-a3a2-8bfae98144cf",
                     "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "TogglePanels",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "c9d2e7b4-52a8-4e0f-b3c6-0f7a4d8e1b11",
+                    "path": "",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "FullScreen",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
