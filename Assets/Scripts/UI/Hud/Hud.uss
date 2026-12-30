@@ -1670,6 +1670,10 @@
 }
 
 /* The Graphics page: rows as on the Controls page, with tiles that may take a second line */
+#graphics-list .unity-scroll-view__content-container {
+    padding-right: 10px; /* room for the badge of the last tile */
+}
+
 .kr--tall {
     height: auto;
     min-height: 54px;
@@ -1689,7 +1693,7 @@
 
 .kr--tall .kr__name {
     flex-grow: 0;
-    width: 220px;
+    width: 170px;
 }
 
 .kr--tall .t {
