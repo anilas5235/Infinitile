@@ -135,7 +135,7 @@ class GameReport(unittest.TestCase):
         run = gr.collect(self.folder, RESULT, "a" * 40, SIZE, False)
         for row in ("Biome.Forest", "Biome.Ocean"):
             parts = run["draws"]["12"][row]["parts"]
-            self.assertEqual([parts[k]["card"][0] for k in ("turn", "above", "flight")], [97.0, 80.0, 50.0], row)
+            self.assertEqual([parts[k]["card"][0] for k in ("turn", "above", "flight")], [98.0, 81.0, 51.0], row)
         self.assertEqual([p["card"] for p in run["goal"].values()][:2], [99.0, 60.0])
         self.assertEqual([gr.limit(c) for c in (97.0, 80.0, 50.0, None)], ["graphics card", "both", "processor", "?"])
 
@@ -144,6 +144,9 @@ class GameReport(unittest.TestCase):
         text = gr.page(run, pr.read(RESULT))
         self.assertIn("Draw distance 12: 2 of 3 places measured there reach 120 fps (p95 at most 8.33 ms). Over it: Biome.Forest.", text)
         self.assertIn("**9.00 / 9.40**", text)
+        for part in run["draws"]["12"]["Biome.Forest"]["parts"].values():
+            part["p95"] = [9.0, 5.0]
+        self.assertIn("Draw distance 12: 2 of 3 places measured there reach 120 fps (p95 at most 8.33 ms). Over it in one of two looks only: Biome.Forest.", gr.page(run, pr.read(RESULT)))
         self.assertIn("Draw distance 16: 0 of 1", text)
         self.assertIn("Biome.Ocean +100%", text)
         self.assertNotIn("other programs", text)

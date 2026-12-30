@@ -25,7 +25,7 @@ import perf_report as pr  # noqa: E402
 KIND = "a finished game alone, not a run of the suite"
 GOAL = pr.GOAL_FRAME_MS
 NAMES = {"turn": "turn", "above": "from above", "flight": "flight"}
-CARD, PROCESSOR = 90, 75  # percent the graphics card drew: from here on it is the limit, up to here the processor is
+CARD, PROCESSOR = 90, 75  # percent of the time the graphics card drew: from here on it is the limit, up to here the processor is
 OTHER_WORLD = 0.02  # more points than this differ: something at the place was built differently
 SHOT_AFTER = 0.6  # seconds the picture of a turn needs to reach the disk, at most
 
@@ -96,8 +96,8 @@ class Card:
             self.looks = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
 
     def busy(self, start, end):
-        """Percent between two times, or None without a whole second in between."""
-        inside = [look["game"] for look in self.looks if start + 1 <= look["time"] <= end]
+        """Percent between two times for all programs, or None without a whole second in between: the game waits for the others too."""
+        inside = [look["game"] + look["others"] for look in self.looks if start + 1 <= look["time"] <= end]
         return round(min(statistics.fmean(inside), 100.0), 1) if inside else None
 
     def others(self):
@@ -194,7 +194,7 @@ def table(draw, beside, beside_name):
     for row in sorted(draw, key=lambda r: -mean(draw[r]["parts"][slowest_part(draw[r])]["p95"])):
         kind = slowest_part(draw[row])
         part, old = draw[row]["parts"][kind], beside.get(row, {}).get("parts", {}).get(kind)
-        card, bold = mean(part["card"]), "**" if mean(part["p95"]) > GOAL else ""
+        card, bold = mean(part["card"]), "**" if max(part["p95"]) > GOAL else ""
         worst = [max(looks) for looks in zip(*(p["max"] for p in draw[row]["parts"].values()))]
         stutters = " / ".join(str(sum(looks)) for looks in zip(*(p["over_stutter"] for p in draw[row]["parts"].values())))
         lines.append(f"| {row} | {NAMES[kind]} | {p95_of(old)} | {bold}{shown(part['p95'])}{bold} | {shown(part['p99'])} | {shown(worst)} | {stutters} | {percent(card)} | {limit(card)} |")
@@ -202,7 +202,9 @@ def table(draw, beside, beside_name):
 
 
 def over(draw):
-    return [row for row, place in draw.items() if mean(place["parts"][slowest_part(place)]["p95"]) > GOAL]
+    """The places with a part over the goal in every look, and those where the looks do not agree."""
+    slow = [row for row, place in draw.items() if any(min(part["p95"]) > GOAL for part in place["parts"].values())]
+    return slow, [row for row, place in draw.items() if row not in slow and any(max(part["p95"]) > GOAL for part in place["parts"].values())]
 
 
 def page(run, before):
@@ -212,11 +214,12 @@ def page(run, before):
     if run["try"]:
         lines += ["**A try: its numbers count for nothing.**", ""]
     for draw, at in draws:
-        slow = over(at)
-        lines.append(f"- Draw distance {draw}: {len(at) - len(slow)} of {len(at)} places measured there reach 120 fps (p95 at most {GOAL:.2f} ms)." + (f" Over it: {', '.join(slow)}." if slow else ""))
+        slow, unsure = over(at)
+        lines.append(f"- Draw distance {draw}: {len(at) - len(slow) - len(unsure)} of {len(at)} places measured there reach 120 fps (p95 at most {GOAL:.2f} ms)."
+                     + (f" Over it: {', '.join(slow)}." if slow else "") + (f" Over it in one of two looks only: {', '.join(unsure)}." if unsure else ""))
     lines += ["", f"The finished game alone, full screen on the main monitor. This is not a run of the suite. The numbers at {old_size} are from [{run['against']}](../runs/{run['against']}), "
               f"an earlier build ({before['commit'][:8]}).", "",
-              "Times in ms. Two numbers in a cell are two looks, each in a fresh game. \"Card busy\" is the share of the time the graphics card drew for the game, by Windows' own counter, one look a "
+              "Times in ms. Two numbers in a cell are two looks, each in a fresh game. \"Card busy\" is the share of the time the graphics card drew, by Windows' own counter, one look a "
               f"second: from {CARD} % on the card is the limit, up to {PROCESSOR} % the processor. The tables show the slowest part of every place; the worst frame and the frames over 16.67 ms are those of all its parts. The file beside this page has every part.", ""]
     if run["goal"]:
         lines += ["## Goal run, draw distance 12", "", f"| Phase | {old_size} p95 | p95 | p99 | Worst frame | Card busy | Limit |", "|---|---|---|---|---|---|---|"]

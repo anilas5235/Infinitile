@@ -58,9 +58,9 @@ python Docs/Tools/editor_queue.py during <session> "release in 4K" -- bash Docs/
   --game <folder with Infinitile.exe> --commit <sha it was built from> --places Docs/Performance/runs/<newest>.json --size 3840x2160
 ```
 
-It takes about 45 min and the whole computer, like a run of the suite, and the main monitor has to have that many pixels. The
+It takes about 40 min and the whole computer, like a run of the suite, and the main monitor has to have that many pixels. The
 goal run, then all places of the named result at draw distance 12, then the ten slowest of them at distance 16, and a second
-look at the five slowest of both. The same command goes on after a stop. `--dry` tries it out of sight in about 10 min; its
+look at the five slowest of both. The same command goes on after a stop. `--dry` tries it out of sight in about 20 min; its
 numbers count for nothing.
 
 The result goes into `player/`: a page to read and a file with all numbers. It stands apart from [runs](runs) on purpose. The

@@ -5,7 +5,7 @@
 # 3. The ten slowest of them again at draw distance 16.
 # 4. When less than 45 min are gone: the five slowest of 2 and of 3 a second time, each in a fresh game.
 #
-# About 45 min. Every part has its own start of the game, so a stopped run goes on with the parts that are missing. The
+# About 40 min. Every part has its own start of the game, so a stopped run goes on with the parts that are missing. The
 # picture has to be as large as asked for and on the main monitor; that is looked at after every part, first after 2 min.
 # The result goes to Docs/Performance/player, apart from the results of the suite: nothing is ever compared with it.
 MANY=10 AGAIN=5 LAST_START=2700
