@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.14 · 2026-12-30</div>
+  <div class="ver">v1.16 · 2026-12-30</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -158,6 +158,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.16</b> · 2026-12-30 · PR (reset arrows) — a changed setting of the Graphics page can be put back to the shipped value (DEC-1275, GAME-45).</li>
   <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
   <li><b>v1.14</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
   <li><b>v1.13</b> · 2026-12-30 · PR (start screen) — GAME-15 is built with Unity's own splash screen: the game's logo, then "Made with Unity" (DEC-1279).</li>
@@ -1045,6 +1046,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Depends on</dt><dd>—. The full screen key is on the Controls page (GAME-42).</dd>
 <dt>The start (AD-442)</dt><dd>The saved choice is asked for before the splash screen and wins over the window Unity remembers in the registry; without one the game is borderless at the native size, on the monitor it opens on. Unity makes its window before any code of the game runs, so the splash screen can begin in a remembered window of another size. Another monitor and the place of a window take more steps: they come after the splash screen. A start with a window on its command line, a measurement run and a test neither read nor save the choice.</dd>
 <dt>What the system does (AD-442)</dt><dd>The size a window is dragged to and the monitor it is dragged to become the choice; a minimised window, or one nobody could take hold of, tells nothing. A mode the system takes away (exclusive full screen can end when another window comes to the front) is shown in the menu, but the choice stays saved, and it is tried once more when the player is back. A window that opens out of reach is put in the middle.</dd>
+<dt>Back to the shipped value (DEC-1275)</dt><dd>An arrow beside a setting that was changed puts it back, applied and saved at once; the draw distance waits for Rebuild world as after any pick. The shipped values stand where the game reads them: draw distance (or the most the graphics card can hold) and textures in the settings asset, anti-aliasing at the camera of the scene, the rest in <code>GameSettings</code>, <code>ViewSettings</code>, <code>HudScale</code> and <code>PictureBrightness</code>. The frame rate has no arrow while VSync is on.</dd>
 <dt>Brightness (AD-443)</dt><dd>A gamma in the colour table URP builds for every frame anyway: no pass of its own, and at 100 % the volume is off.</dd>
 <dt>Size of the HUD (AD-444)</dt><dd>The scale of the panel settings. The large step is limited to what leaves 1500 x 864 units, the room the inventory needs, so on a very wide screen it is smaller than 125 %.</dd>
 <dt>Cost</dt><dd>No pass and no work per frame beyond a look at the window's place and size twice a second. A wider field of view shows more chunks; that is not measured yet.</dd>

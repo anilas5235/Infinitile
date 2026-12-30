@@ -67,6 +67,13 @@ namespace UI{
             _brightness = MenuSlider("menu-brightness", PictureBrightness.Min / PictureBrightness.Step,
                 PictureBrightness.Max / PictureBrightness.Step, value => ViewSettings.Brightness = value * PictureBrightness.Step);
 
+            AddReset("menu-hud-size", () => ViewSettings.HudSize != HudScale.Normal,
+                () => ResetView(() => ViewSettings.HudSize = HudScale.Normal));
+            AddReset("menu-fov", () => ViewSettings.FieldOfView != ViewSettings.DefaultFieldOfView,
+                () => ResetView(() => ViewSettings.FieldOfView = ViewSettings.DefaultFieldOfView));
+            AddReset("menu-brightness", () => ViewSettings.Brightness != PictureBrightness.Default,
+                () => ResetView(() => ViewSettings.Brightness = PictureBrightness.Default));
+
             _screenApply.clicked += ApplyScreen;
             _askKeep.clicked += KeepScreen;
             _askBack.clicked += LeaveScreen;
@@ -137,6 +144,13 @@ namespace UI{
             _brightness.SetValueWithoutNotify(ViewSettings.Brightness / PictureBrightness.Step);
             _brightnessValue.text = $"{ViewSettings.Brightness} %";
             for (int i = 0; i < _hudSizeTiles.Count; i++) _hudSizeTiles[i].EnableInClassList("t--on", i == ViewSettings.HudSize);
+            RefreshResets();
+        }
+
+        private void ResetView(Action reset){
+            reset();
+            ViewSettings.Save();
+            RefreshView();
         }
 
         // ── Mode, monitor and resolution ─────────────────────────────────────

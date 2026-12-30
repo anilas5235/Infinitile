@@ -6,6 +6,9 @@ using System.Reflection;
 using Engine.Scripts.Controls;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Screens;
+using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem.Controls;
@@ -188,6 +191,7 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator List_ClosesAloneAndPicksNothing(){
             yield return OpenPage();
+            string before = Field("menu-frame-rate").text;
             foreach (string how in new[]{ "Esc", "cancel", "a click beside it" }){
                 Press(Field("menu-frame-rate"));
                 yield return Frames(3);
@@ -202,7 +206,7 @@ namespace Engine.Tests.PlayMode{
                 yield return Frames(2);
                 Assert.IsFalse(Shown("choice-layer"), how);
                 Assert.IsTrue(Shown("graphics-list"), $"{how}: the page is still open");
-                Assert.AreEqual("120", Field("menu-frame-rate").text, how);
+                Assert.AreEqual(before, Field("menu-frame-rate").text, how);
             }
 
             Press(Field("menu-frame-rate"));
@@ -482,6 +486,223 @@ namespace Engine.Tests.PlayMode{
             Set("HudSize", HudScale.Normal);
             yield return Frames(3);
             Assert.AreEqual(shipped, Panel.scale);
+        }
+
+        // ── Back to the shipped value ────────────────────────────────────────
+
+        private static readonly string[] ResetRows ={ "menu-draw-distance", "menu-frame-rate", "menu-hud-size", "menu-fov", "menu-brightness",
+            "menu-texture-filter", "menu-anti-aliasing" };
+
+        private static readonly string[] ResetKeys ={ "settings.drawDistance", "settings.frameRate", "settings.vSync", "settings.hudSize",
+            "settings.fieldOfView", "settings.brightness", "settings.textureFilter", "settings.antiAliasing" };
+
+        [UnityTest]
+        public IEnumerator Arrow_IsThereWhileChanged_AndPutsTheShippedValueBack(){
+            yield return WithShippedValues(Check());
+
+            IEnumerator Check(){
+                yield return OpenPage();
+                CollectionAssert.AreEqual(ResetRows, Hud.Q("graphics-list").Query(className: "kr__reset").ToList()
+                    .Select(arrow => arrow.parent.Children().First(e => ResetRows.Contains(e.name)).name), "these rows have an arrow and no others");
+                Assert.IsEmpty(ResetRows.Where(ArrowShown), "nothing is changed");
+                Assert.AreEqual("Uncapped", Field("menu-frame-rate").text);
+                Dictionary<string, Rect> places = ResetRows.ToDictionary(row => row, row => Hud.Q(row).worldBound);
+                float value = Hud.Q("menu-fov-value").worldBound.xMin;
+
+                Saving(ChangeAll);
+                Set("HudSize", HudScale.Normal); // the places can be compared
+                Assert.AreEqual(1, PlayerPrefs.GetInt("settings.antiAliasing"));
+                yield return Frames(2);
+                foreach (string row in ResetRows){
+                    Rect box = Hud.Q(row).worldBound;
+                    Assert.AreEqual((places[row].xMin, places[row].xMax), (box.xMin, box.xMax), $"{row}: the arrow moves nothing");
+                    Assert.LessOrEqual(Arrow(row).worldBound.xMax, box.xMin, $"{row}: it is left of the control");
+                }
+
+                Assert.AreEqual(value, Hud.Q("menu-fov-value").worldBound.xMin);
+                Press(Tile("menu-hud-size", "Small"));
+                yield return Frames(3);
+                foreach (string row in ResetRows) Assert.IsTrue(ArrowShown(row), row);
+                foreach (string row in ResetRows){
+                    Arrow(row).Focus();
+                    Saving(() => Press(Arrow(row)));
+                    yield return Frames(2);
+                    Assert.IsFalse(ArrowShown(row), row);
+                    Assert.IsTrue(Hud.focusController.focusedElement is VisualElement focused && Hud.Q(row).Contains(focused),
+                        $"{row}: the control has the focus, not {Hud.focusController.focusedElement}");
+                }
+
+                Assert.AreEqual($"{VoxelWorld.Instance.DrawDistance}", Field("menu-draw-distance").text);
+                Assert.IsFalse(Shown("menu-draw-line"), "the pick is taken back");
+                Assert.AreEqual("Uncapped", Field("menu-frame-rate").text);
+                Assert.AreEqual(-1, Application.targetFrameRate);
+                CollectionAssert.AreEqual(new[]{ "Normal" }, Lit("menu-hud-size"));
+                Assert.AreEqual(1f, Panel.scale);
+                Assert.AreEqual(60f, Camera.fieldOfView);
+                Assert.IsFalse(Curve(out float _), "no curve");
+                CollectionAssert.AreEqual(new[]{ "Sharp" }, Lit("menu-texture-filter"));
+                CollectionAssert.AreEqual(new[]{ "SMAA" }, Lit("menu-anti-aliasing"));
+                Assert.AreEqual(AntialiasingMode.SubpixelMorphologicalAntiAliasing, Camera.GetUniversalAdditionalCameraData().antialiasing);
+                foreach ((string key, int saved) in new[]{ ("frameRate", 0), ("hudSize", HudScale.Normal), ("fieldOfView", 60), ("brightness", 100),
+                             ("textureFilter", (int)VoxelTextureFilterMode.SharpTexels), ("antiAliasing", 2) })
+                    Assert.AreEqual(saved, PlayerPrefs.GetInt("settings." + key, -1), $"{key} is saved");
+            }
+        }
+
+        /// <summary>
+        ///     A world with another draw distance: the arrow picks the shipped one, and the button that builds the world
+        ///     again waits as after a pick by hand, because the player's changes to the world would be lost.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ArrowOfTheDrawDistance_PicksAndRebuildsNothing(){
+            yield return OpenPage();
+            VoxelWorld world = VoxelWorld.Instance;
+            int shipped = world.ShippedDrawDistance;
+            Assert.AreEqual(world.Settings.Chunk.DrawDistance, shipped);
+            int other = shipped == 8 ? 10 : 8;
+            try{
+                world.Settings.Chunk.DrawDistanceOverride = other; // within one frame, the engine does not see it
+                Press(Hud.Q<Button>("page-graphics"));
+                Assert.AreEqual($"{other}", Field("menu-draw-distance").text);
+                Assert.IsTrue(Arrow("menu-draw-distance").ClassListContains("kr__reset--on"));
+                Press(Arrow("menu-draw-distance"));
+                Assert.AreEqual($"{shipped}", Field("menu-draw-distance").text);
+                Assert.AreEqual(other, world.DrawDistance);
+                Assert.IsTrue(Hud.Q("menu-draw-line").style.display == DisplayStyle.Flex && Hud.Q("menu-apply").enabledSelf);
+                Assert.IsFalse(Arrow("menu-draw-distance").ClassListContains("kr__reset--on"));
+            }
+            finally{
+                world.Settings.Chunk.DrawDistanceOverride = 0;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ArrowOfTheFrameRate_IsAwayWhileVSyncCaps(){
+            yield return WithShippedValues(Check());
+
+            IEnumerator Check(){
+                yield return OpenPage();
+                Choose("menu-frame-rate", "60");
+                yield return Frames(2);
+                Assert.IsTrue(ArrowShown("menu-frame-rate"));
+                Press(Hud.Q<Button>("menu-vsync"));
+                yield return Frames(2);
+                Assert.IsFalse(ArrowShown("menu-frame-rate"));
+                Press(Hud.Q<Button>("menu-vsync"));
+                yield return Frames(2);
+                Assert.IsTrue(ArrowShown("menu-frame-rate"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Arrow_IsReachedWithTheKeys_AndNeverInTheWay(){
+            yield return WithShippedValues(Check());
+
+            IEnumerator Check(){
+                yield return OpenPage();
+                ChangeAll();
+                Press(Tile("menu-hud-size", "Normal")); // the page keeps its size
+                yield return Frames(3);
+                List<string> way = new();
+                Field("menu-draw-distance").Focus();
+                for (int i = 0; i < 16; i++){
+                    VisualElement at = Hud.focusController.focusedElement as VisualElement;
+                    way.Add(at?.ClassListContains("kr__reset") == true ? "arrow" : ResetRows.FirstOrDefault(row => Hud.Q(row).Contains(at)) ?? at?.name);
+                    yield return Tap(Keys.downArrowKey);
+                }
+
+                Assert.IsFalse(way.Contains("arrow"), string.Join(", ", way));
+                CollectionAssert.IsSubsetOf(ResetRows, way, string.Join(", ", way));
+
+                foreach (string row in new[]{ "menu-frame-rate", "menu-texture-filter" }){
+                    Hud.Q(row).Q<Button>().Focus();
+                    yield return Tap(Keys.leftArrowKey);
+                    Assert.AreSame(Arrow(row), Hud.focusController.focusedElement, $"{row}: left of the control");
+                    yield return Tap(Keys.enterKey);
+                    yield return Frames(2);
+                    Assert.IsFalse(ArrowShown(row), row);
+                    Assert.IsTrue(Hud.Q(row).Contains(Hud.focusController.focusedElement as VisualElement), $"{row}: the focus stays in the row");
+                }
+            }
+        }
+
+        /// <summary>The arrow comes under the pointer while the slider is dragged past its end.</summary>
+        [UnityTest]
+        public IEnumerator Arrow_TakesNoPointerFromASliderThatIsDragged(){
+            yield return OpenPage();
+            SliderInt slider = Hud.Q<SliderInt>("menu-brightness-slider");
+            Vector2 from = slider.Q("unity-dragger").worldBound.center, to = Arrow("menu-brightness").worldBound.center;
+            Point(EventType.MouseDown, from);
+            for (int i = 1; i <= 10; i++){
+                Point(EventType.MouseDrag, Vector2.Lerp(from, to, i / 10f));
+                yield return null;
+            }
+
+            Assert.AreEqual(slider.lowValue, slider.value, "the slider follows the pointer");
+            Assert.IsTrue(ArrowShown("menu-brightness"));
+            Point(EventType.MouseUp, to);
+            yield return Frames(2);
+            Assert.AreEqual(PictureBrightness.Min, PictureBrightness.Percent, "letting go over the arrow is no click on it");
+            Point(EventType.MouseDown, to);
+            Point(EventType.MouseUp, to);
+            yield return Frames(2);
+            Assert.AreEqual(PictureBrightness.Default, PictureBrightness.Percent, "a click is");
+        }
+
+        private void Point(EventType type, Vector2 at){
+            Event system = new(){ type = type, mousePosition = at, button = 0, clickCount = 1 };
+            using EventBase evt = type switch{
+                EventType.MouseDown => PointerDownEvent.GetPooled(system),
+                EventType.MouseUp => PointerUpEvent.GetPooled(system),
+                _ => PointerMoveEvent.GetPooled(system)
+            };
+            Hud.panel.visualTree.SendEvent(evt);
+        }
+
+        private Button Arrow(string row) => Hud.Q(row).parent.Q<Button>(className: "kr__reset");
+        private bool ArrowShown(string row) => Arrow(row).resolvedStyle.visibility == Visibility.Visible;
+
+        private void ChangeAll(){
+            Choose("menu-draw-distance", "4");
+            Choose("menu-frame-rate", "60");
+            Press(Tile("menu-hud-size", "Small"));
+            Hud.Q<SliderInt>("menu-fov-slider").value = 80;
+            Hud.Q<SliderInt>("menu-brightness-slider").value = 120 / PictureBrightness.Step;
+            Press(Tile("menu-texture-filter", "Pixel"));
+            Press(Tile("menu-anti-aliasing", "FXAA"));
+        }
+
+        /// <summary>Saves as in the player's game; within one frame, so that nothing else does.</summary>
+        private static void Saving(Action action){
+            AutomatedRun.Active = false;
+            try{
+                action();
+            }
+            finally{
+                AutomatedRun.Active = true;
+            }
+        }
+
+        /// <summary>Runs without anything saved; the player's saved values and the shipped picture are back afterwards.</summary>
+        private IEnumerator WithShippedValues(IEnumerator test){
+            int?[] players = ResetKeys.Select(key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : (int?)null).ToArray();
+            int frameRate = Application.targetFrameRate, vSync = QualitySettings.vSyncCount;
+            VoxelTextureFilterMode? textures = DataImporter.RequestedTextureFilterMode;
+            foreach (string key in ResetKeys) PlayerPrefs.DeleteKey(key);
+            try{
+                while (test.MoveNext()) yield return test.Current;
+            }
+            finally{
+                for (int i = 0; i < ResetKeys.Length; i++)
+                    if (players[i] is{ } value) PlayerPrefs.SetInt(ResetKeys[i], value);
+                    else PlayerPrefs.DeleteKey(ResetKeys[i]);
+                PlayerPrefs.Save();
+                Application.targetFrameRate = frameRate;
+                QualitySettings.vSyncCount = vSync;
+                DataImporter.Instance.ChangeTextureFilterMode(VoxelWorld.Instance.Settings.Renderer.textureFilter.mode);
+                DataImporter.RequestedTextureFilterMode = textures;
+                Camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            }
         }
 
         // ── New sizes of the picture ─────────────────────────────────────────
