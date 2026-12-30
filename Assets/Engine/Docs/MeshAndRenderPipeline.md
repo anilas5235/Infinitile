@@ -1592,7 +1592,7 @@ and the shore were seen crisp through the surface, and near blocks looked as in 
 - The clouds (`VoxelClouds.shader`) are drawn after the transparents with `ZTest Always` and test only the opaque
   depth texture, so they were drawn over the water surface.
 
-The owner picked from in-game variants (sheets in the coordinator's notes, `underwater-feel/shots-2026-12-09`).
+The owner picked from in-game variants.
 
 - **Snell's window and the mirror** (`TransparentVoxel.shader`, liquid forward pass, `!front` = seen from inside
   the liquid; `VoxelShaderCommon.hlsl`, `liquid_mirror_amount`). Seen from inside, a liquid boundary shows what lies
@@ -1650,7 +1650,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   The shafts' strength was tuned afterwards: after in-game shots at 0, 1 and 2 the owner picked 0.5.
   Not picked: floating particles and a split waterline.
 - **Owner picks after the review (DEC-665, 2026-12-10).** The first build's hard ring "looked weird" and the wobble
-  seemed too strong. After an independent review (`underwater-feel/review-2026-12-10.md` in the coordinator's notes)
+  seemed too strong. After an independent review
   and shots of four edges, the owner picked: edge C (soft 0.12, wave bend 0.08, mirror 1.0), the less neon water
   colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
   at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the

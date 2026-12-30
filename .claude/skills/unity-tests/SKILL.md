@@ -287,11 +287,11 @@ python Docs/Tools/quiet_unity.py -projectPath "<wt>" -runTests
   -testFilter "<regex>"
 ```
 
-- A `-testFilter` regex that starts with `!` leaves those tests out. Leave out the heavy generation and timing
-  fixtures (24 on 2026-11-29). The list is in the coordinator notes `overnight-2026-11-29/coverage-2026-11-29.md`.
-- Coverage is written only when a run ends, so a killed run loses its data. Split the work into several capped
-  runs. With `dontClear` they add up, and each run rebuilds `Report/Summary.md`. The script is
-  `overnight-2026-11-29/night-runner/cov-run.ps1` (`-Name -Platform -Filter -CapMinutes`).
+- A `-testFilter` regex that starts with `!` leaves those tests out. Leave out the timing gates and the
+  fixtures that generate many chunks (24 on 2026-11-29): without Burst each of them takes minutes to hours.
+- Coverage is written only when a run ends, so a killed run loses its data. Split the work into several
+  runs with a cap each (`quiet_unity.py --minutes 30 …`). With `dontClear` they add up, and each run rebuilds
+  `Report/Summary.md`.
 - The last result is 68.0 % of lines (Engine.Runtime 78.8 %, Assembly-CSharp 70.5 %, Engine.Editor 12.4 %),
   1 h 44 min. A full Burst-off EditMode run is no longer practical (fixture 11 of 76 after 2 h 46 min).
 - Headless `unity test --mode PlayMode` in batch mode crashed twice in `DomainUnloadAutoFree` (2026-10-25, before
