@@ -18,6 +18,7 @@ ROOT, OUT = _pos[0], _pos[1]
 EXTRA = _pos[2] if len(_pos) > 2 else None
 DIRS = [d for d in (EXTRA, os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived'),
                     os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles'),
+                    os.path.join(ROOT, 'Docs/Art/kenney-voxel-pack/PNG/Tiles'),  # the tiles the game does not use
                     os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/Placeholder')) if d]
 os.makedirs(OUT, exist_ok=True)
 BG = (34, 34, 40); FG = (230, 230, 230); DIM = (150, 150, 160)

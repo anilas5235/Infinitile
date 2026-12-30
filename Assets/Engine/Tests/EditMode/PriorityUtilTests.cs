@@ -1,11 +1,9 @@
-using System.Collections.Generic;
-using System.Reflection;
 using Engine.Scripts.Jobs.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
-    /// <summary>Priority ordering, Focus, vertical view directions and the scheduler's AvgTime window.</summary>
+    /// <summary>Priority ordering, Focus and vertical view directions.</summary>
     [Category(TestAreas.Engine)]
     public class PriorityUtilTests{
         private static PriorityUtil.Focus LookingForward(){
@@ -113,7 +111,7 @@ namespace Engine.Tests.EditMode{
 
         #endregion
 
-        #region Vertical forward and AvgTime
+        #region Vertical forward
 
         [Test]
         public void DistPriority2D_VerticalForward_GivesFinitePriorities(){
@@ -132,44 +130,6 @@ namespace Engine.Tests.EditMode{
             int3 position = new(3, 4, 5);
             Assert.IsTrue(float.IsFinite(Prio(position, up)));
             Assert.Less(Prio(new int3(0, 2, 0), up), Prio(new int3(0, -2, 0), up), "looking up: above ranks before below");
-        }
-
-        private sealed class TestScheduler : JobScheduler{
-            public TestScheduler(int records) : base(records){ }
-
-            public void Record(double milliseconds){
-                RecordTiming(milliseconds); // the same window handling StopRecord uses, without a Stopwatch
-            }
-
-            public Queue<double> Timings =>
-                (Queue<double>)typeof(JobScheduler).GetField("_timings", BindingFlags.NonPublic | BindingFlags.Instance)
-                    .GetValue(this);
-        }
-
-        [Test]
-        public void AvgTime_OfConstantTimings_EqualsThatConstant(){
-            // AvgTime divides by the number of samples, not by a constant.
-            TestScheduler scheduler = new(16);
-            for (int i = 0; i < 4; i++) scheduler.Record(5);
-            Assert.AreEqual(5f, scheduler.AvgTime, 1e-5f, "4 samples of 5 ms");
-            for (int i = 0; i < 30; i++) scheduler.Record(5);
-            Assert.AreEqual(5f, scheduler.AvgTime, 1e-5f, "window full of 5 ms samples");
-        }
-
-        [Test]
-        public void AvgTime_WindowIsBoundedByRecordCount(){
-            // The queue must not keep more than records entries.
-            TestScheduler scheduler = new(16);
-            for (int i = 0; i < 40; i++) scheduler.Record(1);
-            Assert.LessOrEqual(scheduler.Timings.Count, 16);
-        }
-
-        [Test]
-        public void AvgTime_KeepsSubMillisecondTimings(){
-            // Runs below 1 ms must not be truncated to 0.
-            TestScheduler scheduler = new(16);
-            for (int i = 0; i < 4; i++) scheduler.Record(0.4);
-            Assert.AreEqual(0.4f, scheduler.AvgTime, 1e-5f);
         }
 
         #endregion

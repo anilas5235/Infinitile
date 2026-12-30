@@ -22,7 +22,7 @@ namespace Engine.Scripts.Jobs.Chunk{
     ///     Schedules and manages jobs that generate chunk data, wraps <see cref="DensityChunkJob{TPrograms}" />,
     ///     tracks job lists and result maps, and forwards completed chunks to <see cref="ChunkManager" />.
     /// </summary>
-    internal class ChunkScheduler : JobScheduler{
+    internal class ChunkScheduler{
         private readonly ChunkManager _chunkManager;
         private readonly GeneratorConfig _config;
         private readonly VoxelWorld _world;
@@ -223,7 +223,6 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <param name="jobs">List of chunk world positions to generate.</param>
         internal void Start(HashSet<int2> jobs){
             using StageMarker.Scope _ = VoxelProfilerMarkers.DataGenSchedule.Auto();
-            StartRecord();
             IsReady = false;
             foreach (int2 j in jobs) _jobs.Add(j);
             _handle = _generatedCode ? Schedule<ShippedNoiseGraphCode>() : Schedule<InterpretedPrograms>();
@@ -268,7 +267,6 @@ namespace Engine.Scripts.Jobs.Chunk{
             _evictionReadersDone = false;
             _added = false;
             IsReady = true;
-            StopRecord();
             return true;
         }
 

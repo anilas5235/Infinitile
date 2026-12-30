@@ -314,16 +314,6 @@ namespace Engine.Scripts.Jobs.Core{
         #region RuntimeStatsAPI
 
         /// <summary>
-        ///     Gets the average execution time of data generation jobs.
-        /// </summary>
-        public float DataAvgTiming => _chunkScheduler.AvgTime;
-
-        /// <summary>
-        ///     Gets the average execution time of light jobs.
-        /// </summary>
-        public float LightAvgTiming => _lightScheduler.AvgTime;
-
-        /// <summary>
         ///     Gets the number of chunks in the light queue.
         /// </summary>
         public int LightQueueCount => _lightJobHandler.QueueCount;

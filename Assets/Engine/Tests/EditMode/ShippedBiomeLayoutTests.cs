@@ -30,8 +30,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedBiomes_OnlyColdBiomesTakeSnowAndIce(){
-            // Snow and ice stay in the biomes that want them (DEC-65); a cold Plains column stays green. The
-            // Snow biome is out of the shipped set and only Mountain carries snow.
+            // Snow and ice stay in the biomes that want them (DEC-65); a cold Plains column stays green.
             string[] cold = { "Mountain", "CloudForest" }; // the cloud forest keeps the Mountain's snow (AD-184)
             List<Biome> biomes = LoadShipped().Biomes.Biomes;
             foreach (Biome biome in biomes){

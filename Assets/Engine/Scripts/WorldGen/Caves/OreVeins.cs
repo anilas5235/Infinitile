@@ -118,11 +118,6 @@ namespace Engine.Scripts.WorldGen.Caves{
             b = new float3(s.x - d.x, s.y + math.floor(Roll01(vein.Hash, 12) * 3f) - 2f, s.z - d.y);
         }
 
-        /// <summary>Radius of sample <paramref name="i" /> of a blob vein: widest in the middle, ((sin πt + 1) · r · size / 16 + 1) / 2.</summary>
-        public static float BlobRadius(in OreVein vein, int i, int samples){
-            return SphereRadius(vein, i, math.sin(math.PI * ((i + .5f) / samples)));
-        }
-
         /// <summary>Radius of sample <paramref name="i" /> with <paramref name="sine" /> = sin πt at t along the segment: ((sin πt + 1) · U(0, size / 16) + 1) / 2.</summary>
         public static float SphereRadius(in OreVein vein, int i, float sine){
             float spread = Roll01(Hash.Hash32(i, 1, vein.Hash, HashSalts.OreStep), 0) * vein.Size / 16f;

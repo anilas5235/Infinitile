@@ -115,7 +115,7 @@ mix colours from about 15 blocks on, crystal clusters have small bands of colour
   coral.
 - `out`: two-block crosses and the reeds' straps reach past the page bounds (known; a tip can vanish at the screen's edge), feet of
   stones, corals and fans in the floor, the tube worm all round, the lily pad a texel under its block.
-- `unused`: `Fan`, `WallFan`, `CrossTurned` have no voxel any more.
+- `unused`: `Fan`, `WallFan` have no voxel any more.
 
 ## Compare the bake without an Editor
 

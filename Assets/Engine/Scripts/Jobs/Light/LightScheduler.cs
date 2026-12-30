@@ -17,7 +17,7 @@ namespace Engine.Scripts.Jobs.Light{
     ///     applies the results to the chunks (<see cref="Data.Chunk.LightReady" />). Runs the incremental
     ///     <see cref="LightEditJob" /> synchronously after each voxel edit, once for the voxels of one chunk.
     /// </summary>
-    internal sealed class LightScheduler : JobScheduler{
+    internal sealed class LightScheduler{
         private readonly ChunkManager _chunkManager;
         private readonly VoxelRegistry _voxelRegistry;
         private readonly VoxelWorld _world;
@@ -73,7 +73,6 @@ namespace Engine.Scripts.Jobs.Light{
         /// <summary>Starts a Burst light job for the given chunks (all 3 × 3 neighbourhoods must be loaded).</summary>
         internal void Start(HashSet<int2> jobs){
             using StageMarker.Scope _ = VoxelProfilerMarkers.LightSchedule.Auto();
-            StartRecord();
             IsReady = false;
             foreach (int2 j in jobs) _jobs.Add(j);
             if (_results.Capacity < _jobs.Length) _results.Capacity = _jobs.Length;
@@ -128,7 +127,6 @@ namespace Engine.Scripts.Jobs.Light{
             _nextApply = 0;
             _jobs.Clear();
             _results.Clear();
-            StopRecord();
             return true;
         }
 

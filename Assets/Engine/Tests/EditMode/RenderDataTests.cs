@@ -191,7 +191,6 @@ namespace Engine.Tests.EditMode{
         }
 
         [TestCase("Assets/Settings/PC_Renderer.asset")]
-        [TestCase("Assets/Settings/Mobile_Renderer.asset")]
         public void Renderer_HasGlassFeature(string path){
             UnityEngine.Rendering.Universal.UniversalRendererData data =
                 AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(path);
