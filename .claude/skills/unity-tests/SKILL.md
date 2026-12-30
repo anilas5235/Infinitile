@@ -252,12 +252,23 @@ your worktree, and no file means no run has finished yet.
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
 | `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |
+| The run dies with "device removed" or "device lost", and Windows shows LiveKernelEvent 141 or a restart of the graphics driver | An old problem of the PC the project is made on, not of the code | Repeat the run it hit. No bug hunt |
 | Every world test fails, ScriptableObjects null | A copied Library with stale MonoScripts | `unity-cli`, Library copy |
 
 Expected failures with **Burst off** (coverage, the Burst-off check): 14 noise-graph tests (Mono float bits move
 `GraphCodeHash`, so the shipped generated code no longer matches), `DataImporterTests.ShippedWorldGenSettings_*`
 over their 180 s timeout (10–14 min each), and the PlayMode timing gates. A failure is Burst-only when it fails
 with Burst on and passes with Burst off. That points to stale Burst or a Burst-only bug, not to the logic.
+
+## Writing a test
+
+- **See it fail once.** A new check, or a new shortcut that skips work, is proven only when the test turns red on purposely broken code:
+  take out each condition once, then put it back. The benchmark chunks alone miss such errors.
+- **A feature of the interface gets PlayMode tests**, not only tests of its logic (owner). Picture tests of a menu work without a
+  window through `PanelSettings.targetTexture`. `WaitForEndOfFrame` never returns without a window and hangs the run: use `yield return null`.
+- **Buttons:** never `InputTestFixture` in the PlayMode tests, it passes alone and breaks the whole run; use `PlayerButtonRig`. In the
+  game, a flag "button is held" needs a `ButtonCancel.Hook`, or it sticks after the window lost the focus.
+- A check of whole chunks looks at both sides of a chunk border.
 
 ## Ad-hoc checks
 
@@ -268,7 +279,8 @@ a test like that `[Explicit]` plus `[Category(TestTiers.Report)]` if it stays in
 To find an allocation behind `AllocationTests.EngineStep_DoesNotAllocateDuringFlight`, use the profiler
 `Recorder.Get("GC.Alloc")`: `FilterToCurrentThread()`, `enabled = true`, run the call, `enabled = false`,
 `CollectFromAllThreads()`, then read `sampleBlockCount`. `GC.GetAllocatedBytesForCurrentThread()` always reads 0
-under this Editor's Mono. Build log strings only after the probe ends.
+under this Editor's Mono. Build log strings only after the probe ends. A probe inside
+another probe switches the outer one off, so measure one call at a time.
 
 For memory peaks, a background PowerShell loop over `Get-Process Unity` can write `PrivateMemorySize64` per second
 to a CSV during a run. Line the peak up with the test start times in TestResults.xml. Private bytes is the number

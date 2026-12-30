@@ -190,8 +190,8 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
   - **B: with changes**, naming the maybes that could come in;
   - plus one question per real design fork, each with an A/B sheet (`Acacia_A_vs_B.jpg`, `ClawJoins.png`): the
     shape mix, the depth or ground gate, a weight.
-- Record every answer as a DEC row in `Docs/Decisions.html` (numbers from the coordinator) and the rejected looks in
-  the batch memory.
+- Record every answer as a DEC row in `Docs/Decisions.html` (numbers from the coordinator) with the rejected
+  looks in the same row.
 - The owner may override the recommendation (DEC-505 C, DEC-508 B). Build what they picked; if it has a cost,
   measure it and ask again (DEC-509).
 
@@ -322,5 +322,5 @@ targets and distances: have them write the list instead of the evals.
    failed / skipped, head), the flora report, the ABBA rows, and what is not verified.
 3. Message the coordinator "ready for owner review" with the PR number, the head sha, and what the owner should look
    at (sheets, in-game shots, a spot to `tp` to).
-4. Save the set's picks and the owner's taste notes as a memory (`<slice>-templates-<date>.md`) and link it to
-   `terrain-look-reference`.
+4. The picks stand in the DEC rows. What the owner said about taste beyond them goes into this skill in the same PR; the look
+   reference is WorldGen v2 §18.7.

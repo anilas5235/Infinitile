@@ -123,6 +123,12 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   verdict per limit. Fix the limit before the first start. A start whose control is more than 3 % too slow is slow as a whole; the
   script throws it away and repeats it. `measure 2` adds a second round when the first leaves it undecided; do not repeat because a
   verdict is unwelcome. The steps below are for other benchmarks by hand.
+- **By hand, one Editor start is not enough:** the same code can be 0.4 ms slower for a whole start. Time each variant in at least
+  two starts, master also in the middle, and fix the limit for "faster" before the first run. When master's own runs differ by more
+  than about 10 %, the round proves nothing, "no measurable cost" neither: run a second one.
+- **Prove that Burst runs the swapped code:** `WorkCounters_PerChunkClass` gives other instruction counts for each side. The file hash alone does not show it.
+- A timing script of your own watches the focus during the run and stops when it is lost, and prints its table before it closes the
+  Editor, so that an odd row can be repeated.
 - Copy `PerformanceTestResults.json` right after each run, from `<worktree>/Temp/` (PR #109; every run start
   deletes it). The copy in LocalLow is shared by every Editor: do not read it.
 - **Look-neutral optimisations need a bit-identical proof:** run the same voxel-hash report on both refs and
