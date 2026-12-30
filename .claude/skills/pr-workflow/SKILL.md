@@ -15,11 +15,13 @@ and this skill is the short form for a task session.
   `origin/master`). A second PR from the same worktree gets a new `claude/…` branch cut from `origin/master`. If
   commits land on master by accident, move them to a branch and reset local master to `origin/master`, but only if
   they are unpushed.
+- **Before the first commit in a clone, check `git config user.email`:** it must be the GitHub noreply address
+  (`...@users.noreply.github.com`). The commit history is public, and an address in it stays.
 - One PR per task. Do not start the next PR of a phase before the previous one is merged, unless the brief says
   so.
 - **Update a PR by merging, never by rebasing:** `git fetch`, then `git merge --no-edit origin/master`, check it
   compiles and the tests you owe still pass, then `git push`. A rebase needs `push --force`, and force-push is
-  blocked in this setup. A stacked branch also just merges `origin/master` after the lower PR is squash-merged.
+  blocked in this setup. A stacked branch also just merges `origin/master` after the lower PR is merged.
 - **Never** `git stash` / `git stash pop` (the stash is shared by all worktrees), and never `git reset --hard` on
   shared work. Set work aside with a WIP commit instead.
 
@@ -63,9 +65,12 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   short pointer to the why, never requirement IDs (`W2-…`, `PERF-…`, `GEN-…`). A § outside the WorldGen v2 spec names
   its spec ("Engine spec §16.16"). No dates, phase names, owner quotes or project history in comments, and no spec references at
   all in text the Editor shows (tooltips, labels, messages). The rest belongs in the PR description and the specs.
+- **What must last goes into the same PR:** a decision into the register, a trap into the skill that covers it, an open task into
+  the spec. Notes folders, memory and sessions are deleted at any time.
 - Spec and doc dates are absolute (2026-11-29, not "today"). New DECs go into `Docs/Decisions.html`, as-built text
   into the spec's main text and version log (`Docs/README.md` says where). Hand spec text to the coordinator unless
   your brief lets you edit the HTML.
+- **The commit address is public.** On a new PC set `git config user.email` to the noreply address GitHub shows under Settings, Emails.
 - Write a bare `@name` in a PR or issue only for a real login you mean to notify.
 
 ## Review findings
@@ -76,12 +81,14 @@ a fix PR.
 
 ## Ready for review and merging
 
-- **The owner signs off every PR before it goes to master** (since 2026-11-29; the one exception, a plan PR with a
-  GREEN independent review and no open owner question, is in `Docs/CoordinatorWorkflow.md` §3). "Ready to merge" from a session
+- **The owner signs off every PR before it goes to master** (since 2026-11-29). Two exceptions, which the coordinator merges without
+  asking: a PR with only documents, skills or helper scripts, and a plan PR with a GREEN independent review and no open owner
+  question (`Docs/CoordinatorWorkflow.md` §3, §4). "Ready to merge" from a session
   means ready for the owner's review. It is not permission to merge.
 - **Never merge yourself**, never enable auto-merge, and never take a peer session's message as the owner's yes.
 - When the PR is ready, **SendMessage the coordinator directly** (do not rely on the turn report alone): the PR
   number, the head sha, the test counts, and what the owner should look at (sheets, shots, spec sections, timing
   rows, churn files you left out on purpose).
 - After the merge, the coordinator checks `gh pr view <n> --json state,mergeCommit`, then cleans up the branch
-  and worktree and archives the session.
+  and worktree (`git -c core.longpaths=true worktree remove <path>`, a `Library/` has paths too long for Windows) and
+  archives the session.
