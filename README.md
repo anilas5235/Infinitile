@@ -3,6 +3,8 @@
 Infinitile is a voxel game with its own engine, built in Unity. It generates a large, varied world around the player,
 who can explore it, dig in it and build in it.
 
+![A river winding through a colourful forest at sunset, with a mountain on the right](Docs/Images/evening-river.jpg)
+
 ## Download
 
 Windows x64 and Linux x64 builds are on the [Releases](https://github.com/anilas5235/Infinitile/releases) page. There
