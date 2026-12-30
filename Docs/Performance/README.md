@@ -49,6 +49,25 @@ commit. A run with `--only`, `--no-everyday` or `--passes 1` is a try too: its r
   the same, time the old list on the new version: `run.sh … --pinned <old run folder>/pass1/samples.json`. That run is
   compared with the one that timed these chunks, and never becomes the last accepted run.
 
+## The finished game at another picture size
+
+How a release does in 4K, for example, measured with the unpacked release itself: no Editor and no build.
+
+```bash
+python Docs/Tools/editor_queue.py during <session> "release in 4K" -- bash Docs/Tools/perf_suite/run.sh <run folder outside the repo> \
+  --game <folder with Infinitile.exe> --commit <sha it was built from> --places Docs/Performance/runs/<newest>.json --size 3840x2160
+```
+
+It takes about 45 min and the whole computer, like a run of the suite, and the main monitor has to have that many pixels. The
+goal run, then all places of the named result at draw distance 12, then the ten slowest of them at distance 16, and a second
+look at the five slowest of both. The same command goes on after a stop. `--dry` tries it out of sight in about 10 min; its
+numbers count for nothing.
+
+The result goes into `player/`: a page to read and a file with all numbers. It stands apart from [runs](runs) on purpose. The
+suite never compares with it, because it has other pixels, no chunk times and mostly one look per place. The page shows the
+frame times of the named result beside the new ones, says which places have changed since, and whether the processor or the
+graphics card was the limit. The window values Unity keeps for the next start of the game are put back at the end.
+
 ## Keep a result
 
 The result file goes to master in a pull request of its own or with the change it measures. The newest one on master is the

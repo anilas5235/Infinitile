@@ -11,6 +11,15 @@
 #   --no-player    only the Editor's half; the same call without it adds the player's half later, on the same commit
 #   --dry          take no focus and make no result: the numbers are thrown away. An Editor of another checkout may be open
 #
+#   bash Docs/Tools/perf_suite/run.sh <run folder> --game <folder> --places <result.json> --commit <sha> [--size 3840x2160] [--only a,b] [--dry]
+#
+#   A finished game at another size, no Editor and no build: game.sh beside this file says what it measures.
+#   --game         the folder with Infinitile.exe, for example an unpacked release
+#   --places       a result of the suite in Docs/Performance/runs: its places are visited, its frame times stand beside the new ones
+#   --commit       the commit the game was built from: a release does not say it
+#   --size         of the picture; full screen on the main monitor
+#   --only         these places alone; --dry: out of sight, every part a tenth as long
+#
 # A run with --only, --no-everyday, --passes 1 or --dry is a try: its result stays in the run folder.
 #
 # A pass is the chunk timings in a fresh Editor, then in a fresh player the goal run and the tour through every place. The
@@ -23,19 +32,22 @@
 # not start or close, 5 focus lost, 6 Burst is off, 7 a test failed or is missing, 8 the results cannot be read,
 # 9 the player was not built or its run failed.
 set -u
-PASSES=2 ONLY="" ROWS="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT=""
+PASSES=2 ONLY="" ROWS="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT="" GIVEN="" PLACES="" BUILT="" SIZE=1920x1080
 while [ $# -gt 0 ]; do case "$1" in
   --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --rows) ROWS=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
+  --game) GIVEN=$2; shift 2;; --places) PLACES=$2; shift 2;; --commit) BUILT=$2; shift 2;; --size) SIZE=$2; shift 2;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
 [ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
 [[ $PASSES =~ ^[1-9]$ ]] || { echo "--passes wants a number from 1 to 9"; exit 1; }
 [ -z "$ROWS" ] || { [ -f "$ROWS" ] && ROWS=$(cd "$(dirname "$ROWS")" && pwd -W)/$(basename "$ROWS") EVERYDAY=no PLAYER=no; } || { echo "no rows at $ROWS"; exit 1; }
+[[ $SIZE =~ ^[0-9]+x[0-9]+$ ]] || { echo "--size wants 3840x2160"; exit 1; }
+[ -n "$GIVEN" ] || [ "$PLACES$BUILT$SIZE" = 1920x1080 ] || { echo "--places, --commit and --size need --game"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 OTHERS="another Editor or the game is open"
 BAD="HashMap is full|Burst error|Crash!!!" # in a log: the run is worth nothing
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
+LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player" WINDOW=(-screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}") STARTER=()
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
 # Every look has an end: a PowerShell that hangs must not hold the run.
@@ -116,9 +128,9 @@ tests(){
 # Runs the player to its end. <name> <seconds> <arguments…>
 player(){
   local name=$1 cap=$2 full=1 code=0 job id began; shift 2
-  [ $DRY = yes ] && full=0
+  [ $DRY = no ] || [ -n "$GIVEN" ] || full=0
   alone 0 || fail 3 "$OTHERS"
-  MSYS_NO_PATHCONV=1 "$GAME/Infinitile.exe" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
+  MSYS_NO_PATHCONV=1 ${STARTER[@]+"${STARTER[@]}"} "$GAME/Infinitile.exe" "${WINDOW[@]}" -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
   job=$!; PLAYERJOB=$job; began=$(date +%s); sleep 5
   id=$(cat "/proc/$job/winpid" 2>/dev/null) && [ -n "$id" ] || fail 9 "$name: the player ended at once, see $PASS/$name.log"
   if [ $DRY = no ]; then
@@ -134,6 +146,8 @@ player(){
   local bad; bad=$(grep -E "$BAD|[A-Za-z]Exception: |UnityEngine\.Debug:(Log(Error|Exception|Assert)|Assert)" "$PASS/$name.log" | sort -u | head -3)
   [ -z "$bad" ] || fail 9 "$name: the game logged errors, see $PASS/$name.log: $bad"
 }
+
+[ -z "$GIVEN" ] || { . "$TOOLS/game.sh"; exit; }
 
 [ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
 closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed; the run opens its own"
