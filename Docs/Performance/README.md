@@ -55,7 +55,7 @@ commit. A run with `--only`, `--no-everyday` or `--passes 1` is a try too: its r
 ## Compare two commits
 
 `Docs/Tools/perf_suite/compare.sh` says what a change costs in the chunk generation: four fresh Editors in the order A B B A, about
-15 min. How to call it stands at its top. Its set folder needs the chunks of an earlier run; the result file has them:
+15 min. How to call it stands at its top; its `dry` starts Unity twice, so take a lock line for it (`editor_queue.py take`). Its set folder needs the chunks of an earlier run; the result file has them:
 `python Docs/Tools/perf_report.py pinned Docs/Performance/runs/<file>.json <set folder>/pinned.json`.
 
 **Before a release** the last measured commit is A and the release commit B, with these rows. The light job is the control, as long as its

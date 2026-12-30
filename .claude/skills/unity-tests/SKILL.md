@@ -63,6 +63,8 @@ After a merge from master, or a fix after the run, ask the script with the commi
 python Docs/Tools/select_tests.py --tested <commit>
 ```
 
+On master itself it names the tests for everything that changed since then.
+
 - **Nothing to repeat** when only documents or code of another area came in. The old result counts; name both commits.
 - **Repeat your parts** when master brought a change in an area of yours, or a shared file. If yours is the shared file,
   only the area that came in.
@@ -72,7 +74,7 @@ python Docs/Tools/select_tests.py --tested <commit>
 
 ### The daily run
 
-Once a day one session runs everything on master, which covers every PR merged since the last green run. It has two parts:
+Once a day one session runs everything on master, which covers every PR merged since the last green run. The coordinator starts it, asks the owner for the timing part, and reads the line. It has two parts:
 
 ```bash
 git fetch && git switch --detach origin/master                       # in a clean worktree of its own, Editor closed
@@ -82,15 +84,17 @@ python Docs/Tools/select_tests.py --big --timing --name <session>     # benchmar
 
 - Run them in the background, in any order, also hours apart. `--dry` says what a call would do. `--window` does both in one call.
 - **The second part is a timing:** the owner's go comes first, and nobody sits at the PC (`editor-queue-timing`). The script says so
-  on its line, waits up to 60 min until it is alone, repeats a red gate once alone, and gives the all-clear at the end.
-- **The log** is `daily-tests.md` beside the queue (`editor_queue.py show` prints where). Every call adds one line: time, commit,
+  on its line, waits up to 60 min until it is alone, and gives the all-clear at the end.
+- **The log** is `daily-tests.md` beside the queue (`editor_queue.py show` prints where, and its last lines). Every call adds one line: time, commit,
   GREEN, PARTIAL or RED, counts, the PRs since the last green run, failures. The second part turns the line GREEN when the first
   was green on the same code; commits that differ only in documents, skills and tools count as the same. What found no place stands
   there as "not started", and the line is PARTIAL.
 - The benchmarks only show that they run; no limit is checked. For their numbers there is the full suite (`Docs/Performance/README.md`).
 - It also fails when a slow test that exists is not among those that ran.
-- **RED:** the line names the failed tests and the PRs that can have done it. Run one failed test again alone first (known
-  noise is below), then tell the coordinator the test, the message and the PRs. The fix is a session and a PR of its own; the next PR
+- **Up to three red tests run once more, each alone.** One that passes then does not make the line RED, but stands there as "red once,
+  passed alone". The same name twice in a week is a fault to look for: only known noise (below) may do that.
+- **RED:** the line names the failed tests and the PRs that can have done it. Tell the coordinator the test, the message and the
+  PRs. Back to GREEN leads only a new run of that part, on the fixed master. The fix is a session and a PR of its own; the next PR
   waits for it only when it touches the same area.
 - Before a release, the last line must be GREEN for the release commit.
 
@@ -208,9 +212,7 @@ completed. Where the results land decides what is safe:
 | shared copies of both | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\` (`Application.persistentDataPath`, written by the Performance Testing package) | **no**: one folder for every Editor, the last run wins. Do not read it |
 
 Both `Temp` files are deleted when a run starts, so a file that is there belongs to the last run that finished in
-your worktree, and no file means no run has finished yet. The perf JSON write has not been proven in a live
-benchmark run yet: check that `Temp/PerformanceTestResults.json` exists after your first one, and say so in the PR
-if it does not.
+your worktree, and no file means no run has finished yet.
 
 - **Live counts while a run goes:** `test status` (async runs). It stays the source for "is it still running"
   and for counts before the run ends. When the run has ended, save the failures:

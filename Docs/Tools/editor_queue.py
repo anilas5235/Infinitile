@@ -1,6 +1,7 @@
 """Shows who may start a Unity on this PC, and changes it. For people and sessions; the rules are in the skill editor-queue-timing.
 
-    python Docs/Tools/editor_queue.py show                        the lock lines, the limit, what runs, free memory, the last log lines
+    python Docs/Tools/editor_queue.py show                        the lock lines, the limit, which Unity runs for which worktree, free
+                                                                  memory, the last lines of the log and of the daily runs
     python Docs/Tools/editor_queue.py take <session> "<what>"     takes a free lock line (--line EDITOR2: this one) for a Unity
                                                                   that no script starts, and prints which
     python Docs/Tools/editor_queue.py take <session> "<what>" --timing
@@ -12,6 +13,7 @@
                                                                   it, and frees it at the end in every case
     python Docs/Tools/editor_queue.py free <session>              frees the line. After a timing it lifts the limit and says "all
                                                                   clear", but only when nothing of it runs any more
+                                                                  (--anyway: what still runs is somebody else's)
     python Docs/Tools/editor_queue.py limit on <session> "<why>"  one Unity at a time, for example while the owner plays something big
     python Docs/Tools/editor_queue.py limit off <session>         lifts it, when the session set it (--anyway: also another's)
     python Docs/Tools/editor_queue.py note <session> "<text>"     a line for the others in the log
@@ -22,6 +24,7 @@ share (infinitile/queue.md) and is made when it is missing.
 import argparse
 import ctypes
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -50,7 +53,27 @@ def at_the_pc():
     return (kernel.GetTickCount() - last.time) % 2 ** 32 // 1000, os.path.basename(name.value) or "nobody"
 
 
-def show(queue):
+def whose(ids):
+    """[(id, the project folder's name, since when)] of these Unitys. Of the command line, only the project folder is read."""
+    if not ids:
+        return []
+    ask = ("Get-CimInstance Win32_Process -Filter \"Name='Unity.exe'\" | ForEach-Object { [pscustomobject]@{ id = $_.ProcessId; "
+           "since = $_.CreationDate.ToString('HH:mm yyyy-MM-dd'); line = $_.CommandLine } } | ConvertTo-Json -Compress")
+    try:
+        answer = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=0x08000000).stdout
+        found = json.loads(answer or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        found = []
+    known = {p["id"]: (project_of(p["line"] or ""), p["since"]) for p in (found if isinstance(found, list) else [found])}
+    return [(i, *known.get(i, ("unknown project", "?"))) for i in sorted(ids)]
+
+
+def project_of(command_line):
+    path = re.search(r'-projectpath\s+(?:"([^"]+)"|(\S+))', command_line, re.I)
+    return re.split(r"[\\/]", (path.group(1) or path.group(2)).rstrip("\\/"))[-1] if path else "unknown project"
+
+
+def show(queue, log=None):
     text = st.queue_text(queue)
     print(queue)
     for line in re.findall(r"^(?:LIMIT|EDITOR\d*):.*$", text, re.M):
@@ -59,10 +82,21 @@ def show(queue):
     others = st.running(st.HEAVY)
     print(f"Unitys: {len(ids)}, with a window {len(st.with_a_window(ids))}{''.join(', ' + o for o in others)}. Free memory: {st.free_gb():.1f} GB. "
           f"Last input {idle // 60} min ago, in front: {front}")
+    for number, project, since in whose(ids):
+        print(f"  Unity {number}: {project}, since {since}")
+    held = len(st.other_lines(text, None))
+    if len(ids) > held:
+        print(f"  ATTENTION: {len(ids)} running, but only {held} lines taken. Somebody works without a line or with an old queue file: ask before you start.")
     print("A start without a window now: " + (st.look(queue, False) or "allowed, with a line of its own"))
     print("The last lines of the log:")
     for line in re.findall(r"^- .*$", text, re.M)[-8:]:
         print("  " + line.strip()[:200])
+    if log:
+        with open(log, encoding="utf-8") as file:
+            runs = re.findall(r"^- .*$", file.read(), re.M)[-3:]
+        print(f"The last daily runs, {log}:")
+        for line in runs or ["none yet"]:
+            print("  " + line[:300])
 
 
 def take(queue, name, what, line, timing, minutes):
@@ -166,7 +200,7 @@ def main(argv=None):
     if args.do == "take" and not args.timing and st.is_timing(words[1]):
         parser.error("a timing needs --timing; anything else says so in other words")
     if args.do == "show":
-        why = show(queue)
+        why = show(queue, st.live_file("daily-tests.md", st.NEW_LOG) if args.queue is None else None)
     elif args.do == "take":
         why = take(queue, *words, args.line, args.timing, args.minutes)
     elif args.do == "during":
