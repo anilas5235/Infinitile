@@ -151,14 +151,15 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">40 items: 34 open, 6 done (GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
+  <span class="chip">40 items: 33 open, 7 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.13</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
+  <li><b>v1.14</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
+  <li><b>v1.13</b> · 2026-12-30 · PR (start screen) — GAME-15 is built with Unity's own splash screen: the game's logo, then "Made with Unity" (DEC-1279).</li>
   <li><b>v1.12</b> · 2026-12-29 · PR (documents for 2.0) — GAME-34 is built (DEC-1210…DEC-1214, DEC-1216); saved worlds are planned for release 2.1; what exists today no longer names the old generator; §9 marks what is settled.</li>
   <li><b>v1.11</b> · 2026-12-28 · PR (smoke of the vents) — GAME-38: the chimneys of the deep sea smoke (DEC-1206, AD-418).</li>
   <li><b>v1.10</b> · 2026-12-28 · PR (break crumbs) — GAME-30 is built (DEC-1200…DEC-1204, AD-416, AD-417).</li>
@@ -225,7 +226,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-12">GAME-12</a></td><td>P3 Main menu, world list, per-world settings</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span>, <span class="nw">GAME-11</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-13">GAME-13</a></td><td>P4 Inventory into the world</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-14">GAME-14</a></td><td>P5 Later save work</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-11</span>, <span class="nw">GAME-12</span></td><td>later</td></tr>
-<tr><td><a href="#GAME-15">GAME-15</a></td><td>Own intro instead of the Unity splash</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-12</span> (optional)</td><td>later</td></tr>
+<tr><td><a href="#GAME-15">GAME-15</a></td><td>Own logo before the Unity splash</td><td>Persistence</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-20">GAME-20</a></td><td>Wall torch</td><td>Content</td><td>normal</td><td><span class="nw">ROT-02</span>, <span class="nw">GAME-07</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-21">GAME-21</a></td><td>More light blocks (lamps, lanterns)</td><td>Content</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-30">GAME-30</a></td><td>Block break particles</td><td>Feel</td><td>normal</td><td>—</td><td>done</td></tr>
@@ -830,12 +831,11 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-15">
-<h3><span class="id">GAME-15</span>Own intro instead of the Unity splash <span class="st">LATER</span></h3>
+<h3><span class="id">GAME-15</span>Own logo before the Unity splash <span class="st">DONE</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Replace Unity's standard "Made with Unity" splash with an own intro (logo, the A tile cube of the app icon). First the licence check: an earlier look said that the splash can only be turned off on a paid plan; Unity's announcement of September 2024 says the splash is optional for Unity Personal from Unity 6 on. Check <em>Player Settings → Splash Image → Show Splash Screen</em> on 6000.3.28f1 with the owner's Personal licence before deciding.</dd>
-<dt>Origin</dt><dd><q>replaced standard "made with unity" intro</q> — owner, 2026-11-17.</dd>
-<dt>Depends on</dt><dd>— (GAME-12 if the intro leads into the main menu).</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>If the splash can be turned off: own intro, or no intro at all.</li><li>If not: keep Unity's splash with an own logo after it, or a paid plan (owner).</li><li>Intro length and whether a key skips it.</li></ul></dd>
+<dt>What</dt><dd>The game starts with its own logo, the cube of the app icon with a light rim over the name on the tiles of the pause menu, for 3 seconds, then "Made with Unity" for 2, both on the same near-black background and only fading. It is Unity's own splash screen (<em>Player Settings → Splash Image</em>, draw mode All Sequential): no scene and no code of ours, no sound, no key to skip. <code>Assets/Art/SplashLogo.png</code> is drawn by <code>Docs/Tools/make_splash_logo.py</code>. The Unity logo stays by the owner's wish, so whether the licence lets it be turned off no longer matters.</dd>
+<dt>Origin</dt><dd><q>replaced standard "made with unity" intro</q> — owner, 2026-11-17; <q>mit einen eigen zuerst und dann "made with Unity". keep it simple</q> — owner, 2026-12-30.</dd>
+<dt>Decisions</dt><dd>DEC-1279: <a href="Decisions.html#dec-1279">Decisions.html</a>.</dd>
 <dt>Cost</dt><dd>None during play.</dd>
 </dl>
 </div>
