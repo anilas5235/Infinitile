@@ -49,7 +49,7 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>What a rule grows, for the messages.</summary>
         private static string Name(FloraRule rule){
-            return rule.SpeciesVoxel ? rule.SpeciesVoxel.name : rule.TemplateSet.name;
+            return rule.LeavesEmpty ? "empty" : rule.SpeciesVoxel ? rule.SpeciesVoxel.name : rule.TemplateSet.name;
         }
 
         /// <summary>
@@ -88,6 +88,9 @@ namespace Engine.Scripts.WorldGen.Flora{
                             Debug.LogWarning($"{biome.name}: flora rule {r} needs a SpeciesVoxel or a TemplateSet; it is skipped.", owner);
                             continue;
                         }
+
+                        if (rule.LeavesEmpty && (rule.SpeciesVoxel || rule.TemplateSet))
+                            Debug.LogWarning($"{biome.name}: flora rule {r} leaves its share empty; its voxel and its template set are ignored.", owner);
 
                         if (rule.TreeLineBand > 0 && !rule.StopsAtTreeLine){
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Name(rule)}) has a tree-line band but does not stop at the tree line; it is skipped.", owner);
@@ -132,7 +135,12 @@ namespace Engine.Scripts.WorldGen.Flora{
                             DrawnHeight = DrawnHeight(rule.SpeciesVoxel)
                         };
 
-                        if (rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
+                        if (rule.LeavesEmpty){
+                            // Rolled like any other rule, but no ground is high enough for it.
+                            d.MultiBlock = 0;
+                            d.MinHeightAboveWater = int.MaxValue;
+                        }
+                        else if (rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
                             TemplateSetDef set = templateBuilder.Sets[d.TemplateSet];
                             d.MultiBlock = 1;
                             reach = math.max(reach, set.Reach);
