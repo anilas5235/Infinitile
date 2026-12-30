@@ -101,8 +101,11 @@ namespace Engine.Tests.EditMode{
         ///     grey blocks read as the brown ones and the cloud forest's meadow of before every pin held. The old pins:
         ///     0x5B6A428424513965, volcano 0x4E7FAFA7E249465B, highlights 0x40FA2B1E4DE01504, crystals 0xDC91629E921B8103, cave rivers 0xB139D010A815F4F4,
         ///     sea caves 0xE5B601279037EEE0, tubes 0xF88252A8BD95B604; the grove and the vents kept theirs.
+        ///     Then for fewer mushrooms in Forest, BirchForest, AutumnForest and Taiga (DEC-1280): with their old densities every pin held, and block by
+        ///     block only mushrooms differ. The old pins: 0x4B22CBAF97A7A3DE, volcano 0x45C969EB253D61EF, highlights 0x91B6C7AC0A4E9E1C,
+        ///     crystals 0x082DF766A430786A, cave rivers 0x9F02B578347B695C, tubes 0x5E89B3AF534D77BC; the others kept theirs.
         /// </summary>
-        private const ulong ExpectedVoxels = 0x4B22CBAF97A7A3DEUL;
+        private const ulong ExpectedVoxels = 0x8CE77E921D15BE4FUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -147,7 +150,7 @@ namespace Engine.Tests.EditMode{
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
         ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals and the geode clusters.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x45C969EB253D61EFUL;
+        private const ulong ExpectedVolcanoVoxels = 0x71041D198BE7AAFDUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
@@ -167,11 +170,11 @@ namespace Engine.Tests.EditMode{
         ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water,
         ///     then for the one leaf above a moss strand in chunk (81, 77) that is no hole any more (AD-106; old pin 0xBA1A6B7B47B4ED53).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x91B6C7AC0A4E9E1CUL;
+        private const ulong ExpectedHighlightVoxels = 0x1F00BC6E89631683UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water. Then for the Jungle pond in chunk (21, -78), which has mud alone (DEC-1226).</remarks>
-        private const ulong ExpectedCrystalVoxels = 0x082DF766A430786AUL, ExpectedCaveRiverVoxels = 0x9F02B578347B695CUL;
+        private const ulong ExpectedCrystalVoxels = 0x30F3CA6CCB9254A2UL, ExpectedCaveRiverVoxels = 0x8FF84778622F0073UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;
@@ -179,7 +182,7 @@ namespace Engine.Tests.EditMode{
         private const ulong ExpectedSeaCaveVoxels = 0x6D38F0D21F1F5DC4UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Tubes" />: no other fixture chunk lies on a dressed lava tube.</summary>
-        private const ulong ExpectedTubeVoxels = 0x5E89B3AF534D77BCUL;
+        private const ulong ExpectedTubeVoxels = 0x9E6063AAE128BE39UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

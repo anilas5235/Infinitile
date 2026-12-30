@@ -188,7 +188,8 @@ left out, as long as it lies wholly inside the chunk ([§11.4](../../../Docs/Wor
 places JSON template plants (`PlantTemplate`, `PlantTemplateLibrary`, Burst form `TemplateShape`): at most
 17 × 17 columns (8 from the anchor) and 40 high, 8 orientations, palette swaps per rule ([§11.5](../../../Docs/WorldGenV2/flora-tools.html#s11-5)). The recipe for
 new templates is the project skill `new-template`. A rule names a voxel, a template set, or both: then the set grows
-(DEC-1243).
+(DEC-1243). The rules of a biome share one roll per column: where one gets rarer, the rules after it would move up and their plants
+change places. A rule with `LeavesEmpty` right after it takes the freed share and grows nothing, so the others stay (DEC-1280).
 
 ## Memory and lifetimes
 
