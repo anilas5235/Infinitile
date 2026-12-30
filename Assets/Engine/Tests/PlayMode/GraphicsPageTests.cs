@@ -56,19 +56,25 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator Page_ShowsWhatIsThere_AndApplyWaitsForAnother(){
             yield return OpenPage();
-            CollectionAssert.AreEqual(new[]{ "Borderless", "Exclusive", "Window" }, Texts("menu-window-mode"));
-            CollectionAssert.AreEqual(new[]{ "Borderless" }, Lit("menu-window-mode"));
-            CollectionAssert.AreEqual(new[]{ "Monitor A", "Monitor B" }, Texts("menu-monitor"));
-            CollectionAssert.AreEqual(new[]{ "3840 x 2160", "3200 x 1800", "2560 x 1440", "1920 x 1080", "1600 x 900", "1280 x 720" }, Texts("menu-resolution"));
-            CollectionAssert.AreEqual(new[]{ "3840 x 2160" }, Lit("menu-resolution"));
-            Assert.IsFalse(Apply.enabledSelf);
+            CollectionAssert.AreEqual(new[]{ "Borderless NOW", "Exclusive", "Window" }, Listed("menu-window-mode"));
+            Assert.AreEqual("Borderless", Field("menu-window-mode").text);
+            CollectionAssert.AreEqual(new[]{ "Monitor A NOW", "Monitor B" }, Listed("menu-monitor"));
+            CollectionAssert.AreEqual(new[]{ "3840 x 2160 NATIVE NOW", "3200 x 1800", "2560 x 1440", "1920 x 1080", "1600 x 900", "1280 x 720" },
+                Listed("menu-resolution"));
+            Assert.AreEqual("3840 x 2160", Field("menu-resolution").text);
+            Assert.AreEqual("NATIVE", Field("menu-resolution").Q<Label>(className: "badge").text);
+            Assert.IsFalse(Shown("menu-screen-apply"), "nothing to apply");
+            Assert.IsFalse(Shown("menu-draw-line"));
 
-            Press(Tile("menu-window-mode", "Window"));
-            Assert.IsTrue(Apply.enabledSelf);
+            Choose("menu-window-mode", "Window");
+            yield return null;
+            Assert.IsTrue(Shown("menu-screen-apply") && Apply.enabledSelf);
+            CollectionAssert.AreEqual(new[]{ "Borderless NOW", "Exclusive", "Window" }, Listed("menu-window-mode"), "what runs is still marked");
             Assert.IsFalse(Hud.Q("menu-resolution").enabledSelf, "a window has the size it is dragged to");
             Assert.IsEmpty(_window.Calls, "nothing happens before Apply");
-            Press(Tile("menu-window-mode", "Borderless"));
-            Assert.IsFalse(Apply.enabledSelf);
+            Choose("menu-window-mode", "Borderless");
+            yield return null;
+            Assert.IsFalse(Shown("menu-screen-apply") || Apply.enabledSelf);
 
             _window.Connected.RemoveAt(1);
             yield return Wait(() => !Shown("menu-monitor-line"), "one monitor: nothing to pick");
@@ -77,13 +83,13 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator SafeChange_IsThereAtOnce(){
             yield return OpenPage();
-            Press(Tile("menu-window-mode", "Window"));
+            Choose("menu-window-mode", "Window");
             Press(Apply);
             yield return Wait(() => !GameScreen.Switcher.Busy, "the window is there");
             Assert.AreEqual(WindowMode.Window, _window.Mode);
             Assert.IsFalse(Shown("screen-ask"));
-            Assert.IsFalse(Apply.enabledSelf);
-            CollectionAssert.AreEqual(new[]{ "Window" }, Lit("menu-window-mode"));
+            Assert.IsFalse(Shown("menu-screen-apply") || Apply.enabledSelf);
+            Assert.AreEqual("Window", Field("menu-window-mode").text);
             Assert.AreEqual(WindowMode.Window, _saved[^1].Mode);
         }
 
@@ -91,8 +97,8 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator RiskyChange_AsksOverTheMenu(){
             yield return OpenPage();
             foreach (string answer in new[]{ "Esc", "Go back", "Keep" }){
-                Press(Tile("menu-window-mode", "Exclusive"));
-                Press(Tile("menu-resolution", "1920 x 1080"));
+                Choose("menu-window-mode", "Exclusive");
+                Choose("menu-resolution", "1920 x 1080");
                 Press(Apply);
                 yield return Wait(() => Shown("screen-ask"), "the question");
                 Assert.AreEqual(WindowMode.Exclusive, _window.Mode);
@@ -107,8 +113,9 @@ namespace Engine.Tests.PlayMode{
                 yield return Wait(() => !Shown("screen-ask") && !GameScreen.Switcher.Busy, answer);
                 Assert.IsTrue(Shown("graphics-list"), "the page is still open");
                 Assert.AreEqual(answer == "Keep" ? WindowMode.Exclusive : WindowMode.Borderless, _window.Mode, answer);
-                CollectionAssert.AreEqual(new[]{ $"{_window.Mode}" }, Lit("menu-window-mode"), answer);
-                CollectionAssert.AreEqual(new[]{ $"{_window.Size.x} x {_window.Size.y}" }, Lit("menu-resolution"), answer);
+                Assert.AreEqual($"{_window.Mode}", Field("menu-window-mode").text, answer);
+                Assert.AreEqual($"{_window.Size.x} x {_window.Size.y}", Field("menu-resolution").text, answer);
+                Assert.AreSame(Field("menu-window-mode"), Hud.focusController.focusedElement, "keys and gamepad go on from here");
             }
 
             Assert.AreEqual(Hd, _saved[^1].Size);
@@ -117,13 +124,79 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator OtherMonitor_IsPicked(){
             yield return OpenPage();
-            Press(Tile("menu-monitor", "Monitor B"));
-            CollectionAssert.AreEqual(new[]{ "1920 x 1080" }, Texts("menu-resolution"));
+            Choose("menu-monitor", "Monitor B");
+            CollectionAssert.AreEqual(new[]{ "1920 x 1080 NATIVE" }, Listed("menu-resolution"));
             Press(Apply);
             yield return Wait(() => Shown("screen-ask"), "the question");
             Press(Hud.Q<Button>("screen-keep"));
             Assert.AreEqual(1, _window.On);
             Assert.AreEqual("Monitor B", _saved[^1].Monitor);
+        }
+
+        // ── The lists ────────────────────────────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator List_IsWalkedAndPickedWithTheKeys(){
+            yield return OpenPage();
+            Field("menu-resolution").Focus();
+            yield return Tap(Keys.enterKey);
+            yield return Frames(3);
+            Assert.IsTrue(Shown("choice-list"));
+            Assert.AreEqual("3840 x 2160", Focused, "it starts on what is picked");
+            Color block = Entries[0].resolvedStyle.backgroundColor, ink = Entries[0].resolvedStyle.color;
+            Assert.IsTrue(block.a == 1f && block.grayscale > ink.grayscale + 0.4f, $"what is picked stands out: {ink} on {block}");
+            yield return Tap(Keys.upArrowKey);
+            Assert.AreEqual("3840 x 2160", Focused, "the list has an end");
+            yield return Tap(Keys.downArrowKey);
+            yield return Tap(Keys.downArrowKey);
+            Assert.AreEqual("2560 x 1440", Focused);
+            yield return Tap(Keys.rightArrowKey);
+            Assert.AreEqual("2560 x 1440", Focused, "nothing beside the list is reached");
+            yield return Tap(Keys.enterKey);
+            yield return Frames(2);
+            Assert.IsFalse(Shown("choice-list"));
+            Assert.AreEqual("2560 x 1440", Field("menu-resolution").text);
+            Assert.AreSame(Field("menu-resolution"), Hud.focusController.focusedElement);
+            yield return Tap(Keys.downArrowKey);
+            Assert.AreSame(Apply, Hud.focusController.focusedElement, "the button is the next thing below");
+        }
+
+        [UnityTest]
+        public IEnumerator List_ClosesAloneAndPicksNothing(){
+            yield return OpenPage();
+            foreach (string how in new[]{ "Esc", "cancel", "a click beside it" }){
+                Press(Field("menu-frame-rate"));
+                yield return Frames(3);
+                Assert.IsTrue(Shown("choice-list"), how);
+                if (how == "Esc") yield return Tap(Keys.escapeKey);
+                else{
+                    using EventBase evt = how == "cancel" ? NavigationCancelEvent.GetPooled() : PointerDownEvent.GetPooled();
+                    evt.target = how == "cancel" ? (VisualElement)Hud.focusController.focusedElement : Hud.Q("choice-layer");
+                    Hud.Q("choice-layer").SendEvent(evt);
+                }
+
+                yield return Frames(2);
+                Assert.IsFalse(Shown("choice-layer"), how);
+                Assert.IsTrue(Shown("graphics-list"), $"{how}: the page is still open");
+                Assert.AreEqual("120", Field("menu-frame-rate").text, how);
+            }
+
+            Press(Field("menu-frame-rate"));
+            yield return Tap(Keys.f11Key);
+            yield return Wait(() => _window.Mode == WindowMode.Window, "a window");
+            HudController.SendMessage("SetMenu", false);
+            HudController.SendMessage("SetMenu", true);
+            yield return Frames(2);
+            Assert.IsFalse(Shown("choice-layer"), "no list is left open");
+        }
+
+        /// <summary>The page is short enough for a usual screen; only a button that waits may make it longer.</summary>
+        [UnityTest]
+        public IEnumerator Page_NeedsNoScrolling_AtTheShippedSize(){
+            yield return OpenPage();
+            yield return Frames(3);
+            ScrollView list = Hud.Q<ScrollView>("graphics-list");
+            Assert.LessOrEqual(list.contentContainer.layout.height, list.contentViewport.layout.height + 0.5f);
         }
 
         // ── The key ──────────────────────────────────────────────────────────
@@ -160,7 +233,7 @@ namespace Engine.Tests.PlayMode{
             yield return Hold();
             yield return Wait(() => _window.Mode == WindowMode.Window, "a window");
             Assert.AreEqual(was, vsync.ClassListContains("switch--on"), "the button under the cursor is not pressed");
-            CollectionAssert.AreEqual(new[]{ "Window" }, Lit("menu-window-mode"), "the menu shows it");
+            Assert.AreEqual("Window", Field("menu-window-mode").text, "the menu shows it");
         }
 
         [UnityTest]
@@ -319,6 +392,21 @@ namespace Engine.Tests.PlayMode{
                             faults.Add($"{at}: the tiles leave the row \"{((Label)name).text}\"");
                     }
 
+                    foreach (string field in new[]{ "menu-draw-distance", "menu-window-mode", "menu-monitor", "menu-resolution", "menu-frame-rate" }){
+                        Hud.Q<ScrollView>("graphics-list").ScrollTo(Field(field));
+                        yield return Frames(2);
+                        Press(Field(field));
+                        yield return Frames(3);
+                        Rect box = Hud.Q("choice-list").worldBound, card = Hud.Q("menu-settings-page").worldBound;
+                        if (box.height < 60f || box.xMin < card.xMin || box.yMin < card.yMin || box.xMax > card.xMax || box.yMax > card.yMax)
+                            faults.Add($"{at}: the list of {field} at {box} leaves the card {card}");
+                        if (box.Overlaps(Field(field).worldBound)) faults.Add($"{at}: the list of {field} lies on its field");
+                        foreach (Button entry in Entries)
+                            if (entry.MeasureTextSize(entry.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x >
+                                entry.contentRect.width + 0.5f) faults.Add($"{at}: \"{entry.text}\" is cut off");
+                        HudController.SendMessage("MenuBack");
+                    }
+
                     Press(Hud.Q<Button>("page-controls"));
                     Press(Hud.Q<Button>("controls-overview"));
                     yield return Frames(4);
@@ -407,8 +495,8 @@ namespace Engine.Tests.PlayMode{
         }
 
         private List<Button> Tiles(string row) => Hud.Q(row).Query<Button>(className: "t").ToList();
-        private List<string> Texts(string row) => Tiles(row).ConvertAll(tile => tile.text);
         private List<string> Lit(string row) => Tiles(row).Where(tile => tile.ClassListContains("t--on")).Select(tile => tile.text).ToList();
+        private string Focused => (Hud.focusController.focusedElement as Button)?.text;
         private Button Tile(string row, string text) => Tiles(row).Find(tile => tile.text == text);
         private static void Set(string setting, int value) => ViewSettings.GetProperty(setting, Statics)!.SetValue(null, value);
 

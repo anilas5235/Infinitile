@@ -17,10 +17,10 @@ namespace UI{
         private const string LargeClass = "hud--large"; // the windows sit closer to the edges
         private const string SmallClass = "hud--small"; // the pages of the menu lie in the middle
 
-        private readonly List<(WindowMode Mode, Button Tile)> _modeTiles = new();
         private readonly List<Button> _hudSizeTiles = new();
         private readonly List<Vector2Int> _sizes = new();
-        private VisualElement _monitorLine, _monitorRow, _sizeRow, _ask;
+        private ChoiceField _modeField, _monitorField, _sizeField;
+        private VisualElement _monitorLine, _screenLine, _ask;
         private Button _screenApply, _askKeep, _askBack;
         private Label _askBackText;
         private SliderInt _fov, _brightness;
@@ -34,8 +34,7 @@ namespace UI{
 
         private void BindScreen(){
             _monitorLine = Root.Q("menu-monitor-line");
-            _monitorRow = Root.Q("menu-monitor");
-            _sizeRow = Root.Q("menu-resolution");
+            _screenLine = Root.Q("menu-screen-line");
             _screenApply = Root.Q<Button>("menu-screen-apply");
             _ask = Root.Q("screen-ask");
             _askKeep = Root.Q<Button>("screen-keep");
@@ -44,18 +43,9 @@ namespace UI{
             AddGlyph("menu-screen-apply-icon", GlyphKind.Check, ApplyInk);
             AddGlyph("screen-keep-icon", GlyphKind.Check, ApplyInk);
 
-            _modeTiles.Clear();
-            VisualElement modes = Root.Q("menu-window-mode");
-            modes.Clear();
-            foreach (WindowMode mode in new[]{ WindowMode.Borderless, WindowMode.Exclusive, WindowMode.Window }){
-                if (mode == WindowMode.Exclusive && !GameScreen.Switcher.HasExclusive) continue;
-                Button tile = SmallTile(mode.ToString(), () => PickScreen(choice => {
-                    choice.Mode = mode;
-                    return choice;
-                }));
-                modes.Add(tile);
-                _modeTiles.Add((mode, tile));
-            }
+            _modeField = AddChoiceField("menu-window-mode");
+            _monitorField = AddChoiceField("menu-monitor");
+            _sizeField = AddChoiceField("menu-resolution");
 
             _hudSizeTiles.Clear();
             VisualElement hudSizes = Root.Q("menu-hud-size");
@@ -124,6 +114,7 @@ namespace UI{
         // ── The size of the HUD ──────────────────────────────────────────────
 
         private void OnHudResized(GeometryChangedEvent evt){
+            CloseChoices(); // its place is worked out when it opens
             ApplyHudSize();
         }
 
@@ -165,39 +156,65 @@ namespace UI{
             });
         }
 
-        /// <summary>Lights what is picked; the monitors and sizes are listed anew, because both can change at any time.</summary>
+        /// <summary>Shows what is picked; the monitors and sizes are listed anew, because both can change at any time.</summary>
         private void RefreshScreen(){
             ScreenSwitcher screen = GameScreen.Switcher;
             if (!_screenPicked) _pickedScreen = screen.Choice;
             _shownScreen = screen.Choice;
             _pickedMonitor = screen.MonitorOf(_pickedScreen);
-            foreach ((WindowMode mode, Button tile) in _modeTiles) tile.EnableInClassList("t--on", mode == _pickedScreen.Mode);
+
+            _modeField.Choices.Clear();
+            foreach (WindowMode mode in new[]{ WindowMode.Borderless, WindowMode.Exclusive, WindowMode.Window }){
+                if (mode == WindowMode.Exclusive && !screen.HasExclusive) continue;
+                _modeField.Choices.Add(new Choice(mode.ToString(), mode == _pickedScreen.Mode, () => PickScreen(choice => {
+                    choice.Mode = mode;
+                    return choice;
+                }), Badges(mode == screen.Choice.Mode)));
+            }
+
+            RefreshChoice(_modeField);
 
             Show(_monitorLine, screen.Monitors.Count > 1);
-            _monitorRow.Clear();
+            _monitorField.Choices.Clear();
             for (int i = 0; i < screen.Monitors.Count; i++){
                 int monitor = i;
-                string text = MonitorName(screen.Monitors, i);
-                AddChoice(_monitorRow, text, i == _pickedMonitor, i == screen.Current ? "NOW" : null, () => PickMonitor(monitor));
+                _monitorField.Choices.Add(new Choice(MonitorName(screen.Monitors, i), i == _pickedMonitor, () => PickMonitor(monitor),
+                    Badges(i == screen.Current)));
             }
+
+            RefreshChoice(_monitorField);
 
             Vector2Int own = screen.Monitors[_pickedMonitor].Size;
             _sizes.Clear();
             _sizes.AddRange(screen.Sizes(_pickedMonitor));
             Vector2Int picked = ScreenRules.FullSize(_pickedScreen.Size, _sizes, own);
-            _sizeRow.Clear();
+            bool full = _pickedMonitor == screen.Current && !screen.Choice.Windowed;
+            Vector2Int now = ScreenRules.FullSize(screen.Choice.Size, _sizes, own);
+            _sizeField.Choices.Clear();
             foreach (Vector2Int size in _sizes){
                 Vector2Int value = size == own ? Vector2Int.zero : size;
-                AddChoice(_sizeRow, $"{size.x} x {size.y}", size == picked, size == own ? "NATIVE" : null, () => PickScreen(choice => {
+                _sizeField.Choices.Add(new Choice($"{size.x} x {size.y}", size == picked, () => PickScreen(choice => {
                     choice.Size = value;
                     return choice;
-                }));
+                }), Badges(full && size == now, size == own)));
             }
 
-            _sizeRow.SetEnabled(!_pickedScreen.Windowed); // a window has the size it is dragged to
-            _screenApply.SetEnabled(!screen.Busy && (_pickedScreen.Mode != screen.Choice.Mode || _pickedMonitor != screen.Current ||
-                                                     !_pickedScreen.Windowed && _pickedScreen.Size != screen.Choice.Size));
+            RefreshChoice(_sizeField);
+            _sizeField.Block.parent.SetEnabled(!_pickedScreen.Windowed); // a window has the size it is dragged to
+            bool other = _pickedScreen.Mode != screen.Choice.Mode || _pickedMonitor != screen.Current ||
+                         !_pickedScreen.Windowed && _pickedScreen.Size != screen.Choice.Size;
+            _screenApply.SetEnabled(!screen.Busy && other);
+            ShowApplyLine(_screenLine, !screen.Busy && other);
             ShowQuestion(screen.Asking);
+        }
+
+        private static string[] Badges(bool now, bool native = false){
+            return (native, now) switch{
+                (true, true) => new[]{ Native, Now },
+                (true, false) => new[]{ Native },
+                (false, true) => new[]{ Now },
+                _ => Array.Empty<string>()
+            };
         }
 
         /// <summary>The monitor's name, with a number when the system has none or two have the same.</summary>
@@ -209,15 +226,6 @@ namespace UI{
             return name;
         }
 
-        private static void AddChoice(VisualElement row, string text, bool on, string badge, Action clicked){
-            Button tile = SmallTile(text, clicked);
-            tile.EnableInClassList("t--on", on);
-            VisualElement place = new(){ pickingMode = PickingMode.Ignore }; // a button with a child is not as wide as its text
-            place.Add(tile);
-            if (badge != null) place.Add(Text(badge, "badge"));
-            row.Add(place);
-        }
-
         private void ApplyScreen(){
             ScreenChoice choice = _pickedScreen;
             choice.Monitor = GameScreen.Switcher.Monitors[_pickedMonitor].Key;
@@ -225,6 +233,7 @@ namespace UI{
             _screenPicked = false;
             GameScreen.Apply(choice);
             RefreshScreen();
+            _modeField.Block.Focus(); // the button is gone
         }
 
         private void OnScreenChanged(){
@@ -241,6 +250,7 @@ namespace UI{
             _askedSeconds = -1;
             // Whoever sees nothing and presses a key goes back
             if (ask) _askBack.schedule.Execute(() => _askBack.Focus());
+            else _modeField.Block.Focus();
         }
 
         private void UpdateQuestion(){

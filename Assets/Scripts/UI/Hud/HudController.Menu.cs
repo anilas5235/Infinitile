@@ -39,13 +39,12 @@ namespace UI{
         };
 
         private readonly List<int> _drawChoices = new();
-        private readonly List<Button> _drawTiles = new();
-        private readonly List<Button> _rateTiles = new();
         private readonly List<Button> _textureTiles = new();
         private readonly List<Button> _aaTiles = new();
         private Texture2D _dimTexture;
         private Label _menuVersion;
-        private VisualElement _menu, _menuMain, _menuSettings, _drawTileRow, _rateTileRow, _textureTileRow, _aaTileRow;
+        private VisualElement _menu, _menuMain, _menuSettings, _menuWarn, _drawLine, _textureTileRow, _aaTileRow;
+        private ChoiceField _drawField, _rateField;
         private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _menuWind, _settingsBack;
         private Label _menuStoreEstimate;
         private bool _menuOpen, _settingsPageOpen;
@@ -69,8 +68,8 @@ namespace UI{
             _menuVSync = Root.Q<Button>("menu-vsync");
             _menuWind = Root.Q<Button>("menu-wind");
             _menuStoreEstimate = Root.Q<Label>("menu-store-estimate");
-            _drawTileRow = Root.Q("menu-draw-distance");
-            _rateTileRow = Root.Q("menu-frame-rate");
+            _menuWarn = Root.Q("menu-warn");
+            _drawLine = Root.Q("menu-draw-line");
             _textureTileRow = Root.Q("menu-texture-filter");
             _aaTileRow = Root.Q("menu-anti-aliasing");
 
@@ -84,15 +83,9 @@ namespace UI{
             AddGlyph("menu-apply-icon", GlyphKind.Check, ApplyInk);
             AddGlyph("menu-warn-icon", GlyphKind.Warning, Accent);
 
-            _rateTileRow.Clear();
-            _rateTiles.Clear();
-            foreach (int rate in GameSettings.FrameRates){
-                int value = rate;
-                Button tile = SmallTile(rate > 0 ? $"{rate}" : "Uncapped", () => PickFrameRate(value));
-                _rateTileRow.Add(tile);
-                _rateTiles.Add(tile);
-            }
-
+            BindChoices();
+            _drawField = AddChoiceField("menu-draw-distance");
+            _rateField = AddChoiceField("menu-frame-rate");
             BuildVideoTiles();
             BindScreen();
             BindControls();
@@ -113,6 +106,7 @@ namespace UI{
         private void UnbindMenu(){
             if (_menu == null) return;
             if (_menuOpen) SetMenu(false);
+            UnbindChoices();
             UnbindScreen();
             UnbindControls();
             _menuContinue.clicked -= CloseMenu;
@@ -178,6 +172,7 @@ namespace UI{
             if (_menu == null) return;
             if (open && _invOpen) SetInventory(false);
             if (!open){
+                CloseChoices();
                 LeaveControls();
                 _closedFrame = Time.frameCount;
             }
@@ -191,9 +186,11 @@ namespace UI{
             else _menu.Blur();
         }
 
-        /// <summary>The menu key: back from the overview or the settings, else open or close the menu.</summary>
+        /// <summary>The menu key: closes an open list, else back from the overview or the settings, else open or close the menu.</summary>
         private void MenuBack(){
-            if (GameScreen.Switcher.Asking) LeaveScreen();
+            if (_choiceCancelled == Time.frameCount) return;
+            if (_openChoice != null) CloseChoices();
+            else if (GameScreen.Switcher.Asking) LeaveScreen();
             else if (_menuOpen && _overviewOpen) CloseOverview();
             else if (_menuOpen && _settingsPageOpen) OpenMainPage();
             else SetMenu(!_menuOpen);
@@ -205,6 +202,7 @@ namespace UI{
 
         private void OpenMainPage(){
             _settingsPageOpen = false;
+            CloseChoices();
             LeaveControls();
             HideOverview();
             Show(_menuMain, true);
@@ -233,25 +231,10 @@ namespace UI{
                 _drawChoices.Sort();
             }
 
-            _drawTileRow.Clear();
-            _drawTiles.Clear();
-            foreach (int distance in _drawChoices){
-                int value = distance;
-                Button tile = SmallTile($"{distance}", () => PickDrawDistance(value));
-                if (distance == current){
-                    Label badge = new("NOW"){ pickingMode = PickingMode.Ignore };
-                    badge.AddToClassList("badge");
-                    tile.Add(badge);
-                }
-
-                _drawTileRow.Add(tile);
-                _drawTiles.Add(tile);
-            }
-
-            _drawTileRow.SetEnabled(world);
+            _drawField.Block.parent.SetEnabled(world);
             _pickedDraw = current;
             _drawError = null;
-            RefreshDrawTiles();
+            RefreshDrawField();
             RefreshDisplaySettings();
             RefreshVideoSettings();
             _screenPicked = false;
@@ -262,12 +245,16 @@ namespace UI{
         private void PickDrawDistance(int distance){
             _pickedDraw = distance;
             _drawError = null;
-            RefreshDrawTiles();
+            RefreshDrawField();
         }
 
-        private void RefreshDrawTiles(){
-            for (int i = 0; i < _drawTiles.Count; i++) _drawTiles[i].EnableInClassList("t--on", _drawChoices[i] == _pickedDraw);
+        private void RefreshDrawField(){
             VoxelWorld world = VoxelWorld.Instance;
+            _drawField.Choices.Clear();
+            foreach (int distance in _drawChoices)
+                _drawField.Choices.Add(new Choice($"{distance}", distance == _pickedDraw, () => PickDrawDistance(distance),
+                    Badges(world && distance == world.DrawDistance)));
+            RefreshChoice(_drawField);
             _menuApply.SetEnabled(world && _pickedDraw > 0 && _pickedDraw != world.DrawDistance && VoxelWorld.CanDrawAt(_pickedDraw));
             RefreshStoreEstimate();
         }
@@ -282,6 +269,7 @@ namespace UI{
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             if (!world || !renderer || _pickedDraw <= 0){
                 _menuStoreEstimate.text = "";
+                ShowApplyLine(_drawLine, false);
                 return;
             }
 
@@ -289,6 +277,8 @@ namespace UI{
                 ? null
                 : $"Your graphics card does not have enough memory for draw distance {_pickedDraw}.");
             _menuStoreEstimate.EnableInClassList("estimate--refused", refused != null);
+            Show(_menuWarn, refused == null);
+            ShowApplyLine(_drawLine, refused != null || _pickedDraw != world.DrawDistance);
             if (refused != null){
                 _menuStoreEstimate.text = refused;
                 return;
@@ -317,6 +307,7 @@ namespace UI{
                 RefreshStoreEstimate();
             }
 
+            _drawField.Block.Focus(); // the button is gone
             _nextRefresh = 0f;
         }
 
@@ -333,14 +324,18 @@ namespace UI{
             RefreshDisplaySettings();
         }
 
-        /// <summary>VSync switch first; the frame rate tiles are off while VSync caps the frames.</summary>
+        /// <summary>VSync switch first; the frame rate is off while VSync caps the frames.</summary>
         private void RefreshDisplaySettings(){
             bool vSync = GameSettings.VSync;
             _menuVSync.EnableInClassList("switch--on", vSync);
-            int rateIndex = Array.IndexOf(GameSettings.FrameRates, GameSettings.FrameRate);
-            if (rateIndex < 0) rateIndex = GameSettings.FrameRates.Length - 1;
-            for (int i = 0; i < _rateTiles.Count; i++) _rateTiles[i].EnableInClassList("t--on", i == rateIndex);
-            _rateTileRow.SetEnabled(!vSync);
+            int saved = Array.IndexOf(GameSettings.FrameRates, GameSettings.FrameRate) < 0
+                ? GameSettings.FrameRates[^1]
+                : GameSettings.FrameRate;
+            _rateField.Choices.Clear();
+            foreach (int rate in GameSettings.FrameRates)
+                _rateField.Choices.Add(new Choice(rate > 0 ? $"{rate}" : "Uncapped", rate == saved, () => PickFrameRate(rate)));
+            RefreshChoice(_rateField);
+            _rateField.Block.parent.SetEnabled(!vSync);
         }
 
         // ── Video ────────────────────────────────────────────────────────────

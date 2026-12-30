@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -74,6 +75,29 @@ namespace Engine.Tests.PlayMode{
             using NavigationSubmitEvent submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
+        }
+
+        /// <summary>A field of the settings that opens a list; its text is what is picked.</summary>
+        protected Button Field(string row) => Hud.Q(row).Q<Button>(className: "field");
+
+        /// <summary>The entries of the list that is open.</summary>
+        protected List<Button> Entries => Hud.Q("choice-list").Query<Button>(className: "entry").ToList();
+
+        /// <summary>Opens the field's list, picks this entry.</summary>
+        protected void Choose(string row, string text){
+            Press(Field(row));
+            Button entry = Entries.Find(e => e.text == text);
+            Assert.IsNotNull(entry, $"\"{text}\" in the list of {row}");
+            Press(entry);
+        }
+
+        /// <summary>What the field's list has, with the badges, for example "1920 x 1080 NATIVE NOW".</summary>
+        protected List<string> Listed(string row){
+            Press(Field(row));
+            List<string> texts = Entries.ConvertAll(e => string.Join(" ", e.Query<Label>(className: "badge").ToList().Select(b => b.text).Prepend(e.text)));
+            HudController.SendMessage("MenuBack");
+            Assert.IsFalse(Shown("choice-list"), "the menu key closes the list");
+            return texts;
         }
 
         /// <summary>The element and everything it is in are shown.</summary>

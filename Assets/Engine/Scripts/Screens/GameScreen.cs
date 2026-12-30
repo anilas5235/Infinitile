@@ -7,7 +7,7 @@ namespace Engine.Scripts.Screens{
     /// <summary>
     ///     The game's own window. The player's saved choice is applied before the splash screen and wins over the window
     ///     Unity remembers from the last run of any kind. A start with a window on its command line, a measurement run
-    ///     or a test (<see cref="AutomatedRun" />) keeps the window it has: nothing is read, watched or saved then. In the
+    ///     or a test (<see cref="AutomatedRun" />) keeps the window it has: nothing is read or saved then. In the
     ///     Editor the choices only go to a <see cref="PretendScreen" />.
     /// </summary>
     public static class GameScreen{

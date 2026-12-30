@@ -131,15 +131,15 @@ namespace Engine.Tests.PlayMode{
                 yield return null;
                 Assert.AreEqual(DisplayStyle.Flex, hud.Q("menu-settings-page").resolvedStyle.display, "settings page");
                 Assert.AreEqual(DisplayStyle.None, hud.Q("menu-main").resolvedStyle.display, "main page hidden");
-                CollectionAssert.AreEqual(new[]{ "4", "6", "8", "10", "12", "16" }, Texts(hud.Q("menu-draw-distance")));
-                VisualElement now = hud.Q("menu-draw-distance").Q(className: "badge")?.parent;
-                Assert.IsNotNull(now, "the current draw distance has a badge");
-                Assert.AreEqual($"{VoxelWorld.Instance.DrawDistance}", ((Button)now).text);
-                Assert.IsTrue(now.ClassListContains("t--on"), "the current draw distance is picked");
-                Assert.IsFalse(hud.Q<Button>("menu-apply").enabledSelf, "Apply waits for another distance");
+                string drawn = $"{VoxelWorld.Instance.DrawDistance}";
+                List<string> distances = new(){ "4", "6", "8", "10", "12", "16" };
+                CollectionAssert.AreEqual(distances.ConvertAll(d => d == drawn ? d + " NOW" : d), Listed(document, "menu-draw-distance"),
+                    "the current draw distance has a badge");
+                Assert.AreEqual(drawn, hud.Q("menu-draw-distance").Q<Button>().text, "the current draw distance is picked");
+                Assert.IsFalse(hud.Q<Button>("menu-apply").enabledSelf, "the button waits for another distance");
+                Assert.AreEqual(DisplayStyle.None, hud.Q("menu-draw-line").resolvedStyle.display, "and is out of the way until then");
                 StringAssert.StartsWith("GPU interval store ", hud.Q<Label>("menu-store-estimate").text);
-                CollectionAssert.AreEqual(new[]{ "60", "90", "120", "300", "Uncapped" },
-                    Texts(hud.Q("menu-frame-rate")));
+                CollectionAssert.AreEqual(new[]{ "60", "90", "120", "300", "Uncapped" }, Listed(document, "menu-frame-rate"));
                 Assert.IsNotNull(hud.Q<Button>("menu-vsync"));
 
                 // Video: the shipped texture mode (sharp texels) and the camera's SMAA are lit; no anisotropic row
@@ -796,6 +796,21 @@ namespace Engine.Tests.PlayMode{
             using NavigationSubmitEvent submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
+        }
+
+        /// <summary>Opens a field of the settings, reads its list with the badges, and closes it with the menu key.</summary>
+        private static List<string> Listed(UIDocument document, string row){
+            VisualElement hud = document.rootVisualElement.Q("hud");
+            Press(hud.Q(row).Q<Button>());
+            List<string> texts = new();
+            foreach (VisualElement entry in hud.Q<ScrollView>("choice-list").Children()){
+                string text = ((Button)entry).text;
+                entry.Query<Label>(className: "badge").ForEach(badge => text += " " + badge.text);
+                texts.Add(text);
+            }
+
+            document.gameObject.SendMessage("MenuBack");
+            return texts;
         }
 
         /// <summary>The texts of the picked tiles of a row (class t--on).</summary>

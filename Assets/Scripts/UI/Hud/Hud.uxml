@@ -252,17 +252,17 @@
                         <ui:Label text="Draw distance" class="kr__name" />
                         <ui:VisualElement name="menu-draw-distance" class="tiles kr__tiles" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="kr kr--apply">
+                    <ui:VisualElement name="menu-draw-line" class="kr kr--apply">
                         <ui:VisualElement class="kr__notes">
-                            <ui:VisualElement class="warn">
+                            <ui:VisualElement name="menu-warn" class="warn">
                                 <ui:VisualElement name="menu-warn-icon" class="warn__icon" />
-                                <ui:Label text="Apply builds the world again around you. Your changes to it are lost." class="warn__text" />
+                                <ui:Label text="Builds the world again around you. Your changes to it are lost." class="warn__text" />
                             </ui:VisualElement>
                             <ui:Label name="menu-store-estimate" class="estimate" />
                         </ui:VisualElement>
                         <ui:Button name="menu-apply" class="apply">
                             <ui:VisualElement name="menu-apply-icon" class="apply__icon" />
-                            <ui:Label text="Apply" class="apply__text" />
+                            <ui:Label text="Rebuild world" class="apply__text" />
                         </ui:Button>
                     </ui:VisualElement>
                     <ui:VisualElement class="kr kr--section"><ui:Label text="Display" class="kr__section" /></ui:VisualElement>
@@ -270,19 +270,19 @@
                         <ui:Label text="Window mode" class="kr__name" />
                         <ui:VisualElement name="menu-window-mode" class="tiles kr__tiles" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="menu-monitor-line" class="kr kr--tall">
+                    <ui:VisualElement name="menu-monitor-line" class="kr">
                         <ui:Label text="Monitor" class="kr__name" />
                         <ui:VisualElement name="menu-monitor" class="tiles kr__tiles" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="kr kr--tall">
+                    <ui:VisualElement class="kr">
                         <ui:Label text="Resolution" class="kr__name" />
                         <ui:VisualElement name="menu-resolution" class="tiles kr__tiles" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="kr kr--apply">
+                    <ui:VisualElement name="menu-screen-line" class="kr kr--apply">
                         <ui:VisualElement class="kr__notes" />
                         <ui:Button name="menu-screen-apply" class="apply">
                             <ui:VisualElement name="menu-screen-apply-icon" class="apply__icon" />
-                            <ui:Label text="Apply" class="apply__text" />
+                            <ui:Label text="Change screen" class="apply__text" />
                         </ui:Button>
                     </ui:VisualElement>
                     <ui:VisualElement class="kr">
@@ -342,6 +342,11 @@
                     </ui:VisualElement>
                     <ui:VisualElement name="overview-mouse" class="om" picking-mode="Ignore" />
                 </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Over the whole menu while a field of the settings is open: its list, and a click beside it closes it -->
+            <ui:VisualElement name="choice-layer" class="choices">
+                <ui:ScrollView name="choice-list" class="choices__list hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
             </ui:VisualElement>
 
             <!-- Over the whole menu after a change of the screen that may leave no picture -->
