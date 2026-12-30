@@ -475,9 +475,10 @@
 
 .inv__panel {
     position: absolute;
-    left: 230px;
+    left: 50%;
     top: 50px;
     width: 1460px;
+    margin-left: -730px;
     height: 800px;
     padding: 24px 30px 30px 30px;
     border-radius: 18px;
@@ -617,11 +618,11 @@
     flex-grow: 1;
 }
 
-/* Twelve square slots a row. */
+/* Twelve square slots a row; a little wider than they are, or rounding breaks the row at some sizes. */
 .inv__grid {
     flex-direction: row;
     flex-wrap: wrap;
-    width: 1008px;
+    width: 1018px;
 }
 
 .inv__actions {
@@ -1677,6 +1678,7 @@
 .kr--tall {
     height: auto;
     min-height: 54px;
+    margin-top: 6px; /* for the badges */
 }
 
 .kr__tiles {
@@ -2182,12 +2184,20 @@
     --unity-selection-color: rgba(242, 179, 61, 0.4);
 }
 
+/* ── The small HUD: the pages keep to the middle ── */
+
+.hud--small .card {
+    left: 50%;
+    top: 200px;
+    right: auto;
+    width: 1520px;
+    margin-left: -760px;
+}
+
 /* ── The large HUD ───────────────────────────────────────────────────────
    A larger HUD has less room (HudScale: 1500 x 864 at least), so the windows sit closer to the edges. */
 
 .hud--large .inv__panel {
-    left: 50%;
-    margin-left: -730px;
     top: 8px;
     height: 736px;
     padding: 14px 30px 18px 30px;
@@ -2207,12 +2217,16 @@
 }
 
 .hud--large .inv__grid {
-    width: 936px;
+    width: 970px;
+}
+
+.hud--large .inv__aside {
+    width: 352px;
 }
 
 .hud--large .inv__panel .is {
-    width: 70px;
-    height: 70px;
+    width: 72px;
+    height: 72px;
 }
 
 .hud--large .inv__actions {
@@ -2231,4 +2245,9 @@
 
 .hud--large #menu-settings-page {
     max-height: 90%;
+}
+
+/* All six sizes of a monitor in one line */
+.hud--large .kr--tall .t {
+    padding: 0 8px;
 }

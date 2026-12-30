@@ -15,6 +15,7 @@ namespace UI{
     /// </summary>
     public partial class HudController{
         private const string LargeClass = "hud--large"; // the windows sit closer to the edges
+        private const string SmallClass = "hud--small"; // the pages of the menu lie in the middle
 
         private readonly List<(WindowMode Mode, Button Tile)> _modeTiles = new();
         private readonly List<Button> _hudSizeTiles = new();
@@ -134,6 +135,7 @@ namespace UI{
             float wanted = _shippedScale * scale;
             if (!Mathf.Approximately(_panelSettings.scale, wanted)) _panelSettings.scale = wanted;
             Root.EnableInClassList(LargeClass, scale > 1f);
+            Root.EnableInClassList(SmallClass, scale < 1f);
         }
 
         /// <summary>The sliders and the HUD's size as they are now.</summary>

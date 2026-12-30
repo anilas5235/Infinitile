@@ -287,10 +287,14 @@ namespace Engine.Tests.PlayMode{
                     Inside(faults, at, "hotbar", "hotbar");
                     HudController.SendMessage("SetInventory", true);
                     yield return Frames(4);
-                    // At the shipped size the inventory is laid out for 16:9 and 16:10
-                    bool laidOut = step != HudScale.Normal || width * 9 == height * 16;
+                    // At the shipped size it lies on the hotbar of very wide screens
+                    bool laidOut = step != HudScale.Normal || width * 9 <= height * 16;
                     if (laidOut) Inside(faults, at, "inventory", "inv-panel", "hotbar");
                     if (laidOut && Hud.Q("inv-panel").worldBound.Overlaps(Hud.Q("hotbar").worldBound)) faults.Add($"{at}: the inventory lies on the hotbar");
+                    List<VisualElement> slots = Hud.Q("inv-backpack-grid").Children().ToList();
+                    if (slots.Count(slot => slot.worldBound.yMin < slots[0].worldBound.yMin + 1f) != 12) faults.Add($"{at}: not twelve slots in a row");
+                    if (slots[^1].worldBound.yMax > Hud.Q("inv-sort").worldBound.yMin) faults.Add($"{at}: the slots lie under the buttons");
+                    if (Hud.Q("inv-sort").worldBound.yMax > Hud.Q("inv-page").worldBound.yMax) faults.Add($"{at}: the buttons leave the page");
                     HudController.SendMessage("SetInventory", false);
 
                     HudController.SendMessage("SetMenu", true);
