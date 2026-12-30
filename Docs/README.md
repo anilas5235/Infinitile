@@ -62,7 +62,8 @@ New text never goes into the archive or a stub.
 | `unity-cli` | driving an Editor from the shell: open, close, recompile, eval, Burst checks, `dotnet build` syntax check |
 | `unity-tests` | running or judging Unity tests; which tests a PR needs, the daily run |
 | `editor-queue-timing` | opening an Editor (slots in `queue.md`) and any timing run |
-| `playtest-screenshots` | Play mode from the shell, shots, world tours, moving the camera |
+| `playtest-screenshots` | Play mode from the shell, shots, moving the camera |
+| `world-tour` | searching the whole generated world for faults, or saying how often something is in it |
 | `new-voxel` | making, redrawing or reviewing a voxel and its tiles |
 | `new-voxel-model` | giving a voxel a 3D shape (a JSON box model), or fixing bleeding, slits or flicker on one |
 | `new-animation` | movement in the shaders without a change of voxels: wind, water, lava, light patterns; filming and measuring it |

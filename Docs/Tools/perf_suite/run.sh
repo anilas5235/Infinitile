@@ -1,10 +1,12 @@
 #!/bin/bash
 # The full performance suite, start to report. Run it from the root of a clean checkout with no Editor open:
 #
-#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--pinned <samples.json>] [--no-everyday] [--no-player] [--dry]
+#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--rows <file>] [--pinned <samples.json>] [--no-everyday] [--no-player] [--dry]
 #
 #   <run folder>   outside the repo; a stopped run goes on where it stopped when it is given the same folder and options again
 #   --only         one row by its name (Biome.Jungle), to try the scripts
+#   --rows         the rows of this file, one after the other, instead of the suite and without the player or a report:
+#                  compare.sh reads the numbers. A line is <name>|<row>|..., the name is that of the row's result file
 #   --pinned       time the chunks of an earlier run (its pass1/samples.json) instead of searching them
 #   --no-player    only the Editor's half; the same call without it adds the player's half later, on the same commit
 #   --dry          take no focus and make no result: the numbers are thrown away. An Editor of another checkout may be open
@@ -21,12 +23,13 @@
 # not start or close, 5 focus lost, 6 Burst is off, 7 a test failed or is missing, 8 the results cannot be read,
 # 9 the player was not built or its run failed.
 set -u
-PASSES=2 ONLY="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT=""
+PASSES=2 ONLY="" ROWS="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT=""
 while [ $# -gt 0 ]; do case "$1" in
-  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
+  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --rows) ROWS=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
 [ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
 [[ $PASSES =~ ^[1-9]$ ]] || { echo "--passes wants a number from 1 to 9"; exit 1; }
+[ -z "$ROWS" ] || { [ -f "$ROWS" ] && ROWS=$(cd "$(dirname "$ROWS")" && pwd -W)/$(basename "$ROWS") EVERYDAY=no PLAYER=no; } || { echo "no rows at $ROWS"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 OTHERS="another Editor or the game is open"
@@ -138,7 +141,7 @@ alone 0 || fail 3 "$OTHERS"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
 COMMIT=$(git rev-parse HEAD)
 [ -z "$PINNED" ] || [ -f "$PINNED" ] || fail 1 "no list at $PINNED"
-CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)"
+CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)$([ -z "$ROWS" ] || echo " rows=$(md5sum < "$ROWS" | cut -c1-32)")"
 [ ! -f "$OUT/call" ] || [ "$(cat "$OUT/call")" = "$CALL" ] || fail 1 "$OUT holds passes of another commit or other options; take a new folder"
 echo "$CALL" > "$OUT/call"; echo "$COMMIT" > "$OUT/commit"
 mkdir -p $LISTS; rm -f $LISTS/pinned.json $LISTS/editor-*.log; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
@@ -164,7 +167,8 @@ editor_half(){
   MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\${LOG//\//\\}" > "$PASS/open.log" 2>&1
   EDITOR=$(editors | cut -d';' -f3)
   [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR=""; fail 4 "the Editor did not start, see $PASS/open.log"; }
-  [ "$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')" = "$EDITOR" ] || fail 4 "the Editor does not answer, see $LOG"
+  answer=""; for _ in 1 2 3; do answer=$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();'); [ "$answer" = "$EDITOR" ] && break; sleep 5; done
+  [ "$answer" = "$EDITOR" ] || fail 4 "the Editor does not answer, see $LOG"
   ready=no; for _ in $(seq 30); do [ "$(eval_ 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";')" = idle ] && { ready=yes; break; }; sleep 10; done
   [ $ready = yes ] || fail 4 "the Editor is not ready, see $LOG"
   [ "$(eval_ 'return UnityEditor.EditorUtility.scriptCompilationFailed ? "failed" : "good";')" = good ] || fail 4 "the scripts do not compile, see $LOG"
@@ -179,8 +183,9 @@ editor_half(){
   alone 1 || fail 3 "another Editor is open"
   cpu "$PASS/others-before"; T=$(date +%s)
   say "pass $n: the suite"
-  if [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
-  cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
+  if [ -n "$ROWS" ]; then while IFS='|' read -r -u 9 name row _ || [ -n "$name" ]; do case "$name" in ''|'#'*) continue;; esac; tests "$name" 300 --filter "FullPerfSuite.Row(\"$row\")" --include-explicit true; done 9< "$ROWS"
+  elif [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
+  [ -n "$ROWS" ] || cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
   if [ $EVERYDAY = yes ]; then say "pass $n: the everyday benchmarks"; tests everyday 1800 --filter Engine.Tests.Performance; fi
   cpu "$PASS/others-after"; others others $(( $(date +%s) - T ))
   alone 1 || fail 3 "another Editor was opened meanwhile"
@@ -207,6 +212,7 @@ for n in $(seq "$PASSES"); do
   if [ $PLAYER = yes ]; then [ -f "$PASS/player-done" ] && say "pass $n: the player's half is there already" || player_half; fi
 done
 
+[ -z "$ROWS" ] || exit 0
 python - "$OUT" "$DRY" "$PINNED" "$ONLY" "$PASSES" "$(git branch --show-current)" "$PLAYER" <<'P' || exit 8
 import json, os, sys
 out, dry, pinned, only, passes, branch, player = sys.argv[1:]

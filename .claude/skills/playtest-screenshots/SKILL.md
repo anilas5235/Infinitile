@@ -1,6 +1,6 @@
 ---
 name: playtest-screenshots
-description: Load before you take in-game screenshots in this project, run a world tour or shot sheet for the owner, or move the player or camera to a spot in Play mode. It covers the shot runner (a JSON shot list in Docs/Tools/shots or the notes, `shots <list>` in the console or one `ShotRunner.Run` eval, PNGs plus manifest.json), the console commands pose, look, hud, shot, shots, mode, time, tp, locate and goto, contact sheets with Docs/Tools/shot_sheet.py, the agent review before the owner's look, finding biome spots, and the hand recipe for odd cases. For films of something that moves see `new-animation` (process.md) and its recorder. For the in-game test wall of new voxels see `new-voxel`; for template gardens, `new-template`.
+description: Load before you take in-game screenshots in this project, make a shot sheet for the owner, or move the player or camera to a spot in Play mode. It covers the shot runner (a JSON shot list in Docs/Tools/shots or the notes, `shots <list>` in the console or one `ShotRunner.Run` eval, PNGs plus manifest.json), the console commands pose, look, hud, shot, shots, mode, time, tp, locate and goto, contact sheets with Docs/Tools/shot_sheet.py, the agent review before the owner's look, finding biome spots, and the hand recipe for odd cases. For films of something that moves see `new-animation` (process.md) and its recorder. For a search for faults all over the world (a world tour) see `world-tour`, which writes its lists itself. For the in-game test wall of new voxels see `new-voxel`; for template gardens, `new-template`.
 ---
 
 # In-game shots
@@ -136,6 +136,8 @@ Spawn (0, 0) is under water with the shipped settings.
   the climate values of a column. Put the eye 20–60 blocks over the column's height.
 - **`locate <target>`** finds the nearest biome, river, cave mouth or highest peak (`help locate` lists the
   targets): `CommandConsole.Active.Submit("locate Desert")`, then read the last console line.
+- **Free views without trying:** `Docs/Tools/world_tour/lists.py` (`world-tour`) finds eyes that really see a place, out of
+  chunks written to disk.
 - **World report:** the explicit report tests write tour lists, for example
   `unity cmd test run --mode editor --filter Engine.Tests.EditMode.WorldReportTests.RiverReport_FiveSeeds --include-explicit true`
   writes `Temp/world-report/rivers.txt`.

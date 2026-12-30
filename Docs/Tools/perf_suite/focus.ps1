@@ -1,12 +1,14 @@
 # Brings a window to the front and checks that it is there; only a focused Editor or player gives true times.
 #   focus.ps1 -Id <process id>                       bring it to the front (exit 0 = it is there)
 #   focus.ps1 -Id <process id> -CheckOnly            only look
+#   focus.ps1 -Match <text>                          instead of -Id: the one Unity or game window with this in its title
+#                                                    (an Editor's title has the folder's name, the game's is Infinitile)
 #   focus.ps1 -Id <process id> -Watch <file>         look every 5 s until <file>.stop exists, write one line per look that
 #                                                    found another window in front, and keep the screen on. A look
 #                                                    counts only when the process still runs at the next one: a window
 #                                                    that closes loses the focus before its process ends. <file>.looks
 #                                                    counts the looks, <file>.gone says that the process ended
-param([Parameter(Mandatory=$true)][int]$Id, [switch]$CheckOnly, [string]$Watch)
+param([int]$Id, [string]$Match, [switch]$CheckOnly, [string]$Watch)
 
 Add-Type @'
 using System; using System.Runtime.InteropServices;
@@ -23,6 +25,13 @@ public static class PerfFocus {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 }
 '@
+
+if (-not $Id) {
+  if (-not $Match) { Write-Output "FOCUS FAIL: neither -Id nor -Match"; exit 1 }
+  $found = @(Get-Process Unity, Infinitile -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like "*$Match*" })
+  if ($found.Count -ne 1) { Write-Output "FOCUS FAIL: $($found.Count) windows have '$Match' in their title"; exit 1 }
+  $Id = $found[0].Id
+}
 
 function Get-FrontId { $p = [uint32]0; [void][PerfFocus]::GetWindowThreadProcessId([PerfFocus]::GetForegroundWindow(), [ref]$p); return [int]$p }
 function Get-FrontName { return (Get-Process -Id (Get-FrontId) -ErrorAction SilentlyContinue).ProcessName }
