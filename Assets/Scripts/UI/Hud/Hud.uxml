@@ -248,47 +248,80 @@
                     <ui:ScrollView name="controls-list" class="list__scroll hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
                 </ui:VisualElement>
 
-                <ui:VisualElement name="graphics-page" class="card__cols">
-                <ui:VisualElement class="card__col">
-                <ui:Label text="World" class="card__section" />
-                <ui:Label text="Draw distance" class="card__label" />
-                <ui:VisualElement name="menu-draw-distance" class="tiles" />
-                <ui:VisualElement class="apply-line">
-                    <ui:Button name="menu-apply" class="apply">
-                        <ui:VisualElement name="menu-apply-icon" class="apply__icon" />
-                        <ui:Label text="Apply" class="apply__text" />
-                    </ui:Button>
-                    <ui:VisualElement class="warn">
-                        <ui:VisualElement name="menu-warn-icon" class="warn__icon" />
-                        <ui:Label text="Apply builds the world again around you. Your changes to it are lost." class="warn__text" />
+                <ui:VisualElement name="graphics-page" class="list">
+                    <ui:ScrollView name="graphics-list" class="list__scroll hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false">
+                    <ui:VisualElement class="kr kr--section kr--first"><ui:Label text="World" class="kr__section" /></ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Draw distance" class="kr__name" />
+                        <ui:VisualElement name="menu-draw-distance" class="tiles kr__tiles" />
                     </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:Label name="menu-store-estimate" class="estimate" />
-
-                <ui:Label text="Display" class="card__section" />
-                <ui:VisualElement class="switch-line">
-                    <ui:Label text="VSync" class="card__label card__label--inline" />
-                    <ui:Button name="menu-vsync" class="switch">
-                        <ui:VisualElement class="switch__knob" />
-                    </ui:Button>
-                </ui:VisualElement>
-                <ui:Label text="Frame rate" class="card__label" />
-                <ui:VisualElement name="menu-frame-rate" class="tiles" />
-                </ui:VisualElement>
-
-                <ui:VisualElement class="card__col card__col--right">
-                <ui:Label text="Video" class="card__section" />
-                <ui:Label text="Textures" class="card__label" />
-                <ui:VisualElement name="menu-texture-filter" class="tiles" />
-                <ui:Label text="Anti-aliasing" class="card__label" />
-                <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
-                <ui:VisualElement class="switch-line">
-                    <ui:Label text="Wind" class="card__label card__label--inline" />
-                    <ui:Button name="menu-wind" class="switch">
-                        <ui:VisualElement class="switch__knob" />
-                    </ui:Button>
-                </ui:VisualElement>
-                </ui:VisualElement>
+                    <ui:VisualElement class="kr kr--apply">
+                        <ui:VisualElement class="kr__notes">
+                            <ui:VisualElement class="warn">
+                                <ui:VisualElement name="menu-warn-icon" class="warn__icon" />
+                                <ui:Label text="Apply builds the world again around you. Your changes to it are lost." class="warn__text" />
+                            </ui:VisualElement>
+                            <ui:Label name="menu-store-estimate" class="estimate" />
+                        </ui:VisualElement>
+                        <ui:Button name="menu-apply" class="apply">
+                            <ui:VisualElement name="menu-apply-icon" class="apply__icon" />
+                            <ui:Label text="Apply" class="apply__text" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr kr--section"><ui:Label text="Display" class="kr__section" /></ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Window mode" class="kr__name" />
+                        <ui:VisualElement name="menu-window-mode" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="menu-monitor-line" class="kr kr--tall">
+                        <ui:Label text="Monitor" class="kr__name" />
+                        <ui:VisualElement name="menu-monitor" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr kr--tall">
+                        <ui:Label text="Resolution" class="kr__name" />
+                        <ui:VisualElement name="menu-resolution" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr kr--apply">
+                        <ui:VisualElement class="kr__notes" />
+                        <ui:Button name="menu-screen-apply" class="apply">
+                            <ui:VisualElement name="menu-screen-apply-icon" class="apply__icon" />
+                            <ui:Label text="Apply" class="apply__text" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="VSync" class="kr__name" />
+                        <ui:Button name="menu-vsync" class="switch"><ui:VisualElement class="switch__knob" /></ui:Button>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Frame rate" class="kr__name" />
+                        <ui:VisualElement name="menu-frame-rate" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="HUD and text" class="kr__name" />
+                        <ui:VisualElement name="menu-hud-size" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr kr--section"><ui:Label text="Video" class="kr__section" /></ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Field of view" class="kr__name" />
+                        <ui:Label name="menu-fov-value" class="kr__value" /><ui:VisualElement name="menu-fov" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Brightness" class="kr__name" />
+                        <ui:Label name="menu-brightness-value" class="kr__value" /><ui:VisualElement name="menu-brightness" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Textures" class="kr__name" />
+                        <ui:VisualElement name="menu-texture-filter" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Anti-aliasing" class="kr__name" />
+                        <ui:VisualElement name="menu-anti-aliasing" class="tiles kr__tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="kr">
+                        <ui:Label text="Wind" class="kr__name" />
+                        <ui:Button name="menu-wind" class="switch"><ui:VisualElement class="switch__knob" /></ui:Button>
+                    </ui:VisualElement>
+                    </ui:ScrollView>
                 </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -311,6 +344,22 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement name="overview-mouse" class="om" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Over the whole menu after a change of the screen that may leave no picture -->
+            <ui:VisualElement name="screen-ask" class="ask">
+                <ui:VisualElement class="ask__box">
+                    <ui:Label text="Keep this picture?" class="ask__title" />
+                    <ui:VisualElement class="ask__buttons">
+                        <ui:Button name="screen-keep" class="apply">
+                            <ui:VisualElement name="screen-keep-icon" class="apply__icon" />
+                            <ui:Label text="Keep" class="apply__text" />
+                        </ui:Button>
+                        <ui:Button name="screen-back" class="back ask__back">
+                            <ui:Label name="screen-back-text" class="back__text" />
+                        </ui:Button>
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
 

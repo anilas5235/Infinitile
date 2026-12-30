@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.Render;
+using Engine.Scripts.Screens;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using UnityEngine;
@@ -11,9 +12,9 @@ using Object = UnityEngine.Object;
 namespace UI{
     /// <summary>
     ///     The Esc menu: a main page (Continue, Settings, Quit, the version in the corner) and the settings with two pages,
-    ///     Graphics (draw distance with Apply and the GPU store it needs, VSync, frame rate; video: textures,
-    ///     anti-aliasing and wind, applied at once) and Controls (HudController.Controls.cs). The game keeps running while it is open; the player's input is off, the
-    ///     cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
+    ///     Graphics (draw distance with Apply and the GPU store it needs; the screen, see HudController.Screen.cs; VSync, frame
+    ///     rate, textures, anti-aliasing and wind, applied at once) and Controls (HudController.Controls.cs). The game keeps
+    ///     running while it is open; the player's input is off, the cursor is free and the panels and hotbar are hidden. The menu key goes back from the controls overview to the
     ///     Controls page and from the settings to the main page, and closes the menu from there.
     /// </summary>
     public partial class HudController{
@@ -87,12 +88,13 @@ namespace UI{
             _rateTiles.Clear();
             foreach (int rate in GameSettings.FrameRates){
                 int value = rate;
-                Button tile = Tile(rate > 0 ? $"{rate}" : "Uncapped", () => PickFrameRate(value));
+                Button tile = SmallTile(rate > 0 ? $"{rate}" : "Uncapped", () => PickFrameRate(value));
                 _rateTileRow.Add(tile);
                 _rateTiles.Add(tile);
             }
 
             BuildVideoTiles();
+            BindScreen();
             BindControls();
 
             // Without Unity's button look: the blocks style themselves, hover and press included.
@@ -111,6 +113,7 @@ namespace UI{
         private void UnbindMenu(){
             if (_menu == null) return;
             if (_menuOpen) SetMenu(false);
+            UnbindScreen();
             UnbindControls();
             _menuContinue.clicked -= CloseMenu;
             _menuSettingsButton.clicked -= OpenSettingsPage;
@@ -180,6 +183,7 @@ namespace UI{
             }
 
             _menuOpen = open;
+            GameScreen.Switcher.Shown = open;
             _menu.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             SetPlayerInput(!open);
             UpdateLayers();
@@ -189,7 +193,8 @@ namespace UI{
 
         /// <summary>The menu key: back from the overview or the settings, else open or close the menu.</summary>
         private void MenuBack(){
-            if (_menuOpen && _overviewOpen) CloseOverview();
+            if (GameScreen.Switcher.Asking) LeaveScreen();
+            else if (_menuOpen && _overviewOpen) CloseOverview();
             else if (_menuOpen && _settingsPageOpen) OpenMainPage();
             else SetMenu(!_menuOpen);
         }
@@ -232,7 +237,7 @@ namespace UI{
             _drawTiles.Clear();
             foreach (int distance in _drawChoices){
                 int value = distance;
-                Button tile = Tile($"{distance}", () => PickDrawDistance(value));
+                Button tile = SmallTile($"{distance}", () => PickDrawDistance(value));
                 if (distance == current){
                     Label badge = new("NOW"){ pickingMode = PickingMode.Ignore };
                     badge.AddToClassList("badge");
@@ -249,6 +254,9 @@ namespace UI{
             RefreshDrawTiles();
             RefreshDisplaySettings();
             RefreshVideoSettings();
+            _screenPicked = false;
+            RefreshScreen();
+            RefreshView();
         }
 
         private void PickDrawDistance(int distance){
@@ -344,13 +352,13 @@ namespace UI{
             _aaTiles.Clear();
 
             foreach ((string label, VoxelTextureFilterMode mode) in GameSettings.TextureModes){
-                Button tile = Tile(label, () => PickTextureMode(mode));
+                Button tile = SmallTile(label, () => PickTextureMode(mode));
                 _textureTileRow.Add(tile);
                 _textureTiles.Add(tile);
             }
 
             foreach ((string label, GameSettings.AntiAliasing mode) in GameSettings.AntiAliasingModes){
-                Button tile = Tile(label, () => PickAntiAliasing(mode));
+                Button tile = SmallTile(label, () => PickAntiAliasing(mode));
                 _aaTileRow.Add(tile);
                 _aaTiles.Add(tile);
             }

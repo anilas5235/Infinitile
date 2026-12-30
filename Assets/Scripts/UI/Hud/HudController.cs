@@ -84,6 +84,7 @@ namespace UI{
             GameSettings.ApplyFrameCapAtStart();
             GameSettings.ApplyAntiAliasingAtStart();
             GameSettings.ApplyWindAtStart();
+            ViewSettings.ApplyAtStart();
             if (voxelEditor) voxelEditor.OnVoxelIdChanged += OnVoxelIdChanged;
             SetDebugPanels(showDebugPanels);
         }
@@ -114,6 +115,8 @@ namespace UI{
 
             if (!_blocksLoaded) LoadBlocks(); // the registry fills in the DataImporter's Awake
             HandleInput();
+            UpdateMouse();
+            UpdateQuestion();
             UpdateConsole();
             _console?.Tick(); // a big voxel edit runs on over several frames
 
@@ -143,6 +146,7 @@ namespace UI{
             _hotbarPrevious = map?.FindAction("HotbarPrevious");
             _hotbarNext = map?.FindAction("HotbarNext");
             _consoleAction = map?.FindAction("Console");
+            _fullScreen = map?.FindAction("FullScreen");
             BindInventoryInput(map);
         }
 
@@ -159,6 +163,7 @@ namespace UI{
             }
 
             HudInput.Typing = _consoleOpen || _invOpen;
+            HandleFullScreenKey();
             if (HudInput.PressedOutsideText(_togglePanels)) SetDebugPanels(!showDebugPanels);
             if (_consoleOpen){
                 // every other key types into the line
@@ -219,6 +224,7 @@ namespace UI{
             Show(_hintRow, play);
             Show(_hotbarArea, play);
             Show(_crosshair, play && !_invOpen && !_consoleOpen);
+            Root.EnableInClassList("hud--inventory", _invOpen);
             if (VoxelWorldRenderer.Instance) VoxelWorldRenderer.Instance.CollectCullingStats = PanelsVisible;
             RefreshHints();
         }

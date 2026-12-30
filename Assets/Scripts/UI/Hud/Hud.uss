@@ -1089,28 +1089,6 @@
     display: none;
 }
 
-.card__cols {
-    flex-direction: row;
-    flex-grow: 1;
-    flex-shrink: 1;
-    flex-basis: 0;
-}
-
-.card__col {
-    width: 620px;
-    flex-shrink: 0;
-}
-
-.card__col--right {
-    width: auto;
-    flex-grow: 1;
-    flex-shrink: 1;
-    margin-left: 48px;
-    padding-left: 40px;
-    border-left-width: 2px;
-    border-color: rgb(47, 54, 71);
-}
-
 .card__head {
     flex-direction: row;
     flex-shrink: 0;
@@ -1130,16 +1108,6 @@
     font-size: 15px;
     letter-spacing: 2px;
     color: rgb(242, 179, 61);
-}
-
-.card__label {
-    padding: 0;
-    margin: 6px 0 8px 0;
-    font-size: 22px;
-}
-
-.card__label--inline {
-    margin: 0 18px 0 0;
 }
 
 .back {
@@ -1181,11 +1149,6 @@
 
 .tiles {
     flex-direction: row;
-}
-
-/* The video column is the one that shrinks; below 5:4 its tiles wrap instead of leaving the card. */
-.card__col--right .tiles {
-    flex-wrap: wrap;
 }
 
 .tiles:disabled {
@@ -1233,12 +1196,6 @@
     color: rgb(23, 58, 16);
     background-color: rgb(108, 195, 90);
     rotate: 8deg;
-}
-
-.apply-line {
-    flex-direction: row;
-    align-items: center;
-    margin-top: 16px;
 }
 
 .apply {
@@ -1322,12 +1279,6 @@
 
 .estimate--refused {
     color: rgb(255, 138, 122);
-}
-
-.switch-line {
-    flex-direction: row;
-    align-items: center;
-    margin: 6px 0 10px 0;
 }
 
 .switch {
@@ -1716,6 +1667,102 @@
 
 .hud-slider .unity-base-slider__dragger-border {
     border-width: 0;
+}
+
+/* The Graphics page: rows as on the Controls page, with tiles that may take a second line */
+.kr--tall {
+    height: auto;
+    min-height: 54px;
+}
+
+.kr__tiles {
+    flex-shrink: 1;
+    justify-content: flex-end;
+}
+
+/* A width of its own: fitted to the tiles, half a pixel less would break the line */
+.kr--tall .kr__tiles {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-wrap: wrap;
+}
+
+.kr--tall .kr__name {
+    flex-grow: 0;
+    width: 220px;
+}
+
+.kr--tall .t {
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+
+.kr--apply {
+    height: auto;
+    margin: 8px 0;
+}
+
+.kr__notes {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    margin-right: 18px;
+}
+
+.kr--apply .warn {
+    flex-grow: 0;
+    flex-basis: auto;
+}
+
+.kr--apply .estimate {
+    margin-top: 6px;
+}
+
+.kr--apply .apply {
+    flex-shrink: 0;
+    height: 50px;
+    margin-right: 0;
+}
+
+/* Keep this picture? */
+.ask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(8, 10, 14, 0.6);
+    display: none;
+}
+
+.ask__box {
+    padding: 30px 40px 34px 40px;
+    border-width: 2px;
+    border-bottom-width: 10px;
+    border-color: rgb(47, 54, 71);
+    border-bottom-color: rgb(18, 21, 29);
+    border-radius: 18px;
+    background-color: rgb(22, 26, 36);
+}
+
+.ask__title {
+    margin: 0 0 26px 0;
+    padding: 0;
+    font-size: 36px;
+    -unity-text-align: middle-center;
+}
+
+.ask__buttons {
+    flex-direction: row;
+    justify-content: center;
+}
+
+.ask__back {
+    width: 210px;
+    padding: 0;
+    justify-content: center;
 }
 
 .key-catcher {
@@ -2129,4 +2176,55 @@
     background-color: rgba(0, 0, 0, 0);
     --unity-cursor-color: rgb(244, 241, 234);
     --unity-selection-color: rgba(242, 179, 61, 0.4);
+}
+
+/* ── The large HUD ───────────────────────────────────────────────────────
+   A larger HUD has less room (HudScale: 1500 x 864 at least), so the windows sit closer to the edges. */
+
+.hud--large .inv__panel {
+    left: 50%;
+    margin-left: -730px;
+    top: 8px;
+    height: 736px;
+    padding: 14px 30px 18px 30px;
+}
+
+/* It would shine through the panel */
+.hud--large.hud--inventory .voxel-name {
+    visibility: hidden;
+}
+
+.hud--large .inv__head {
+    margin-bottom: 4px;
+}
+
+.hud--large .inv__page {
+    padding: 14px 22px;
+}
+
+.hud--large .inv__grid {
+    width: 936px;
+}
+
+.hud--large .inv__panel .is {
+    width: 70px;
+    height: 70px;
+}
+
+.hud--large .inv__actions {
+    margin-top: 8px;
+}
+
+.hud--large .menu__main {
+    left: 90px;
+    top: 90px;
+}
+
+.hud--large .card {
+    left: 40px;
+    top: 40px;
+}
+
+.hud--large #menu-settings-page {
+    max-height: 90%;
 }

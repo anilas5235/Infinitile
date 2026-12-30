@@ -1,0 +1,420 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Engine.Scripts.Controls;
+using Engine.Scripts.Diagnostics;
+using Engine.Scripts.Screens;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.Profiling;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace Engine.Tests.PlayMode{
+    /// <summary>
+    ///     The Graphics page in the running game, on a screen that only pretends: no window is switched. The player's own
+    ///     saved settings are neither read nor written.
+    /// </summary>
+    [Category(PlayModeTestTiers.UI)]
+    public class GraphicsPageTests : MenuPageRig{
+        private const BindingFlags Statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly string[] SaveKeys ={ "settings.screen", "settings.fieldOfView", "settings.brightness", "settings.hudSize" };
+        private static readonly Type ViewSettings = Type.GetType("UI.ViewSettings, Assembly-CSharp", true);
+        private static readonly Vector2Int Hd = new(1920, 1080), Uhd = new(3840, 2160);
+
+        private PretendScreen _window;
+        private List<ScreenChoice> _saved;
+        private bool[] _players;
+
+        [UnitySetUp]
+        public IEnumerator SetUpPage(){
+            Assert.IsTrue(AutomatedRun.Active, "nothing the test changes is saved for the player");
+            _players = SaveKeys.Select(PlayerPrefs.HasKey).ToArray();
+            _window = new PretendScreen(Uhd, Hd);
+            _saved = new List<ScreenChoice>();
+            GameScreen.Use(new ScreenSwitcher(_window, _saved.Add));
+            yield return null;
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDownPage(){
+            Set("FieldOfView", 60);
+            Set("Brightness", 100);
+            Set("HudSize", HudScale.Normal);
+            GameScreen.Use(null);
+            CollectionAssert.AreEqual(_players, SaveKeys.Select(PlayerPrefs.HasKey), "nothing was saved for the player");
+            yield return null;
+        }
+
+        // ── Window mode, monitor, resolution ─────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator Page_ShowsWhatIsThere_AndApplyWaitsForAnother(){
+            yield return OpenPage();
+            CollectionAssert.AreEqual(new[]{ "Borderless", "Exclusive", "Window" }, Texts("menu-window-mode"));
+            CollectionAssert.AreEqual(new[]{ "Borderless" }, Lit("menu-window-mode"));
+            CollectionAssert.AreEqual(new[]{ "Monitor A", "Monitor B" }, Texts("menu-monitor"));
+            CollectionAssert.AreEqual(new[]{ "3840 x 2160", "3200 x 1800", "2560 x 1440", "1920 x 1080", "1600 x 900", "1280 x 720" }, Texts("menu-resolution"));
+            CollectionAssert.AreEqual(new[]{ "3840 x 2160" }, Lit("menu-resolution"));
+            Assert.IsFalse(Apply.enabledSelf);
+
+            Press(Tile("menu-window-mode", "Window"));
+            Assert.IsTrue(Apply.enabledSelf);
+            Assert.IsFalse(Hud.Q("menu-resolution").enabledSelf, "a window has the size it is dragged to");
+            Assert.IsEmpty(_window.Calls, "nothing happens before Apply");
+            Press(Tile("menu-window-mode", "Borderless"));
+            Assert.IsFalse(Apply.enabledSelf);
+
+            _window.Connected.RemoveAt(1);
+            yield return Wait(() => !Shown("menu-monitor-line"), "one monitor: nothing to pick");
+        }
+
+        [UnityTest]
+        public IEnumerator SafeChange_IsThereAtOnce(){
+            yield return OpenPage();
+            Press(Tile("menu-window-mode", "Window"));
+            Press(Apply);
+            yield return Wait(() => !GameScreen.Switcher.Busy, "the window is there");
+            Assert.AreEqual(WindowMode.Window, _window.Mode);
+            Assert.IsFalse(Shown("screen-ask"));
+            Assert.IsFalse(Apply.enabledSelf);
+            CollectionAssert.AreEqual(new[]{ "Window" }, Lit("menu-window-mode"));
+            Assert.AreEqual(WindowMode.Window, _saved[^1].Mode);
+        }
+
+        [UnityTest]
+        public IEnumerator RiskyChange_AsksOverTheMenu(){
+            yield return OpenPage();
+            foreach (string answer in new[]{ "Esc", "Go back", "Keep" }){
+                Press(Tile("menu-window-mode", "Exclusive"));
+                Press(Tile("menu-resolution", "1920 x 1080"));
+                Press(Apply);
+                yield return Wait(() => Shown("screen-ask"), "the question");
+                Assert.AreEqual(WindowMode.Exclusive, _window.Mode);
+                Assert.AreEqual(Hd, _window.Size);
+                yield return Frames(3);
+                Assert.AreSame(Hud.Q("screen-back"), Hud.focusController.focusedElement, "whoever sees nothing and presses a key goes back");
+                StringAssert.IsMatch(@"^Go back \(1[45]\)$", Hud.Q<Label>("screen-back-text").text);
+                Assert.IsEmpty(_saved);
+
+                if (answer == "Esc") yield return Tap(Keys.escapeKey);
+                else Press(Hud.Q<Button>(answer == "Keep" ? "screen-keep" : "screen-back"));
+                yield return Wait(() => !Shown("screen-ask") && !GameScreen.Switcher.Busy, answer);
+                Assert.IsTrue(Shown("graphics-list"), "the page is still open");
+                Assert.AreEqual(answer == "Keep" ? WindowMode.Exclusive : WindowMode.Borderless, _window.Mode, answer);
+                CollectionAssert.AreEqual(new[]{ $"{_window.Mode}" }, Lit("menu-window-mode"), answer);
+                CollectionAssert.AreEqual(new[]{ $"{_window.Size.x} x {_window.Size.y}" }, Lit("menu-resolution"), answer);
+            }
+
+            Assert.AreEqual(Hd, _saved[^1].Size);
+        }
+
+        [UnityTest]
+        public IEnumerator OtherMonitor_IsPicked(){
+            yield return OpenPage();
+            Press(Tile("menu-monitor", "Monitor B"));
+            CollectionAssert.AreEqual(new[]{ "1920 x 1080" }, Texts("menu-resolution"));
+            Press(Apply);
+            yield return Wait(() => Shown("screen-ask"), "the question");
+            Press(Hud.Q<Button>("screen-keep"));
+            Assert.AreEqual(1, _window.On);
+            Assert.AreEqual("Monitor B", _saved[^1].Monitor);
+        }
+
+        // ── The key ──────────────────────────────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator F11_Switches_WhateverIsOpen(){
+            WindowMode mode = WindowMode.Borderless;
+            foreach (string open in new[]{ "SetMenu", "SetInventory", "", "" }){
+                if (open != "") HudController.SendMessage(open, true);
+                yield return Frames(2);
+                mode = mode == WindowMode.Window ? WindowMode.Borderless : WindowMode.Window;
+                yield return Tap(Keys.f11Key);
+                yield return Wait(() => _window.Mode == mode && !GameScreen.Switcher.Busy, $"{mode} with \"{open}\"");
+                if (open != "") HudController.SendMessage(open, false);
+            }
+
+            yield return Tap(Keys.tKey); // the console
+            yield return Frames(3);
+            Assert.IsTrue(Shown("console"));
+            yield return Tap(Keys.f11Key);
+            yield return Wait(() => _window.Mode == WindowMode.Window, "while a command is typed");
+            Assert.IsTrue(Shown("console"));
+            yield return Tap(Keys.escapeKey);
+        }
+
+        [UnityTest]
+        public IEnumerator AltAndEnter_DoesTheSame_AndNothingElse(){
+            yield return OpenPage();
+            Button vsync = Hud.Q<Button>("menu-vsync");
+            vsync.Focus();
+            bool was = vsync.ClassListContains("switch--on");
+            yield return Hold(Keys.leftAltKey);
+            yield return Hold(Keys.leftAltKey, Keys.enterKey);
+            yield return Hold();
+            yield return Wait(() => _window.Mode == WindowMode.Window, "a window");
+            Assert.AreEqual(was, vsync.ClassListContains("switch--on"), "the button under the cursor is not pressed");
+            CollectionAssert.AreEqual(new[]{ "Window" }, Lit("menu-window-mode"), "the menu shows it");
+        }
+
+        [UnityTest]
+        public IEnumerator FullScreenKey_CanBeAnother(){
+            Type bindings = Type.GetType("UI.KeyBindings, Assembly-CSharp", true);
+            KeyTable table = (KeyTable)bindings.GetProperty("Table", Statics)!.GetValue(null);
+            yield return OpenSettings("page-controls");
+            VisualElement row = Hud.Q<ScrollView>("controls-list").contentContainer.Children()
+                .First(r => r.Q<Label>(className: "kr__name")?.text == "Full screen");
+            try{
+                Press(row.Q<Button>(className: "key"));
+                yield return Frames(3);
+                yield return Tap(Keys.kKey);
+                yield return CloseMenu();
+                yield return Tap(Keys.f11Key);
+                yield return Frames(3);
+                Assert.IsEmpty(_window.Calls, "the old key does nothing");
+                yield return Tap(Keys.kKey);
+                yield return Wait(() => _window.Mode == WindowMode.Window, "the new key switches");
+            }
+            finally{
+                table.ResetAll();
+                bindings.GetMethod("Commit", Statics)!.Invoke(null, null);
+            }
+        }
+
+        /// <summary>The system may let go of the mouse when the window changes.</summary>
+        [UnityTest]
+        public IEnumerator Mouse_IsCaughtAgain_OnlyWhilePlaying(){
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            yield return Tap(Keys.f11Key);
+            yield return Wait(() => _window.Mode == WindowMode.Window, "a window");
+            yield return Frames(4);
+            Assert.AreEqual(CursorLockMode.Locked, UnityEngine.Cursor.lockState);
+
+            HudController.SendMessage("SetMenu", true);
+            yield return Tap(Keys.f11Key);
+            yield return Wait(() => _window.Mode == WindowMode.Borderless, "full screen");
+            yield return Frames(4);
+            Assert.AreEqual(CursorLockMode.None, UnityEngine.Cursor.lockState, "free in the menu");
+        }
+
+        // ── The view ─────────────────────────────────────────────────────────
+
+        [UnityTest]
+        public IEnumerator FieldOfViewAndBrightness_ActAtOnce_AndLeaveNothingAtTheDefault(){
+            yield return OpenPage();
+            Assert.AreEqual(60f, Camera.fieldOfView, "the shipped picture");
+            Assert.AreEqual("60°", Hud.Q<Label>("menu-fov-value").text);
+            Assert.AreEqual("100 %", Hud.Q<Label>("menu-brightness-value").text);
+            Assert.IsFalse(Curve(out float _), "the shipped picture has no curve");
+
+            SliderInt fov = Hud.Q<SliderInt>("menu-fov-slider"), brightness = Hud.Q<SliderInt>("menu-brightness-slider");
+            fov.value = 95;
+            brightness.value = brightness.highValue;
+            Assert.AreEqual(95f, Camera.fieldOfView);
+            Assert.AreEqual("95°", Hud.Q<Label>("menu-fov-value").text);
+            Assert.AreEqual("150 %", Hud.Q<Label>("menu-brightness-value").text);
+            Assert.IsTrue(Curve(out float brighter));
+            Assert.Greater(brighter, 0f);
+            brightness.value = brightness.lowValue;
+            Assert.IsTrue(Curve(out float darker));
+            Assert.Less(darker, 0f);
+
+            fov.value = 60;
+            brightness.value = 100 / PictureBrightness.Step;
+            Assert.AreEqual(60f, Camera.fieldOfView);
+            Assert.IsFalse(Curve(out float _), "no curve again");
+        }
+
+        [UnityTest]
+        public IEnumerator SavedView_IsThereAfterAStart(){
+            int[] players = SaveKeys.Skip(1).Select(key => PlayerPrefs.GetInt(key, int.MinValue)).ToArray();
+            void Restart() => ViewSettings.GetMethod("ForgetLastSession", Statics)!.Invoke(null, null);
+            try{
+                AutomatedRun.Active = false;
+                Set("FieldOfView", 80);
+                Set("Brightness", 120);
+                Set("HudSize", 0);
+                Restart();
+                Camera.fieldOfView = 60f;
+                PictureBrightness.Set(PictureBrightness.Default);
+                ViewSettings.GetMethod("ApplyAtStart", Statics)!.Invoke(null, null);
+                Assert.AreEqual(80f, Camera.fieldOfView);
+                Assert.AreEqual(120, PictureBrightness.Percent);
+                Assert.AreEqual(0, ViewSettings.GetProperty("HudSize", Statics)!.GetValue(null));
+            }
+            finally{
+                AutomatedRun.Active = true;
+                for (int i = 0; i < players.Length; i++)
+                    if (players[i] == int.MinValue) PlayerPrefs.DeleteKey(SaveKeys[i + 1]);
+                    else PlayerPrefs.SetInt(SaveKeys[i + 1], players[i]);
+                Restart();
+            }
+
+            HudController.enabled = false; // the restart forgot who listens
+            HudController.enabled = true;
+            yield return null;
+            Assert.AreEqual(60, ViewSettings.GetProperty("FieldOfView", Statics)!.GetValue(null), "a test starts with the shipped view");
+        }
+
+        private static bool Curve(out float offset){
+            VolumeStack stack = VolumeManager.instance.CreateStack();
+            VolumeManager.instance.Update(stack, null, ~0);
+            LiftGammaGain curve = stack.GetComponent<LiftGammaGain>();
+            offset = curve.gamma.value.w;
+            bool active = curve.IsActive();
+            VolumeManager.instance.DestroyStack(stack);
+            return active;
+        }
+
+        // ── The size of the HUD ──────────────────────────────────────────────
+
+        /// <summary>At every step nothing of the menu, the inventory and the hotbar leaves the screen or its box.</summary>
+        [UnityTest]
+        public IEnumerator EveryHudSize_FitsEveryScreen(){
+            List<string> faults = new();
+            foreach ((int width, int height) in new[]{ (1280, 720), (3840, 2160), (1024, 768), (2560, 1080) }){
+                Screen(width, height);
+                for (int step = 0; step < HudScale.Steps.Length; step++){
+                    Set("HudSize", step);
+                    yield return Frames(4);
+                    string at = $"{width} x {height}, {HudScale.Steps[step].Label}";
+                    Inside(faults, at, "hotbar", "hotbar");
+                    HudController.SendMessage("SetInventory", true);
+                    yield return Frames(4);
+                    // At the shipped size the inventory is laid out for 16:9 and 16:10
+                    bool laidOut = step != HudScale.Normal || width * 9 == height * 16;
+                    if (laidOut) Inside(faults, at, "inventory", "inv-panel", "hotbar");
+                    if (laidOut && Hud.Q("inv-panel").worldBound.Overlaps(Hud.Q("hotbar").worldBound)) faults.Add($"{at}: the inventory lies on the hotbar");
+                    HudController.SendMessage("SetInventory", false);
+
+                    HudController.SendMessage("SetMenu", true);
+                    yield return Frames(3);
+                    Inside(faults, at, "main page", "menu-main", "menu-version");
+                    yield return OpenPage();
+                    yield return Frames(2);
+                    Inside(faults, at, "settings", "menu-settings-page");
+                    Rect list = Hud.Q("graphics-list").Q("unity-content-viewport").worldBound;
+                    foreach (VisualElement e in Hud.Q("graphics-list").Query(className: "t").ToList()
+                                 .Concat(Hud.Q("graphics-list").Query(className: "kr__name").ToList())
+                                 .Concat(Hud.Q("graphics-list").Query(className: "hud-slider").ToList())
+                                 .Concat(Hud.Q("graphics-list").Query(className: "apply").ToList()))
+                        if (e.worldBound.width > 0f && (e.worldBound.xMin < list.xMin - 1f || e.worldBound.xMax > list.xMax + 1f))
+                            faults.Add($"{at}: \"{(e as TextElement)?.text ?? e.name}\" at {e.worldBound} leaves the list {list}");
+                    foreach (VisualElement row in Hud.Q("graphics-list").Query(className: "kr").ToList()){
+                        VisualElement name = row.Q(className: "kr__name"), tiles = row.Q(className: "kr__tiles");
+                        if (name == null || tiles == null || tiles.childCount == 0 || row.resolvedStyle.display == DisplayStyle.None) continue;
+                        if (tiles.Children().Min(t => t.worldBound.xMin) < name.worldBound.xMax - 1f)
+                            faults.Add($"{at}: the tiles lie on \"{((Label)name).text}\"");
+                        if (tiles.Children().Max(t => t.worldBound.yMax) > row.worldBound.yMax + 1f)
+                            faults.Add($"{at}: the tiles leave the row \"{((Label)name).text}\"");
+                    }
+
+                    Press(Hud.Q<Button>("page-controls"));
+                    Press(Hud.Q<Button>("controls-overview"));
+                    yield return Frames(4);
+                    Inside(faults, at, "overview", "overview-back", "overview-board", "overview-legend", "overview-mouse");
+                    HudController.SendMessage("SetMenu", false);
+                }
+            }
+
+            Assert.IsEmpty(faults, string.Join("\n", faults));
+        }
+
+        private void Inside(List<string> faults, string at, string what, params string[] names){
+            Rect all = Hud.worldBound;
+            foreach (string name in names){
+                Rect box = Hud.Q(name).worldBound;
+                if (!Shown(name)) faults.Add($"{at}, {what}: {name} is not shown");
+                else if (box.xMin < all.xMin - 1f || box.yMin < all.yMin - 1f || box.xMax > all.xMax + 1f || box.yMax > all.yMax + 1f)
+                    faults.Add($"{at}, {what}: {name} at {box} leaves the screen {all}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HudSize_IsPickedOnThePage_AndTheShippedOneIsUntouched(){
+            yield return OpenPage();
+            float shipped = Panel.scale;
+            Assert.AreEqual(1f, shipped);
+            CollectionAssert.AreEqual(new[]{ "Normal" }, Lit("menu-hud-size"));
+            float width = Hud.layout.width;
+            Press(Tile("menu-hud-size", "Large"));
+            yield return Frames(3);
+            Assert.AreEqual(1.25f, Panel.scale, 0.001f);
+            Assert.AreEqual(width / 1.25f, Hud.layout.width, 1f);
+            Press(Tile("menu-hud-size", "Small"));
+            yield return Frames(3);
+            Assert.AreEqual(0.8f, Panel.scale, 0.001f);
+            HudController.enabled = false; // in the Editor the panel settings are the asset itself
+            Assert.AreEqual(shipped, Panel.scale);
+            HudController.enabled = true;
+            Set("HudSize", HudScale.Normal);
+            yield return Frames(3);
+            Assert.AreEqual(shipped, Panel.scale);
+        }
+
+        // ── New sizes of the picture ─────────────────────────────────────────
+
+        /// <summary>
+        ///     Another resolution makes every picture of the renderer anew. After the first round through the sizes nothing
+        ///     more may pile up, neither pictures nor memory of the graphics card.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SwitchingTheSizeAgainAndAgain_KeepsNoOldPictures(){
+            Vector2Int[] sizes ={ new(1280, 720), Hd, new(2560, 1440), new(1024, 768) };
+            int first = 0;
+            long memory = 0;
+            for (int round = 0; round < 6; round++){
+                foreach (Vector2Int size in sizes){
+                    RenderTexture target = RenderTexture.GetTemporary(size.x, size.y, 24);
+                    Camera.targetTexture = target;
+                    for (int i = 0; i < 3; i++){
+                        Camera.Render();
+                        yield return null;
+                    }
+
+                    Camera.targetTexture = null;
+                    RenderTexture.ReleaseTemporary(target);
+                }
+
+                yield return Frames(20); // Unity drops temporary pictures after some frames
+                int pictures = Resources.FindObjectsOfTypeAll<RenderTexture>().Length;
+                long used = Profiler.GetAllocatedMemoryForGraphicsDriver() / (1024 * 1024);
+                Debug.Log($"round {round}: {pictures} pictures, {used} MB");
+                if (round == 1) (first, memory) = (pictures, used);
+                if (round <= 1) continue;
+                Assert.LessOrEqual(pictures, first + 2, $"pictures after round {round}");
+                Assert.LessOrEqual(used, memory + 40, $"MB after round {round}");
+            }
+        }
+
+        // ── The page ─────────────────────────────────────────────────────────
+
+        private Button Apply => Hud.Q<Button>("menu-screen-apply");
+
+        private IEnumerator OpenPage(){
+            yield return OpenSettings("page-graphics");
+            Assert.IsTrue(Shown("graphics-list"), "the page is open");
+        }
+
+        private List<Button> Tiles(string row) => Hud.Q(row).Query<Button>(className: "t").ToList();
+        private List<string> Texts(string row) => Tiles(row).ConvertAll(tile => tile.text);
+        private List<string> Lit(string row) => Tiles(row).Where(tile => tile.ClassListContains("t--on")).Select(tile => tile.text).ToList();
+        private Button Tile(string row, string text) => Tiles(row).Find(tile => tile.text == text);
+        private static void Set(string setting, int value) => ViewSettings.GetProperty(setting, Statics)!.SetValue(null, value);
+
+        /// <summary>Until it is so; the window takes some frames.</summary>
+        private static IEnumerator Wait(Func<bool> so, string what){
+            float limit = Time.realtimeSinceStartup + 5f;
+            while (!so()){
+                Assert.Less(Time.realtimeSinceStartup, limit, what);
+                yield return null;
+            }
+        }
+    }
+}
