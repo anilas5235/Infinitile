@@ -26,6 +26,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Voxels of the template set this rule replaces (for example oak leaves with autumn leaves), so one set serves several looks. Orientation suffixes carry over.")]
         public TemplateSwap[] TemplateSwaps;
 
+        [Tooltip("Nothing grows for this rule: it only keeps its share of the roll empty, so the plants of the rules after it stay where they are when a rule before it gets rarer. Leave the voxel and the template set empty.")]
+        public bool LeavesEmpty;
+
         [Tooltip("Probability per column that this species is rolled, in [0,1]. The rules of one biome are cumulative.")]
         [Range(0f, 1f)]
         public float Probability = 0.05f;
@@ -117,11 +120,11 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// </summary>
         public bool InWater => SpeciesVoxel != null && SpeciesVoxel.onlyInLiquid;
 
-        /// <summary>True when the rule names a species: a voxel or a template set.</summary>
-        public bool IsValid => SpeciesVoxel != null || TemplateSet != null;
+        /// <summary>True when the rule names a species, a voxel or a template set, or leaves its share empty.</summary>
+        public bool IsValid => LeavesEmpty || SpeciesVoxel != null || TemplateSet != null;
 
         /// <summary>Template plants without a voxel and stacks higher than one block take part in the anchor spacing.</summary>
-        public bool IsMultiBlock => SpeciesVoxel == null || math.max(MinStackHeight, MaxStackHeight) > 1 && !InWater;
+        public bool IsMultiBlock => !LeavesEmpty && SpeciesVoxel == null || math.max(MinStackHeight, MaxStackHeight) > 1 && !InWater;
     }
 
     /// <summary>
