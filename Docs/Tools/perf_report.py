@@ -199,7 +199,7 @@ def goal_of(path, dry=False):
     return phases
 
 
-def tour_of(path, visible, dry):
+def tour_of(path, visible, dry, size="1920 x 1080"):
     """The stops of a tour: row -> stop. Every place the player can see has to be there, measured with the focus."""
     tour = read(path)
     if not tour["finished"]:
@@ -208,8 +208,8 @@ def tour_of(path, visible, dry):
         raise Refused(f"{path}: the game logged {tour['errors']} errors, the first: {tour['first_error'].splitlines()[0][:200] if tour['first_error'] else '?'}")
     if tour["shortened"] and not dry:
         raise Refused(f"{path}: the tour was cut short to try it, its numbers do not count")
-    if not dry and (not tour["window"].startswith("1920 x 1080,") or "Windowed" in tour["window"]):
-        raise Refused(f"{path}: the window was {tour['window']}, not 1920 x 1080 on the whole screen")
+    if not dry and (not tour["window"].startswith(f"{size},") or "Windowed" in tour["window"]):
+        raise Refused(f"{path}: the window was {tour['window']}, not {size} on the whole screen")
     stops = {s["row"]: s for s in tour["stops"]}
     if set(stops) != set(visible):
         raise Refused(f"{path}: no stop, or an unknown one: {', '.join(sorted(set(stops) ^ set(visible)))}")
