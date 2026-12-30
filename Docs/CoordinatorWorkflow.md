@@ -182,7 +182,8 @@ Rules that sit in no skill:
   `Allocator.Persistent` there.
 - For small gameplay or UI edits, say it is ready to try and let the owner check it in the Editor, instead of
   recompiling unasked. Engine and generation changes get the normal runs.
-- No permanent how-to text in menus and panels; the key hint row is the exception.
+- No permanent how-to text on the screen, in menus or panels, no key hints either (owner, 2026-12-30: the row of keys goes too).
+  The keys stand on the Controls page.
 - New tests must not make every PR slower: a new set gets an area with narrow triggers and a time budget from the start.
 - Releases stay few: small PRs ride along with the next real release ([Releases.md](Releases.md)).
 
