@@ -266,7 +266,9 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        /// <summary>The system may let go of the mouse when the window changes.</summary>
+        /// <summary>The system may let go of the mouse when the window changes. Without a game window Unity catches no mouse at all.</summary>
+        [Category(PlayModeTestTiers.Window)]
+        [Explicit(PlayModeTestTiers.WindowReason)]
         [UnityTest]
         public IEnumerator Mouse_IsCaughtAgain_OnlyWhilePlaying(){
             UnityEngine.Cursor.lockState = CursorLockMode.None;
