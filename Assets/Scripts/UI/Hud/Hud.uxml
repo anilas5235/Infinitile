@@ -114,9 +114,6 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- key hints, shown with and without the panels -->
-        <ui:VisualElement name="hints" class="hints" picking-mode="Ignore" />
-
         <ui:VisualElement name="hotbar-area" class="hotbar-area" picking-mode="Ignore">
             <ui:Label name="voxel-name" class="voxel-name lil" picking-mode="Ignore" />
             <ui:VisualElement name="hotbar" class="hotbar" picking-mode="Ignore" />

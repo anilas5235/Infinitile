@@ -49,7 +49,6 @@ namespace Engine.Tests.PlayMode{
             yield return Pick(Caps("Slot 4")[0], Keys.qKey);
             Assert.AreEqual("Q", TextOf(Caps("Slot 4")[0]));
             Assert.AreEqual("Q", SlotCorner(3), "the corner of the hotbar slot");
-            CollectionAssert.Contains(Texts(Hud, "hint__key"), "K", "the hints");
             yield return CloseMenu();
 
             yield return Tap(Keys.eKey);
@@ -253,7 +252,7 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(turns[0].y, turns[1].y, 0.1f, "as far down");
         }
 
-        /// <summary>The hotbar and the hints are written before the page is opened for the first time.</summary>
+        /// <summary>The hotbar is written before the page is opened for the first time.</summary>
         [UnityTest]
         public IEnumerator LettersTheFontLacks_AreEnglish_FromTheStart(){
             yield return OpenPage();
@@ -271,7 +270,10 @@ namespace Engine.Tests.PlayMode{
             HudController.enabled = true;
             yield return Frames(2);
             Assert.AreEqual("Q", SlotCorner(3));
-            CollectionAssert.Contains(Texts(Hud, "hint__key"), "E", "the hint of the inventory");
+            yield return OpenPage();
+            Press(Hud.Q<Button>("controls-overview"));
+            yield return Frames(4);
+            Assert.AreEqual("Inventory", ActionOn("E"));
         }
 
         // ── The main page of the menu ────────────────────────────────────────
@@ -327,6 +329,33 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual("Inventory", ActionOn("K"));
             Assert.AreEqual("", ActionOn("E"), "the old key is free");
             foreach (string key in new[]{ "7", "Q" }) Assert.AreEqual("Slot 7", ActionOn(key));
+        }
+
+        /// <summary>The keys of the windows stand only here, the HUD has no row of them; and each does what it says.</summary>
+        [UnityTest]
+        public IEnumerator KeysOfTheWindows_StandOnBothPages_AndAct(){
+            Assert.IsNull(Hud.Q("hints"), "no row of keys on the HUD");
+            yield return OpenPage();
+            foreach ((string row, string key) in new[]{ ("Debug panels", "F3"), ("Inventory", "E"), ("Menu, back", "Esc") })
+                Assert.AreEqual(key, TextOf(RowOf(row).Q(className: "key")), row);
+            Press(Hud.Q<Button>("controls-overview"));
+            yield return Frames(4);
+            Assert.AreEqual("Debug panels", ActionOn("F3"));
+            Assert.AreEqual("Inventory", ActionOn("E"));
+            Assert.AreEqual("Menu, back", ActionOn("Esc"));
+            yield return CloseMenu();
+
+            Assert.IsFalse(Shown("debug-left"));
+            yield return Tap(Keys.f3Key);
+            Assert.IsTrue(Shown("debug-left") && Shown("debug-right"), "F3 shows the panels");
+            yield return Tap(Keys.f3Key);
+            Assert.IsFalse(Shown("debug-left") || Shown("debug-right"), "F3 hides them again");
+            yield return Tap(Keys.eKey);
+            Assert.IsTrue(Shown("inventory"), "E opens the inventory");
+            yield return Tap(Keys.escapeKey);
+            Assert.IsFalse(Shown("inventory") || Shown("menu"), "Esc closes it and nothing else");
+            yield return Tap(Keys.escapeKey);
+            Assert.IsTrue(Shown("menu"), "Esc opens the menu");
         }
 
         // ── The page ─────────────────────────────────────────────────────────

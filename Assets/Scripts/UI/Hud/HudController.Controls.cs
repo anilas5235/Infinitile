@@ -525,12 +525,10 @@ namespace UI{
             ShowKeyNames();
         }
 
-        /// <summary>The keys that stand outside the menu: on the hotbar and in the hints.</summary>
+        /// <summary>The keys that stand outside the menu: on the hotbar.</summary>
         private void ShowKeyNames(){
             KeyNames.Refresh();
             RefreshSlotKeys();
-            BuildHints();
-            RefreshHints();
         }
     }
 }

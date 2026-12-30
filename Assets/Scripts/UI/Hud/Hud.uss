@@ -274,41 +274,6 @@
     color: rgb(154, 164, 178);
 }
 
-/* ── Key hints ───────────────────────────────────────────────────────── */
-
-.hints {
-    position: absolute;
-    left: 20px;
-    bottom: 20px;
-    flex-direction: row;
-}
-
-.hint {
-    flex-direction: row;
-    align-items: center;
-    margin-right: 8px;
-    padding: 4px 10px 4px 6px;
-    border-radius: 6px;
-    background-color: rgba(14, 17, 22, 0.70);
-}
-
-.hint__key {
-    padding: 1px 6px;
-    margin: 0 6px 0 0;
-    border-radius: 4px;
-    font-size: 12px;
-    -unity-font-style: bold;
-    color: rgb(242, 179, 61);
-    background-color: rgba(255, 255, 255, 0.08);
-}
-
-.hint__text {
-    padding: 0;
-    margin: 0;
-    font-size: 13px;
-    color: rgb(200, 207, 217);
-}
-
 /* ── Hotbar ──────────────────────────────────────────────────────────── */
 
 .hotbar-area {

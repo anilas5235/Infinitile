@@ -60,17 +60,13 @@ namespace Engine.Tests.PlayMode{
             Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
             Assert.AreEqual(9, hud.Q("hotbar").childCount, "hotbar slots");
             StringAssert.Contains("FPS", hud.Q<Label>("fps").text);
-            VisualElement hints = hud.Q("hints");
-            Assert.AreEqual(3, hints.childCount, "key hints: panels, inventory, menu");
-            Assert.AreEqual("F3", hints[0].Q<Label>().text, "the panels key");
 
             // the panels start hidden and do not read the culling counts back; F3 shows them
             Assert.AreEqual(DisplayStyle.None, hud.Q("debug-left").resolvedStyle.display, "left panels hidden at start");
             Assert.AreEqual(DisplayStyle.None, hud.Q("debug-right").resolvedStyle.display, "right panels hidden at start");
-            Assert.AreEqual("show panels", hints[0].Q<Label>(className: "hint__text").text, "the panels hint");
             Assert.IsFalse(VoxelWorldRenderer.Instance.CollectCullingStats, "no culling readback while hidden");
             yield return ShowPanels(hud);
-            Assert.AreEqual("hide panels", hints[0].Q<Label>(className: "hint__text").text, "the panels hint");
+            Assert.IsTrue(VoxelWorldRenderer.Instance.CollectCullingStats, "culling readback while shown");
 
             // the panels refresh every 0.1 s; wait for one refresh with the camera at rest
             yield return new WaitForSecondsRealtime(0.25f);
@@ -179,7 +175,6 @@ namespace Engine.Tests.PlayMode{
             for (int i = 0; i < 30; i++) yield return null;
             VisualElement hud = FindHud(out UIDocument document);
             Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
-            Assert.AreEqual("inventory", hud.Q("hints")[1].Q<Label>(className: "hint__text").text, "inventory hint");
 
             VisualElement inventory = hud.Q("inventory");
             Assert.IsNotNull(inventory, "inventory element");
