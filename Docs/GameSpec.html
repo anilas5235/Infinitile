@@ -693,7 +693,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>Read + parse a region (≤ 2.5 MB, records stay compressed)</td><td>IO</td><td>1–5 ms</td><td>not on main</td></tr>
 <tr><td>Decode a kept chunk (inflate + runs → interval list)</td><td>worker</td><td>≈ 0.2–0.5 ms, against 7.6 ms generation</td><td>not on main</td></tr>
 <tr><td>Save: copy one kept chunk's interval list</td><td>main</td><td>20–60 µs (180 KB on average, 282 KB at most)</td><td>one item per chunk, sliced by <code>FrameBudget</code></td></tr>
-<tr><td>Hand over a kept chunk that leaves (2a)</td><td>main</td><td>5–20 µs, an estimate: no copy, one job is started</td><td>inside the unload item</td></tr>
+<tr><td>Hand over a kept chunk that leaves (2a)</td><td>main</td><td>5–20 µs expected, not measured yet: no copy, one job is started</td><td>inside the unload item</td></tr>
 <tr><td>Runs + palette + deflate one chunk</td><td>IO</td><td>≈ 3.5 ms, at most 7 (deflate alone, measured outside the game)</td><td>not on main</td></tr>
 <tr><td>Write a region (whole file)</td><td>IO</td><td>≈ 10–30 ms for 2 MB</td><td>not on main</td></tr>
 <tr><td>Save on quit</td><td>main waits</td><td>&lt; 1 s for typical worlds</td><td>quit only</td></tr>
