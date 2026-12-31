@@ -59,6 +59,17 @@ namespace Engine.Scripts.World{
         /// <summary>A chunk's light was computed or changed (the renderer uploads it).</summary>
         internal event Action<Chunk> ChunkLightChanged;
         internal event Action<int2> ChunkEvicted;
+
+        /// <summary>An edit of any kind changed voxels of the chunk (<see cref="Engine.Scripts.World.ChunkManager.ChunkEdited" />).</summary>
+        internal event Action<Chunk> ChunkEdited;
+
+        /// <summary>
+        ///     A loaded chunk leaves memory, and its voxels can be copied for the last time: it is unloaded, the world is built
+        ///     again, or the game ends (<see cref="Engine.Scripts.World.ChunkManager.ChunkLeaving" />). True when the chunk is given up after too many
+        ///     failures (<see cref="ChunkScheduler.GaveUp" />). What failed is its upload or its light: its voxels are whole, with
+        ///     every edit. A chunk whose job gives nothing is never loaded, so it never comes here.
+        /// </summary>
+        internal event Action<Chunk, bool> ChunkLeaving;
         internal event Action<int3> PartitionEvicted;
         internal event Action<HashSet<int3>> PartitionBuildRequested;
 
@@ -118,6 +129,14 @@ namespace Engine.Scripts.World{
 
         internal void RaiseChunkEvicted(int2 chunkPos){
             ChunkEvicted?.Invoke(chunkPos);
+        }
+
+        private void RaiseChunkEdited(Chunk chunk){
+            ChunkEdited?.Invoke(chunk);
+        }
+
+        private void RaiseChunkLeaving(Chunk chunk){
+            ChunkLeaving?.Invoke(chunk, _chunkScheduler != null && _chunkScheduler.GaveUp(chunk.Position));
         }
 
         internal void RaisePartitionEvicted(int3 partitionPos){
@@ -285,11 +304,14 @@ namespace Engine.Scripts.World{
         ///     via the <see cref="VoxelEngineProvider" />.
         /// </summary>
         private void ConstructEngineComponents(){
+            Description = Describe();
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
             ChunkManager.IsLeaves = DataImporter.Instance.VoxelRegistry.IsLeaves;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
+            ChunkManager.ChunkEdited += RaiseChunkEdited;
+            ChunkManager.ChunkLeaving += RaiseChunkLeaving;
 
             _chunkPool = VoxelEngineProvider.Current.ChunkPool();
             _chunkPool.OnChunkEvicted += HandleChunkEvicted;
@@ -298,9 +320,10 @@ namespace Engine.Scripts.World{
             ConstructSchedulers(VoxelEngineProvider.Current.ChunkDataScheduler(
                 ChunkManager,
                 DataImporter.Instance.CreateConfig(),
-                this
+                this,
+                Description
             ));
-            RememberBiomeNames(settings.WorldGen);
+            RememberBiomeNames(Description.Settings);
         }
 
         /// <summary>
@@ -467,8 +490,8 @@ namespace Engine.Scripts.World{
         #region API
 
         /// <summary>
-        ///     Regenerates the world with <paramref name="worldGen" /> (null = the asset of the engine
-        ///     settings), e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
+        ///     Regenerates the world with <paramref name="worldGen" /> (null = the settings it was started with),
+        ///     with the same seed and generator, e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
         ///     chunk is evicted through the normal events (the renderer releases its buffers)
         ///     and the schedulers are rebuilt; loading restarts around the focus. The settings are copied into the
         ///     generation config, so the caller keeps ownership of <paramref name="worldGen" /> and may destroy it
@@ -479,11 +502,12 @@ namespace Engine.Scripts.World{
             if (_isShuttingDown) return;
 
             // Built first, so invalid settings throw while the running world is still intact.
+            WorldDescription description = Describe(worldGen);
             ChunkScheduler chunkScheduler = VoxelEngineProvider.Current.ChunkDataScheduler(
                 ChunkManager,
                 DataImporter.Instance.CreateConfig(),
                 this,
-                worldGen
+                description
             );
 
             _scheduler.CompleteRunning();
@@ -492,10 +516,38 @@ namespace Engine.Scripts.World{
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
             Regenerating?.Invoke();
 
+            Description = description;
             ConstructSchedulers(chunkScheduler);
-            RememberBiomeNames(worldGen ? worldGen : settings.WorldGen);
+            RememberBiomeNames(description.Settings);
             Focus = UnsetFocus;
             TryFocusUpdate();
+        }
+
+        /// <summary>
+        ///     The world to start instead of the one of the settings asset, e.g. a saved one; null for the asset's. Read when a
+        ///     world starts, so set it before the game scene loads; that world keeps it through <see cref="Regenerate" /> and
+        ///     <see cref="ChangeDrawDistance" />. It stays set for the next start: whoever wants the asset's world sets it back to null.
+        /// </summary>
+        public static WorldDescription RequestedWorld{ get; set; }
+
+        private WorldDescription _startedAs; // the request this world was started with; null: the settings asset's world
+
+        /// <summary>
+        ///     What the running world is generated from; the settings asset may hold another seed. Settings passed to
+        ///     <see cref="Regenerate" /> may be destroyed by now, as their owner may do so after the call.
+        /// </summary>
+        public WorldDescription Description{ get; private set; }
+
+        /// <summary>
+        ///     The world as it was started, with <paramref name="worldGen" /> in place of its settings when there is one. Without a
+        ///     request the settings asset is read anew each time.
+        /// </summary>
+        private WorldDescription Describe(WorldGenSettings worldGen = null){
+            if (!worldGen && _startedAs != null) worldGen = _startedAs.Settings;
+            if (!worldGen) worldGen = settings.WorldGen;
+            return _startedAs == null
+                ? new WorldDescription(settings.Seed, settings: worldGen)
+                : new WorldDescription(_startedAs.Seed, _startedAs.Generator, worldGen);
         }
 
         /// <summary>Smallest draw distance <see cref="ChangeDrawDistance" /> accepts.</summary>
@@ -539,7 +591,7 @@ namespace Engine.Scripts.World{
         ///     anew: the chunk store, the chunk and partition pool, the schedulers and the
         ///     renderer's stores (<see cref="DrawDistanceRebuilding" />). Loading restarts around the focus, so the
         ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
-        ///     generated with the settings asset's configuration again (not one passed to <see cref="Regenerate" />).
+        ///     generated as it was started again (not with settings passed to <see cref="Regenerate" />).
         ///     The settings asset is not written: the distance is held as an override until the world is destroyed.
         ///     When the graphics card cannot hold the distance (<see cref="CanDrawAt" />), the running world is left alone; when
         ///     the building fails for another reason, the world is built again at the old distance; when that fails too, there
@@ -808,6 +860,7 @@ namespace Engine.Scripts.World{
         private void StartWorld(){
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
+            _startedAs = RequestedWorld;
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
             int wanted = requested >= MinDrawDistance && requested <= MaxDrawDistance ? requested : settings.Chunk.DrawDistance;
             int distance = LargestDrawDistance(wanted);
@@ -871,7 +924,9 @@ namespace Engine.Scripts.World{
             if (ChunkManager == null) return;
             ChunkManager.OnChunkChange -= RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded -= HandleChunkUnloaded;
-            ChunkManager.Dispose();
+            ChunkManager.ChunkEdited -= RaiseChunkEdited;
+            ChunkManager.Dispose(); // the chunks still loaded leave here
+            ChunkManager.ChunkLeaving -= RaiseChunkLeaving;
         }
 
         private IEnumerator FocusUpdateRoutine(){

@@ -199,10 +199,20 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     Deterministic JSON of every parameter that influences generation, with the <see cref="BiomeSet" />'s contents
-        ///     inlined. Sorted keys, invariant culture, round-trip floats: identical settings give identical text.
+        ///     inlined and the hashes of the noise graph, the surface rules and the template sets. Sorted keys, invariant culture,
+        ///     round-trip floats: identical settings give identical text.
         /// </summary>
         public string ToCanonicalJson(){
             return WorldGenSettingsJson.Serialize(this, null);
+        }
+
+        /// <summary>
+        ///     Tells whether two worlds of one seed were made with the same settings: SHA-1 of <see cref="ToCanonicalJson()" />, as
+        ///     <c>sha1:</c> and 40 hex digits. The code of the generator is not in it (<see cref="WorldGenerators.DensityVersion" />).
+        ///     Reads about 1 MB of text: ask once per world, not per chunk.
+        /// </summary>
+        public string SettingsHash(){
+            return WorldGenSettingsJson.Hash(ToCanonicalJson());
         }
 
         /// <summary>Same as <see cref="ToCanonicalJson()" /> plus the world seed, for experiment manifests.</summary>

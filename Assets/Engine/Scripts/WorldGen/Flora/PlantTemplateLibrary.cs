@@ -99,6 +99,15 @@ namespace Engine.Scripts.WorldGen.Flora{
             return null;
         }
 
+        /// <summary>The text of a set file followed by the texts of the templates it names: all that makes its plants.</summary>
+        internal static string SetText(TextAsset file){
+            System.Text.StringBuilder text = new(file.text);
+            PlantTemplateSet set = PlantTemplateSet.Parse(file.text, file.name, new List<string>());
+            if (set != null)
+                foreach ((string name, float _) in set.Templates) text.Append('\n').Append(name).Append('\n').Append(TemplateJson(name, file));
+            return text.ToString();
+        }
+
         /// <summary>The package file of template <paramref name="name" />, or null.</summary>
         public static TextAsset TemplateAsset(string name){
             Load();

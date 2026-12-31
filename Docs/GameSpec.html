@@ -159,6 +159,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.18</b> · 2026-12-31 · PR (saved worlds, engine groundwork) — step 0a of §3.9 is built: the event per edited chunk, the last look at a chunk that leaves, the description of a world and the full settings hash (AD-445…447, §3.9); §3.2 and §3.5 follow the code.</li>
   <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10); the owner's picks for the start place, the border and the extras (DEC-1285…1287), and the order of the PRs (§3.9).</li>
   <li><b>v1.16</b> · 2026-12-30 · PR (reset arrows) — a changed setting of the Graphics page can be put back to the shipped value (DEC-1275, GAME-45).</li>
   <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
@@ -527,11 +528,11 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><th>Item</th><th>Today</th><th>Where</th></tr>
 <tr><td>Chunk</td><td>524 288 voxels, 32 × 512 × 32, <code>ushort</code> ids, RLE interval list (<code>UnsafeIntervalList&lt;ushort&gt;</code>, node = value + cumulative end); 16 partitions, <code>OccupiedPartitions</code> bit mask; beside the voxels the biome and the surface biome per column and the cave biome cells</td><td><code>Data/Chunk.cs</code>, <code>VoxelConstants</code></td></tr>
 <tr><td>Generation</td><td><code>DensityChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + settings + chunk position; 7.6 ms per chunk on one worker (mean of the six classes, 2026-12-30, <code>Docs/Performance/README.md</code>)</td><td><code>Jobs/Chunk/DensityChunkJob.cs</code></td></tr>
-<tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read for the generator only in <code>VoxelEngineProvider.ChunkDataScheduler</code>; the console and the F3 panel show it from the asset too</td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
-<tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot, not complete yet (§3.5); no <code>generatorVersion</code> exists in the code</td><td><code>WorldGen/Settings</code></td></tr>
+<tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, and a running world has its own in <code>VoxelWorld.Description</code> (AD-447), which every build of the generator reads and the console shows; the F3 panel still shows seed and water level from the asset, so PR 1 changes that</td><td><code>Settings/VoxelEngineSettings.cs</code>, <code>World/WorldDescription.cs</code></td></tr>
+<tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic JSON snapshot of all that shapes the world, <code>SettingsHash()</code> its hash (AD-445); the generator&rsquo;s name and version are constants in <code>WorldGenerators</code></td><td><code>WorldGen/Settings</code></td></tr>
 <tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 2.9 ms per chunk on one worker (2026-12-30); edits run <code>LightEditJob</code> synchronously</td><td><code>Jobs/Light</code></td></tr>
-<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelsEdited(chunk, list of position and old id)</code>; <code>SetVoxels</code> raises it once per edited chunk, but not for more than 64 voxels at once, which raise only <code>OnChunkChange</code>; long console edits write whole columns (<code>WriteColumns</code>) and do not raise it either</td><td><code>World/ChunkManager.cs</code></td></tr>
-<tr><td>Unload</td><td>By distance when the store is full, and after a jump at once (DEC-1220). Every unload in play goes through <code>UnloadChunk</code>, which disposes the data; quitting and a rebuild dispose the whole store at once (<code>Dispose</code>)</td><td><code>ChunkManager.UnloadChunk</code></td></tr>
+<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelsEdited(chunk, list of position and old id)</code>; <code>SetVoxels</code> raises it once per edited chunk, but not for more than 64 voxels at once, which raise only <code>OnChunkChange</code>; long console edits write whole columns (<code>WriteColumns</code>) and do not raise it either. <code>ChunkEdited</code> knows every kind of edit (AD-446)</td><td><code>World/ChunkManager.cs</code></td></tr>
+<tr><td>Unload</td><td>By distance when the store is full, and after a jump at once (DEC-1220). Every unload in play goes through <code>UnloadChunk</code>, which disposes the data; quitting and a rebuild dispose the whole store at once (<code>Dispose</code>). Both raise <code>ChunkLeaving</code> for each chunk while its data is still there (AD-446)</td><td><code>ChunkManager.UnloadChunk</code></td></tr>
 <tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code> (console <code>regen</code>), <code>ChangeDrawDistance</code> (Esc menu, DEC-111), a chunk made again because its light was lost (<code>RemakeChunksWithLostLight</code>), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
 <tr><td>Voxel ids</td><td><code>"package:Name"</code> → base id in registration order; turned variants are appended after all bases and <strong>shift whenever a base voxel is added</strong>. ROT-02: data that is ever persisted stores the base id plus the orientation</td><td><code>TopLevelRegistry</code>, <code>VoxelVariantTable</code></td></tr>
 <tr><td>Player</td><td>Position + body yaw + <code>LookController.Pitch</code>; <code>PlayerControllerManager.Mode</code> Walking / Flying / Spectator; the start is fixed in the scene at (0, 250, 0) and waits for ground (<code>HoldUntilGrounded</code>), over water it is the surface</td><td><code>Assets/Scripts/Player</code></td></tr>
@@ -592,6 +593,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
   "seedText": "island",
   "generator": { "preset": "Default",
                  "settingsHash": "sha1:9c1e…",
+                 "name": "density",
                  "generatorVersion": 1 },
   "mode": "creative",
   "timeOfDay": 14.25,
@@ -667,7 +669,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>Kept chunks (edited + ring 2) never change: the build and 64 blocks around it stay exactly as built.</li>
   <li>Every other chunk comes from the current generator. After a tuning release a seam (a step, a cut tree, a cave ending flat, a water edge) can appear on the chunk grid 64 blocks from a build; nowhere closer.</li>
   <li><code>world.json</code> stamps <code>generatorVersion</code> + <code>settingsHash</code>; each record stamps the pair that built it. The world list shows "terrain updated" when the current pair differs from the one last played.</li>
-  <li><code>generatorVersion</code> is a constant in code, bumped by hand when generator code changes output; <code>settingsHash</code> comes from <code>WorldGenSettings.ToCanonicalJson</code>, which does not contain the noise graph, surface rules, biome boxes, template sets, ponds and logs yet: add them before the first save, with a test that fails for every settings field that is neither written nor on a list of exceptions. The golden-hash test (P2) fails on any output change, so a missed bump is caught.</li>
+  <li><code>generatorVersion</code> is a constant in code, bumped by hand when generator code changes output; <code>settingsHash</code> is <code>WorldGenSettings.SettingsHash()</code> (AD-445). The golden-hash test (P2) fails on any output change, so a missed bump is caught.</li>
   <li>Float determinism no longer matters for saved land (it is stored, not regenerated). It only decides whether regenerated land matches on both sides of a seam on another machine (§3.7).</li>
 </ul>
 <h4>Tests, Editor and the goal run (Q10)</h4>
@@ -778,7 +780,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h4>Order of the PRs (plan of 2026-12-31)</h4>
 <table>
 <tr><th>PR</th><th>Content</th><th>Needs</th></tr>
-<tr><td>0a</td><td>Engine: one event per edited chunk, one description per world (seed, settings), one snapshot point at unload and quit, the full settings hash and <code>generatorVersion</code></td><td>—</td></tr>
+<tr><td>0a</td><td><strong>Built</strong> (below). Engine: one event per edited chunk, one description per world (seed, settings), one snapshot point at unload and quit, the full settings hash and <code>generatorVersion</code></td><td>—</td></tr>
 <tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, world start measured</td><td>—, beside 0a</td></tr>
 <tr><td>1</td><td>GAME-10: world folder, player, start place</td><td>0a</td></tr>
 <tr><td>2a</td><td>GAME-11, in memory: kept chunks survive unload, <code>Regenerate</code> and a new draw distance</td><td>0a, beside 1</td></tr>
@@ -788,6 +790,13 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>5a</td><td>GAME-14: backup copies</td><td>2b, 3</td></tr>
 <tr><td>5b</td><td>GAME-14: pictures in the world list, export and import</td><td>3, 4</td></tr>
 </table>
+<h4>What 0a built (2026-12-31)</h4>
+<p>Groundwork in the engine: nothing is written to disk, and the player sees no difference.</p>
+<ul class="tight">
+  <li><strong>Settings hash (AD-445).</strong> <code>WorldGenSettings.SettingsHash()</code> is the SHA-1 of the canonical JSON without the seed. The JSON has every field of the settings and their biomes, and for the files the generator reads beside them (noise graph, surface rules, each template set with its templates) a hash of the text, in which line ends do not count, so that Windows and Linux agree. A test changes every field once, found by reflection, and fails for one that is neither in the JSON nor on the list of exceptions: the biome&rsquo;s colours and fog, and the preview&rsquo;s list of implausible neighbours. <strong>Not in it</strong> are the voxel assets (a layer, a plant&rsquo;s ground); a change there that moves voxels shows in <code>ShippedChunkHashTests</code> and asks for a new <code>generatorVersion</code>, like changed code. The hash reads about 1 MB of text: ask once per world.</li>
+  <li><strong>Two events (AD-446).</strong> <code>ChunkEdited</code>: once per call and chunk, after the last write, for every kind of edit and only when a voxel really changed; a long console edit raises it in each of its frames. <code>ChunkLeaving</code>: for every loaded chunk that goes, before its data is freed and with no job reading it, whatever takes it out (distance, <code>Regenerate</code>, a new draw distance, lost light, the end of the scene or the game). Nothing listens yet. A listener that throws would stop the unload, so 2a has to catch its own errors.</li>
+  <li><strong>Description of a world (AD-447).</strong> <code>WorldDescription</code>: seed, name of the generator, settings. <code>VoxelWorld.RequestedWorld</code> asks for a world before the scene loads; without it the world is the asset&rsquo;s, as before. The generator is picked by its name in <code>VoxelEngineProvider.ChunkDataScheduler</code> and nowhere else; an unknown name is refused with a sentence. Versions count per generator, so the density generator starts at 1.</li>
+</ul>
 
 <div class="item" id="GAME-10">
 <h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">LATER</span></h3>
@@ -863,7 +872,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <ul class="tight">
   <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start would look alike. So a new world starts at a dry place the seed picks (<a href="Decisions.html#dec-1285">DEC-1285</a>).</li>
   <li><strong>A ring chunk can be missing</strong> when the console edits at the edge of the load distance (§3.3). It has to be noted as kept and saved once it is generated.</li>
-  <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must never be saved, or the hole stays for good.</li>
+  <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must not leave a hole that stays for good. It cannot: a chunk whose job gives nothing is never loaded, so <code>ChunkLeaving</code> never shows it. What it does show, marked as given up, is a chunk whose upload or light failed three times. Its voxels are whole, with the player&rsquo;s edits, so an edited one should be saved like any other.</li>
   <li><strong>Making a chunk again</strong> because its light was lost has to go through the kept data too, or it drops edits.</li>
   <li><strong>Editor and game share one folder:</strong> both use the same company and product name, so an Editor that saves would write into the owner's real worlds. It gets a folder of its own.</li>
   <li><strong>The console's marks</strong> are stored per seed; two worlds with the same seed would share them. They move into the world folder; the history stays global.</li>

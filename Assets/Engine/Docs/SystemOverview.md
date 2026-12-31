@@ -191,6 +191,11 @@ The central runtime world object.
 It exposes events such as chunk changes, chunk data readiness, partition eviction, and partition build requests.
 Most systems listen to these events instead of polling the world directly.
 
+It is generated from its own `WorldDescription` (seed, name of the generator, settings; AD-447), not straight from the settings
+asset: `VoxelWorld.Description` says what the running world is, `VoxelWorld.RequestedWorld` asks for another one before the scene
+loads. `VoxelEngineProvider.ChunkDataScheduler` picks the generator by its name. For saving worlds it raises `ChunkEdited` and
+`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)); nothing listens to them yet.
+
 ### `VoxelEngineScheduler`
 Coordinates the major job pipelines as three stages:
 - data generation

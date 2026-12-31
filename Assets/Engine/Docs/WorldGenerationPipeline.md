@@ -41,6 +41,10 @@ All inputs are data; nothing about the world's look is hard-coded in the passes.
 The ores are `CaveSettings.DensityOres`. The settings and biome assets may still hold lines of fields that no longer exist;
 Unity ignores them and drops them when the asset is saved.
 
+**Was a world made with these inputs?** `WorldGenSettings.SettingsHash()` covers every row of the table but the voxels (AD-445): a new
+field of the settings goes into `WorldGenSettingsJson`, or `WorldGenSettingsHashTests` fails. A change of the code or of a voxel
+asset that makes other chunks raises `WorldGenerators.DensityVersion` by one; `ShippedChunkHashTests` shows such a change.
+
 ## Start-up: what is built once
 
 `ChunkScheduler`'s constructor does the managed work once per world, before the first chunk:

@@ -47,10 +47,23 @@ namespace Engine.Scripts.World{
         internal Action LightJobReading;
 
         /// <summary>
-        ///     Raised after voxels of one chunk changed, with the chunk's position and each voxel's world position and previous id. The
-        ///     list is reused: read it at once.
+        ///     For the light: raised after voxels of one chunk changed, with the chunk's position and each voxel's world position
+        ///     and previous id. The list is reused: read it at once. Big edits do not raise it, they leave the light to the light
+        ///     job; <see cref="ChunkEdited" /> knows every edit.
         /// </summary>
         internal Action<int2, List<(int3 position, ushort old)>> VoxelsEdited;
+
+        /// <summary>
+        ///     Raised once per call and chunk, after the last write of the call, when an edit of any kind changed voxels of the
+        ///     chunk. An edit over several frames raises it in each of them. Do not edit voxels in it.
+        /// </summary>
+        internal Action<Chunk> ChunkEdited;
+
+        /// <summary>
+        ///     Raised for every loaded chunk that leaves memory, whoever takes it out, while its data is still there and no job
+        ///     reads it: the last moment to copy it. Do not write to the chunk or load and unload others here.
+        /// </summary>
+        internal Action<Chunk> ChunkLeaving;
 
         private readonly List<(int3 position, ushort old)> _edits = new();
 
@@ -113,11 +126,14 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Disposes native resources and all chunk data.
+        ///     Disposes native resources and all chunk data. No job may read a chunk any more.
         /// </summary>
         internal void Dispose(){
             _lightJobMap.Dispose();
-            foreach ((int2 _, Chunk chunk) in _chunks) chunk.Dispose();
+            foreach ((int2 _, Chunk chunk) in _chunks){
+                ChunkLeaving?.Invoke(chunk);
+                chunk.Dispose();
+            }
         }
 
         /// <summary>
@@ -166,7 +182,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>Unloads the loaded chunk farthest from the focus (eviction); nothing when the store is empty.</summary>
         internal void EvictNext(){
-            if (_unloadingQueue.Count > 0) RemoveChunkData(_unloadingQueue.DequeueColumn());
+            if (_unloadingQueue.Count > 0) UnloadChunk(_unloadingQueue.DequeueColumn());
         }
 
         /// <summary>
@@ -200,13 +216,6 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Removes the chunk data (eviction). Persistence hook could be added here.
-        /// </summary>
-        private void RemoveChunkData(int2 position){
-            UnloadChunk(position);
-        }
-
-        /// <summary>
         ///     Unloads a chunk's data and raises <see cref="OnChunkUnloaded" />.
         /// </summary>
         /// <returns>True if the chunk was loaded and has been removed.</returns>
@@ -216,6 +225,7 @@ namespace Engine.Scripts.World{
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.ChunkUnload.Auto();
             CompleteReadersOf(position);
+            ChunkLeaving?.Invoke(chunk);
             chunk.Dispose();
             _chunks.Remove(position);
             _chunkObjectPool.Push(chunk);
@@ -626,6 +636,7 @@ namespace Engine.Scripts.World{
             }
             else if (result) OpenLinks(chunk, blockPos, 1);
 
+            if (result) ChunkEdited?.Invoke(chunk);
             return result;
         }
 
@@ -693,6 +704,8 @@ namespace Engine.Scripts.World{
             }
 
             HashSet<int2> edited = new();
+            _changedChunks.Clear();
+            Chunk last = null;
             foreach ((int3 position, ushort id) in writes){
                 int3 blockPos = GetLocalVoxelCoords(position);
                 if (blockPos.y < 0 || blockPos.y >= ChunkHeight) continue;
@@ -702,6 +715,7 @@ namespace Engine.Scripts.World{
                 if (edited.Add(chunkPos)) CompleteReadersOf(chunkPos);
                 if (!chunk.VoxelData.SetVoxel(blockPos, id)) continue;
                 ReMeshPartitions(position, false, id == 0); // what was there is not looked up for so many
+                if (chunk != last) _changedChunks.Add(last = chunk);
                 set++;
             }
 
@@ -713,10 +727,17 @@ namespace Engine.Scripts.World{
                     InvalidateLight(chunkPos + new int2(x, z));
             }
 
+            RaiseChunksEdited();
             return set;
         }
 
         private readonly List<int2> _groupChunks = new(); // of the current SetVoxels call; reused
+        private readonly HashSet<Chunk> _changedChunks = new(); // chunks the current bulk edit has changed; reused
+
+        private void RaiseChunksEdited(){
+            foreach (Chunk chunk in _changedChunks) ChunkEdited?.Invoke(chunk);
+            _changedChunks.Clear();
+        }
 
         /// <summary>
         ///     Sets the voxels of <paramref name="writes" /> that lie in one chunk. The light of the chunk is exact again before the
@@ -739,6 +760,7 @@ namespace Engine.Scripts.World{
             foreach ((int3 position, ushort old) in _edits)
                 ReMeshPartitions(position, old == 0, chunk.VoxelData.GetVoxel(GetLocalVoxelCoords(position)) == 0);
             OnChunkChange?.Invoke(chunk);
+            ChunkEdited?.Invoke(chunk);
             return _edits.Count;
         }
 
@@ -778,6 +800,7 @@ namespace Engine.Scripts.World{
             int set = 0;
             missed = 0;
             _written.Clear();
+            _changedChunks.Clear();
             foreach ((int3 bottom, int height, ushort id) in runs){
                 if (height <= 0) continue;
                 int3 local = GetLocalVoxelCoords(bottom);
@@ -803,8 +826,10 @@ namespace Engine.Scripts.World{
                 if (!any) continue;
                 chunk.VoxelData.SetColumn(local, height, id);
                 OpenLinks(chunk, local, height);
+                _changedChunks.Add(chunk);
             }
 
+            RaiseChunksEdited();
             return set;
         }
 

@@ -7,6 +7,7 @@ using Engine.Scripts.Utils.Provider;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Engine.Scripts.WorldGen;
 using Engine.Scripts.WorldGen.Settings;
 
 namespace Engine.Scripts.Utils{
@@ -56,26 +57,28 @@ namespace Engine.Scripts.Utils{
         }
 
         /// <summary>
-        ///     Creates a configured <see cref="ChunkScheduler" /> for data generation jobs. Fills missing config fields.
-        ///     <paramref name="worldGen" /> replaces <see cref="VoxelEngineSettings.WorldGen" /> for this scheduler;
-        ///     its values are copied into the config, so the caller may destroy it afterwards.
+        ///     Creates the data scheduler of the world <paramref name="description" /> describes. The one place that picks the
+        ///     generator by its name. The settings' values are copied into the config, so the caller may destroy them afterwards.
         /// </summary>
         internal ChunkScheduler ChunkDataScheduler(
             ChunkManager chunkManager,
             GeneratorConfig generatorConfig,
             VoxelWorld world,
-            WorldGenSettings worldGen = null
+            WorldDescription description
         ){
-            if (!worldGen) worldGen = Settings.WorldGen;
-            // The WorldGenSettings asset is the only generation input.
+            if (description.Generator != WorldGenerators.Density)
+                throw new System.InvalidOperationException(
+                    $"This world was made by the generator \"{description.Generator}\", which this version does not have.");
+
+            WorldGenSettings worldGen = description.Settings;
             if (!worldGen)
                 throw new System.InvalidOperationException(
                     $"{Settings.name}: a WorldGenSettings asset must be assigned (VoxelEngineSettings.WorldGen).");
 
             GeneratorConfig cfg = generatorConfig;
             // Burst mirror of the world-generation settings, owned by the config.
-            cfg.WorldGen = worldGen.ToConfig(Settings.Seed, DataImporter.Instance.VoxelRegistry);
-            return new ChunkScheduler(Settings, chunkManager, cfg, world);
+            cfg.WorldGen = worldGen.ToConfig(description.Seed, DataImporter.Instance.VoxelRegistry);
+            return new ChunkScheduler(Settings, chunkManager, cfg, world, worldGen);
         }
 
         /// <summary>
