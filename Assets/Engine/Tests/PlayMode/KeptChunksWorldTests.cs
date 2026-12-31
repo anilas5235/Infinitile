@@ -110,10 +110,54 @@ namespace Engine.Tests.PlayMode{
             yield return Built();
             built = Snapshots();
             _world.Regenerate();
+            Assert.IsTrue(Kept.WaitsForLoading, "all loaded chunks are copies for a moment");
             yield return Built();
+            Assert.IsFalse(Kept.WaitsForLoading);
             AssertSame(built, Snapshots(), "after Regenerate");
             Assert.AreEqual(Id("Stone"), _world.GetVoxel(cell));
             Assert.AreEqual(0, Kept.EditsLost);
+        }
+
+        /// <summary>
+        ///     Undo far from a fill leaves its step for later, and a fill that was stopped half-way by a rebuild has one: near them
+        ///     undo brings the generator's ground back, with its light.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator Undo_ReachesAFill_AfterWalkingAway_AndAfterARebuild(){
+            int2 centre = _world.Focus.Pos.xz;
+            int x = (centre.x + 1) * ChunkWidth, z = centre.y * ChunkDepth;
+            Dictionary<int2, Snapshot> generated = Snapshots();
+            CommandConsole console = CommandConsole.Active;
+            console.ForgetEdits();
+            Assert.IsTrue(console.Submit($"fill {x - 10} 40 {z + 4} {x + 9} 200 {z + 23} std:air"));
+            yield return WaitFor(() => console.RunningEdit == null, "the fill did not end");
+            _player.position += new Vector3(40 * ChunkWidth, 0f, 0f);
+            yield return Built();
+            Assert.IsTrue(console.Submit("undo"));
+            yield return WaitFor(() => console.RunningEdit == null, "the undo did not end");
+            StringAssert.StartsWith("Undid fill (0 blocks). Not loaded: ", console.Lines[^1].Text);
+            Assert.AreEqual(1, console.Undo.Count);
+            _player.position = _start;
+            yield return Built();
+            Assert.AreNotEqual(generated[centre].Voxels, Snapshots()[centre].Voxels, "still filled");
+            Assert.IsTrue(console.Submit("undo"));
+            yield return WaitFor(() => console.RunningEdit == null, "the undo did not end");
+            Assert.AreEqual(0, console.Undo.Count);
+            yield return Built();
+            AssertSame(generated, Snapshots(), "after coming back and undo");
+
+            Assert.IsTrue(console.Submit($"fill chunk {centre.x * ChunkWidth} {z} std:air"));
+            console.Tick(0); // the first columns only
+            Assert.IsNotNull(console.RunningEdit);
+            Assert.IsTrue(console.Submit("regen"));
+            Assert.AreEqual(1, console.Undo.Count);
+            yield return Built();
+            Assert.AreNotEqual(generated[centre].Voxels, Snapshots()[centre].Voxels, "half filled");
+            Assert.IsTrue(console.Submit("undo"));
+            yield return WaitFor(() => console.RunningEdit == null, "the undo did not end");
+            yield return Built();
+            AssertSame(generated, Snapshots(), "after a stopped fill and undo");
         }
 
         /// <summary>What was built stays when the settings change, and the world far from it is the new one.</summary>
@@ -125,6 +169,9 @@ namespace Engine.Tests.PlayMode{
             yield return Build(centre);
             Assert.IsFalse(Kept.IsKept(far));
             Dictionary<int2, Snapshot> built = Snapshots();
+            VoxelUndo undo = CommandConsole.Active.Undo;
+            int steps = undo.Count;
+            Assert.GreaterOrEqual(steps, 3);
 
             WorldGenSettings variant = Object.Instantiate(_world.Settings.WorldGen);
             variant.Caves.Enabled = !variant.Caves.Enabled;
@@ -139,16 +186,17 @@ namespace Engine.Tests.PlayMode{
             Dictionary<int2, Snapshot> now = Snapshots();
             foreach (int2 chunk in built.Keys.Where(Kept.IsKept)) built[chunk].AssertVoxels(now[chunk], chunk, "with other settings");
             Assert.AreNotEqual(generated[far].Voxels, now[far].Voxels, "far from the edits the settings count");
+            Assert.AreEqual(steps, undo.Count);
 
             _world.Regenerate(keepEdits: false);
-            Assert.AreEqual((0, 0), (Kept.Count, Kept.CopyCount));
+            Assert.AreEqual((0, 0, 0), (Kept.Count, Kept.CopyCount, undo.Count));
             yield return Built();
             AssertSame(generated, Snapshots(), "without the edits");
 
             yield return Build(centre);
             _world.Settings.Seed = _assetSeed + 1; // a world of the asset reads it anew, for a new draw distance too
             Assert.IsTrue(_world.ChangeDrawDistance(Small + 1));
-            Assert.AreEqual((0, 0), (Kept.Count, Kept.CopyCount), "they would stand in another world");
+            Assert.AreEqual((0, 0, 0), (Kept.Count, Kept.CopyCount, undo.Count), "they would stand in another world");
             Kept.Edited(centre);
             _world.Settings.Seed = _assetSeed;
             _world.Regenerate();

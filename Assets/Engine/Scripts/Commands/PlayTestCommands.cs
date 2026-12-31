@@ -123,7 +123,7 @@ namespace Engine.Scripts.Commands{
         }
     }
 
-    /// <summary>regen: builds every chunk again; the edited ones and those round them come back as they were. The undo steps are gone.</summary>
+    /// <summary>regen: builds every chunk again; the edited ones and those round them come back as they were, and undo still works on them.</summary>
     public sealed class RegenCommand : ConsoleCommand{
         public RegenCommand() : base("regen", "Builds the world again from the generator; what you changed stays.", null){ }
 
@@ -135,12 +135,11 @@ namespace Engine.Scripts.Commands{
         }
 
         /// <summary>
-        ///     After a rebuild: a running edit and the undo steps point at cells that are not loaded, and a walking player is held until the
+        ///     After a rebuild: a running edit ends, as its cells are not loaded any more, and a walking player is held until the
         ///     ground is back (a teleport on the spot does that).
         /// </summary>
         internal static void WorldRebuilt(CommandContext context){
             context.Console?.StopEdit();
-            context.Console?.Undo.Clear();
             context.Player?.Teleport(context.Player.Position);
         }
     }
@@ -161,8 +160,8 @@ namespace Engine.Scripts.Commands{
             if (chunks == control.DrawDistance) return CommandResult.Ok($"Draw distance is {chunks} chunks already.");
             if (!control.CanDrawAt(chunks)) return CommandResult.Fail($"The graphics card cannot hold draw distance {chunks}.");
             bool changed = control.SetDrawDistance(chunks);
-            context.Console?.StopEdit(); // a change that failed has built the world again too, at the old distance
-            context.Console?.Undo.Clear(); // the player holds itself until the ground is back
+            // A change that failed has built the world again too, at the old distance. The player holds itself until the ground is back
+            context.Console?.StopEdit();
             if (!changed) return CommandResult.Fail($"Draw distance {chunks} did not work. It is {control.DrawDistance} again.");
             return CommandResult.Ok($"Draw distance {chunks} chunks.");
         }

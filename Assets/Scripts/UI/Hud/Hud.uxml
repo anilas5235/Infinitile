@@ -256,7 +256,7 @@
                         <ui:VisualElement class="kr__notes">
                             <ui:VisualElement name="menu-warn" class="warn">
                                 <ui:VisualElement name="menu-warn-icon" class="warn__icon" />
-                                <ui:Label text="Builds the world again around you. Your changes to it are lost." class="warn__text" />
+                                <ui:Label text="Builds the world again around you." class="warn__text" />
                             </ui:VisualElement>
                             <ui:Label name="menu-store-estimate" class="estimate" />
                         </ui:VisualElement>

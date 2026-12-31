@@ -328,6 +328,28 @@ namespace Engine.Tests.EditMode{
             Assert.LessOrEqual(_kept.Bytes, _kept.MaxBytes);
         }
 
+        /// <summary>While the world loads again after it was rebuilt the copies may take twice as much, but no more.</summary>
+        [Test]
+        public void TheLimit_IsTwiceAsMuch_UntilTheWorldIsLoadedAgain(){
+            int2[] edited ={ new(0, 0), new(20, 0), new(40, 0) };
+            foreach (int2 chunk in edited){
+                Add(chunk);
+                Edit(chunk);
+                _manager.UnloadChunk(chunk);
+            }
+
+            Pack();
+            long one = _kept.Bytes / 3;
+            _kept.MaxBytes = one + one / 4;
+            _kept.WaitsForLoading = true;
+            LogAssert.Expect(LogType.Error, new Regex("are lost"));
+            _kept.Update();
+            Assert.AreEqual(1, _kept.EditsLost, "two fit into twice as much");
+            _kept.WaitsForLoading = false;
+            _kept.Update();
+            Assert.AreEqual(2, _kept.EditsLost);
+        }
+
         /// <summary>A copy that a chunk is being made from stays, whatever the limit says.</summary>
         [Test]
         public void TheLimit_LeavesACopyInUse(){

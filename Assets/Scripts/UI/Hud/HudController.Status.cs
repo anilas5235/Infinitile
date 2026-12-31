@@ -11,10 +11,12 @@ namespace UI{
     /// </summary>
     public partial class HudController{
         private const float LongHold = 4f; // seconds; a usual start and a usual teleport are over by then
+        internal float ShowLost = 10f; // seconds the line about lost edits can be seen
 
         private VisualElement _failedPage;
         private Button _failedQuit;
         private Label _waiting;
+        private float _lostAt = float.NegativeInfinity, _lostLeft, _lastWaiting;
 
         private void BindStatus(){
             _failedPage = Root.Q("failed");
@@ -53,10 +55,25 @@ namespace UI{
             bool held = PlayerHeld();
             bool failed = _playerManager && _playerManager.GroundFailed;
             bool waits = failed || (held && _playerManager.HeldFor > LongHold);
-            bool lost = VoxelWorld.Instance && VoxelWorld.Instance.LosesEdits;
+            bool seen = !_menuOpen && !_invOpen && !_hudHidden;
+            bool lost = LostEdits(seen && !waits);
             bool show = !_menuOpen && !_invOpen && (waits || lost);
             if (show) _waiting.text = failed ? "This place could not be loaded" : waits ? "Loading the world" : "Too much was changed: the oldest edits are lost";
             Show(_waiting, show);
+        }
+
+        /// <summary>
+        ///     Whether edits were lost and the line was not on the screen for <see cref="ShowLost" /> seconds since. Only the time in
+        ///     which it can be <paramref name="seen" /> counts, so a menu that is open meanwhile does not hide it for good.
+        /// </summary>
+        private bool LostEdits(bool seen){
+            float at = VoxelWorld.Instance ? VoxelWorld.Instance.EditsLostAt : float.NegativeInfinity;
+            float passed = Mathf.Min(Time.unscaledTime - _lastWaiting, 0.5f); // a frame that hangs shows nothing
+            _lastWaiting = Time.unscaledTime;
+            if (at != _lostAt) _lostLeft = float.IsNegativeInfinity(at) ? 0f : ShowLost;
+            else if (seen && _lostLeft > 0f) _lostLeft -= passed;
+            _lostAt = at;
+            return _lostLeft > 0f;
         }
     }
 }

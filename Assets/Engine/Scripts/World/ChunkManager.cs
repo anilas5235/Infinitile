@@ -262,7 +262,7 @@ namespace Engine.Scripts.World{
                 _reMeshPartitions.Remove(partitionPos);
             }
 
-            // A lit neighbour's light may hold edits of this chunk that a reload regenerates away, and so may its faces.
+            // A lit neighbour's light may hold edits of this chunk, which may come back without them (DEC-1350), and so may its faces.
             _version++;
             for (int x = -1; x <= 1; x++)
             for (int z = -1; z <= 1; z++){

@@ -31,6 +31,12 @@ namespace Engine.Scripts.World.Saves{
 
         internal long MaxBytes = ShippedMaxBytes;
 
+        /// <summary>
+        ///     The world was built again and is still loading round the player: all chunks that were loaded are copies now, and most go
+        ///     back into memory at once. Until then the copies may take twice as much, so that no edit is given up for a moment.
+        /// </summary>
+        internal bool WaitsForLoading;
+
         /// <summary>Tests only: no copy gets packed, as if there was no memory for it.</summary>
         internal bool FailsToPack;
 
@@ -150,10 +156,11 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Once a frame: starts the packing, takes what is packed, and keeps the copies under <see cref="MaxBytes" />.</summary>
         internal void Update(){
             if (_pending.Count > 0) TakePacked();
+            long most = WaitsForLoading ? 2 * MaxBytes : MaxBytes;
             // Copies in use are free in a moment: no edit is given up for them
-            while (Bytes - _reading > MaxBytes && GiveUpOldest(_ring)){ }
+            while (Bytes - _reading > most && GiveUpOldest(_ring)){ }
 
-            while (Bytes - _reading > MaxBytes && GiveUpOldest(_edited)){ }
+            while (Bytes - _reading > most && GiveUpOldest(_edited)){ }
         }
 
         private void TakePacked(){
@@ -207,7 +214,7 @@ namespace Engine.Scripts.World.Saves{
         }
 
         /// <summary>When edits were lost last, in <see cref="Time.unscaledTime" />.</summary>
-        internal float LostAt{ get; private set; } = float.NegativeInfinity;
+        internal float LostAt{ get; set; } = float.NegativeInfinity;
 
         // ── Back into memory ─────────────────────────────────────────────────
 

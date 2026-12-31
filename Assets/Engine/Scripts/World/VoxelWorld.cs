@@ -91,6 +91,17 @@ namespace Engine.Scripts.World{
         /// </summary>
         public event Action<int> DrawDistanceChanged;
 
+        /// <summary>
+        ///     Every edit was dropped while the world is built again: it got another seed or generator, or the caller of
+        ///     <see cref="Regenerate" /> asked for it.
+        /// </summary>
+        public event Action EditsDropped;
+
+        private void DropEdits(){
+            _kept.Clear();
+            EditsDropped?.Invoke();
+        }
+
         internal void RaiseChunkChanged(Chunk chunk){
             ChunkChanged?.Invoke(chunk);
         }
@@ -309,7 +320,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         private void ConstructEngineComponents(){
             WorldDescription description = Describe();
-            if (_kept != null && OtherWorld(description)) _kept.Clear(); // the asset's seed changed before a new draw distance
+            if (_kept != null && OtherWorld(description)) DropEdits(); // the asset's seed changed before a new draw distance
             Description = description;
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
@@ -526,10 +537,11 @@ namespace Engine.Scripts.World{
 
             _scheduler.CompleteRunning();
             _scheduler.Dispose(); // unsubscribes the job-completion listeners and releases the old config
-            if (!keepEdits || OtherWorld(description)) _kept.Clear();
+            if (!keepEdits || OtherWorld(description)) DropEdits();
             _chunkPool.ReclaimAll(); // active chunks with their data, with the eviction events
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
             Regenerating?.Invoke();
+            _kept.WaitsForLoading = true;
 
             Description = description;
             ConstructSchedulers(chunkScheduler);
@@ -713,6 +725,7 @@ namespace Engine.Scripts.World{
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
             DrawDistanceRebuilding?.Invoke();
             ConstructEngineComponents();
+            _kept.WaitsForLoading = true;
             Focus = UnsetFocus;
             TryFocusUpdate();
         }
@@ -859,10 +872,10 @@ namespace Engine.Scripts.World{
         internal KeptChunks Kept => _kept;
 
         /// <summary>
-        ///     For a few seconds after the changed chunks took too much memory and the edits of some were given up
-        ///     (<see cref="KeptChunks.MaxBytes" />).
+        ///     When the changed chunks took too much memory last and the edits of some were given up
+        ///     (<see cref="KeptChunks.MaxBytes" />), in <see cref="Time.unscaledTime" />; negative infinity when that never happened.
         /// </summary>
-        public bool LosesEdits => _kept != null && Time.unscaledTime - _kept.LostAt < 10f;
+        public float EditsLostAt => _kept?.LostAt ?? float.NegativeInfinity;
 
         internal Transform FocusTransform => focus;
 
@@ -927,6 +940,7 @@ namespace Engine.Scripts.World{
             if (_scheduler == null) return;
             if (_lostLights.Count > 0) RemakeChunksWithLostLight();
             _scheduler.ScheduleUpdate(Focus);
+            if (_kept.WaitsForLoading && PipelineIdle) _kept.WaitsForLoading = false;
             _kept.Update(); // after the evictions of this frame, so that their packing starts at once
         }
 

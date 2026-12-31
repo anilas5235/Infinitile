@@ -157,12 +157,12 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     When the building fails half-way, the world comes back at the old distance; the menu says so, saves nothing, and
-        ///     the undo steps of the world that is gone are gone too. After it a change that works does the same with them.
+        ///     When the building fails half-way, the world comes back at the old distance; the menu says so and saves nothing. What was
+        ///     built stays, and undo still works on it, also after a change that works.
         /// </summary>
         [UnityTest]
         [Timeout(300000)]
-        public IEnumerator FailedChange_BringsTheOldDistanceBack_AndUndoIsEmptyAfterEveryRebuild(){
+        public IEnumerator FailedChange_BringsTheOldDistanceBack_AndUndoWorksAfterEveryRebuild(){
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             int original = world.DrawDistance;
@@ -187,19 +187,23 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual($"Draw distance {Smaller} did not work. It is {original} again.", page.Line.text);
                 Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
                 Assert.AreEqual(0, VoxelWorld.RequestedDrawDistance);
-                Assert.AreEqual(0, CommandConsole.Active.Undo.Count, "undo would write blocks of the old world into the new one");
+                Assert.AreEqual(1, CommandConsole.Active.Undo.Count);
                 yield return WaitUntilBuilt(world, renderer);
                 Assert.Greater(renderer.GpuMemory.IntervalStoreUsedPages, 0, "the world is there again");
                 Assert.AreNotEqual(0, world.GetVoxel(stone), "and what was built in it");
+                CommandConsole.Active.Submit("undo");
+                Assert.AreEqual(0, world.GetVoxel(stone));
 
-                EditSomething(world, 1);
+                stone = EditSomething(world, 1);
                 page.Send("PickDrawDistance", Smaller);
                 page.Send("ApplyMenuDrawDistance");
                 Assert.AreEqual(Smaller, world.DrawDistance);
                 Assert.AreEqual(Smaller, SavedDistance, "a change that worked is saved");
                 Assert.AreEqual(Smaller, VoxelWorld.RequestedDrawDistance);
-                Assert.AreEqual(0, CommandConsole.Active.Undo.Count);
                 yield return WaitUntilBuilt(world, renderer);
+                Assert.AreNotEqual(0, world.GetVoxel(stone));
+                CommandConsole.Active.Submit("undo");
+                Assert.AreEqual(0, world.GetVoxel(stone));
             }
             finally{
                 world.DrawDistanceRebuilding -= fail;

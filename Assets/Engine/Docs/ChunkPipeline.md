@@ -337,8 +337,8 @@ chunk the batch read applies the rest first).
   chunk by chunk: one event, one light edit and one voxel upload per edited chunk (AD-427). More go to the light job.
   Partitions whose light changed, or that touch a changed voxel, are flagged for remeshing. If one of the 3 x 3
   chunks is not lit yet, the lit ones are invalidated instead and re-lit by the light job.
-- **Unloading invalidates neighbours.** A lit neighbour's light may hold edits of the unloaded chunk that a reload
-  regenerates away, so `UnloadChunk` clears `LightReady` of the 8 neighbours. A chunk that was lit before
+- **Unloading invalidates neighbours.** A lit neighbour's light may hold edits of the unloaded chunk, which may come back
+  without them (given up, DEC-1350), so `UnloadChunk` clears `LightReady` of the 8 neighbours. A chunk that was lit before
   (`Chunk.WasLit`) flags its and its neighbours' partitions for remeshing when it is lit again.
 
 - **`VoxelsEdited` is for the light only.** `ChunkEdited` is the event for "this chunk differs from what the generator made":
@@ -359,7 +359,7 @@ chunk the batch read applies the rest first).
   puts it into `UnpackChunksJob` instead of `DensityChunkJob`; the job waits for the packing by its dependency, and the copy goes once the chunk is in the
   store. So a kept chunk is in memory or has a copy, never both. `Regenerate` and a new draw distance unload everything the same way.
   Beyond `KeptChunks.ShippedMaxBytes` (256 MB) the oldest copies go: first of chunks nobody edited, then edited ones, with an error in the log
-  and a line on the HUD (DEC-1350).
+  and a line on the HUD (DEC-1350). After a rebuild all loaded chunks are copies at once, so until the world is loaded again it is twice as much.
 - **Eviction is by plain distance.** `ChunkManager` and `ChunkPool` reclaim the chunk or partition
   farthest from the focus. The view direction only orders work, never eviction.
 - **After a jump the old place goes at once** (DEC-1220). The pool holds more than the draw window, so chunks stay
