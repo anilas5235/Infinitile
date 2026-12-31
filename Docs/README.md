@@ -18,10 +18,12 @@ live in `Assets/Engine/Docs/`.
 | Every decision `DEC-n` (WorldGen, Engine, Game), its status, and the **next free number** | [Decisions.html](Decisions.html) | "Next free and reserved" near the top |
 | Game work for later: mechanics, worlds and persistence, content, polish, UI, audio, input (`GAME-n`) | [GameSpec.html](GameSpec.html) | |
 | How the engine works today: layers, chunk pipeline, mesh and render, world generation pipeline | [Assets/Engine/Docs](../Assets/Engine/Docs) | `SystemOverview.md` first |
+| The rules every session needs, and where things stand | [CLAUDE.md](../CLAUDE.md) | agent sessions read it by themselves |
 | How work is organised: roles, sub sessions, briefs, Editor slots, owner sign-off | [CoordinatorWorkflow.md](CoordinatorWorkflow.md) | |
-| How a release is made, and the releases so far | [Releases.md](Releases.md) | |
+| What to do before a release, how it is made, and the releases so far | [Releases.md](Releases.md) | |
 | The results of the full performance suite, one file per run, and how to start a run | [Performance/README.md](Performance/README.md) | |
 | The art and review-sheet scripts | [Tools/README.md](Tools/README.md) | |
+| Pictures of the Kenney voxel pack the game does not use (figures, items, 25 tiles) | [Art/kenney-voxel-pack](Art/kenney-voxel-pack) | CC0; outside `Assets`, so they are in no build |
 | Step-by-step recipes for agents | the skills in [.claude/skills](../.claude/skills) | see below |
 
 ## Where new text goes
@@ -61,8 +63,9 @@ New text never goes into the archive or a stub.
 | `pr-workflow` | committing, pushing, opening or updating a PR |
 | `unity-cli` | driving an Editor from the shell: open, close, recompile, eval, Burst checks, `dotnet build` syntax check |
 | `unity-tests` | running or judging Unity tests; which tests a PR needs, the daily run |
-| `editor-queue-timing` | opening an Editor (slots in `queue.md`) and any timing run |
-| `playtest-screenshots` | Play mode from the shell, shots, world tours, moving the camera |
+| `editor-queue-timing` | opening an Editor (lock lines, `editor_queue.py`) and any timing run |
+| `playtest-screenshots` | Play mode from the shell, shots, moving the camera |
+| `world-tour` | searching the whole generated world for faults, or saying how often something is in it |
 | `new-voxel` | making, redrawing or reviewing a voxel and its tiles |
 | `new-voxel-model` | giving a voxel a 3D shape (a JSON box model), or fixing bleeding, slits or flicker on one |
 | `new-animation` | movement in the shaders without a change of voxels: wind, water, lava, light patterns; filming and measuring it |

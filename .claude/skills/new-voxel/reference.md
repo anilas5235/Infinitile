@@ -122,9 +122,5 @@ Look-alikes (mean-colour Î”E < ~5, `compare_tiles.py --similar`): New/Old 2.9, â
 
 ## Where the history is
 
-- Memories: `feedback-kenney-tile-style`, `voxel-review-workflow`, `feedback-voxels-in-sub-session`,
-  `strata-voxels-2026-11-29`, `palette-world-tour-2026-11-10`, `library-copy-null-assets`.
 - PRs: #88 (tile style, 9 rounds), #96 (V6a: 26 voxels, ores, deep slate, crystals), #102 (strata + fossils),
   #103 (tile fixes, edge seam).
-- Notes: `strata-voxels-2026-11-29/` (candidates.py, sheets), `overnight-2026-11-29/reviews/` (tile-fix
-  candidates, in-game shots).

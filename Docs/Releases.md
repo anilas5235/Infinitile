@@ -13,6 +13,23 @@ and `v0.3.0` were made by hand.
 | Next version, release notes, packing | `Tools/Release/next-version.sh`, `compose-notes.sh`, `package.sh` |
 | Local fallback (this PC) | `Tools/Release/release-local.sh` |
 
+## Release in work
+
+The coordinator keeps this block true from the first step of "Before a release" on, and empties it when the release is out.
+
+**2.0.0** (`major`), state of 2026-12-30:
+
+- **Until it is out, only documents, skills, helper scripts and what the owner picks for 2.0 go into `master`.** A change to the game means:
+  tests again for what it touches, and a new dry run.
+- Done on `1e126019`: comparison with the last measured commit ([Performance](Performance/README.md)), world tour, the owner's tour in the
+  player of its dry run.
+- Done on `825dd7d3`: the build measured in 4K, all 61 places reach 120 fps at p95
+  ([result](Performance/player/2026-12-30-825dd7d3-3840x2160.md)). After it only the reset arrows of the Graphics page came in (PR 339).
+- Done on `d3a4f2bc`, the release state: all tests, benchmarks and gates (GREEN in the daily log), dry run (made on the branch of PR 339, the
+  same files) and start check.
+- Open: the README (PR 341), the owner's go.
+- Waits until after it: the world dump test (PR 328; its text says what goes with it).
+
 ## Which number goes up
 
 The owner picks the bump each time a release is started:
@@ -60,6 +77,33 @@ licence (for example after you sign in again in the Hub, or when activation fail
 `Unity_lic.ulf` into `UNITY_LICENSE` again. If the account has two-factor sign-in and activation fails, the
 [GameCI activation page](https://game-ci.com/docs/github/activation) explains what to do.
 
+## Before a release
+
+In this order. A fix that changes the game after step 2: `select_tests.py --tested <tested commit>` on master says which tests run
+again, and the dry run is made new.
+
+1. **A world tour** when the world changed (skill `world-tour`). It finds things, and the owner picks what is fixed before the release.
+   Nothing that costs the PC alone starts before those fixes are merged.
+2. **Everything green on the release commit:** `select_tests.py --big` (tests) and `--big --timing` (benchmarks and gates, needs the
+   owner's yes and the PC alone). `editor_queue.py show` prints the last daily runs: one must say GREEN for this commit (skill `unity-tests`).
+3. **Cost against the last measured commit:** `perf_suite/compare.sh` with the rows in [Performance/README.md](Performance/README.md),
+   "Before a release". The result goes into its table. After a big change, the full suite instead.
+4. **Dry run on GitHub** (`gh workflow run release.yml --ref master -f bump=<patch, minor or major> -f dry_run=true`): the version is right, both players are packed, both have their Burst library.
+5. **Start check** of the Windows player of the dry run, on a desktop nobody sees. `gh run list --workflow release.yml` gives the id; unpack
+   the zip that comes:
+   ```bash
+   gh run download <id> -n release-windows-x64 -D <folder>
+   python Docs/Tools/quiet_unity.py --minutes 1 --editor --unity "<folder>/Infinitile.exe" -logFile "<folder>/../start-check.log"
+   ```
+   It ends itself after the minute with exit code 124. The log must show the world being built and no exception.
+6. **The owner's tour** in that same player.
+7. **Texts:** the highlights (below), the README with its pictures, the version logs of the specs.
+8. **The owner's go** for exactly this version and bump. Then start the release, look at the finished page, and add the row to the
+   table above.
+
+**A big release** is `bump=major` with a hand-written text as the highlights and `pr_list=false`: the list of all PRs would bury it.
+End that text with the link to all changes (`…/compare/<last tag>...<new tag>`).
+
 ## Making a release
 
 Releases are made from `master` and published straight away as **Latest**.
@@ -78,6 +122,9 @@ Packing fails if a player has no Burst library: `Infinitile_Data/Plugins/x86_64/
 `lib_burst_generated.so` on Linux. Both players are cross-built on the Linux runner, where a Burst compile failure is
 only a warning. Without that library the jobs would run as slow managed code.
 
+Nobody has started the Linux player on a Linux machine yet. Until then the release text says so. The first try is a start, a flight
+and `-goalrun`.
+
 From a terminal, with highlights drafted in a file:
 
 ```bash
@@ -91,13 +138,16 @@ the release `vX.Y.Z` "Infinitile X.Y.Z" appears with:
 - `Infinitile-X.Y.Z-linux-x64.tar.gz`: `tar -xzf …`, then start `./Infinitile.x86_64`.
 
 Each archive holds one folder `Infinitile-X.Y.Z-<platform>/`. The `*_DoNotShip` and `*_ButDontShipItWithYourGame`
-folders are left out.
+folders are left out. Beside the game lies `THIRD-PARTY-NOTICES.txt` from the root of the repository, the license texts of
+the fonts and libraries in the game (DEC-1281). `package.sh` stops when it is missing. **Look at it again when a package, a
+font or the Unity version changes:** what the player holds stands in its `Infinitile_Data/Managed` and `ScriptingAssemblies.json`,
+the texts in `LICENSE*` and `Third Party Notices.md` of each folder in `Library/PackageCache`, some only at the top of a shader.
 
 ### Highlights (how an agent drafts them)
 
 1. The agent lists what was merged since the last release:
-   `gh pr list --state merged --base master --search "merged:>$(gh release view --json publishedAt --jq .publishedAt)"`.
-2. It writes three to six player-facing bullets into a Markdown file in the session notes folder, not in the repo.
+   `gh pr list --state merged --base master --limit 1000 --search "merged:>$(gh release view --json publishedAt --jq .publishedAt)"`.
+2. It writes three to six player-facing bullets into a Markdown file outside the repo.
 3. The owner reads them and gives the bump and the go for that exact version.
 4. The agent runs the `gh workflow run` line above with that file.
 

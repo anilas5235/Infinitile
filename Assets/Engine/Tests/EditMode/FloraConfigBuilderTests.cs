@@ -61,6 +61,21 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < 3; i++) Assert.AreEqual((-1, 7), (_cfg.FloraRules[i].TemplateSet, (int)_cfg.FloraRules[i].Voxel), $"rule {i} grows its voxel");
         }
 
+        /// <summary>A rule that leaves its share empty is rolled like any other, never grows, and moves no rule after it.</summary>
+        [Test]
+        public void Rule_ThatLeavesItsShareEmpty_IsRolledAndGrowsNothing(){
+            Voxel plant = Create<Voxel>("Tuft");
+            plant.meshLayer = MeshLayer.Foliage;
+            Build(new FloraRule{ SpeciesVoxel = plant, Probability = .125f }, new FloraRule{ LeavesEmpty = true, Probability = .25f },
+                new FloraRule{ SpeciesVoxel = plant, Probability = .25f });
+
+            Assert.AreEqual(3, _cfg.Biomes[0].floraRuleCount, "it stays in the list, so the density noise scales its share as well");
+            FloraRuleDef empty = _cfg.FloraRules[1];
+            Assert.AreEqual((.125f, .375f, .25f), (empty.CumulativeStart, empty.CumulativeEnd, empty.Probability));
+            Assert.AreEqual((0, 0, -1, int.MaxValue), ((int)empty.Voxel, (int)empty.MultiBlock, empty.TemplateSet, empty.MinHeightAboveWater), "nothing to grow, and no ground is high enough");
+            Assert.AreEqual((.375f, .625f), (_cfg.FloraRules[2].CumulativeStart, _cfg.FloraRules[2].CumulativeEnd), "the rule after it");
+        }
+
         [Test]
         public void Rule_WithoutASpecies_IsSkipped(){
             LogAssert.Expect(LogType.Warning, new Regex("Meadow: flora rule 0 needs a SpeciesVoxel or a TemplateSet"));

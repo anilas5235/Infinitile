@@ -7,7 +7,7 @@
    for that tile to change.
 
 2. Look-alike check (--similar): the mean colour of each given tile against every committed tile (KenneyDerived and
-   the Kenney pack), as CIE76 Lab delta E (the distance between the mean colours in CIELAB), closest first.
+   the Kenney pack, the tiles outside the game too), as CIE76 Lab delta E (the distance between the mean colours in CIELAB), closest first.
        python .claude/skills/new-voxel/compare_tiles.py <project root> --similar <tile.png | dir> [...] [--top 8]
    Under about 5 the two blocks read as the same at play distance. The strata batch found Chalk vs Calcite 2.9,
    Kaolin vs TerracottaWhite 4.5 and Laterite vs TerracottaBrown 8.4. Laterite almost vanished
@@ -26,6 +26,7 @@ args = sys.argv[1:]
 root = args[0]
 derived = os.path.join(root, 'Assets/Engine/Resources/Artwork/KenneyDerived')
 kenney = os.path.join(root, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles')
+kenney_spare = os.path.join(root, 'Docs/Art/kenney-voxel-pack/PNG/Tiles')  # the tiles the game does not use
 
 
 def pngs(path):
@@ -59,7 +60,7 @@ if '--similar' in args:
     new = [p for a in rest for p in pngs(a)]
     new_names = {os.path.basename(p) for p in new}
     known = {}
-    for d in (kenney, derived):  # KenneyDerived wins on a name clash
+    for d in (kenney_spare, kenney, derived):  # KenneyDerived wins on a name clash
         for p in pngs(d):
             name = os.path.basename(p)
             # grey biome-tint tiles and the tinted water pattern are never seen grey

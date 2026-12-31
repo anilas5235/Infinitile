@@ -60,18 +60,6 @@ namespace Engine.Scripts.Render.Post{
         }
 
         /// <summary>
-        ///     Enables and sets contrast and saturation on the active <see cref="ColorAdjustments" /> override.
-        /// </summary>
-        /// <param name="contrast">Contrast value to apply.</param>
-        /// <param name="saturation">Saturation value to apply.</param>
-        public void SetColorAdjustments(float contrast, float saturation){
-            if (!_colorAdjustments) return;
-            _colorAdjustments.active = true;
-            _colorAdjustments.contrast.value = contrast;
-            _colorAdjustments.saturation.value = saturation;
-        }
-
-        /// <summary>
         ///     Disables and resets color adjustments to neutral values.
         /// </summary>
         public void ResetColorAdjustments(){

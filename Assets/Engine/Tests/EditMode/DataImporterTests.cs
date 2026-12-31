@@ -214,7 +214,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry(){
             // Trees, bushes, boulders and logs grow from template sets, so the reach and spacing come from the sets, and
-            // every other rule names a voxel with a registry id.
+            // every other rule names a voxel with a registry id or leaves its share of the roll empty.
             LoadPackages();
             WorldGenConfig cfg = ShippedConfig(out WorldGenSettings settings);
             try{
@@ -232,17 +232,22 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(spacing, cfg.FloraSpacingMax, "the largest set spacing");
                 Assert.AreEqual(reach + spacing, cfg.FloraPadding, "reach + largest spacing");
                 Assert.LessOrEqual(cfg.FloraPadding, Engine.Scripts.WorldGen.Density.DensityLayout.FloraRing, "the padding fits the density ring");
-                int templated = 0;
+                int templated = 0, empty = 0;
                 for (int i = 0; i < cfg.FloraRules.Length; i++){
                     FloraRuleDef d = cfg.FloraRules[i];
                     if (d.TemplateSet >= 0){
                         templated++;
                         Assert.AreEqual(1, d.MultiBlock, $"rule {i}: a template rule is multi-block");
                     }
+                    else if (d.MinHeightAboveWater == int.MaxValue){
+                        empty++;
+                        Assert.AreEqual((0, 0), ((int)d.Voxel, (int)d.MultiBlock), $"rule {i}: nothing grows for an empty rule");
+                    }
                     else Assert.AreNotEqual(0, d.Voxel, $"rule {i}: voxel id");
                 }
 
                 Assert.Greater(templated, 0, "template rules");
+                Assert.AreEqual(4, empty, "the shares behind the mushrooms of Forest, BirchForest, AutumnForest and Taiga (DEC-1280)");
                 for (int i = 0; i < cfg.Templates.PaletteIds.Length; i++)
                     Assert.AreNotEqual(0, cfg.Templates.PaletteIds[i], $"template palette entry {i}: registry id");
 

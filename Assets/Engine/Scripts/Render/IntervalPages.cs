@@ -22,9 +22,6 @@ namespace Engine.Scripts.Render{
 
         internal bool IsCreated => _slotPlusOne != 0;
 
-        /// <summary>Intervals of the list, without the header.</summary>
-        internal int IntervalCount => Length - 1;
-
         public bool Equals(IntervalRange other){
             return _slotPlusOne == other._slotPlusOne && Length == other.Length;
         }

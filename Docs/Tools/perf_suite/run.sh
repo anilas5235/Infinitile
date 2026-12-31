@@ -1,13 +1,25 @@
 #!/bin/bash
 # The full performance suite, start to report. Run it from the root of a clean checkout with no Editor open:
 #
-#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--pinned <samples.json>] [--no-everyday] [--no-player] [--dry]
+#   bash Docs/Tools/perf_suite/run.sh <run folder> [--passes 2] [--only <row>] [--rows <file>] [--pinned <samples.json>] [--no-everyday] [--no-player] [--dry]
 #
 #   <run folder>   outside the repo; a stopped run goes on where it stopped when it is given the same folder and options again
 #   --only         one row by its name (Biome.Jungle), to try the scripts
+#   --rows         the rows of this file, one after the other, instead of the suite and without the player or a report:
+#                  compare.sh reads the numbers. A line is <name>|<row>|..., the name is that of the row's result file
 #   --pinned       time the chunks of an earlier run (its pass1/samples.json) instead of searching them
 #   --no-player    only the Editor's half; the same call without it adds the player's half later, on the same commit
 #   --dry          take no focus and make no result: the numbers are thrown away. An Editor of another checkout may be open
+#
+#   bash Docs/Tools/perf_suite/run.sh <run folder> --game <folder> --places <result.json> --commit <sha> [--size 3840x2160] [--only a,b] [--dry]
+#
+#   A finished game at another size, no Editor and no build: game.sh beside this file says what it measures.
+#   --game         the folder with Infinitile.exe, for example an unpacked release
+#   --places       a result of the suite in Docs/Performance/runs: its places are visited, its frame times stand beside the new ones
+#   --commit       the commit the game was built from: a release does not say it
+#   --size         of the picture; full screen on the main monitor
+#   --only         these places alone, without the goal run
+#   --dry          out of sight, and the tours a tenth as long; nothing of it counts
 #
 # A run with --only, --no-everyday, --passes 1 or --dry is a try: its result stays in the run folder.
 #
@@ -21,18 +33,22 @@
 # not start or close, 5 focus lost, 6 Burst is off, 7 a test failed or is missing, 8 the results cannot be read,
 # 9 the player was not built or its run failed.
 set -u
-PASSES=2 ONLY="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT=""
+PASSES=2 ONLY="" ROWS="" PINNED="" EVERYDAY=yes PLAYER=yes DRY=no OUT="" GIVEN="" PLACES="" BUILT="" SIZE=1920x1080
 while [ $# -gt 0 ]; do case "$1" in
-  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
+  --passes) PASSES=$2; shift 2;; --only) ONLY=$2; shift 2;; --rows) ROWS=$2; shift 2;; --pinned) PINNED=$2; shift 2;; --no-everyday) EVERYDAY=no; shift;; --no-player) PLAYER=no; shift;; --dry) DRY=yes; shift;;
+  --game) GIVEN=$2; shift 2;; --places) PLACES=$2; shift 2;; --commit) BUILT=$2; shift 2;; --size) SIZE=$2; shift 2;;
   -*) echo "unknown option $1"; exit 1;; *) OUT=$1; shift;; esac; done
 [ -n "$OUT" ] && [ -f ProjectSettings/ProjectVersion.txt ] || { sed -n '2,/^set -u/p' "$0" | grep '^#'; exit 1; }
 [[ $PASSES =~ ^[1-9]$ ]] || { echo "--passes wants a number from 1 to 9"; exit 1; }
+[ -z "$ROWS" ] || { [ -f "$ROWS" ] && ROWS=$(cd "$(dirname "$ROWS")" && pwd -W)/$(basename "$ROWS") EVERYDAY=no PLAYER=no; } || { echo "no rows at $ROWS"; exit 1; }
+[[ $SIZE =~ ^[0-9]+x[0-9]+$ ]] || { echo "--size wants 3840x2160"; exit 1; }
+[ -n "$GIVEN" ] || [ "$PLACES$BUILT$SIZE" = 1920x1080 ] || { echo "--places, --commit and --size need --game"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd -W) || exit 1
 ROOTW=$(pwd -W | tr / '\\') TOOLS="$(cd "$(dirname "$0")" && pwd -W)" REPORT="$(cd "$(dirname "$0")/.." && pwd -W)/perf_report.py"
 OTHERS="another Editor or the game is open"
 BAD="HashMap is full|Burst error|Crash!!!" # in a log: the run is worth nothing
 UNITY=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt | tr -d '\r')
-LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player"
+LISTS=Logs/perf-suite EDITOR="" LOG="" PLAYERJOB="" WATCH="" WATCHER="" GAME="$OUT/player" OWN="Unity|Infinitile" WINDOW=(-screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}") STARTER=()
 
 say(){ echo "$(date +%H:%M:%S) $*"; }
 # Every look has an end: a PowerShell that hangs must not hold the run.
@@ -42,7 +58,7 @@ eval_(){ cmd 25 eval -- "$1" | grep -viE 'token|bearer|authorization' | grep -v 
 cpu(){ hidden -Command "Get-Process | Where-Object CPU | ForEach-Object { '{0};{1};{2}' -f \$_.Id,\$_.ProcessName,[int]\$_.CPU }" | tr -d '\r' > "$1"; }
 # What other programs computed between two looks of cpu. <name> <seconds>; writes <name> and, with the largest one, <name>-top
 others(){
-  awk -F';' -v s="$2" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~/^(Unity|Infinitile)/{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
+  awk -F';' -v s="$2" -v own="^($OWN)" -v top="$PASS/$1-top" 'NR==FNR{a[$1]=$3;next} $2!~own{d=$3-a[$1]; if(d>most){most=d;name=$2} all+=d} END{printf "%d s of processor time in %d s\n",all,s; printf "%s %d s\n",name,most > top}' "$PASS/$1-before" "$PASS/$1-after" > "$PASS/$1"
 }
 # "<how many Editors are open>;<open or closed: this checkout>;<process id of the Editor this run started>", or nothing when the look failed
 editors(){ hidden -File "$TOOLS/editors.ps1" -Project "$ROOTW" -Mark "${LOG:-no log yet}" | tr -d '\r' | grep -xE '[0-9]+;(open|closed);[0-9 ]*'; }
@@ -113,16 +129,20 @@ tests(){
 # Runs the player to its end. <name> <seconds> <arguments…>
 player(){
   local name=$1 cap=$2 full=1 code=0 job id began; shift 2
-  [ $DRY = yes ] && full=0
+  [ $DRY = no ] || [ -n "$GIVEN" ] || full=0
   alone 0 || fail 3 "$OTHERS"
-  MSYS_NO_PATHCONV=1 "$GAME/Infinitile.exe" -screen-width 1920 -screen-height 1080 -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
+  MSYS_NO_PATHCONV=1 ${STARTER[@]+"${STARTER[@]}"} "$GAME/Infinitile.exe" "${WINDOW[@]}" -screen-fullscreen $full -logFile "$(cygpath -w "$PASS/$name.log")" "$@" < /dev/null &
   job=$!; PLAYERJOB=$job; began=$(date +%s); sleep 5
   id=$(cat "/proc/$job/winpid" 2>/dev/null) && [ -n "$id" ] || fail 9 "$name: the player ended at once, see $PASS/$name.log"
   if [ $DRY = no ]; then
     hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null || { sleep 5; hidden -File "$TOOLS/focus.ps1" -Id "$id" > /dev/null; } || { fail 5 "$name: the player does not get the focus"; }
   fi
   watch "$name" "$id"
-  timeout "$cap" tail --pid=$job -f /dev/null || { fail 9 "$name took longer than $cap s"; }
+  while kill -0 $job 2>/dev/null; do
+    [ $DRY = yes ] || [ ! -s "$WATCH" ] || fail 5 "$name: another window came to the front, $(head -1 "$WATCH" | tr -d '\r')"
+    [ $(( $(date +%s) - began )) -lt "$cap" ] || fail 9 "$name took longer than $cap s"
+    sleep 2
+  done
   wait $job || code=$?
   PLAYERJOB=""
   watched "$name" $(( $(date +%s) - began - 15 ))
@@ -132,13 +152,23 @@ player(){
   [ -z "$bad" ] || fail 9 "$name: the game logged errors, see $PASS/$name.log: $bad"
 }
 
+# Nobody is there to start it again: a part that was disturbed is repeated, the finished ones stay.
+if [ -n "$GIVEN" ]; then
+  for n in 1 2 3; do
+    ( . "$TOOLS/game.sh" ); code=$?
+    case $code in 0|1|8|130) exit $code;; esac
+    [ $n = 3 ] || { say "start $n ended with $code, the next one follows in a minute"; sleep 60; }
+  done
+  exit $code
+fi
+
 [ -z "$(changes)" ] || { changes; echo "STOP: the checkout has changes: the result must belong to a commit"; exit 2; }
 closed || fail 3 "this checkout is open in an Editor, or the look at the open Editors failed; the run opens its own"
 alone 0 || fail 3 "$OTHERS"
 hidden -Command 'if (Get-Process "Unity Hub" -ErrorAction SilentlyContinue) { exit 0 } exit 1' || fail 3 "the Unity Hub is not running"
 COMMIT=$(git rev-parse HEAD)
 [ -z "$PINNED" ] || [ -f "$PINNED" ] || fail 1 "no list at $PINNED"
-CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)"
+CALL="$COMMIT only=$ONLY everyday=$EVERYDAY dry=$DRY pinned=$([ -z "$PINNED" ] || md5sum < "$PINNED" | cut -c1-32)$([ -z "$ROWS" ] || echo " rows=$(md5sum < "$ROWS" | cut -c1-32)")"
 [ ! -f "$OUT/call" ] || [ "$(cat "$OUT/call")" = "$CALL" ] || fail 1 "$OUT holds passes of another commit or other options; take a new folder"
 echo "$CALL" > "$OUT/call"; echo "$COMMIT" > "$OUT/commit"
 mkdir -p $LISTS; rm -f $LISTS/pinned.json $LISTS/editor-*.log; [ -z "$PINNED" ] || cp "$PINNED" $LISTS/pinned.json || fail 1 "the list cannot be copied"
@@ -164,7 +194,8 @@ editor_half(){
   MSYS_NO_PATHCONV=1 timeout 620 unity open "$ROOTW" --editor-version "$UNITY" --until-ready --timeout 600 --args "-logFile $ROOTW\\${LOG//\//\\}" > "$PASS/open.log" 2>&1
   EDITOR=$(editors | cut -d';' -f3)
   [[ $EDITOR =~ ^[0-9]+$ ]] || { EDITOR=""; fail 4 "the Editor did not start, see $PASS/open.log"; }
-  [ "$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();')" = "$EDITOR" ] || fail 4 "the Editor does not answer, see $LOG"
+  answer=""; for _ in 1 2 3; do answer=$(eval_ 'return System.Diagnostics.Process.GetCurrentProcess().Id.ToString();'); [ "$answer" = "$EDITOR" ] && break; sleep 5; done
+  [ "$answer" = "$EDITOR" ] || fail 4 "the Editor does not answer, see $LOG"
   ready=no; for _ in $(seq 30); do [ "$(eval_ 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";')" = idle ] && { ready=yes; break; }; sleep 10; done
   [ $ready = yes ] || fail 4 "the Editor is not ready, see $LOG"
   [ "$(eval_ 'return UnityEditor.EditorUtility.scriptCompilationFailed ? "failed" : "good";')" = good ] || fail 4 "the scripts do not compile, see $LOG"
@@ -179,8 +210,9 @@ editor_half(){
   alone 1 || fail 3 "another Editor is open"
   cpu "$PASS/others-before"; T=$(date +%s)
   say "pass $n: the suite"
-  if [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
-  cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
+  if [ -n "$ROWS" ]; then while IFS='|' read -r -u 9 name row _ || [ -n "$name" ]; do case "$name" in ''|'#'*) continue;; esac; tests "$name" 300 --filter "FullPerfSuite.Row(\"$row\")" --include-explicit true; done 9< "$ROWS"
+  elif [ -n "$ONLY" ]; then tests suite 600 --filter "FullPerfSuite.Row(\"$ONLY\")" --include-explicit true; else tests suite 3600 --filter PerfFull --filter-type category --include-explicit true; fi
+  [ -n "$ROWS" ] || cp $LISTS/samples.json "$PASS/samples.json" || fail 7 "no chunk list"
   if [ $EVERYDAY = yes ]; then say "pass $n: the everyday benchmarks"; tests everyday 1800 --filter Engine.Tests.Performance; fi
   cpu "$PASS/others-after"; others others $(( $(date +%s) - T ))
   alone 1 || fail 3 "another Editor was opened meanwhile"
@@ -207,6 +239,7 @@ for n in $(seq "$PASSES"); do
   if [ $PLAYER = yes ]; then [ -f "$PASS/player-done" ] && say "pass $n: the player's half is there already" || player_half; fi
 done
 
+[ -z "$ROWS" ] || exit 0
 python - "$OUT" "$DRY" "$PINNED" "$ONLY" "$PASSES" "$(git branch --show-current)" "$PLAYER" <<'P' || exit 8
 import json, os, sys
 out, dry, pinned, only, passes, branch, player = sys.argv[1:]

@@ -2,8 +2,7 @@
 
 namespace Engine.Scripts.Utils.Logger{
     /// <summary>
-    ///     Colored logger wrapper around the Unity logger that automatically generates tags per type or name
-    ///     and supports log level configuration and custom handlers.
+    ///     Colored logger wrapper around the Unity logger that automatically generates tags per type or name.
     /// </summary>
     public static class VoxelEngineLogger{
         private static readonly string LOGTag =
@@ -45,30 +44,6 @@ namespace Engine.Scripts.Utils.Logger{
         /// <returns>Color-formatted tag string.</returns>
         public static string GetTag(string name, string color){
             return $"<color={color}>{name}</color>";
-        }
-
-        /// <summary>
-        ///     Sets the Unity logger log level (filter).
-        /// </summary>
-        /// <param name="level">Minimum log type that should be processed.</param>
-        public static void SetLogLevel(LogType level){
-            Debug.unityLogger.filterLogType = level;
-        }
-
-        /// <summary>
-        ///     Enables or disables logging globally.
-        /// </summary>
-        /// <param name="enable">If <c>true</c>, logging is enabled; otherwise it is disabled.</param>
-        public static void EnableLogging(bool enable){
-            Debug.unityLogger.logEnabled = enable;
-        }
-
-        /// <summary>
-        ///     Sets a custom log handler on the Unity logger.
-        /// </summary>
-        /// <param name="handler">Log handler instance to forward all log calls to.</param>
-        public static void SetLogHandler(ILogHandler handler){
-            Debug.unityLogger.logHandler = handler;
         }
 
         /// <summary>

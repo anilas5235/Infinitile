@@ -1,6 +1,5 @@
 ﻿using Engine.Scripts.Utils.Extensions;
 using Unity.Mathematics;
-using UnityEngine.Rendering;
 
 namespace Engine.Scripts.Utils{
     /// <summary>
@@ -16,11 +15,6 @@ namespace Engine.Scripts.Utils{
         public const int ChunkHeight = 512;
 
         public const int ChunkDepth = 32;
-
-        internal const int MinChunkPosXYZ = 0;
-        internal const int MaxXChunkPos = ChunkWidth - 1;
-        internal const int MaxYChunkPos = ChunkHeight - 1;
-        internal const int MaxZChunkPos = ChunkDepth - 1;
 
         internal const int VoxelsPerChunk = ChunkWidth * ChunkHeight * ChunkDepth;
 
@@ -42,10 +36,6 @@ namespace Engine.Scripts.Utils{
         private const byte AssertPartitionColumnFitsUint = PartitionHeight == 32 ? 0 : 256; // PartitionLinks
         private const byte AssertPartitionsFitOccupancyMask = PartitionsPerChunk <= 31 ? 0 : 256;
         private const byte AssertChunkHeightIsPowerOfTwo = (ChunkHeight & (ChunkHeight - 1)) == 0 ? 0 : 256;
-
-        internal const MeshUpdateFlags MeshFlags = MeshUpdateFlags.DontRecalculateBounds |
-                                                   MeshUpdateFlags.DontValidateIndices |
-                                                   MeshUpdateFlags.DontResetBoneBounds;
 
         internal const byte MaxLightLevel = 15;
 

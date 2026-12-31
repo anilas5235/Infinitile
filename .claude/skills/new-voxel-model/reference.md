@@ -106,7 +106,8 @@ It knows only the keys that the checkout's `VoxelModel.cs` reads. Its bake gives
 shape tools for all 25 models of `solid_shapes.py`, the sea pickles, the sponge, the tube worm and the stones. Two known
 differences: `quads()` does not cut at the wall, and `stone_quads()` ends the feet at the floor.
 
-What shipped models print, so that you can tell news from old news:
+What shipped models print, so that you can tell news from old news. It is known and not fixed: the tops of sea pickles and the torch
+mix colours from about 15 blocks on, crystal clusters have small bands of colour at the wall.
 - `on the pixel`: sea pickles, tube worms, torch, sponge, gypsum cluster.
 - `bleed` from mip 1 on: tube worms, sea pickle tops and the torch's top, whose tips start right on the body.
 - `bleed` on single faces at the wall: amethyst, celestine and citrine clusters; celestine also at its tips (mip 3).
@@ -114,7 +115,7 @@ What shipped models print, so that you can tell news from old news:
   coral.
 - `out`: two-block crosses and the reeds' straps reach past the page bounds (known; a tip can vanish at the screen's edge), feet of
   stones, corals and fans in the floor, the tube worm all round, the lily pad a texel under its block.
-- `unused`: `Fan`, `WallFan`, `CrossTurned` have no voxel any more.
+- `unused`: `Fan`, `WallFan` have no voxel any more.
 
 ## Compare the bake without an Editor
 
@@ -138,8 +139,7 @@ that.
 
 ## Evidence
 
-- The DEC rows above name the picks and the numbers; the memories `geode-crystal-clusters`, `loose-stones`, `solid-plants`,
-  `reeds-above-water` and `fast-point-build` hold what each session learned.
+- The DEC rows above name the picks and the numbers. What a session learns beyond them goes into this skill.
 - The marks **[one]** stand for the answers of single sessions: loose stones (blind look, console bake), reeds
   (plane distance), hanging roots (mirror effect, remap proof). When a second voxel confirms or
   refutes one, change the mark.

@@ -241,6 +241,8 @@ Each face is one quad and one point in the buffers, drawn always unless it has a
   fewer plants do not help.
 - **Drawing and memory: the sum counts.** Multiply the quads by the count in a mean and in the fullest chunk of the densest
   biome (`VoxelCountReportTests`, explicit; add your voxel to its `Counted` pattern) and write both into the PR.
+- **A cube of 32 blocks holds at most 98,304 points** (one partition). A dense build of large models goes over it, about 1,640 corals
+  (worked out, not seen), and then has holes.
 
 | Quads per voxel | Shipped | Extra point build per chunk (median) |
 |---|---|---|

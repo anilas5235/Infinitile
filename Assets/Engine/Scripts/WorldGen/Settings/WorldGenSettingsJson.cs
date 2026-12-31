@@ -514,6 +514,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     set, so the text of a rule without them stays as it was.
         /// </summary>
         private static Dictionary<string, object> WithPositionConditions(FloraRule rule, Dictionary<string, object> tree){
+            if (rule.LeavesEmpty) tree["LeavesEmpty"] = true;
             if (rule.TreeLineFade != 0) tree["TreeLineFade"] = rule.TreeLineFade;
             if (rule.TreeLineBand != 0) tree["TreeLineBand"] = rule.TreeLineBand;
             if (rule.TreeLineCeiling != 0) tree["TreeLineCeiling"] = rule.TreeLineCeiling;

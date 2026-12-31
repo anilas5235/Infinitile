@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.Render;
 using Player;
@@ -10,7 +9,7 @@ using Cursor = UnityEngine.Cursor;
 
 namespace UI{
     /// <summary>
-    ///     The in-game HUD (UI Toolkit, Hud.uxml): crosshair, key hints, a hotbar of voxels to place, the inventory,
+    ///     The in-game HUD (UI Toolkit, Hud.uxml): crosshair, a hotbar of voxels to place, the inventory,
     ///     the debug panels (player, world, the block looked at; frame, streaming, GPU memory, culling) and the Esc
     ///     menu. All keys and gamepad buttons come from the "Hud" map of the project's input actions (see
     ///     <see cref="HudInput" />): TogglePanels (F3) shows and hides the panels, Inventory (E, gamepad Select) opens
@@ -41,13 +40,11 @@ namespace UI{
 
         private PlayerManager _playerManager;
 
-        private readonly List<HintChip> _hints = new();
-
         private InputAction _confirm, _hotbarNext, _hotbarPrevious, _hotbarScroll, _hotbarSlot,
             _inventory, _menuAction, _togglePanels;
 
         private bool _cursorFree;
-        private VisualElement _crosshair, _debugLeft, _debugRight, _hintRow, _hotbarArea;
+        private VisualElement _crosshair, _debugLeft, _debugRight, _hotbarArea;
         private LookController _look;
         private PlayerControllerManager _movement;
         private PlayerInput _playerInput;
@@ -68,7 +65,6 @@ namespace UI{
             _crosshair.style.backgroundImage = crosshair;
             _debugLeft = Root.Q("debug-left");
             _debugRight = Root.Q("debug-right");
-            _hintRow = Root.Q("hints");
             _hotbarArea = Root.Q("hotbar-area");
             ApplyDisplayFont();
 
@@ -76,7 +72,6 @@ namespace UI{
             // includes the Editor's windows. Only the Editor and development players have this counter.
             _gfxMemory = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory");
             BindPanels();
-            BuildHints();
             BuildHotbar();
             BindInventory();
             BindMenu();
@@ -84,6 +79,7 @@ namespace UI{
             GameSettings.ApplyFrameCapAtStart();
             GameSettings.ApplyAntiAliasingAtStart();
             GameSettings.ApplyWindAtStart();
+            ViewSettings.ApplyAtStart();
             if (voxelEditor) voxelEditor.OnVoxelIdChanged += OnVoxelIdChanged;
             SetDebugPanels(showDebugPanels);
         }
@@ -114,6 +110,9 @@ namespace UI{
 
             if (!_blocksLoaded) LoadBlocks(); // the registry fills in the DataImporter's Awake
             HandleInput();
+            UpdateMouse();
+            UpdateQuestion();
+            UpdateChoices();
             UpdateConsole();
             _console?.Tick(); // a big voxel edit runs on over several frames
 
@@ -143,6 +142,7 @@ namespace UI{
             _hotbarPrevious = map?.FindAction("HotbarPrevious");
             _hotbarNext = map?.FindAction("HotbarNext");
             _consoleAction = map?.FindAction("Console");
+            _fullScreen = map?.FindAction("FullScreen");
             BindInventoryInput(map);
         }
 
@@ -159,6 +159,7 @@ namespace UI{
             }
 
             HudInput.Typing = _consoleOpen || _invOpen;
+            HandleFullScreenKey();
             if (HudInput.PressedOutsideText(_togglePanels)) SetDebugPanels(!showDebugPanels);
             if (_consoleOpen){
                 // every other key types into the line
@@ -209,18 +210,17 @@ namespace UI{
         }
 
         /// <summary>
-        ///     Shows what goes with the current state: the menu hides the panels, hints, hotbar and crosshair; the
+        ///     Shows what goes with the current state: the menu hides the panels, hotbar and crosshair; the
         ///     inventory and the console hide the crosshair.
         /// </summary>
         private void UpdateLayers(){
             bool play = !_menuOpen;
             Show(_debugLeft, PanelsVisible);
             Show(_debugRight, PanelsVisible);
-            Show(_hintRow, play);
             Show(_hotbarArea, play);
             Show(_crosshair, play && !_invOpen && !_consoleOpen);
+            Root.EnableInClassList("hud--inventory", _invOpen);
             if (VoxelWorldRenderer.Instance) VoxelWorldRenderer.Instance.CollectCullingStats = PanelsVisible;
-            RefreshHints();
         }
 
         /// <summary>
@@ -278,44 +278,6 @@ namespace UI{
             StyleFontDefinition font = new(FontDefinition.FromFont(displayFont));
             Root.Query(className: "lil").ForEach(element => element.style.unityFontDefinition = font);
             Root.Q("hotbar").style.unityFontDefinition = font;
-        }
-
-        // ── Key hints ────────────────────────────────────────────────────────
-
-        private void BuildHints(){
-            _hintRow.Clear();
-            _hints.Clear();
-            AddHint(_togglePanels, "panels");
-            AddHint(_inventory, "inventory");
-            AddHint(_menuAction, "menu");
-        }
-
-        private void AddHint(InputAction action, string text){
-            string key = HudInput.KeyOf(action);
-            if (key.Length == 0) return;
-            VisualElement chip = new(){ pickingMode = PickingMode.Ignore };
-            chip.AddToClassList("hint");
-            Label keyLabel = new(key){ pickingMode = PickingMode.Ignore };
-            keyLabel.AddToClassList("hint__key");
-            Label textLabel = new(text){ pickingMode = PickingMode.Ignore };
-            textLabel.AddToClassList("hint__text");
-            chip.Add(keyLabel);
-            chip.Add(textLabel);
-            _hintRow.Add(chip);
-            _hints.Add(new HintChip{ Action = action, Text = textLabel, Base = text });
-        }
-
-        /// <summary>The panels hint says what F3 does next: show or hide them.</summary>
-        private void RefreshHints(){
-            foreach (HintChip hint in _hints)
-                if (hint.Action == _togglePanels)
-                    hint.Text.text = showDebugPanels ? "hide panels" : "show panels";
-        }
-
-        private class HintChip{
-            public InputAction Action;
-            public string Base;
-            public Label Text;
         }
     }
 }

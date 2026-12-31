@@ -36,8 +36,7 @@ the decisions DEC-504…514 and DEC-525…529 in the register `Docs/Decisions.ht
   in-game rounds); what is still open after that goes to the owner as options.
   - The reviewer works only in the notes folder: no Editor, no edits to the maker's worktree or branch.
   - Write the review brief as a `README.md` in the notes folder first: folders, names, engine facts, the world and
-    design values, what a round returns. Copy `v6b-t2-templates/README.md` or `v6b-s3b-reefs/README.md` from the
-    coordinator notes (`local_e1111095…`) and adapt it.
+    design values, what a round returns.
 - **The owner picks.** Ask every decision as a choice, recommendation first (section 6). Never install an unpicked
   set into a shipped biome.
 - **New voxels go through `new-voxel`**, in their own voxel session, and land (or are picked) first. No stand-ins.
@@ -99,8 +98,7 @@ in [reference.md](reference.md). In short:
 
 **Hand-made** (the named templates: `Oak_FancyB`, `Oak_BroadA`, `Birch_TwinA`, `JungleTree_CanopyA`,
 `Boulder_SlabA`, `FallenLog_MossyA` …, DEC-511):
-- **Offline:** a small Python edit library over the JSON (T2's reviewer used `tlib.py` in the notes
-  `v6b-t2-templates/round3/review-tools/`, with one script per kind: `broad.py`, `twin.py`, `willow.py` …). Draw
+- **Offline:** a small Python edit library over the JSON (load, put, line, blob, save), with one script per kind. Draw
   straight branches only (elbows left end grain), end every branch in a leaf blob.
 - **In game:** `template place <name> x y z [orientation]`, edit by hand, then `template save <name> x y z
   [orientation] [height 32] [depth 4]` (Editor only). Save undoes the orientation, keeps everything from the base
@@ -192,8 +190,8 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
   - **B: with changes**, naming the maybes that could come in;
   - plus one question per real design fork, each with an A/B sheet (`Acacia_A_vs_B.jpg`, `ClawJoins.png`): the
     shape mix, the depth or ground gate, a weight.
-- Record every answer as a DEC row in `Docs/Decisions.html` (numbers from the coordinator) and the rejected looks in
-  the batch memory.
+- Record every answer as a DEC row in `Docs/Decisions.html` (numbers from the coordinator) with the rejected
+  looks in the same row.
 - The owner may override the recommendation (DEC-505 C, DEC-508 B). Build what they picked; if it has a cost,
   measure it and ask again (DEC-509).
 
@@ -324,5 +322,5 @@ targets and distances: have them write the list instead of the evals.
    failed / skipped, head), the flora report, the ABBA rows, and what is not verified.
 3. Message the coordinator "ready for owner review" with the PR number, the head sha, and what the owner should look
    at (sheets, in-game shots, a spot to `tp` to).
-4. Save the set's picks and the owner's taste notes as a memory (`<slice>-templates-<date>.md`) and link it to
-   `terrain-look-reference`.
+4. The picks stand in the DEC rows. What the owner said about taste beyond them goes into this skill in the same PR; the look
+   reference is WorldGen v2 §18.7.

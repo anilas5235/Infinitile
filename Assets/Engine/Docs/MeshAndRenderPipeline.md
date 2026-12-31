@@ -900,7 +900,7 @@ collider bake queue, all for nothing to draw and nothing to collide with.
   Editor an entry costs 5.2 to 5.4 µs in a capped flight at draw distance 12 (2026-11-15, an upper bound), so a
   slice stays below 0.2 ms and a loop of up to 79 entries below 0.45 ms. A loop the budget cut continues in the
   next frame and completes its batch before it is dispatched.
-- **Priority queue check.** `GenericPriorityQueue.Dequeue` (and `FastPriorityQueue`, `StablePriorityQueue`)
+- **Priority queue check.** `GenericPriorityQueue.Dequeue`
   checks the whole heap (`IsValidQueue`, O(capacity)) only with the scripting define `PRIORITY_QUEUE_VALIDATE`
   (Project Settings > Player > Other Settings > Scripting Define Symbols); add it to hunt a corrupted queue.
   Until 2026-11-15 the check ran in every build with `DEBUG`, so in the Editor: an entry of the mesh dispatch
@@ -1002,8 +1002,8 @@ like opaque blocks with holes.
   | Foliage | `VoxelFoliage` (`Custom/CutoutVoxel`, `_VoxelPass` 0) | AlphaTest | everything |
 
   `RenderBufferManager.WithCutoutPass` gives the transparent manager its two materials (cut-out first). The
-  `VoxelGlass` pass is not drawn by URP's own passes: `VoxelGlassFeature` (on `PC_Renderer` and
-  `Mobile_Renderer`) draws it at `AfterRenderingSkybox`, so glass is in the opaque colour copy that a liquid
+  `VoxelGlass` pass is not drawn by URP's own passes: `VoxelGlassFeature` (on `PC_Renderer`)
+  draws it at `AfterRenderingSkybox`, so glass is in the opaque colour copy that a liquid
   surface in front reads. Glass is not in the depth copy (accepted). Glass writes no depth, so a liquid surface
   behind it is still drawn. The liquid pass marks its pixels in the stencil (bit 64); the feature's second pass,
   `VoxelGlassOver` at `AfterRenderingTransparents`, draws the glass again on those pixels where it lies in front of
@@ -1399,7 +1399,6 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `CubeGlowingShaded` (added for V6c C5, 2026-12-23) | as `CubeGlowing` (a full self-lit block), but its faces light themselves unevenly: top and x sides 15, z sides 14, underside 13. The face shade works on sky light only, so evenly lit blocks merge into one flat shape; the voxel's own light must stay at or below 13 | gypsum crystal |
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
-| `CrossTurned` (added in V6c Cx, 2026-12-20) | as Cross, `random_rotation`: the two planes turn by a quarter turn picked per column, so neighbouring columns of one sprite show mirrored | none since 2026-12-25 (the pointed rock columns before) |
 | `PointedDripstone`, `PointedBasalt`, `Icicle`, each with `…Base`, `…Frustum` and `…Tip` (added 2026-12-25, DEC-1115…1117) | a piece of a bent rock column: rings of leaning sides, open at both ends, in the outline the piece below ends in. Dripstone and basalt: two rings of four sides (8 quads a piece); ice: one ring of six sides and a thinner cone of four beside it (10 quads, the tip 6). The top/bottom variant hangs. Written by `Docs/Tools/solid_shapes.py`, texture slot `#body`, `random_rotation` | the voxels of the same names (`CrossTurned` before) |
 | `ReedsStraps`, `ReedsStems` (added 2026-12-25) | the lower part of the tall reeds. Dry: as CrossTall with `pick_in_block`, its planes 0.06 texel off the diagonals, because its leaves reach into the block of the top part, whose planes stand on them; cut at the block's top, the upper halves with `ao` false, so the ground's ambient occlusion has faded out at the joint (4 quads; the lower ones show the tile's lower half, `uv` counts from the bottom). Two dry ones on each other, which only the console can place, share their planes. In water (`Voxel.inLiquidModel`): as Cross, with the texture slot `stems` | tall reeds |
 
@@ -1592,7 +1591,7 @@ and the shore were seen crisp through the surface, and near blocks looked as in 
 - The clouds (`VoxelClouds.shader`) are drawn after the transparents with `ZTest Always` and test only the opaque
   depth texture, so they were drawn over the water surface.
 
-The owner picked from in-game variants (sheets in the coordinator's notes, `underwater-feel/shots-2026-12-09`).
+The owner picked from in-game variants.
 
 - **Snell's window and the mirror** (`TransparentVoxel.shader`, liquid forward pass, `!front` = seen from inside
   the liquid; `VoxelShaderCommon.hlsl`, `liquid_mirror_amount`). Seen from inside, a liquid boundary shows what lies
@@ -1650,7 +1649,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   The shafts' strength was tuned afterwards: after in-game shots at 0, 1 and 2 the owner picked 0.5.
   Not picked: floating particles and a split waterline.
 - **Owner picks after the review (DEC-665, 2026-12-10).** The first build's hard ring "looked weird" and the wobble
-  seemed too strong. After an independent review (`underwater-feel/review-2026-12-10.md` in the coordinator's notes)
+  seemed too strong. After an independent review
   and shots of four edges, the owner picked: edge C (soft 0.12, wave bend 0.08, mirror 1.0), the less neon water
   colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
   at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the

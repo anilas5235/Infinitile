@@ -16,6 +16,9 @@ namespace UI{
         /// <summary>What the card needs beside the keyboard: its head, the mouse below and the margins.</summary>
         private const float BesideBoard = 580f;
 
+        /// <summary>So much closer to the top edge the card sits in the large HUD.</summary>
+        private const float LargeCloser = 90f;
+
         /// <summary>The rows of the picture: key names, "name:width" for a wide one, ":width" for a gap.</summary>
         private static readonly (float Top, float Left, string Keys)[] KeyRows ={
             (0f, 0f, "escape :1 f1 f2 f3 f4 :0.5 f5 f6 f7 f8 :0.5 f9 f10 f11 f12"),
@@ -93,7 +96,8 @@ namespace UI{
 
         private void DrawOverview(){
             float unit = _boardSize.x / BoardWidth;
-            float height = Mathf.Clamp((_boardSize.y - BesideBoard) / BoardHeight, 48f, unit);
+            float beside = BesideBoard - (Root.ClassListContains(LargeClass) ? LargeCloser : 0f);
+            float height = Mathf.Clamp((_boardSize.y - beside) / BoardHeight, 48f, unit);
             float font = Mathf.Clamp(Mathf.Min(unit, height) / FullKey, 0.8f, 1f);
             _keyUse.Clear();
             _drawnKeys.Clear();

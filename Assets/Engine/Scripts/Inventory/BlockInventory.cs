@@ -210,13 +210,6 @@ namespace Engine.Scripts.Inventory{
             if (changed) Changed?.Invoke();
         }
 
-        /// <summary>Empties every slot.</summary>
-        public void ClearAll(){
-            Array.Clear(_hotbar, 0, _hotbar.Length);
-            Array.Clear(_backpack, 0, _backpack.Length);
-            Changed?.Invoke();
-        }
-
         /// <summary>The save data: every slot as a block name ("" for empty) and a count.</summary>
         public SaveData ToSaveData(Func<ushort, string> nameOf){
             SaveData data = new(){ mode = Mode };
