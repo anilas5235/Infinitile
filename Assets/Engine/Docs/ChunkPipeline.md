@@ -275,6 +275,22 @@ chunk the batch read applies the rest first).
   Docs/Tools/goal_trace.py <file>` compares the slow frames with the normal ones; it also warns when the timings are
   missing or fit a row up to eight away better.
 
+- **The start of a world** (`WorldStartProbe` in `Assets/Scripts/Measuring`, DEC-1299) is timed in the same player:
+
+  ```
+  .\Infinitile.exe -startprobe <file> -screen-width 1920 -screen-height 1080 -screen-fullscreen 1
+  ```
+
+  It times the start with the program and then five more (`-startprobe-starts <n>`), each a fresh load of the game scene
+  at the shipped draw distance, and quits. The file is a Markdown table with a row per start, in seconds since the scene
+  was asked for: scene read, voxels registered, textures made, world stands (these four from `WorldStartTimes`), first frame
+  over (until here the picture stands still), ground under the player there, player free, everything built. Beside them
+  stands the longest frame between the first one and the free player, and below the table what one look at a column of the
+  noise graph costs (`VoxelWorld.TrySampleColumn`), for the search of a start place (DEC-1285). The first row counts from
+  the moment the scene woke up: Unity reads the first scene of a program, behind the splash screen, before any code runs, so
+  "scene read" is not measured there and the start of the program is not in it. An error ends the player too, with exit
+  code 1 and what was measured so far in the file. It is a timing.
+
 #### Goal run on another machine
 
 1. Build the player on the development machine: menu **Infinitile → Goal Run → Build Release Player (Mono)**

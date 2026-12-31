@@ -172,7 +172,7 @@ namespace Engine.Tests.EditMode{
             StringAssert.Contains("without frame timing stats", FrameTrace.DescribeTimings(false, 1000, 0, 0).text);
         }
 
-        /// <summary>The render probe ends and says why when one of its coroutines throws, also a nested one.</summary>
+        /// <summary>A measuring run ends and says why when one of its coroutines throws, also a nested one.</summary>
         [Test]
         public void AnExceptionInAGuardedRun_IsHandedOn(){
             List<string> steps = new();
@@ -189,7 +189,7 @@ namespace Engine.Tests.EditMode{
                 steps.Add("after");
             }
 
-            IEnumerator run = RenderProbe.Guarded(Outer(false), e => failed = e);
+            IEnumerator run = AutomatedRun.Guarded(Outer(false), e => failed = e);
             int frames = 0;
             while (run.MoveNext()) frames++;
             Assert.AreEqual(1, frames, "one frame waited, as Unity would");
@@ -198,7 +198,7 @@ namespace Engine.Tests.EditMode{
 
             steps.Clear();
             LogAssert.Expect(LogType.Exception, "InvalidOperationException: broken");
-            run = RenderProbe.Guarded(Outer(true), e => failed = e);
+            run = AutomatedRun.Guarded(Outer(true), e => failed = e);
             while (run.MoveNext()){ }
             CollectionAssert.AreEqual(new[]{ "in" }, steps);
             Assert.IsInstanceOf<InvalidOperationException>(failed);

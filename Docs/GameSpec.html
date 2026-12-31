@@ -159,7 +159,8 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.18</b> · 2026-12-31 · PR (saved worlds, engine groundwork) — step 0a of §3.9 is built: the event per edited chunk, the last look at a chunk that leaves, the description of a world and the full settings hash (AD-445…447, §3.9); §3.2 and §3.5 follow the code.</li>
+  <li><b>v1.19</b> · 2026-12-31 · PR (saved worlds, engine groundwork) — step 0a of §3.9 is built: the event per edited chunk, the last look at a chunk that leaves, the description of a world and the full settings hash (AD-445…447, §3.9); §3.2 and §3.5 follow the code.</li>
+  <li><b>v1.18</b> · 2026-12-31 · PR (groundwork in the game code) — PR 0b of §3.9 is built: own assembly, the inventory out of the HUD, measuring runs load the game scene by name, a probe for the start of a world (DEC-1296…1299).</li>
   <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10); the owner's picks for the start place, the border and the extras (DEC-1285…1287), and the order of the PRs (§3.9).</li>
   <li><b>v1.16</b> · 2026-12-30 · PR (reset arrows) — a changed setting of the Graphics page can be put back to the shipped value (DEC-1275, GAME-45).</li>
   <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
@@ -500,7 +501,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 
 <!-- ============================================================ -->
 <h2 id="s3">3 · Worlds and persistence</h2>
-<p>Today nothing is saved: block edits are lost as soon as their chunk leaves memory, and the inventory sits in <code>PlayerPrefs</code> (<code>InventoryStore</code>, DEC-113). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
+<p>Today nothing is saved: block edits are lost as soon as their chunk leaves memory, and the inventory sits in <code>PlayerPrefs</code> (<code>PlayerInventory</code>, DEC-113, DEC-1297). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
 <div class="box note">
 <p><strong>Origin.</strong> <q>replaced standard "made with unity" intro, make game menu with + multiple worlds, persistance of worlds, worlds settings like seed and so on.</q> Then: <q>add to TODO list: main menu with world selection</q> and <q>add to TODO list: save game and load game</q> (world edits, player position, inventory and hotbar). On the first draft, which saved only the changed voxels: <q>huge problem if we only save deltas a generator change will destroy the world.</q> Moving the concept here: <q>Move all</q>, then <q>persistence-concept results to the new spec than can be archived.</q> — owner, 2026-11-17.</p>
 </div>
@@ -772,16 +773,16 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>the points marked in §3.4 and §3.5: one event per edited chunk, the full palette, placeholder ids, the full settings hash;</li>
   <li>check a record before use: its runs add up to the chunk, every index is valid;</li>
   <li>waiting for a region keeps the loading stage awake;</li>
-  <li>the measuring runs load the active scene, which will be the menu;</li>
-  <li>the inventory moves out of the HUD, and the game code gets an assembly of its own;</li>
-  <li>measure how long a world takes to start;</li>
+  <li><strong>built:</strong> the measuring runs load the game scene by its name (DEC-1298); before, they loaded the active one, which will be the menu;</li>
+  <li><strong>built:</strong> the inventory is out of the HUD (DEC-1297), and the game code has an assembly of its own (DEC-1296);</li>
+  <li>measure how long a world takes to start: the probe is built (DEC-1299), the times are not measured yet;</li>
   <li>pin the shipped chunks by block names, not ids, and test whole chunks with a few more seeds.</li>
 </ul>
 <h4>Order of the PRs (plan of 2026-12-31)</h4>
 <table>
 <tr><th>PR</th><th>Content</th><th>Needs</th></tr>
 <tr><td>0a</td><td><strong>Built</strong> (below). Engine: one event per edited chunk, one description per world (seed, settings), one snapshot point at unload and quit, the full settings hash and <code>generatorVersion</code></td><td>—</td></tr>
-<tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, world start measured</td><td>—, beside 0a</td></tr>
+<tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, a probe for the world start (<strong>built</strong>, DEC-1296…1299)</td><td>—, beside 0a</td></tr>
 <tr><td>1</td><td>GAME-10: world folder, player, start place</td><td>0a</td></tr>
 <tr><td>2a</td><td>GAME-11, in memory: kept chunks survive unload, <code>Regenerate</code> and a new draw distance</td><td>0a, beside 1</td></tr>
 <tr><td>2b</td><td>GAME-11, on disk: region files, IO thread, autosave, damaged files, unknown names</td><td>1, 2a</td></tr>
@@ -828,7 +829,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world starts at a dry place the seed picks (DEC-1285). <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
 <dt>Origin</dt><dd><q>make game menu with + multiple worlds</q>, <q>worlds settings like seed and so on</q>, <q>add to TODO list: main menu with world selection</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-10, GAME-11. GAME-41 and GAME-51 hook into this menu.</dd>
-<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). No border (<a href="Decisions.html#dec-1286">DEC-1286</a>). Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
+<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). No border (<a href="Decisions.html#dec-1286">DEC-1286</a>). Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules). The way back to the title has to call <code>PlayerInventory.Save</code> before it leaves the scene: the voxels may go before the player, and without their names the inventory is not saved.</dd>
 <dt>Cost</dt><dd>Menu only; the world is not running behind it.</dd>
 <dt>Tests</dt><dd>Create → folder and manifest; rename keeps the folder; delete removes it; Play loads the right seed; <code>HudTests</code> extended.</dd>
 </dl>
@@ -837,7 +838,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-13">
 <h3><span class="id">GAME-13</span>P4 Inventory into the world <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Backpack and hotbar move from <code>PlayerPrefs</code> into each world's <code>player.json</code>, by block name (+ orientation), with a count field for survival. The current <code>PlayerPrefs</code> set becomes the start set of the first world, then is cleared. Size S.</dd>
+<dt>What</dt><dd>Backpack and hotbar move from <code>PlayerPrefs</code> into each world's <code>player.json</code>, by block name (+ orientation), with a count field for survival. The current <code>PlayerPrefs</code> set becomes the start set of the first world, then is cleared. It needs another <code>IInventoryStorage</code> for <code>PlayerInventory</code> (DEC-1297), and the selected slot, which is not saved yet. Size S.</dd>
 <dt>Origin</dt><dd>Persistence concept P4, owner pick Q5 (2026-11-17).</dd>
 <dt>Depends on</dt><dd>GAME-10 (the inventory PR #72 is merged). See GAME-08 for the count encoding.</dd>
 <dt>Open picks</dt><dd>None.</dd>

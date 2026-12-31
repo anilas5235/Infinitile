@@ -63,14 +63,18 @@ namespace Engine.Scripts.VoxelConfig{
         protected override void Awake(){
             base.Awake();
             WorldFailure.Clear();
+            WorldStartTimes.Begin();
             try{
                 _voxelPackages = FindPackages();
                 LoadVoxels();
                 LoadBioms();
+                WorldStartTimes.HasVoxels();
                 SetUpRenderData();
                 SetUpGenerationData();
+                WorldStartTimes.HasTextures();
                 // An error in the Awake of the world or its renderer does not come back here; they report it themselves
                 world.gameObject.SetActive(true);
+                WorldStartTimes.HasWorld();
             }
             catch (Exception e){
                 WorldFailure.Report<DataImporter>(e);

@@ -1,5 +1,6 @@
 using Engine.Scripts.Inventory;
 using Engine.Scripts.Render;
+using Inventory;
 using Player;
 using Unity.Profiling;
 using UnityEngine;
@@ -21,12 +22,6 @@ namespace UI{
     public partial class HudController : MonoBehaviour{
         [SerializeField] private Texture2D crosshair;
 
-        [Tooltip("The hotbar of a new player (no saved inventory), slots 1–9 by full name (package:name).")]
-        [SerializeField] private string[] hotbarVoxels = {
-            "std:Grass", "std:Dirt", "std:Stone", "std:Sand", "std:LogOak", "std:Planks", "std:Leaves", "std:Glass",
-            "std:Water"
-        };
-
         [Tooltip("The F3 debug panels show at start; hidden by default, F3 toggles them.")]
         [SerializeField] private bool showDebugPanels;
 
@@ -37,6 +32,9 @@ namespace UI{
         [SerializeField] private float refreshInterval = 0.1f;
 
         [SerializeField] private VoxelEditor voxelEditor;
+
+        [Tooltip("What the hotbar and the inventory show; the one of the player in the scene when empty.")]
+        [SerializeField] private PlayerInventory inventory;
 
         private PlayerManager _playerManager;
 
@@ -57,6 +55,7 @@ namespace UI{
             if (Root == null) return;
             BindStatus();
             if (!voxelEditor) voxelEditor = FindFirstObjectByType<VoxelEditor>();
+            if (!inventory) inventory = FindFirstObjectByType<PlayerInventory>();
             _look = FindFirstObjectByType<LookController>();
             _movement = FindFirstObjectByType<PlayerControllerManager>();
             BindInput();
@@ -80,24 +79,16 @@ namespace UI{
             GameSettings.ApplyAntiAliasingAtStart();
             GameSettings.ApplyWindAtStart();
             ViewSettings.ApplyAtStart();
-            if (voxelEditor) voxelEditor.OnVoxelIdChanged += OnVoxelIdChanged;
             SetDebugPanels(showDebugPanels);
         }
 
-        // quitting may dispose the registry before OnDisable runs; save while it is still there
-        private void OnApplicationQuit(){
-            SaveBlocks();
-        }
-
         private void OnDisable(){
-            if (voxelEditor) voxelEditor.OnVoxelIdChanged -= OnVoxelIdChanged;
             UnbindStatus();
             UnbindConsole();
             UnbindInventory();
             UnbindMenu();
             if (_hotbarSlot != null) _hotbarSlot.performed -= OnSlotKey;
-            SaveBlocks();
-            _blocks.Changed -= OnBlocksChanged;
+            UnbindHotbar();
             if (_cursorFree) SetCursorFree(false);
             _gfxMemory.Dispose();
             if (VoxelWorldRenderer.Instance) VoxelWorldRenderer.Instance.CollectCullingStats = false;
@@ -108,7 +99,6 @@ namespace UI{
             _frameTimeSum += Time.unscaledDeltaTime;
             _frames++;
 
-            if (!_blocksLoaded) LoadBlocks(); // the registry fills in the DataImporter's Awake
             HandleInput();
             UpdateMouse();
             UpdateQuestion();
@@ -192,12 +182,12 @@ namespace UI{
             if (_cursorFree) return;
             const int size = BlockInventory.HotbarSize;
             int slot = PressedSlot();
-            if (slot >= 0 && slot < size) SelectSlot(slot);
+            if (slot >= 0 && slot < size) inventory.Select(slot);
 
             int step = Pressed(_hotbarNext) ? 1 : Pressed(_hotbarPrevious) ? -1 : 0;
             float scroll = _hotbarScroll != null ? _hotbarScroll.ReadValue<float>() : 0f;
             if (scroll != 0f) step = scroll < 0f ? 1 : -1;
-            if (step != 0) SelectSlot((_selected + step + size) % size);
+            if (step != 0) inventory.Select((inventory.Selected + step + size) % size);
         }
 
         /// <summary>The F3 panels are switched on and not hidden behind the menu.</summary>

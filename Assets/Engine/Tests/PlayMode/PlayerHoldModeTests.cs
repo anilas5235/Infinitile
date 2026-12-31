@@ -252,10 +252,8 @@ namespace Engine.Tests.PlayMode{
         }
 
         private ICommandMovement ConsoleMovement(){
-            Type type = Type.GetType("Player.PlayerCommands, Assembly-CSharp");
-            Assert.IsNotNull(type, "Player.PlayerCommands in the game assembly");
             // An explicit array: a UnityEngine.Object converts to bool and would pick CreateInstance(Type, bool).
-            return (ICommandMovement)Activator.CreateInstance(type, new object[]{ _manager });
+            return (ICommandMovement)Activator.CreateInstance(typeof(Player.PlayerCommands), new object[]{ _manager });
         }
 
         private bool PlayerEnabled => (bool)_manager.GetType().GetProperty("PlayerEnabled").GetValue(_manager);

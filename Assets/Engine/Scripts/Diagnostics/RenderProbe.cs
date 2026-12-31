@@ -13,7 +13,6 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.SceneManagement;
 
 namespace Engine.Scripts.Diagnostics{
     /// <summary>
@@ -164,35 +163,7 @@ namespace Engine.Scripts.Diagnostics{
                 ? LoadTimeoutSeconds + (_poses.Count + 1) * (PoseTimeoutSeconds + SlackSecondsPerVariant)
                 : 2f * (LoadTimeoutSeconds + GoalRunRig.BuildTimeoutSeconds + SettleSeconds);
             _deadline = Time.realtimeSinceStartup + variants + waits;
-            return Guarded(Measure(), e => Finish("stopped by an exception: " + e));
-        }
-
-        /// <summary>
-        ///     Runs a coroutine with the ones it yields; an exception ends it and goes to <paramref name="failed" />, where
-        ///     Unity would drop the coroutine and let the player run on for ever.
-        /// </summary>
-        internal static IEnumerator Guarded(IEnumerator run, Action<Exception> failed){
-            Stack<IEnumerator> open = new();
-            open.Push(run);
-            while (open.Count > 0){
-                object next;
-                try{
-                    if (!open.Peek().MoveNext()){
-                        open.Pop();
-                        continue;
-                    }
-
-                    next = open.Peek().Current;
-                }
-                catch (Exception e){
-                    Debug.LogException(e);
-                    failed(e);
-                    yield break;
-                }
-
-                if (next is IEnumerator inner) open.Push(inner);
-                else yield return next;
-            }
+            return AutomatedRun.Guarded(Measure(), e => Finish("stopped by an exception: " + e));
         }
 
         private IEnumerator Measure(){
@@ -504,6 +475,7 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>The scene loaded again at the probe's draw distance, up to the frame after everything started.</summary>
         private IEnumerator LoadScene(bool hidePairFaces){
+            yield return GameScene.EnsureLoaded();
             VoxelWorld world = VoxelWorld.Instance;
             if (world == null || world.Scheduler == null){
                 Finish("no voxel world in the scene");
@@ -516,7 +488,7 @@ namespace Engine.Scripts.Diagnostics{
 
             PointBuilderHandler.DiagnosticHideCutoutPairFaces = hidePairFaces;
             world.Settings.Chunk.DrawDistance = _draw;
-            AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
             deadline = Time.realtimeSinceStartup + 60f;
             while (VoxelWorld.Instance == null || DataImporter.Instance == null || VoxelWorld.Instance.ChunkManager == null){

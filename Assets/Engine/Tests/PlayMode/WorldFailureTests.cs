@@ -12,7 +12,6 @@ using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -132,7 +131,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         private static IEnumerator LoadScene(){
-            AsyncOperation load = SceneManager.LoadSceneAsync(PlayModeFixtures.SceneName, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             Assert.IsNotNull(load);
             while (!load.isDone) yield return null;
             yield return null;

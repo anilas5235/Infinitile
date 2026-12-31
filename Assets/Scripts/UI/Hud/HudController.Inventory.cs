@@ -4,6 +4,7 @@ using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Inventory;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -240,17 +241,16 @@ namespace UI{
                 _hovered = null;
                 _focusSearchFrame = -1;
                 _searchField.Blur();
-                SaveBlocks();
+                inventory.Save();
                 UpdateLayers();
                 return;
             }
 
-            LoadBlocks();
             BuildAllBlocks();
             _searchField.SetValueWithoutNotify("");
             _category = AllCategories;
             FilterAll();
-            ShowAside(_blocks.Get(BlockInventory.Area.Hotbar, _selected).Id);
+            ShowAside(inventory.SelectedId);
             SetTab(_tab);
             UpdateLayers();
         }
@@ -287,9 +287,9 @@ namespace UI{
         /// <summary>The slots, tab chips, side panel and the marks of the selected hotbar block.</summary>
         private void RefreshInventory(){
             if (!_invOpen) return;
-            ushort current = _blocks.Get(BlockInventory.Area.Hotbar, _selected).Id;
+            ushort current = inventory.SelectedId;
             for (int i = 0; i < _backpackSlots.Count; i++){
-                ushort id = _blocks.Get(BlockInventory.Area.Backpack, i).Id;
+                ushort id = Blocks.Get(BlockInventory.Area.Backpack, i).Id;
                 SetIcon(_backpackSlots[i].Q<BlockIcon>("icon"), id);
                 _backpackSlots[i].EnableInClassList("is--current", id != 0 && id == current);
             }
@@ -297,7 +297,7 @@ namespace UI{
             foreach (AllEntry entry in _allEntries) entry.Slot.EnableInClassList("is--current", entry.Id == current);
             if (_tabs.Count > TabAll){
                 _tabs[TabBackpack].Chip.text =
-                    $"{_blocks.CountFilled(BlockInventory.Area.Backpack)} / {BlockInventory.BackpackSize}";
+                    $"{Blocks.CountFilled(BlockInventory.Area.Backpack)} / {BlockInventory.BackpackSize}";
                 _tabs[TabAll].Chip.text = $"{_allEntries.Count}";
             }
 
@@ -358,7 +358,7 @@ namespace UI{
         private void PutFirstMatch(){
             foreach (AllEntry entry in _allEntries)
                 if (entry.Visible){
-                    PutOnHotbar(entry.Id);
+                    inventory.PutOnSelected(entry.Id);
                     ShowAside(entry.Id);
                     return;
                 }
@@ -410,13 +410,9 @@ namespace UI{
 
         // ── Actions ──────────────────────────────────────────────────────────
 
-        private void PutOnHotbar(ushort id){
-            if (id != 0) _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
-        }
-
         private void SortBackpack(){
             VoxelRegistry registry = Registry();
-            _blocks.SortBackpack(id => {
+            Blocks.SortBackpack(id => {
                 if (registry == null || !registry.TryGet(id, out Voxel voxel) || voxel.category == VoxelCategory.None)
                     return int.MaxValue;
                 return (int)voxel.category;
@@ -424,7 +420,7 @@ namespace UI{
         }
 
         private void FillHotbar(){
-            _blocks.FillHotbar();
+            Blocks.FillHotbar();
         }
 
         /// <summary>A click (no drag) on a slot: the hotbar selects; elsewhere the block goes on the selected hotbar slot.</summary>
@@ -435,8 +431,8 @@ namespace UI{
                 return;
             }
 
-            if (tag.Area == SlotArea.Hotbar) SelectSlot(tag.Index);
-            else PutOnHotbar(id);
+            if (tag.Area == SlotArea.Hotbar) inventory.Select(tag.Index);
+            else inventory.PutOnSelected(id);
             if (id != 0) ShowAside(id);
         }
 
@@ -445,24 +441,24 @@ namespace UI{
             ushort id = IdAt(tag);
             if (id == 0) return;
             if (tag.Area == SlotArea.All){
-                int free = _blocks.FirstEmpty(BlockInventory.Area.Backpack);
-                if (free >= 0) _blocks.Set(BlockInventory.Area.Backpack, free, id);
+                int free = Blocks.FirstEmpty(BlockInventory.Area.Backpack);
+                if (free >= 0) Blocks.Set(BlockInventory.Area.Backpack, free, id);
             }
             else{
-                _blocks.QuickMove(AreaOf(tag), tag.Index);
+                Blocks.QuickMove(AreaOf(tag), tag.Index);
             }
         }
 
         /// <summary>Drag and drop: slots swap; a block of the full list is copied onto the target.</summary>
         private void DropOnto(SlotTag source, ushort id, SlotTag target){
             if (target == null || target.Area == SlotArea.All || id == 0) return;
-            if (source.Area == SlotArea.All) _blocks.Set(AreaOf(target), target.Index, id);
-            else _blocks.Move(AreaOf(source), source.Index, AreaOf(target), target.Index);
+            if (source.Area == SlotArea.All) Blocks.Set(AreaOf(target), target.Index, id);
+            else Blocks.Move(AreaOf(source), source.Index, AreaOf(target), target.Index);
         }
 
         /// <summary>A block dragged out of the panel: its slot is cleared (a block of the full list just drops).</summary>
         private void ThrowOut(SlotTag source){
-            if (source.Area != SlotArea.All) _blocks.Clear(AreaOf(source), source.Index);
+            if (source.Area != SlotArea.All) Blocks.Clear(AreaOf(source), source.Index);
         }
 
         /// <summary>Hover + 1–9: the hovered block goes on that hotbar slot (a hotbar block swaps).</summary>
@@ -477,12 +473,12 @@ namespace UI{
             if (index < 0 || index >= BlockInventory.HotbarSize || DigitsSearch()) return;
             ushort id = _hovered != null ? IdAt(_hovered) : (ushort)0;
             if (id == 0){
-                if (_searchField.focusController?.focusedElement != _searchField) SelectSlot(index);
+                if (_searchField.focusController?.focusedElement != _searchField) inventory.Select(index);
                 return;
             }
 
-            if (_hovered.Area == SlotArea.Hotbar) _blocks.Move(BlockInventory.Area.Hotbar, _hovered.Index, BlockInventory.Area.Hotbar, index);
-            else _blocks.Set(BlockInventory.Area.Hotbar, index, id);
+            if (_hovered.Area == SlotArea.Hotbar) Blocks.Move(BlockInventory.Area.Hotbar, _hovered.Index, BlockInventory.Area.Hotbar, index);
+            else Blocks.Set(BlockInventory.Area.Hotbar, index, id);
         }
 
         private void HandleInventoryInput(){
@@ -496,7 +492,7 @@ namespace UI{
         }
 
         private ushort IdAt(SlotTag tag){
-            return tag.Area == SlotArea.All ? (ushort)tag.Index : _blocks.Get(AreaOf(tag), tag.Index).Id;
+            return tag.Area == SlotArea.All ? (ushort)tag.Index : Blocks.Get(AreaOf(tag), tag.Index).Id;
         }
 
         private static BlockInventory.Area AreaOf(SlotTag tag){

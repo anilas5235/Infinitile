@@ -127,8 +127,8 @@ Chunk data containers shared by the jobs: `Chunk`, `ChunkVoxelData`, `ChunkLight
 ### `Inventory`
 `BlockInventory`: the player's blocks, 9 hotbar and 72 backpack slots of `BlockStack` (voxel id and a count, unlimited
 in the creative mode), with swap, quick move, sort by kind, fill hotbar and a save by block name (`SaveData`, JSON), so
-a save survives new voxels and changed ids. The game's HUD shows it and keeps it in `PlayerPrefs`
-(`Assets/Scripts/UI`); the engine never reads it. A `Voxel`'s `category` (`VoxelCategory`) groups it in the
+a save survives new voxels and changed ids. The game's `PlayerInventory` (`Assets/Scripts/Inventory`) holds and saves
+it, the HUD shows it; the engine never reads it. A `Voxel`'s `category` (`VoxelCategory`) groups it in the
 inventory's block list.
 
 ### `Settings`
@@ -172,7 +172,9 @@ The in-game console (`CommandConsole`, `CommandRegistry`, one `ConsoleCommand` p
 ### `Diagnostics`
 Measurement support: `GoalRunner` and `GoalRunRig` (the goal run, see `ChunkPipeline.md`, "Measuring"),
 `AutomatedRun`, `FrameTimeStats`, `PipelineStages`, `FrameTrace` (a row per frame of the goal run), `RenderProbe` with
-`ProbePose` (what each layer costs at a place) and `ReachCount` (see `MeshAndRenderPipeline.md`, 1.25 and 1.32).
+`ProbePose` (what each layer costs at a place), `ReachCount` (see `MeshAndRenderPipeline.md`, 1.25 and 1.32) and
+`WorldStartTimes` (when the parts of a world's start were done). A run that needs a fresh world loads the scene through
+`World/GameScene`, by its name (DEC-1298).
 
 ### `Shots`
 Screenshots from a JSON list of places (`ShotList`, `ShotRunner`), started by the console command `shots`.
@@ -181,8 +183,10 @@ Screenshots from a JSON list of places (`ShotList`, `ShotRunner`), started by th
 The priority queue of the job state handlers (`JobStateHandler`).
 
 ### Game code outside the engine
-`Assets/Scripts` (Assembly-CSharp): the player (`Player/`: controllers, `PlayerManager`, `VoxelEditor`) and the UI
-Toolkit HUD with the inventory and the console (`UI/`).
+`Assets/Scripts` (assembly `Game.Runtime`, DEC-1296): the player (`Player/`: controllers, `PlayerManager`, `VoxelEditor`),
+what the player carries (`Inventory/`: `PlayerInventory` on the player, kept through an `IInventoryStorage`, today
+`PlayerPrefs`, DEC-1297), the UI Toolkit HUD with the menu, the block list and the console (`UI/`), and the start probe
+(`Measuring/`). It uses the engine's public API only; the test assemblies see the internals of both.
 
 ## Core systems and what they do
 

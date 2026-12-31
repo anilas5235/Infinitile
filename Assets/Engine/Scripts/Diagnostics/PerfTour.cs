@@ -12,7 +12,6 @@ using Engine.Scripts.World;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Engine.Scripts.Diagnostics{
     /// <summary>
@@ -118,7 +117,7 @@ namespace Engine.Scripts.Diagnostics{
 
         private IEnumerator Start(){
             _deadline = Time.realtimeSinceStartup + StartTimeoutSeconds;
-            return RenderProbe.Guarded(Run(), e => Finish("stopped by an exception: " + e));
+            return AutomatedRun.Guarded(Run(), e => Finish("stopped by an exception: " + e));
         }
 
         private IEnumerator Run(){
@@ -308,12 +307,13 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>The scene loaded again with the tour's draw distance, after the world of the start has come to rest.</summary>
         private IEnumerator FreshWorld(){
+            yield return GameScene.EnsureLoaded();
             VoxelWorld world = VoxelWorld.Instance;
             if (world == null || world.Scheduler == null) throw new InvalidOperationException("no voxel world in the scene");
             PipelineStages stages = new(world);
             while (!stages.Idle) yield return null; // a job of the old world still reads its data
             world.Settings.Chunk.DrawDistance = _draw;
-            AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
             while (VoxelWorld.Instance == null || DataImporter.Instance == null || VoxelWorld.Instance.ChunkManager == null) yield return null;
             yield return null; // every Start has run

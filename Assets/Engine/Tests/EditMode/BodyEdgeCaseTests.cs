@@ -4,10 +4,11 @@ using Engine.Scripts.World.Collision;
 using Engine.Tests.Shared;
 using NUnit.Framework;
 using Unity.Mathematics;
-using static Engine.Tests.EditMode.BodyWorld;
 using Random = Unity.Mathematics.Random;
 
 namespace Engine.Tests.EditMode{
+    using static BodyWorld; // in here, or the namespace Player hides BodyWorld.Player
+
     /// <summary>
     ///     A walking and a flying body in awkward places, as the player moves: at 240, 60, 10 and 2 frames a second and with
     ///     single frames of half a second. Every case is a lane of one small world, all bodies move in the same frames, and

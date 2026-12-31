@@ -34,6 +34,12 @@ namespace Engine.Tests.EditMode{
         /// <summary>What a saved world stands on: edits, unloading, the world's description. Only a rule of the file map brings it, never every code change.</summary>
         public const string Saves = Prefix + "Saves";
 
+        /// <summary>What the player carries and how it is kept. Only a rule of the file map brings it, never every code change.</summary>
+        public const string Inventory = Prefix + "Inventory";
+
+        /// <summary>The way into the game scene and its timing. Only a rule of the file map brings it, never every code change.</summary>
+        public const string WorldStart = Prefix + "WorldStart";
+
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";
 

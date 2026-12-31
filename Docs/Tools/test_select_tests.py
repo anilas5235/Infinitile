@@ -75,8 +75,8 @@ class Select(unittest.TestCase):
 
     def test_what_is_left_out_is_named(self):
         self.assertIn("PlayMode", st.left_out(picked(TILE)))
-        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body, UI, Wind, Saves", st.left_out(picked(RENDER)))
-        self.assertIn("the plain tests of Body, UI, Wind, Saves", st.left_out(picked(SHARED)))
+        self.assertIn("the plain tests of Terrain, Biomes, Water, Caves, Geology, Flora, Body, UI, Wind, Saves, Inventory, WorldStart", st.left_out(picked(RENDER)))
+        self.assertIn("the plain tests of Body, UI, Wind, Saves, Inventory, WorldStart", st.left_out(picked(SHARED)))
 
     def test_the_estimate_grows_with_the_set(self):
         times = [st.minutes(picked(p)) for p in (DOC, TILE, RENDER, SHARED, S + "WorldGen/Core/Hash.cs")]
@@ -108,6 +108,16 @@ class Select(unittest.TestCase):
             self.assertNotIn("AreaUI", play(picked(path)), path)
         for path in (TILE, CAVES, RENDER, SHARED, DOC, S + "World/ChunkManager.cs", "Assets/Scripts/Player/PlayerBody.cs"):
             self.assertIn("!^AreaUI$", play(picked(path)), path)
+
+    def test_the_inventory_and_the_way_into_the_game_scene_run_for_their_own_files_only(self):
+        for area, paths in {"Inventory": ("Assets/Scripts/Inventory/PlayerInventory.cs", S + "Inventory/BlockInventory.cs", "Assets/Scripts/UI/Hud/HudController.Hotbar.cs",
+                                          "Assets/Scripts/Player/VoxelEditor.cs"),
+                            "WorldStart": ("Assets/Scripts/Measuring/WorldStartProbe.cs", S + "World/GameScene.cs", S + "Diagnostics/WorldStartTimes.cs",
+                                           "ProjectSettings/EditorBuildSettings.asset")}.items():
+            for path in (*paths, "Assets/Scenes/SampleScene.unity"):
+                self.assertIn(area, picked(path).parts, path)
+            for path in (TILE, CAVES, RENDER, UI, SHARED, DOC, S + "World/ChunkManager.cs", S + "Diagnostics/GoalRunner.cs"):
+                self.assertNotIn(area, picked(path).parts, path)
 
     def test_a_document_beside_code_takes_nothing_away(self):
         self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))
