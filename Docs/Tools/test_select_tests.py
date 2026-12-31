@@ -110,8 +110,10 @@ class Select(unittest.TestCase):
             self.assertIn("!^AreaUI$", play(picked(path)), path)
 
     def test_the_inventory_and_the_way_into_the_game_scene_run_for_their_own_files_only(self):
-        for area, paths in {"Inventory": ("Assets/Scripts/Inventory/PlayerInventory.cs", S + "Inventory/BlockInventory.cs"),
-                            "WorldStart": ("Assets/Scripts/Measuring/WorldStartProbe.cs", S + "World/GameScene.cs", S + "Diagnostics/WorldStartTimes.cs")}.items():
+        for area, paths in {"Inventory": ("Assets/Scripts/Inventory/PlayerInventory.cs", S + "Inventory/BlockInventory.cs", "Assets/Scripts/UI/Hud/HudController.Hotbar.cs",
+                                          "Assets/Scripts/Player/VoxelEditor.cs"),
+                            "WorldStart": ("Assets/Scripts/Measuring/WorldStartProbe.cs", S + "World/GameScene.cs", S + "Diagnostics/WorldStartTimes.cs",
+                                           "ProjectSettings/EditorBuildSettings.asset")}.items():
             for path in (*paths, "Assets/Scenes/SampleScene.unity"):
                 self.assertIn(area, picked(path).parts, path)
             for path in (TILE, CAVES, RENDER, UI, SHARED, DOC, S + "World/ChunkManager.cs", S + "Diagnostics/GoalRunner.cs"):

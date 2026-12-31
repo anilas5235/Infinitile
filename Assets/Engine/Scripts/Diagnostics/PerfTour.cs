@@ -117,7 +117,7 @@ namespace Engine.Scripts.Diagnostics{
 
         private IEnumerator Start(){
             _deadline = Time.realtimeSinceStartup + StartTimeoutSeconds;
-            return RenderProbe.Guarded(Run(), e => Finish("stopped by an exception: " + e));
+            return AutomatedRun.Guarded(Run(), e => Finish("stopped by an exception: " + e));
         }
 
         private IEnumerator Run(){

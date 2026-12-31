@@ -163,35 +163,7 @@ namespace Engine.Scripts.Diagnostics{
                 ? LoadTimeoutSeconds + (_poses.Count + 1) * (PoseTimeoutSeconds + SlackSecondsPerVariant)
                 : 2f * (LoadTimeoutSeconds + GoalRunRig.BuildTimeoutSeconds + SettleSeconds);
             _deadline = Time.realtimeSinceStartup + variants + waits;
-            return Guarded(Measure(), e => Finish("stopped by an exception: " + e));
-        }
-
-        /// <summary>
-        ///     Runs a coroutine with the ones it yields; an exception ends it and goes to <paramref name="failed" />, where
-        ///     Unity would drop the coroutine and let the player run on for ever.
-        /// </summary>
-        internal static IEnumerator Guarded(IEnumerator run, Action<Exception> failed){
-            Stack<IEnumerator> open = new();
-            open.Push(run);
-            while (open.Count > 0){
-                object next;
-                try{
-                    if (!open.Peek().MoveNext()){
-                        open.Pop();
-                        continue;
-                    }
-
-                    next = open.Peek().Current;
-                }
-                catch (Exception e){
-                    Debug.LogException(e);
-                    failed(e);
-                    yield break;
-                }
-
-                if (next is IEnumerator inner) open.Push(inner);
-                else yield return next;
-            }
+            return AutomatedRun.Guarded(Measure(), e => Finish("stopped by an exception: " + e));
         }
 
         private IEnumerator Measure(){

@@ -283,10 +283,13 @@ chunk the batch read applies the rest first).
 
   It times the start with the program and then five more (`-startprobe-starts <n>`), each a fresh load of the game scene
   at the shipped draw distance, and quits. The file is a Markdown table with a row per start, in seconds since the scene
-  was asked for (the first row leaves out the start of the program itself): scene read, voxels registered, textures made, world stands (these four from `WorldStartTimes`), first frame
+  was asked for: scene read, voxels registered, textures made, world stands (these four from `WorldStartTimes`), first frame
   over (until here the picture stands still), ground under the player there, player free, everything built. Beside them
   stands the longest frame between the first one and the free player, and below the table what one look at a column of the
-  noise graph costs (`VoxelWorld.TrySampleColumn`), for the search of a start place (DEC-1285). It is a timing.
+  noise graph costs (`VoxelWorld.TrySampleColumn`), for the search of a start place (DEC-1285). The first row counts from
+  the moment the scene woke up: Unity reads the first scene of a program, behind the splash screen, before any code runs, so
+  "scene read" is not measured there and the start of the program is not in it. An error ends the player too, with exit
+  code 1 and what was measured so far in the file. It is a timing.
 
 #### Goal run on another machine
 

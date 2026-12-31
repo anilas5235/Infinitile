@@ -15,7 +15,7 @@ namespace Measuring{
     ///     How long the start of a world takes, in its parts. A player started with <c>-startprobe &lt;file&gt;</c> times the
     ///     world it starts with and then a few more (<c>-startprobe-starts &lt;n&gt;</c>, default 5), each a fresh load of the
     ///     game scene at the shipped draw distance, writes a Markdown table and quits. The first one is slower: nothing is
-    ///     in memory yet. It also times how long the look at one column of the noise graph takes, which the search of a place to
+    ///     in memory yet, and Unity reads its scene before any code can look at the clock. It also times how long the look at one column of the noise graph takes, which the search of a place to
     ///     start at does many times.
     /// </summary>
     public sealed class WorldStartProbe : MonoBehaviour{
@@ -23,11 +23,12 @@ namespace Measuring{
         private const float LongestStart = 180f; // seconds
         private const int SearchSteps = 200, SearchStride = 512;
 
-        private static double s_sceneAsked;
+        private readonly List<Row> _rows = new();
+        private double _searchStep = -1d;
 
         /// <summary>One start of a world; all times in seconds since the scene was asked for.</summary>
         public sealed class Row{
-            /// <summary>The scene is read, and the old one gone.</summary>
+            /// <summary>The scene is read, and the old one gone; no number for the first scene of the program, which Unity asks for unseen.</summary>
             public double Scene;
 
             public double Voxels, Textures, World;
@@ -53,7 +54,6 @@ namespace Measuring{
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void MarkAutomatedIfRequested(){
-            s_sceneAsked = Time.realtimeSinceStartupAsDouble;
             if (Value(Flag) != null) AutomatedRun.Active = true;
         }
 
@@ -78,25 +78,44 @@ namespace Measuring{
         }
 
         private IEnumerator Start(){
+            return AutomatedRun.Guarded(Measure(), e => Finish("stopped by an exception: " + e.Message));
+        }
+
+        private IEnumerator Measure(){
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Value(Flag))) ?? "."); // a bad path shows before the starts, not after
             if (!int.TryParse(Value(StartsFlag), out int starts) || starts < 0) starts = 5;
-            List<Row> rows = new();
             Row first = new();
-            double asked = s_sceneAsked;
-            if (!VoxelWorld.Instance){ // the game started in a menu
-                asked = Time.realtimeSinceStartupAsDouble;
+            _rows.Add(first);
+            if (VoxelWorld.Instance){
+                yield return Watch(first, WorldStartTimes.Begun);
+                first.Scene = double.NaN;
+            }
+            else{ // the game started in a menu
+                double asked = Time.realtimeSinceStartupAsDouble;
                 yield return GameScene.EnsureLoaded();
+                yield return Watch(first, asked);
             }
 
-            yield return Watch(first, asked);
-            rows.Add(first);
-            for (int i = 0; i < starts && rows[^1].Problem == null; i++){
-                Row row = new();
-                yield return Restart(row);
-                rows.Add(row);
+            for (int i = 0; i < starts && _rows[^1].Problem == null; i++){
+                _rows.Add(new Row());
+                yield return Restart(_rows[^1]);
             }
 
-            File.WriteAllText(Value(Flag), Table(rows, rows[^1].Problem == null ? SearchStep() : -1d));
-            Application.Quit(rows[^1].Problem == null ? 0 : 1);
+            if (_rows[^1].Problem == null) _searchStep = SearchStep();
+            Finish(_rows[^1].Problem);
+        }
+
+        /// <summary>Writes what there is and ends the player in every case.</summary>
+        private void Finish(string problem){
+            try{
+                File.WriteAllText(Value(Flag), Table(_rows, _searchStep) + (problem == null ? "" : $"\nPROBLEM: {problem}\n"));
+            }
+            catch (Exception e){
+                Debug.LogException(e);
+                problem ??= "the result was not written";
+            }
+
+            Application.Quit(problem == null ? 0 : 1);
         }
 
         /// <summary>Loads the game scene again and times the start. The world that runs has to be at rest.</summary>
@@ -152,14 +171,14 @@ namespace Measuring{
             text.AppendLine(string.Format(inv, "World start, {0}, {1}, {2}, draw distance {3}, {4} x {5}", Application.version, SystemInfo.processorType,
                 SystemInfo.graphicsDeviceName, VoxelWorld.Instance ? VoxelWorld.Instance.DrawDistance : 0, Screen.width, Screen.height));
             text.AppendLine();
-            text.AppendLine("Seconds since the scene was asked for; the longest frame in ms, after the first one and until the player can move.");
+            text.AppendLine("Seconds since the scene was asked for, in the first row since it woke up; the longest frame in ms, after the first one and until the player can move.");
             text.AppendLine();
             text.AppendLine("| start | scene read | voxels | textures | world stands | first frame over | ground there | player free | all built | longest frame |");
             text.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
             for (int i = 0; i < rows.Count; i++){
                 Row r = rows[i];
-                text.AppendLine(string.Format(inv, "| {0} | {1:0.000} | {2:0.000} | {3:0.000} | {4:0.000} | {5:0.000} | {6:0.000} | {7:0.000} | {8:0.000} | {9:0.0} |{10}",
-                    i == 0 ? "with the program" : i.ToString(inv), r.Scene, r.Voxels, r.Textures, r.World, r.FirstFrame, r.Ground, r.Free, r.Built,
+                text.AppendLine(string.Format(inv, "| {0} | {1} | {2:0.000} | {3:0.000} | {4:0.000} | {5:0.000} | {6:0.000} | {7:0.000} | {8:0.000} | {9:0.0} |{10}",
+                    i == 0 ? "with the program" : i.ToString(inv), double.IsNaN(r.Scene) ? "not measured" : r.Scene.ToString("0.000", inv), r.Voxels, r.Textures, r.World, r.FirstFrame, r.Ground, r.Free, r.Built,
                     r.LongestFrame * 1000d, r.Problem == null ? "" : " " + r.Problem));
             }
 
