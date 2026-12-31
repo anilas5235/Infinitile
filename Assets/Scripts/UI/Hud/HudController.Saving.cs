@@ -41,7 +41,8 @@ namespace UI{
             Show(_unsaved, saver && saver.Problem != null && !ask);
             if (ask != QuitAsked){
                 if (ask){
-                    // The window's own close button works from anywhere
+                    // The window's own close button works from anywhere, also with the HUD hidden for pictures
+                    Visible = true;
                     if (_consoleOpen) SetConsole(false);
                     if (!_menuOpen) SetMenu(true);
                 }

@@ -86,7 +86,9 @@ namespace Engine.Tests.EditMode{
             WorldSession second = Saved();
             string path = Path.Combine(first.Folder, WorldSession.WorldName);
             File.WriteAllText(path, Regex.Replace(File.ReadAllText(path), "\"lastPlayed\": \"[^\"]*\"", "\"lastPlayed\": \"2999-01-01T00:00:00Z\""));
-            Assert.AreEqual(first.Folder, WorldSession.OpenLastOrCreate(_saves, 5, out created).Folder);
+            WorldSession last = WorldSession.OpenLastOrCreate(_saves, 5, out created);
+            last.Release();
+            Assert.AreEqual(first.Folder, last.Folder);
             Assert.IsFalse(created);
             Assert.AreNotEqual(first.Folder, second.Folder);
         }
@@ -116,6 +118,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("\0\0\0\0")]
         [TestCase("{}")]
         [TestCase("[]")]
+        [TestCase("{ \"format\": 1, \"name\": \"seed\", \"id\": \"x\", \"generator\": { \"name\": \"density\" } }", Description = "no seed")]
         public void ADamagedFile_IsReadFromItsCopy_AndPutAside(string damage){
             WorldSession saved = Saved();
             Assert.IsTrue(saved.Save()); // the first one is the copy now
@@ -124,8 +127,11 @@ namespace Engine.Tests.EditMode{
             LogAssert.Expect(LogType.Warning, new Regex("world.json is damaged"));
             WorldSession read = WorldSession.Open(saved.Folder);
             Assert.AreEqual(saved.World.id, read.World.id);
-            Assert.AreEqual(1, Directory.GetFiles(saved.Folder, WorldSession.WorldName + SafeFile.Corrupt + "*").Length, "the damaged file is kept");
+            Assert.AreEqual(damage, File.ReadAllText(path), "reading changes nothing");
             Assert.IsTrue(read.Save());
+            string[] aside = Directory.GetFiles(saved.Folder, WorldSession.WorldName + SafeFile.Corrupt + "*");
+            Assert.AreEqual(1, aside.Length, "the damaged file is kept");
+            Assert.AreEqual(damage, File.ReadAllText(aside[0]));
             Assert.AreEqual(saved.World.id, WorldFile.Parse(File.ReadAllText(path + SafeFile.Backup)).id, "the good copy is not lost to the damaged file");
         }
 
@@ -175,6 +181,10 @@ namespace Engine.Tests.EditMode{
             LogAssert.ignoreFailingMessages = false;
             Assert.IsNull(read.Player);
             Assert.IsTrue(read.World.HasSpawn);
+            read.Remember(Pose);
+            Assert.IsTrue(read.Save());
+            Assert.AreEqual(1, Directory.GetFiles(saved.Folder, WorldSession.PlayerName + SafeFile.Corrupt + "*").Length, "the damaged file is kept");
+            Assert.AreEqual(Pose.Feet, WorldSession.Open(saved.Folder).Player?.Feet);
         }
 
         [TestCase("\0\0\0")]
@@ -188,16 +198,24 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("home 1 2 3", WorldSession.Open(saved.Folder).Marks);
         }
 
+        /// <summary>
+        ///     One program stands in for two here, so this shows that the lock is asked for and given back; that it also holds
+        ///     between two programs is up to the system and was tried by hand on Windows only.
+        /// </summary>
         [Test]
         public void TwoRunningGamesCannotPlayOneWorld(){
             WorldSession first = Saved(), second = WorldSession.Open(first.Folder);
             Assert.IsTrue(first.Hold());
+            Assert.IsTrue(first.Hold(), "held already");
             Assert.IsTrue(first.Save(), first.Problem);
             Assert.IsFalse(second.Hold());
+            StringAssert.Contains("already open", Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message);
             first.Release();
             Assert.IsTrue(second.Hold());
             second.Release();
-            Assert.IsFalse(File.Exists(Path.Combine(first.Folder, WorldSession.LockName)));
+            WorldSession third = WorldSession.OpenLastOrCreate(_saves, 1, out _);
+            Assert.IsFalse(second.Hold(), "the world picked at the start is held");
+            third.Release();
 
             WorldSession unsaved = WorldSession.Create(_saves, "x", 1);
             Assert.IsTrue(unsaved.Hold());
@@ -253,15 +271,32 @@ namespace Engine.Tests.EditMode{
 
         // ── Whether at all ───────────────────────────────────────────────────
 
+        [TestCase(null, false, "own", ExpectedResult = "own", Description = "a person plays")]
+        [TestCase(null, true, "own", ExpectedResult = null, Description = "a measuring run of the player build")]
+        [TestCase(null, false, null, ExpectedResult = null, Description = "the Editor without the tick")]
+        [TestCase(null, true, null, ExpectedResult = null)]
+        [TestCase("X:/mine", true, "own", ExpectedResult = "X:/mine")]
+        [TestCase("X:/mine", false, null, ExpectedResult = "X:/mine")]
+        public string WhichFolderARunUses(string named, bool automated, string own){
+            return SaveFolder.Pick(named, automated, own)?.Replace('\\', '/');
+        }
+
+        /// <summary>The same with the real switches: the tick of the menu and the mark of a measuring run.</summary>
         [Test]
         public void AMeasuringRunHasNoSaves_UnlessItsCommandLineNamesAFolder(){
-            bool active = AutomatedRun.Active;
+            bool active = AutomatedRun.Active, tick = SaveFolder.InEditor;
             try{
+                SaveFolder.InEditor = true;
                 AutomatedRun.Active = true;
+                Assert.IsNull(SaveFolder.Find());
+                AutomatedRun.Active = false;
+                Assert.AreEqual(SaveFolder.EditorPath, SaveFolder.Find());
+                SaveFolder.InEditor = false;
                 Assert.IsNull(SaveFolder.Find());
             }
             finally{
                 AutomatedRun.Active = active;
+                SaveFolder.InEditor = tick;
             }
 
             Assert.AreEqual("X:/mine", SaveFolder.Named(new[]{ "game", SaveFolder.Option, "X:/mine" }));

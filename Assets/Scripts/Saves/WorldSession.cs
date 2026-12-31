@@ -39,6 +39,7 @@ namespace Saves{
         private string _settings;       // the generator's settings as text, while they are to be written
         private Task _writing;
         private FileStream _held;       // open as long as the world is played
+        private readonly List<string> _damaged = new(); // files to be moved aside before they are written again
 
         private WorldSession(string folder, WorldFile world){
             Folder = folder;
@@ -67,13 +68,13 @@ namespace Saves{
         }
 
         /// <summary>
-        ///     Reads a world's folder. Throws a <see cref="WorldNotOpenedException" /> when it cannot be played; its files stay
-        ///     then. A damaged player file only costs the place: the player starts where the world began.
+        ///     Reads a world's folder and changes nothing in it. Throws a <see cref="WorldNotOpenedException" /> when it cannot be
+        ///     played. A damaged player file only costs the place: the player starts where the world began.
         /// </summary>
         internal static WorldSession Open(string folder){
             string named = $"\"{Path.GetFileName(folder)}\"";
             try{
-                ReadResult read = SafeFile.Read(Path.Combine(folder, WorldName), WorldFile.Parse, out WorldFile world);
+                ReadResult read = SafeFile.Read(Path.Combine(folder, WorldName), WorldFile.Parse, out WorldFile world, out bool damaged);
                 if (world == null)
                     throw new WorldNotOpenedException(read == ReadResult.Missing
                         ? $"There is no world in the folder {named}."
@@ -81,15 +82,14 @@ namespace Saves{
                 if (world.generator.name != WorldGenerators.Density)
                     throw new WorldNotOpenedException($"The world \"{world.name}\" needs the generator \"{world.generator.name}\", which this version of the game does not have.");
                 WorldSession session = new(folder, world);
-                ReadResult player = SafeFile.Read(Path.Combine(folder, PlayerName), PlayerFile.Parse, out PlayerFile file);
+                if (damaged) session._damaged.Add(Path.Combine(folder, WorldName));
+                string playerPath = Path.Combine(folder, PlayerName), marks = Path.Combine(folder, MarksName);
+                ReadResult player = SafeFile.Read(playerPath, PlayerFile.Parse, out PlayerFile file, out damaged);
+                if (damaged) session._damaged.Add(playerPath);
                 if (file != null) session.Player = file.Pose;
-                else if (player == ReadResult.Damaged){
-                    Debug.LogWarning($"The player of the world \"{world.name}\" could not be read; it starts anew.");
-                    SafeFile.MoveAside(Path.Combine(folder, PlayerName));
-                }
-
-                string marks = Path.Combine(folder, MarksName);
-                if (SafeFile.Read(marks, ParseMarks, out session._marks) == ReadResult.Damaged) SafeFile.MoveAside(marks);
+                else if (player == ReadResult.Damaged) Debug.LogWarning($"The player of the world \"{world.name}\" could not be read; it starts anew.");
+                SafeFile.Read(marks, ParseMarks, out session._marks, out damaged);
+                if (damaged) session._damaged.Add(marks);
                 return session;
             }
             catch (NewerFormatException e){
@@ -103,11 +103,12 @@ namespace Saves{
         /// <summary>
         ///     The world played last of those under <paramref name="saves" />; without any, a new <see cref="DefaultName" /> with
         ///     <paramref name="seed" />. Worlds that cannot be read are passed over, unless there is no other: then this throws, as a
-        ///     new world in their place would look as if they were lost.
+        ///     new world in their place would look as if they were lost. The world is held (<see cref="Hold" />) before it is read
+        ///     for good; throws too when another game has it.
         /// </summary>
         internal static WorldSession OpenLastOrCreate(string saves, int seed, out bool created){
             created = false;
-            string last = null;
+            WorldSession last = null;
             DateTime played = default;
             WorldNotOpenedException refused = null;
             foreach (string folder in Folders(saves))
@@ -115,7 +116,7 @@ namespace Saves{
                     WorldSession session = Open(folder);
                     DateTime time = SaveJson.Time(session.World.lastPlayed);
                     if (last != null && time <= played) continue;
-                    last = folder;
+                    last = session;
                     played = time;
                 }
                 catch (WorldNotOpenedException e){
@@ -123,10 +124,28 @@ namespace Saves{
                     refused ??= e;
                 }
 
-            if (last != null) return Open(last);
+            if (last != null) return OpenHeld(last.Folder, last.Name);
             if (refused != null) throw refused;
             created = true;
             return Create(saves, DefaultName, seed);
+        }
+
+        /// <summary>Another game may have saved the world since it was picked, so it is read once nobody else can write it.</summary>
+        private static WorldSession OpenHeld(string folder, string name){
+            if (!TryTake(folder, out FileStream held)) throw new WorldNotOpenedException(InUse(name));
+            try{
+                WorldSession session = Open(folder);
+                session._held = held;
+                return session;
+            }
+            catch{
+                held?.Dispose();
+                throw;
+            }
+        }
+
+        internal static string InUse(string name){
+            return $"The world \"{name}\" is already open in another running game.";
         }
 
         private static IEnumerable<string> Folders(string saves){
@@ -166,14 +185,29 @@ namespace Saves{
         ///     not stop the game here; the first save says so.
         /// </summary>
         internal bool Hold(){
-            string path = Path.Combine(Folder, LockName);
+            return _held != null || TryTake(Folder, out _held);
+        }
+
+        /// <summary>
+        ///     Opens the lock file for this game alone. On Windows the open file does it; elsewhere that only counts inside one
+        ///     program, so the file's first byte is locked as well. The file stays afterwards: deleting it could take it from a
+        ///     game that has just opened it.
+        /// </summary>
+        /// <returns>False when another game has it; true without <paramref name="held" /> when the file cannot be made.</returns>
+        private static bool TryTake(string folder, out FileStream held){
+            held = null;
+            FileStream file = null;
             try{
-                Directory.CreateDirectory(Folder);
-                _held ??= new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                Directory.CreateDirectory(folder);
+                file = new FileStream(Path.Combine(folder, LockName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                file.Lock(0, 1);
+                held = file;
                 return true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
-                return !File.Exists(path);
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException){
+                file?.Dispose();
+                const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
+                return (e.HResult & 0xFFFF) is not (sharing or locked);
             }
         }
 
@@ -181,8 +215,17 @@ namespace Saves{
             if (_held == null) return;
             _held.Dispose();
             _held = null;
-            // A world that never got its first save leaves no empty folder; one with anything in it is not touched
-            if (Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder);
+            // A world that never got its first save leaves no empty folder; one with anything else in it is not touched
+            string path = Path.Combine(Folder, LockName);
+            string[] left = Directory.Exists(Folder) ? Directory.GetFileSystemEntries(Folder) : Array.Empty<string>();
+            if (left.Length != 1 || Path.GetFileName(left[0]) != LockName) return;
+            try{
+                File.Delete(path);
+                Directory.Delete(Folder);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
+                Debug.LogWarning($"The empty folder of the world \"{Name}\" stays: {e.Message}");
+            }
         }
 
         /// <summary>What the engine builds the world from.</summary>
@@ -287,6 +330,8 @@ namespace Saves{
 
         /// <summary>The files of a save in the order they are written: the world's own last, as it says that the others are there.</summary>
         private List<(string path, string text)> Snapshot(){
+            foreach (string path in _damaged) SafeFile.MoveAside(path);
+            _damaged.Clear();
             World.format = WorldFile.Format;
             World.lastPlayed = SaveJson.Time(DateTime.UtcNow);
             World.gameVersion.lastSaved = Application.version;

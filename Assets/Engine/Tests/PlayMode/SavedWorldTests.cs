@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Engine.Scripts.Render;
 using Engine.Scripts.World;
@@ -9,6 +10,7 @@ using Player;
 using Saves;
 using UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Mode = Player.PlayerControllerManager.MovementMode;
@@ -103,10 +105,12 @@ namespace Engine.Tests.PlayMode{
             yield return PlayerFree();
 
             LogAssert.Expect(LogType.Error, new Regex("could not be saved"));
+            Object.FindFirstObjectByType<HudController>().Visible = false; // as for pictures
             Assert.IsFalse(WorldSaver.Instance.MayQuit());
             yield return null;
             yield return null;
             Assert.IsTrue(Shown(hud, "quit-ask"), "the question");
+            Assert.AreEqual(Visibility.Visible, hud.Q("quit-ask").resolvedStyle.visibility, "also with the HUD hidden");
             Assert.IsFalse(Shown(hud, "unsaved"), "once is enough");
 
             File.Delete(_saves);
@@ -136,13 +140,52 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(300000)]
         public IEnumerator WithoutASession_NothingIsReadOrWritten(){
+#if UNITY_EDITOR
+            // Even where a person's Play mode would save
+            bool tick = SaveFolder.InEditor;
+            string before = Listing(SaveFolder.EditorPath);
+            SaveFolder.InEditor = true;
+            try{
+                yield return LoadScene(null);
+                yield return PlayerFree();
+            }
+            finally{
+                SaveFolder.InEditor = tick;
+            }
+
+            Assert.AreEqual(before, Listing(SaveFolder.EditorPath));
+#else
             yield return LoadScene(null);
+#endif
             Assert.IsNull(WorldSession.Current);
             Assert.IsNull(VoxelWorld.RequestedWorld);
             Assert.IsNull(WorldSaver.Instance.Problem);
             Assert.IsTrue(WorldSaver.Instance.MayQuit());
             Assert.IsFalse(Directory.Exists(_saves));
             Assert.AreEqual(VoxelWorld.Instance.Settings.Seed, VoxelWorld.Instance.Description.Seed);
+        }
+
+        /// <summary>A world that cannot be taken over is played on, but the line says that nothing of it is kept.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator AStartThatBreaks_SaysThatNothingIsSaved(){
+            LogAssert.Expect(LogType.Exception, new Regex("NullReference"));
+            SceneManager.sceneLoaded += TakeThePlayerAway; // after the Awake calls, before Start
+            try{
+                yield return LoadScene(WorldSession.Create(_saves, "Test", 7));
+            }
+            finally{
+                SceneManager.sceneLoaded -= TakeThePlayerAway;
+            }
+
+            VisualElement hud = Object.FindFirstObjectByType<HudController>().Root;
+            yield return WaitFor(() => Shown(hud, "unsaved"), "no line");
+            Assert.IsNotNull(WorldSaver.Instance.Problem);
+            Assert.IsTrue(WorldSaver.Instance.MayQuit(), "there is nothing to try again");
+        }
+
+        private static void TakeThePlayerAway(Scene scene, LoadSceneMode mode){
+            typeof(WorldSaver).GetField("player", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(WorldSaver.Instance, null);
         }
 
         // ── Helpers ──────────────────────────────────────────────────────────
@@ -158,6 +201,10 @@ namespace Engine.Tests.PlayMode{
         private static Unity.Mathematics.int3 VoxelPartitionOf(Vector3 feet){
             Vector3 at = feet + Vector3.up * Object.FindFirstObjectByType<PlayerBody>().feetToPosition;
             return Engine.Scripts.Utils.VoxelConstants.WorldToPartitionPos(Engine.Scripts.Utils.Extensions.VectorExtension.Int3(at));
+        }
+
+        private static string Listing(string folder){
+            return Directory.Exists(folder) ? string.Join("\n", Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) : "none";
         }
 
         private static bool Shown(VisualElement hud, string name){

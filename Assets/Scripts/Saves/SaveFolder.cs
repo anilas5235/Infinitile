@@ -16,15 +16,22 @@ namespace Saves{
 
         /// <summary>The folder with the worlds of this run; null when nothing is to be read or written.</summary>
         internal static string Find(){
-            string named = Named(Environment.GetCommandLineArgs());
-            if (named != null) return Path.GetFullPath(named);
-            if (AutomatedRun.Active) return null;
-#if UNITY_EDITOR
-            return InEditor ? EditorPath : null;
-#else
-            return Path.Combine(Application.persistentDataPath, "saves");
-#endif
+            return Pick(Named(Environment.GetCommandLineArgs()), AutomatedRun.Active, Own);
         }
+
+        /// <param name="named">The folder of the command line, null for none.</param>
+        /// <param name="automated">A measuring run or a test.</param>
+        /// <param name="own">The folder a person's worlds are in here, null when none are kept.</param>
+        internal static string Pick(string named, bool automated, string own){
+            if (named != null) return Path.GetFullPath(named);
+            return automated ? null : own;
+        }
+
+#if UNITY_EDITOR
+        private static string Own => InEditor ? EditorPath : null;
+#else
+        private static string Own => Path.Combine(Application.persistentDataPath, "saves");
+#endif
 
         internal static string Named(string[] arguments){
             int at = Array.IndexOf(arguments, Option);
@@ -34,13 +41,17 @@ namespace Saves{
 #if UNITY_EDITOR
         private const string Menu = "Infinitile/Save Worlds in Play Mode", Key = "Infinitile.SaveWorldsInPlayMode";
 
-        private static bool InEditor => UnityEditor.EditorPrefs.GetBool(Key, false);
+        /// <summary>The tick of the menu, kept with this project's user settings: every checkout has its own.</summary>
+        internal static bool InEditor{
+            get => UnityEditor.EditorUserSettings.GetConfigValue(Key) == "1";
+            set => UnityEditor.EditorUserSettings.SetConfigValue(Key, value ? "1" : null);
+        }
 
         internal static string EditorPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "UserSettings", "Saves"));
 
         [UnityEditor.MenuItem(Menu)]
         private static void Switch(){
-            UnityEditor.EditorPrefs.SetBool(Key, !InEditor);
+            InEditor = !InEditor;
         }
 
         [UnityEditor.MenuItem(Menu, true)]

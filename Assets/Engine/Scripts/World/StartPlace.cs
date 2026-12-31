@@ -283,12 +283,13 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Within <see cref="Safe" /> of the spot one walks onto something: from a little above the spot down to
-        ///     <see cref="Drop" /> below it every column has a floor, and no liquid on it.
+        ///     Within <see cref="Safe" /> of the spot one walks onto something: from the player's head down to
+        ///     <see cref="Drop" /> below the spot every column has earth or rock, and no liquid on it. A tree's crown or an
+        ///     overhang over a hole is no floor.
         /// </summary>
         private static bool IsSafe(in ChunkVoxelData chunk, VoxelRegistry registry, int x, int z, int height){
             CollisionShapes shapes = registry.CollisionShapes;
-            int from = math.min(height + Drop, ChunkHeight - 1), to = math.max(height - Drop, 0);
+            int from = math.min(height + 2, ChunkHeight - 1), to = math.max(height - Drop, 0);
             for (int dx = -Safe; dx <= Safe; dx++)
             for (int dz = -Safe; dz <= Safe; dz++){
                 bool floor = false;
@@ -296,7 +297,7 @@ namespace Engine.Scripts.World{
                     ushort id = chunk.GetVoxel(new int3(x + dx, y, z + dz));
                     if (id == 0) continue;
                     if (shapes.LiquidOf(id) > 0f) return false;
-                    floor = shapes.RangeOf(id).y > 0;
+                    floor = shapes.RangeOf(id).y > 0 && registry.TryGet(id, out Voxel voxel) && voxel && voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone;
                 }
 
                 if (!floor) return false;

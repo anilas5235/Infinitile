@@ -66,18 +66,23 @@ namespace Saves{
 
         /// <summary>
         ///     Reads a file with <paramref name="parse" />, which throws for a text it cannot use. For a damaged file its copy is
-        ///     read, and the file is moved aside, so that the next write does not turn it into the copy. Without a good copy
-        ///     nothing is moved: the next start has to find it damaged again. A <see cref="NewerFormatException" /> goes on to
+        ///     read. Nothing on the disk changes; whoever writes the file next calls <see cref="MoveAside" /> first, so that the
+        ///     damaged one does not become the copy. A <see cref="NewerFormatException" /> goes on to
         ///     the caller, and the file stays as it is.
         /// </summary>
         public static ReadResult Read<T>(string path, Func<string, T> parse, out T value) where T : class{
+            return Read(path, parse, out value, out _);
+        }
+
+        /// <param name="damaged">The file itself is there and cannot be used, whether or not a copy could.</param>
+        public static ReadResult Read<T>(string path, Func<string, T> parse, out T value, out bool damaged) where T : class{
             value = null;
+            damaged = false;
             bool there = File.Exists(path), copy = File.Exists(path + Backup);
             if (!there && !copy) return ReadResult.Missing;
             if (there && TryParse(path, parse, out value)) return ReadResult.Read;
-            if (!copy || !TryParse(path + Backup, parse, out value)) return ReadResult.Damaged;
-            if (there) MoveAside(path);
-            return ReadResult.FromBackup;
+            damaged = there;
+            return copy && TryParse(path + Backup, parse, out value) ? ReadResult.FromBackup : ReadResult.Damaged;
         }
 
         private static bool TryParse<T>(string path, Func<string, T> parse, out T value) where T : class{
@@ -102,7 +107,7 @@ namespace Saves{
                 }
         }
 
-        /// <summary>Keeps a damaged file under another name, for a caller that goes on without it.</summary>
+        /// <summary>Keeps a damaged file under another name.</summary>
         public static void MoveAside(string path){
             try{
                 File.Move(path, path + Corrupt + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture));

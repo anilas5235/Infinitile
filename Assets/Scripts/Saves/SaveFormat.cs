@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Utils;
 using Player;
 using Unity.Mathematics;
@@ -57,6 +58,8 @@ namespace Saves{
         public static WorldFile Parse(string json){
             WorldFile file = SaveJson.Read<WorldFile>(json);
             SaveJson.CheckFormat(file?.format ?? 0, Format);
+            // JsonUtility gives a missing seed as 0, which is another world
+            if (!Regex.IsMatch(json, "\"seed\"\\s*:\\s*-?[0-9]")) throw new FormatException("the seed is missing");
             if (string.IsNullOrEmpty(file.id) || string.IsNullOrEmpty(file.generator.name)) throw new FormatException("the id or the generator is missing");
             if (string.IsNullOrEmpty(file.name)) file.name = "World";
             if (!SaveJson.IsNumber(file.timeOfDay)) file.timeOfDay = -1f;

@@ -8,6 +8,7 @@ using Engine.Editor.Performance;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
@@ -77,9 +78,105 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        // ── One chunk by hand: level grass on dirt at height 140, the spot expected in the middle ──
+
+        private const int Level = 140;
+        private static readonly int2 Centre = new(ChunkWidth / 2, ChunkDepth / 2);
+
+        private ushort Id(string name){
+            return _world.Registry.GetIdOrThrow("std:" + name);
+        }
+
+        /// <summary>Searches a flat chunk in which <paramref name="change" /> has built something; null when it has no spot.</summary>
+        private int3? Spot(Action<Action<int3, string>> change, int expected = Level){
+            ChunkVoxelData chunk = new(4096);
+            try{
+                ushort dirt = Id("Dirt"), grass = Id("Grass");
+                for (int column = 0; column < ChunkWidth * ChunkDepth; column++){
+                    chunk.AddVoxels(dirt, Level);
+                    chunk.AddVoxels(grass, 1);
+                    chunk.AddVoxels(0, ChunkHeight - Level - 1);
+                }
+
+                ChunkVoxelData data = chunk;
+                change((cell, name) => data.SetVoxel(cell, name == null ? (ushort)0 : Id(name)));
+                chunk = data;
+                return StartPlace.TrySpot(chunk, _world.Registry, Id("Ice"), _world.Config.WorldGen.WaterLevel, expected, out int3 feet) ? feet : null;
+            }
+            finally{
+                chunk.Dispose();
+            }
+        }
+
+        private static int Away(int3 feet, int2 from){
+            return math.cmax(math.abs(feet.xz - from));
+        }
+
+        [Test]
+        public void OnLevelGroundTheSpotIsTheMiddle(){
+            int3? spot = Spot(_ => { });
+            Assert.IsNotNull(spot);
+            Assert.AreEqual(Level + 1, spot.Value.y);
+            Assert.LessOrEqual(Away(spot.Value, Centre), 1);
+        }
+
+        /// <summary>A shaft, open or under something one could take for a floor, a pond and a cliff: the spot keeps its distance.</summary>
+        [TestCase(null)]
+        [TestCase("Leaves")]
+        [TestCase("Stone")]
+        public void TheSpotKeepsAwayFromAHole_AlsoUnderARoof(string roof){
+            int3? spot = Spot(set => {
+                for (int y = Level - 9; y <= Level; y++) set(new int3(Centre.x, y, Centre.y), null);
+                if (roof != null)
+                    for (int x = -1; x <= 1; x++)
+                    for (int z = -1; z <= 1; z++) set(new int3(Centre.x + x, Level + 3, Centre.y + z), roof);
+            });
+            Assert.IsNotNull(spot);
+            Assert.Greater(Away(spot.Value, Centre), StartPlace.Safe);
+        }
+
+        [Test]
+        public void TheSpotKeepsAwayFromWater(){
+            int3? spot = Spot(set => set(new int3(Centre.x, Level, Centre.y), "Water"));
+            Assert.IsNotNull(spot);
+            Assert.Greater(Away(spot.Value, Centre), StartPlace.Safe);
+        }
+
+        /// <summary>Under a tree nobody starts, but its crown beside the spot does no harm: there is ground below.</summary>
+        [Test]
+        public void ATreeBesideTheSpotIsNoHole(){
+            int3? spot = Spot(set => {
+                for (int x = -2; x <= 2; x++)
+                for (int z = -2; z <= 2; z++) set(new int3(Centre.x + x, Level + 3, Centre.y + z), "Leaves");
+            });
+            Assert.IsNotNull(spot);
+            Assert.That(Away(spot.Value, Centre), Is.InRange(3 + StartPlace.Open - 1, StartPlace.Safe));
+        }
+
+        [Test]
+        public void ADropOfThreeIsWalked_OneOfFourIsACliff([Values(StartPlace.Drop, StartPlace.Drop + 1)] int drop){
+            int3? spot = Spot(set => {
+                // everything but a strip round the middle lies deeper
+                for (int x = 0; x < ChunkWidth; x++)
+                for (int z = 0; z < ChunkDepth; z++)
+                    if (math.abs(z - Centre.y) > 4)
+                        for (int y = Level - drop + 1; y <= Level; y++) set(new int3(x, y, z), null);
+            });
+            Assert.IsNotNull(spot, "the lower land is level too");
+            Assert.AreEqual(drop <= StartPlace.Drop, spot.Value.y == Level + 1);
+        }
+
+        [Test]
+        public void ChunksWithoutAPlace(){
+            Assert.IsNull(Spot(_ => { }, Level + StartPlace.FromExpected + 1), "an island or a volcano the noise graph does not know");
+            Assert.IsNull(Spot(set => {
+                for (int x = 4; x < ChunkWidth; x += 8)
+                for (int z = 4; z < ChunkDepth; z += 8) set(new int3(x, Level, z), "Water");
+            }), "ponds everywhere");
+        }
+
         /// <summary>The place in chunks generated the ordinary way, three by three, so also over the chunk's border.</summary>
         private void CheckGround(StartPlace.Source source, int3 feet){
-            const int around = 8;
             int2 chunk = new((int)math.floor(feet.x / (float)ChunkWidth), (int)math.floor(feet.z / (float)ChunkDepth));
             using NativeList<int2> jobs = new(9, Allocator.TempJob);
             for (int i = 0; i < 9; i++) jobs.Add(chunk + new int2(i % 3 - 1, i / 3 - 1));
@@ -95,21 +192,18 @@ namespace Engine.Tests.EditMode{
                 bool Solid(int3 cell) => _world.Registry.CollisionShapes.RangeOf(At(cell)).y > 0;
                 Assert.IsTrue(Solid(feet - new int3(0, 1, 0)), "ground under the feet");
                 for (int y = feet.y + 1; y < ChunkHeight; y++) Assert.AreEqual(0, At(new int3(feet.x, y, feet.z)), $"open sky at y {y}");
-                int holes = 0;
-                for (int x = -around; x <= around; x++)
-                for (int z = -around; z <= around; z++){
+                for (int x = -StartPlace.Safe; x <= StartPlace.Safe; x++)
+                for (int z = -StartPlace.Safe; z <= StartPlace.Safe; z++){
                     bool floor = false;
-                    for (int y = feet.y + 2; y >= feet.y - 5 && !floor; y--){
+                    for (int y = feet.y + 1; y >= feet.y - 1 - StartPlace.Drop && !floor; y--){
                         int3 cell = new(feet.x + x, y, feet.z + z);
-                        if (math.max(math.abs(x), math.abs(z)) <= StartPlace.Safe)
-                            Assert.AreEqual(0f, _world.Registry.CollisionShapes.LiquidOf(At(cell)), $"no liquid at {cell}");
-                        floor = Solid(cell);
+                        ushort id = At(cell);
+                        Assert.AreEqual(0f, _world.Registry.CollisionShapes.LiquidOf(id), $"no liquid at {cell}");
+                        floor = Solid(cell) && _world.Registry.TryGet(id, out Voxel voxel) && voxel.category is VoxelCategory.Terrain or VoxelCategory.Stone;
                     }
 
-                    if (!floor) holes++;
+                    Assert.IsTrue(floor, $"a hole or a cliff at {feet.x + x}, {feet.z + z}");
                 }
-
-                Assert.LessOrEqual(holes, 17, "columns without a floor within 8 blocks: a hole or a cliff");
             }
             finally{
                 foreach (var entry in chunks) entry.Value.Dispose();
@@ -139,7 +233,7 @@ namespace Engine.Tests.EditMode{
             StringBuilder rows = new("seed\tx\ty\tz\tbiome\tlooks\tchunks\tcandidate\tms\n");
             Stopwatch all = Stopwatch.StartNew();
             for (int i = 0; i < count && all.Elapsed.TotalSeconds < 60; i++){
-                int seed = i == 0 ? 1337 : i * 7919 - count;
+                int seed = i == 0 ? 1337 : i < 12 ? i : i * 7919 - count; // the first twelve are the ones looked at in pictures
                 GeneratorConfig config = world.Config; // a copy; of all of it only the seed belongs to the world
                 config.WorldGen.Seed = (uint)seed;
                 Stopwatch watch = Stopwatch.StartNew();

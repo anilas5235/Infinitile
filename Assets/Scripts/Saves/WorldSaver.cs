@@ -28,6 +28,7 @@ namespace Saves{
         private bool _playerSeen;       // the player has been let go once: its pose is its own
         private bool _asked;            // this object told the engine which world to build
         private bool _quitAnyway;
+        private string _broken;         // why this world could not be taken over, so nothing of the visit is kept
         private double _played;         // seconds not yet told to the session
         private float _next;
 
@@ -35,7 +36,7 @@ namespace Saves{
         public static WorldSaver Instance{ get; private set; }
 
         /// <summary>Why the last save did not work; null when it did or nothing is saved.</summary>
-        public string Problem => _ready ? _session.Problem : null;
+        public string Problem => _ready ? _session.Problem : _broken;
 
         /// <summary>The game was to end, but the world could not be saved: somebody has to say what now.</summary>
         public bool QuitRefused{ get; private set; }
@@ -45,7 +46,7 @@ namespace Saves{
             WorldSession.Current ??= OpenDefault();
             _session = WorldSession.Current;
             if (_session != null && !_session.Hold()){
-                Ask(WorldDescription.NotOpened($"The world \"{_session.Name}\" is already open in another running game."));
+                Ask(WorldDescription.NotOpened(WorldSession.InUse(_session.Name)));
                 WorldSession.Current = _session = null;
             }
 
@@ -60,15 +61,15 @@ namespace Saves{
 
         /// <summary>The world played last, or a first one, in a run that keeps worlds. One that cannot be opened stops the start with its sentence.</summary>
         private WorldSession OpenDefault(){
-            string saves = SaveFolder.Find();
-            if (saves == null) return null;
             try{
+                string saves = SaveFolder.Find();
+                if (saves == null) return null;
                 WorldSession session = WorldSession.OpenLastOrCreate(saves, world.Settings.Seed, out bool created);
                 // The marks were kept per seed before there were worlds, and there was only this one
                 if (created && PlayerPrefs.HasKey(CommandMarks.KeyPrefix + session.Seed)) session.Marks = PlayerPrefs.GetString(CommandMarks.KeyPrefix + session.Seed);
                 return session;
             }
-            catch (Exception e) when (e is WorldNotOpenedException or System.IO.IOException or UnauthorizedAccessException){
+            catch (Exception e){ // whatever it is: a visit that nothing remembers must not begin in silence
                 Debug.LogException(e);
                 Ask(WorldDescription.NotOpened(e.Message));
                 return null;
@@ -78,6 +79,22 @@ namespace Saves{
         // Before the world's own Start, which takes the player's place as the one to load around
         private void Start(){
             if (_session == null || WorldFailure.Happened || !world.isActiveAndEnabled) return;
+            try{
+                TakeOver();
+                _ready = true;
+            }
+            catch (Exception e){
+                Debug.LogException(e);
+                _broken = e.Message;
+                return;
+            }
+
+            Remember();
+            _session.SaveInBackground();
+            _next = Time.unscaledTime + Interval;
+        }
+
+        private void TakeOver(){
             _session.Started(world.Description);
             if (_session.World.timeOfDay >= 0f) dayNight.TimeOfDay = _session.World.timeOfDay;
             if (_session.Player is{ } pose) player.Resume(pose);
@@ -85,11 +102,6 @@ namespace Saves{
                 if (FindStart(out Vector3 feet, out float yaw) && !_session.World.HasSpawn) _session.SetSpawn(feet);
                 if (_session.World.HasSpawn) player.StartAt(_session.World.SpawnFeet, yaw);
             }
-
-            _ready = true;
-            Remember();
-            _session.SaveInBackground();
-            _next = Time.unscaledTime + Interval;
         }
 
         /// <summary>A search that breaks costs the dry place, not the saving of the whole visit.</summary>
