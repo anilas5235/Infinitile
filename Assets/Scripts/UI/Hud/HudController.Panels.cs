@@ -133,9 +133,9 @@ namespace UI{
             _chunk.text = $"{chunk.x}  {chunk.y}";
             _blockInChunk.text = $"{block.x - chunk.x * VoxelConstants.ChunkWidth}  {block.y}  " +
                                  $"{block.z - chunk.y * VoxelConstants.ChunkDepth}";
-            _seed.text = $"seed {world.Settings.Seed}";
-
-            WorldGenSettings worldGen = world.Settings.WorldGen;
+            // Of the running world: the settings asset may hold another seed. Settings of a Regenerate may be gone by now.
+            _seed.text = world.Description != null ? $"seed {world.Description.Seed}" : "-";
+            WorldGenSettings worldGen = world.Description?.Settings;
             _waterLevel.text = worldGen ? $"{worldGen.WaterLevel}" : "-";
             if (world.TrySampleColumn(block.x, block.z, out ColumnInfo column)){
                 string surface = world.BiomeName(column.SurfaceBiome) ?? "?";

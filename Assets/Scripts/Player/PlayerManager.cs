@@ -13,6 +13,7 @@ namespace Player{
         private PlayerControllerManager _controllerManager;
 
         private bool _holding;
+        private LookController _look;
         private bool _playerEnabled = true;
         private VoxelPostProcessHandler _postProcessHandler;
         private bool _readyForPlayer;
@@ -62,6 +63,7 @@ namespace Player{
         private void OnEnable(){
             _body = GetComponent<PlayerBody>();
             _controllerManager = GetComponent<PlayerControllerManager>();
+            _look = GetComponentInChildren<LookController>(true);
             _voxelEditor = GetComponent<VoxelEditor>();
             _postProcessHandler = GetComponent<VoxelPostProcessHandler>();
             _world = VoxelWorld.Instance;
@@ -79,6 +81,32 @@ namespace Player{
             DisablePlayer();
             HeldFor = 0f; // also for one held already: this wait is a new one
             _holding = true;
+        }
+
+        /// <summary>Where the player is and how it moves, or will move once it is let go.</summary>
+        public PlayerPose Pose => new(){
+            Feet = _body.Feet,
+            Yaw = transform.eulerAngles.y,
+            Pitch = _look ? _look.Pitch : 0f,
+            Mode = _controllerManager.RequestedMode
+        };
+
+        /// <summary>
+        ///     Puts the player back into a pose it had, held until the ground is there (<see cref="HoldUntilGrounded" />). Call it
+        ///     before the world's Start, so that the world loads around this place at once.
+        /// </summary>
+        public void Resume(in PlayerPose pose){
+            HoldUntilGrounded();
+            _readyForPlayer = true; // the way a new player is set down is over
+            transform.rotation = Quaternion.Euler(0f, pose.Yaw, 0f);
+            if (_look) _look.SetPitch(pose.Pitch);
+            _body.MoveFeetTo(pose.Feet);
+            _controllerManager.SwitchMovementMode(pose.Mode);
+        }
+
+        /// <summary>The place a new player is set down at, on the ground under it. Call it before the world's Start.</summary>
+        public void StartAt(Vector3 feet){
+            _body.MoveFeetTo(feet);
         }
 
         private void OnDrawDistanceChanged(int drawDistance){

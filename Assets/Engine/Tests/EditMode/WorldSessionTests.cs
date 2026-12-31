@@ -1,0 +1,247 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Engine.Scripts.Diagnostics;
+using Engine.Scripts.WorldGen;
+using NUnit.Framework;
+using Player;
+using Saves;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Mode = Player.PlayerControllerManager.MovementMode;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The files of a saved world, in a folder of the test's own: what is written comes back, a write that breaks off or a
+    ///     damaged file costs nothing, and nothing is written over what this version cannot read.
+    /// </summary>
+    [Category(TestAreas.Saves)]
+    public class WorldSessionTests{
+        private string _saves;
+
+        [SetUp]
+        public void MakeFolder(){
+            _saves = Path.Combine(Path.GetTempPath(), "infinitile-tests-" + Guid.NewGuid().ToString("N"));
+        }
+
+        [TearDown]
+        public void RemoveFolder(){
+            if (Directory.Exists(_saves)) Directory.Delete(_saves, true);
+        }
+
+        private static readonly PlayerPose Pose = new(){ Feet = new Vector3(-40.25f, 141.5f, 8000.125f), Yaw = 132f, Pitch = -12.5f, Mode = Mode.Flying };
+
+        private WorldSession Saved(string name = "My Island!", int seed = -77){
+            WorldSession session = WorldSession.Create(_saves, name, seed);
+            session.SetSpawn(new Vector3(-10.5f, 140f, 424.5f));
+            session.Remember(Pose);
+            session.Remember(14.25f, 90.5);
+            session.Marks = "home 1 2 3";
+            Assert.IsTrue(session.Save(), session.Problem);
+            return session;
+        }
+
+        // ── There and back ───────────────────────────────────────────────────
+
+        [Test]
+        public void ASavedWorldComesBackAsItWas(){
+            WorldSession saved = Saved();
+            StringAssert.IsMatch("^my-island-[0-9a-f]{4}$", Path.GetFileName(saved.Folder));
+            WorldSession read = WorldSession.Open(saved.Folder);
+            Assert.AreEqual("My Island!", read.Name);
+            Assert.AreEqual(-77, read.Seed);
+            Assert.AreEqual(saved.World.id, read.World.id);
+            Assert.AreEqual(saved.World.created, read.World.created);
+            Assert.AreEqual(14.25f, read.World.timeOfDay);
+            Assert.AreEqual(90.5, read.World.playTimeSeconds);
+            Assert.AreEqual(Application.version, read.World.gameVersion.created);
+            Assert.AreEqual(Application.version, read.World.gameVersion.lastSaved);
+            Assert.AreEqual(WorldGenerators.Density, read.World.generator.name);
+            Assert.AreEqual(new Vector3(-10.5f, 140f, 424.5f), read.World.SpawnFeet);
+            Assert.AreEqual("home 1 2 3", read.Marks);
+            Assert.AreEqual(Pose.Feet, read.Player?.Feet);
+            Assert.AreEqual(Pose.Yaw, read.Player?.Yaw);
+            Assert.AreEqual(Pose.Pitch, read.Player?.Pitch);
+            Assert.AreEqual(Pose.Mode, read.Player?.Mode);
+            Assert.IsEmpty(Directory.GetFiles(saved.Folder, "*" + SafeFile.Temporary), "nothing half written is left");
+        }
+
+        /// <summary>The place is the chunk and the rest in it, so a place far out loses nothing in the text.</summary>
+        [Test]
+        public void ThePlaceIsTheChunkAndTheRestInIt(){
+            PlayerFile file = PlayerFile.From(Pose);
+            CollectionAssert.AreEqual(new[]{ -2, 250 }, file.chunk);
+            CollectionAssert.AreEqual(new[]{ 23.75f, 141.5f, 0.125f }, file.position);
+        }
+
+        [Test]
+        public void TheLastPlayedWorldIsOpened_AndTheFirstOneIsWorld1(){
+            WorldSession first = WorldSession.OpenLastOrCreate(_saves, 1337, out bool created);
+            Assert.IsTrue(created);
+            Assert.AreEqual(WorldSession.DefaultName, first.Name);
+            Assert.AreEqual(1337, first.Seed);
+            Assert.IsFalse(Directory.Exists(_saves), "nothing is on the disk before the first save");
+            Assert.IsTrue(first.Save());
+            WorldSession second = Saved();
+            string path = Path.Combine(first.Folder, WorldSession.WorldName);
+            File.WriteAllText(path, Regex.Replace(File.ReadAllText(path), "\"lastPlayed\": \"[^\"]*\"", "\"lastPlayed\": \"2999-01-01T00:00:00Z\""));
+            Assert.AreEqual(first.Folder, WorldSession.OpenLastOrCreate(_saves, 5, out created).Folder);
+            Assert.IsFalse(created);
+            Assert.AreNotEqual(first.Folder, second.Folder);
+        }
+
+        [TestCase("My Island!", "my-island")]
+        [TestCase("  ..  ", "world")]
+        [TestCase("..\\..\\x", "x")]
+        [TestCase("CON", "con")]
+        [TestCase("Ümläut 3", "ml-ut-3")]
+        public void AFolderNameHasOnlyPlainLetters(string name, string slug){
+            Assert.AreEqual(slug, WorldSession.Slug(name));
+        }
+
+        // ── What goes wrong ──────────────────────────────────────────────────
+
+        /// <summary>A save that broke off in the middle leaves its half file beside the whole one.</summary>
+        [Test]
+        public void AWriteThatBreaksOff_LeavesTheOldFile(){
+            WorldSession saved = Saved();
+            File.WriteAllText(Path.Combine(saved.Folder, WorldSession.WorldName + SafeFile.Temporary), "{ \"format\": 1, \"na");
+            Assert.AreEqual(saved.World.id, WorldSession.Open(saved.Folder).World.id);
+            Assert.IsTrue(saved.Save(), "and the next save goes over it");
+        }
+
+        [TestCase("{ \"format\": 1, \"name\": \"My")]
+        [TestCase("")]
+        [TestCase("\0\0\0\0")]
+        [TestCase("{}")]
+        [TestCase("[]")]
+        public void ADamagedFile_IsReadFromItsCopy_AndPutAside(string damage){
+            WorldSession saved = Saved();
+            Assert.IsTrue(saved.Save()); // the first one is the copy now
+            string path = Path.Combine(saved.Folder, WorldSession.WorldName);
+            File.WriteAllText(path, damage);
+            LogAssert.Expect(LogType.Warning, new Regex("world.json is damaged"));
+            WorldSession read = WorldSession.Open(saved.Folder);
+            Assert.AreEqual(saved.World.id, read.World.id);
+            Assert.AreEqual(1, Directory.GetFiles(saved.Folder, WorldSession.WorldName + SafeFile.Corrupt + "*").Length, "the damaged file is kept");
+            Assert.IsTrue(read.Save());
+            Assert.AreEqual(saved.World.id, WorldFile.Parse(File.ReadAllText(path + SafeFile.Backup)).id, "the good copy is not lost to the damaged file");
+        }
+
+        [Test]
+        public void AWorldThatCannotBeRead_IsRefused_AndNoOtherIsMadeInItsPlace(){
+            WorldSession saved = Saved();
+            string path = Path.Combine(saved.Folder, WorldSession.WorldName);
+            File.WriteAllText(path, "{");
+            LogAssert.Expect(LogType.Warning, new Regex("world.json is damaged"));
+            LogAssert.Expect(LogType.Warning, new Regex("is damaged and cannot be read"));
+            WorldNotOpenedException refused = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _));
+            StringAssert.Contains(Path.GetFileName(saved.Folder), refused.Message);
+            Assert.AreEqual(1, Directory.GetDirectories(_saves).Length);
+        }
+
+        [TestCase(WorldSession.WorldName)]
+        [TestCase(WorldSession.PlayerName)]
+        public void AFileOfANewerGame_IsRefused_AndStaysAsItIs(string file){
+            WorldSession saved = Saved();
+            Assert.IsTrue(saved.Save());
+            string path = Path.Combine(saved.Folder, file), text = File.ReadAllText(path).Replace("\"format\": 1", "\"format\": 2");
+            File.WriteAllText(path, text);
+            WorldNotOpenedException refused = Assert.Throws<WorldNotOpenedException>(() => WorldSession.Open(saved.Folder));
+            StringAssert.Contains("newer version", refused.Message);
+            Assert.AreEqual(text, File.ReadAllText(path));
+        }
+
+        [Test]
+        public void AWorldOfAnUnknownGenerator_IsRefused(){
+            WorldSession session = WorldSession.Create(_saves, "x", 1, "of tomorrow");
+            Assert.IsTrue(session.Save());
+            StringAssert.Contains("of tomorrow", Assert.Throws<WorldNotOpenedException>(() => WorldSession.Open(session.Folder)).Message);
+        }
+
+        [TestCase("{ \"format\": 1, \"chunk\": [1], \"position\": [1,2,3] }")]
+        [TestCase("{ \"format\": 1, \"chunk\": [1,2], \"position\": [1,NaN,3] }")]
+        [TestCase("nonsense")]
+        public void ADamagedPlayer_CostsOnlyThePlace(string damage){
+            WorldSession saved = Saved();
+            File.WriteAllText(Path.Combine(saved.Folder, WorldSession.PlayerName), damage);
+            LogAssert.ignoreFailingMessages = true;
+            WorldSession read = WorldSession.Open(saved.Folder);
+            LogAssert.ignoreFailingMessages = false;
+            Assert.IsNull(read.Player);
+            Assert.IsTrue(read.World.HasSpawn);
+        }
+
+        [TestCase("Swimming")]
+        [TestCase("None")]
+        [TestCase("7")]
+        [TestCase("")]
+        public void AnUnknownWayToMove_IsWalking(string mode){
+            PlayerFile file = PlayerFile.From(Pose);
+            file.mode = mode;
+            Assert.AreEqual(Mode.Walking, PlayerFile.Parse(file.ToJson()).Pose.Mode);
+        }
+
+        /// <summary>A save that fails says so, keeps everything, and the next one writes it.</summary>
+        [Test]
+        public void AFailedSave_LosesNothing([Values(false, true)] bool background){
+            WorldSession session = WorldSession.Create(_saves, "x", 1);
+            session.Marks = "home 1 2 3";
+            session.Remember(Pose);
+            Directory.CreateDirectory(_saves);
+            File.WriteAllText(session.Folder, "a file stands where the folder should be");
+            LogAssert.Expect(LogType.Error, new Regex("could not be saved"));
+            if (background){
+                session.SaveInBackground();
+                session.Finish();
+            }
+            else Assert.IsFalse(session.Save());
+            Assert.IsNotNull(session.Problem);
+            Assert.IsTrue(session.WantsSave);
+            File.Delete(session.Folder);
+            Assert.IsTrue(session.Save());
+            Assert.IsNull(session.Problem);
+            WorldSession read = WorldSession.Open(session.Folder);
+            Assert.AreEqual("home 1 2 3", read.Marks);
+            Assert.AreEqual(Pose.Feet, read.Player?.Feet);
+        }
+
+        /// <summary>The world's own file is written last: it is the sign that the others are whole.</summary>
+        [Test]
+        public void WhenThePlayerCannotBeWritten_TheWorldFileIsNotEither(){
+            WorldSession saved = Saved();
+            string world = Path.Combine(saved.Folder, WorldSession.WorldName), before = File.ReadAllText(world);
+            Directory.CreateDirectory(Path.Combine(saved.Folder, WorldSession.PlayerName + SafeFile.Temporary));
+            saved.Remember(20f, 1000);
+            LogAssert.Expect(LogType.Error, new Regex("could not be saved"));
+            Assert.IsFalse(saved.Save());
+            Assert.AreEqual(before, File.ReadAllText(world));
+        }
+
+        // ── Whether at all ───────────────────────────────────────────────────
+
+        [Test]
+        public void AMeasuringRunHasNoSaves_UnlessItsCommandLineNamesAFolder(){
+            bool active = AutomatedRun.Active;
+            try{
+                AutomatedRun.Active = true;
+                Assert.IsNull(SaveFolder.Find());
+            }
+            finally{
+                AutomatedRun.Active = active;
+            }
+
+            Assert.AreEqual("X:/mine", SaveFolder.Named(new[]{ "game", SaveFolder.Option, "X:/mine" }));
+            Assert.IsNull(SaveFolder.Named(new[]{ "game", SaveFolder.Option }));
+            Assert.IsNull(SaveFolder.Named(new[]{ "game" }));
+        }
+
+        [Test]
+        public void TheEditorsWorldsLieInTheProject_NotAmongThePlayers(){
+            string project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            StringAssert.StartsWith(project, SaveFolder.EditorPath);
+            Assert.IsFalse(SaveFolder.EditorPath.StartsWith(Path.GetFullPath(Application.persistentDataPath)));
+        }
+    }
+}

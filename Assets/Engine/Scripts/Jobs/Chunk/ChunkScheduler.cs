@@ -211,6 +211,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>What computes the noise graph, for the result files of measurements.</summary>
         internal string NoiseSource => _generatedCode ? "generated noise code" : "INTERPRETED noise graph (the generated code is out of date)";
 
+        /// <summary>What the search for a new world's start reads.</summary>
+        internal StartPlace.Source StartSource(VoxelConfig.Registry.VoxelRegistry registry) => new(_graph, _terrain, _config, registry, _generatedCode);
+
         /// <summary>The compiled noise graph the chunks come from.</summary>
         internal CompiledNoiseGraph Graph => _graph;
 
