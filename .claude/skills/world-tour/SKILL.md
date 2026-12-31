@@ -37,11 +37,6 @@ for s in 1337 4711 90210; do python Docs/Tools/world_tour/lists.py tour $s; done
 python Docs/Tools/world_tour/run.py shoot "Logs/tour/lists/1337-*.json" --name world-tour   # in the background
 ```
 
-- **The dump test is not in master yet.** `run.py dump` runs the report test `WorldDumpTests`, which waits in the
-  branch `claude/world-dump-test` (draft PR 328) until version 2.0 is out; do not delete that branch. This paragraph goes with its merge. While
-  `Assets/Engine/Tests/EditMode/WorldDumpTests.cs` is missing, fetch it and never commit it with other work:
-  `git fetch origin claude/world-dump-test && git checkout FETCH_HEAD -- Assets/Engine/Tests/EditMode/WorldDumpTests.cs Assets/Engine/Tests/EditMode/WorldDumpTests.cs.meta`.
-  The two files are staged then, so commit by file name only. Take them out at the end with `git rm -f` and both names.
 - Unity starts without a window and only on a free lock line. Both Unity steps wait up to 10 min for memory and take no
   start beside a timing. Call `shoot` again after it stopped, or when it says TAKE IT AGAIN: it takes what is missing.
 - **Try the way first** with `run.py dump 1337 --only Forest,cave_karst --random 4`: 16 areas, 1.2 GB. Dump
