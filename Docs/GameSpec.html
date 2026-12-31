@@ -159,7 +159,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10). No new decisions.</li>
+  <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10); the owner's picks for the start place, the border and the extras (DEC-1285…1287), and the order of the PRs (§3.9).</li>
   <li><b>v1.16</b> · 2026-12-30 · PR (reset arrows) — a changed setting of the Graphics page can be put back to the shipped value (DEC-1275, GAME-45).</li>
   <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
   <li><b>v1.14</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
@@ -775,11 +775,24 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>measure how long a world takes to start;</li>
   <li>pin the shipped chunks by block names, not ids, and test whole chunks with a few more seeds.</li>
 </ul>
+<h4>Order of the PRs (plan of 2026-12-31)</h4>
+<table>
+<tr><th>PR</th><th>Content</th><th>Needs</th></tr>
+<tr><td>0a</td><td>Engine: one event per edited chunk, one description per world (seed, settings), one snapshot point at unload and quit, the full settings hash and <code>generatorVersion</code></td><td>—</td></tr>
+<tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, world start measured</td><td>—, beside 0a</td></tr>
+<tr><td>1</td><td>GAME-10: world folder, player, start place</td><td>0a</td></tr>
+<tr><td>2a</td><td>GAME-11, in memory: kept chunks survive unload, <code>Regenerate</code> and a new draw distance</td><td>0a, beside 1</td></tr>
+<tr><td>2b</td><td>GAME-11, on disk: region files, IO thread, autosave, damaged files, unknown names</td><td>1, 2a</td></tr>
+<tr><td>3</td><td>GAME-12: main menu and world list; mock-ups for the owner earlier</td><td>2b</td></tr>
+<tr><td>4</td><td>GAME-13: inventory per world</td><td>0b, 1</td></tr>
+<tr><td>5a</td><td>GAME-14: backup copies</td><td>2b, 3</td></tr>
+<tr><td>5b</td><td>GAME-14: pictures in the world list, export and import</td><td>3, 4</td></tr>
+</table>
 
 <div class="item" id="GAME-10">
 <h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>The <code>saves/</code> layout, <code>world.json</code> and <code>player.json</code> (JsonUtility DTOs), a <code>WorldSession</code>, the seed taken from the session (a runtime override, the asset is not written), a default "World 1" until the menu exists, an atomic write helper (temp + replace + <code>.bak</code>), save on quit and autosave of player and manifest, spawn at the saved pose (reusing <code>HoldUntilGrounded</code>), time of day. No session (Editor Play, tests, goal run) = nothing read or written (Q10). Size M.</dd>
+<dt>What</dt><dd>The <code>saves/</code> layout, <code>world.json</code> and <code>player.json</code> (JsonUtility DTOs), a <code>WorldSession</code>, the seed taken from the session (a runtime override, the asset is not written), a default "World 1" until the menu exists, an atomic write helper (temp + replace + <code>.bak</code>), save on quit and autosave of player and manifest, spawn at the saved pose (reusing <code>HoldUntilGrounded</code>), a dry start place picked by the seed for a new world (<a href="Decisions.html#dec-1285">DEC-1285</a>, its search time is still to be measured), time of day. No session (Editor Play, tests, goal run) = nothing read or written (Q10). Size M.</dd>
 <dt>Origin</dt><dd>Persistence concept P1; owner quotes above (2026-11-17).</dd>
 <dt>Depends on</dt><dd>—.</dd>
 <dt>Open picks</dt><dd>None left from the concept. Risks: spawning into unloaded ground; the seed override must reach every config build (<code>Regenerate</code>, <code>ChangeDrawDistance</code>).</dd>
@@ -803,10 +816,10 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-12">
 <h3><span class="id">GAME-12</span>P3 Main menu, world list and per-world settings <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world uses today's spawn (it always lies in a river, §3.10). <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
+<dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world starts at a dry place the seed picks (DEC-1285). <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
 <dt>Origin</dt><dd><q>make game menu with + multiple worlds</q>, <q>worlds settings like seed and so on</q>, <q>add to TODO list: main menu with world selection</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-10, GAME-11. GAME-41 and GAME-51 hook into this menu.</dd>
-<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). Where does a new world start (§3.10)? Does a world get a border, and where (DEC-1228 set none for now)? Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
+<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). No border (<a href="Decisions.html#dec-1286">DEC-1286</a>). Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
 <dt>Cost</dt><dd>Menu only; the world is not running behind it.</dd>
 <dt>Tests</dt><dd>Create → folder and manifest; rename keeps the folder; delete removes it; Play loads the right seed; <code>HudTests</code> extended.</dd>
 </dl>
@@ -827,10 +840,10 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-14">
 <h3><span class="id">GAME-14</span>P5 Later save work <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>World thumbnails; backups of the last N autosaves; world export and import (zip); seam smoothing toward kept borders after a terrain update; an "Update terrain" action that drops ring chunks without edits.</dd>
+<dt>What</dt><dd><b>In release 2.1</b> (<a href="Decisions.html#dec-1287">DEC-1287</a>): backup copies, the last three states of a world, with a way back to one; a picture per world in the list; export and import as zip. A state is copied when the world is opened, not at every autosave: three autosaves would reach back only 15 minutes. <b>Later:</b> seam smoothing toward kept borders after a terrain update; an "Update terrain" action that drops ring chunks without edits.</dd>
 <dt>Origin</dt><dd>Persistence concept P5 (2026-11-17).</dd>
 <dt>Depends on</dt><dd>GAME-11, GAME-12.</dd>
-<dt>Open picks</dt><dd>Which of these, and when. Seam smoothing touches generation and would get its own section in the WorldGen v2 spec.</dd>
+<dt>Open picks</dt><dd>When the later part comes. An imported zip is a foreign file: check its paths and sizes before unpacking. Seam smoothing touches generation and would get its own section in the WorldGen v2 spec.</dd>
 <dt>Cost</dt><dd>Thumbnails: one render-to-texture on save. Seam smoothing: generation cost, to be measured.</dd>
 </dl>
 </div>
@@ -846,18 +859,18 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <h3 id="s3-10">3.10 Found in the check of 2026-12-31</h3>
-<p>What the concept does not cover and the code of 2.0.0 shows. Facts and what they ask of the build; no decision of the owner is in here.</p>
+<p>What the concept does not cover and the code of 2.0.0 shows. Facts and what they ask of the build.</p>
 <ul class="tight">
-  <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start looks alike (GAME-12).</li>
+  <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start would look alike. So a new world starts at a dry place the seed picks (<a href="Decisions.html#dec-1285">DEC-1285</a>).</li>
   <li><strong>A ring chunk can be missing</strong> when the console edits at the edge of the load distance (§3.3). It has to be noted as kept and saved once it is generated.</li>
   <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must never be saved, or the hole stays for good.</li>
   <li><strong>Making a chunk again</strong> because its light was lost has to go through the kept data too, or it drops edits.</li>
-  <li><strong>Editor and game share one folder:</strong> both use the same company and product name, so an Editor that saves would write into the owner's real worlds.</li>
-  <li><strong>The console's marks</strong> are stored per seed; two worlds with the same seed would share them.</li>
+  <li><strong>Editor and game share one folder:</strong> both use the same company and product name, so an Editor that saves would write into the owner's real worlds. It gets a folder of its own.</li>
+  <li><strong>The console's marks</strong> are stored per seed; two worlds with the same seed would share them. They move into the world folder; the history stays global.</li>
   <li><strong>Garbage of the IO thread</strong> is collected on the main thread too: buffers of 70 to 280 KB per chunk need a pool, or saving can cost a frame.</li>
-  <li><strong>A save that fails</strong> (disk full, file locked) is not described yet.</li>
+  <li><strong>A save that fails</strong> (disk full, file locked) shows a message; the edits stay in memory and the next autosave tries again. On quit the game asks.</li>
   <li><strong>Voxels may no longer just be deleted</strong> once worlds are saved: DEC-203 allowed it because none existed. From then on a removed or renamed voxel needs its line in <code>voxel-renames.json</code>.</li>
-  <li><strong>Far from the origin</strong> a world works to about 65,000 blocks; from about 130,000 the picture trembles, from about 1 million the land gets steps. The file format has no limit there (border: GAME-12).</li>
+  <li><strong>Far from the origin</strong> a world works to about 65,000 blocks; from about 130,000 the picture trembles, from about 1 million the land gets steps. The file format has no limit there, and worlds get no border (<a href="Decisions.html#dec-1286">DEC-1286</a>).</li>
 </ul>
 
 <!-- ============================================================ -->
