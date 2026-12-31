@@ -46,6 +46,7 @@ namespace Engine.Tests.PlayMode{
             _settings.Seed = _assetSeed;
             // the tests after this one find the asset's world
             if (WorldFailure.Happened || VoxelWorld.Instance.Description.Seed != _assetSeed) yield return LoadScene();
+            else if (VoxelWorld.Instance.Kept.Count > 0) VoxelWorld.Instance.Regenerate(keepEdits: false); // without the edits of this one
         }
 
         // ── The description ──────────────────────────────────────────────────

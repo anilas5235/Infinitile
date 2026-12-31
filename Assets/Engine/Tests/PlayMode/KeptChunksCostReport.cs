@@ -18,7 +18,7 @@ using Debug = UnityEngine.Debug;
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     What it costs to keep the edited chunks (<see cref="KeptChunks" />), in the running world, once switched off (an edited
-    ///     chunk is freed and generated again, as before there were kept ones) and once on, in the order off, on, on, off. First the unload of
+    ///     chunk is freed and generated again, as before there were kept ones) and once on, in the order off, on, on, off, the flights twice over. First the unload of
     ///     single chunks on the main thread, the hand-over in it, and the look at the packed ones once a frame; then the frames while the player
     ///     flies away from a built place and back. Prints median, p95 and the longest, and the size of a copy. What a worker needs for one
     ///     chunk: the report in the EditMode fixture <c>KeptChunksTests</c>. A timing run: it needs one focused Editor, and its
@@ -61,7 +61,8 @@ namespace Engine.Tests.PlayMode{
             Application.targetFrameRate = -1;
             try{
                 yield return Unloads();
-                foreach (bool on in Order) yield return Flight(player, start, on);
+                yield return Flight(player, start, false, false); // the first one over new land is slower than any other
+                foreach (bool on in Order.Concat(Order)) yield return Flight(player, start, on);
             }
             finally{
                 StageClock.Stop();
@@ -69,7 +70,7 @@ namespace Engine.Tests.PlayMode{
                 Application.targetFrameRate = cap;
                 player.position = start;
                 foreach (MonoBehaviour behaviour in paused) behaviour.enabled = true;
-                Use(true);
+                _world.ChunkManager.Kept = _world.Scheduler.DataJobs.Kept = _kept;
             }
 
             _world.Regenerate(keepEdits: false);
@@ -123,7 +124,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>The frames of a flight away from the built place and back, over chunks that all leave memory and return.</summary>
-        private IEnumerator Flight(Transform player, Vector3 start, bool on){
+        private IEnumerator Flight(Transform player, Vector3 start, bool on, bool counts = true){
             Use(on);
             yield return Quiet();
             Edit();
@@ -142,6 +143,7 @@ namespace Engine.Tests.PlayMode{
             yield return Quiet();
             Assert.IsTrue(left, "the built place left memory");
             Assert.AreEqual(on, _world.GetVoxel(Cell(_chunks[^1])) == _stone, "it is there again, only when it was kept");
+            if (!counts) yield break;
             frames.Sort();
             _lines.Add(FormattableString.Invariant(
                 $"flight, {Name(on)}: median {frames[frames.Count / 2]:F2} ms, p95 {frames[(int)(frames.Count * 0.95)]:F2}, p99 {frames[(int)(frames.Count * 0.99)]:F2}, longest {frames[^1]:F2}; {frames.Count(f => f > 8.33)} over 8.33, {frames.Count(f => f > 16.7)} over 16.7 of {frames.Count}"));

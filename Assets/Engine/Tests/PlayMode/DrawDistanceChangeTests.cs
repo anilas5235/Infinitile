@@ -168,7 +168,7 @@ namespace Engine.Tests.PlayMode{
             int original = world.DrawDistance;
             int? saved = SavedDistance;
             yield return WaitUntilBuilt(world, renderer);
-            EditSomething(world);
+            int3 stone = EditSomething(world);
             HudPage page = new();
             bool failed = false;
             Action fail = () => {
@@ -190,8 +190,9 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(0, CommandConsole.Active.Undo.Count, "undo would write blocks of the old world into the new one");
                 yield return WaitUntilBuilt(world, renderer);
                 Assert.Greater(renderer.GpuMemory.IntervalStoreUsedPages, 0, "the world is there again");
+                Assert.AreNotEqual(0, world.GetVoxel(stone), "and what was built in it");
 
-                EditSomething(world);
+                EditSomething(world, 1);
                 page.Send("PickDrawDistance", Smaller);
                 page.Send("ApplyMenuDrawDistance");
                 Assert.AreEqual(Smaller, world.DrawDistance);
@@ -205,6 +206,7 @@ namespace Engine.Tests.PlayMode{
                 page.Close();
                 SavedDistance = saved;
                 if (world.DrawDistance != original) world.ChangeDrawDistance(original);
+                world.Regenerate(keepEdits: false); // the tests after this one find the generator's world
             }
         }
 
@@ -225,10 +227,10 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>Puts a stone into the air high over the focus with the console, which can undo it.</summary>
-        private static int3 EditSomething(VoxelWorld world){
+        private static int3 EditSomething(VoxelWorld world, int above = 0){
             Transform focus = PlayModeFixtures.GetPrivateField<Transform>(world, "focus");
             Vector3Int at = Vector3Int.FloorToInt(focus.position);
-            int3 cell = new(at.x, 500, at.z);
+            int3 cell = new(at.x, 500 + above, at.z);
             CommandConsole.Active.Undo.Clear();
             Assert.IsTrue(CommandConsole.Active.Submit($"setvoxel {cell.x} {cell.y} {cell.z} std:Stone"));
             Assert.AreEqual(1, CommandConsole.Active.Undo.Count);
