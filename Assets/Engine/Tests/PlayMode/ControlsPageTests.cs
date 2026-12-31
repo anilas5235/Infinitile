@@ -24,8 +24,8 @@ namespace Engine.Tests.PlayMode{
     [Category(PlayModeTestTiers.UI)]
     public class ControlsPageTests : MenuPageRig{
         private const BindingFlags Statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        private static readonly Type KeyBindings = Type.GetType("UI.KeyBindings, Assembly-CSharp", true);
-        private static readonly Type ControlSettings = Type.GetType("Player.ControlSettings, Assembly-CSharp", true);
+        private static readonly Type KeyBindings = typeof(UI.KeyBindings);
+        private static readonly Type ControlSettings = typeof(Player.ControlSettings);
 
         [UnitySetUp]
         public IEnumerator SetUpPage(){
@@ -229,7 +229,7 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator MouseTurnsTheViewEquallyFar_AtAnyFrameRate(){
-            MonoBehaviour look = (MonoBehaviour)Camera.transform.root.GetComponentInChildren(Type.GetType("Player.LookController, Assembly-CSharp", true));
+            MonoBehaviour look = Camera.transform.root.GetComponentInChildren<Player.LookController>();
             Transform turned = look.transform;
             List<Vector2> turns = new();
             foreach (int rate in new[]{ 30, 240 }){
@@ -266,7 +266,7 @@ namespace Engine.Tests.PlayMode{
                 typeof(InputControl).GetProperty("displayName")!.GetSetMethod(true).Invoke(key, new object[]{ russian[i].ToString() });
             }
 
-            Type.GetType("UI.KeyNames, Assembly-CSharp", true).GetProperty("Font", Statics)!.SetValue(null, null); // as when the game starts
+            typeof(UI.KeyNames).GetProperty("Font", Statics)!.SetValue(null, null); // as when the game starts
             HudController.enabled = false;
             HudController.enabled = true;
             yield return Frames(2);

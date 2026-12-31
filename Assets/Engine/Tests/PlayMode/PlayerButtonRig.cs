@@ -104,12 +104,8 @@ namespace Engine.Tests.PlayMode{
             return test;
         }
 
-        /// <summary>Adds a component of the game assembly, which the tests reach by name only.</summary>
-        public MonoBehaviour AddGameComponent(string typeName){
-            Type type = Type.GetType(typeName + ", Assembly-CSharp");
-            Assert.IsNotNull(type, $"{typeName} in the game assembly");
-            return (MonoBehaviour)_player.AddComponent(type);
-        }
+        /// <summary>Adds a component of the game to the test player.</summary>
+        public T AddGameComponent<T>() where T : MonoBehaviour => _player.AddComponent<T>();
 
         public void Press(int bit){
             _held |= 1 << bit;

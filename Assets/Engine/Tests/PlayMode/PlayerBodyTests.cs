@@ -409,9 +409,7 @@ namespace Engine.Tests.PlayMode{
         private static void SwitchSprint(bool switches) => Switch("SwitchSprint", switches);
 
         private static void Switch(string setting, bool switches){
-            Type settings = Type.GetType("Player.ControlSettings, Assembly-CSharp");
-            Assert.IsNotNull(settings, "ControlSettings in the game assembly");
-            settings.GetProperty(setting)!.SetValue(null, switches);
+            typeof(Player.ControlSettings).GetProperty(setting)!.SetValue(null, switches);
         }
 
         /// <summary>Hands the sneak and the sprint button of the test's own device to the scene's player.</summary>

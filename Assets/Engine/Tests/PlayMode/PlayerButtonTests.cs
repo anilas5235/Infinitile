@@ -22,10 +22,10 @@ namespace Engine.Tests.PlayMode{
         public void SetUp(){
             AutomatedRun.Active = true; // the player's own keys and hold or toggle stay out of the tests
             _rig = new PlayerButtonRig(rig => {
-                _editor = rig.AddGameComponent("Player.VoxelEditor");
-                _walking = rig.AddGameComponent("Player.WalkingController");
-                _flying = rig.AddGameComponent("Player.FlyController");
-                _modes = rig.AddGameComponent("Player.PlayerControllerManager");
+                _editor = rig.AddGameComponent<Player.VoxelEditor>();
+                _walking = rig.AddGameComponent<Player.WalkingController>();
+                _flying = rig.AddGameComponent<Player.FlyController>();
+                _modes = rig.AddGameComponent<Player.PlayerControllerManager>();
             });
         }
 

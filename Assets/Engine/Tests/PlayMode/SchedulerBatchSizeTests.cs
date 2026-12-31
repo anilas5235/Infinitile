@@ -4,7 +4,6 @@ using Engine.Scripts.Settings;
 using Engine.Scripts.World;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Engine.Tests.PlayMode{
@@ -67,7 +66,7 @@ namespace Engine.Tests.PlayMode{
         /// </summary>
         private static IEnumerator Rebuild(){
             yield return WaitUntilAllStagesSleep();
-            AsyncOperation load = SceneManager.LoadSceneAsync(PlayModeFixtures.SceneName, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             Assert.IsNotNull(load);
             while (!load.isDone) yield return null;
             yield return PlayModeFixtures.LoadGameScene(); // waits for the engine; the draw distance is unchanged

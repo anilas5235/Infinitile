@@ -27,7 +27,7 @@ namespace Engine.Tests.PlayMode{
     public class GraphicsPageTests : MenuPageRig{
         private const BindingFlags Statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         private static readonly string[] SaveKeys ={ "settings.screen", "settings.fieldOfView", "settings.brightness", "settings.hudSize" };
-        private static readonly Type ViewSettings = Type.GetType("UI.ViewSettings, Assembly-CSharp", true);
+        private static readonly Type ViewSettings = typeof(UI.ViewSettings);
         private static readonly Vector2Int Hd = new(1920, 1080), Uhd = new(3840, 2160);
 
         private PretendScreen _window;
@@ -272,8 +272,7 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         public IEnumerator FullScreenKey_CanBeAnother(){
-            Type bindings = Type.GetType("UI.KeyBindings, Assembly-CSharp", true);
-            KeyTable table = (KeyTable)bindings.GetProperty("Table", Statics)!.GetValue(null);
+            KeyTable table = (KeyTable)typeof(UI.KeyBindings).GetProperty("Table", Statics)!.GetValue(null);
             yield return OpenSettings("page-controls");
             VisualElement row = Hud.Q<ScrollView>("controls-list").contentContainer.Children()
                 .First(r => r.Q<Label>(className: "kr__name")?.text == "Full screen");
@@ -290,7 +289,7 @@ namespace Engine.Tests.PlayMode{
             }
             finally{
                 table.ResetAll();
-                bindings.GetMethod("Commit", Statics)!.Invoke(null, null);
+                typeof(UI.KeyBindings).GetMethod("Commit", Statics)!.Invoke(null, null);
             }
         }
 

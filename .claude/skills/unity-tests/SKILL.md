@@ -41,7 +41,8 @@ owner as administrator. Let the import finish, or stop the script between two of
 The edge cases of the player's body (area `Body`, about half a minute more) run only when a rule names them: for the mover, the
 collision shapes, the voxel queries and edits, and the player's own scripts. Nothing else picks them, not even `All`.
 The same holds for the area `UI`, about 15 s: the key table, the key names and the Controls page in the running game, for
-changes to the menus, the controls, the input asset, the game scene and the interface's font.
+changes to the menus, the controls, the input asset, the game scene and the interface's font. So do `Inventory` (what the
+player carries, about 5 s) and `WorldStart` (the way into the game scene and the start probe, about half a minute).
 
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
 rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.
@@ -295,7 +296,7 @@ command-line flags only, never Editor prefs and never eval files:
 python Docs/Tools/quiet_unity.py -projectPath "<wt>" -runTests
   -testPlatform EditMode|PlayMode -testResults "<out>.xml" -logFile "<out>.log"
   -debugCodeOptimization --burst-disable-compilation -enableCodeCoverage -coverageResultsPath "<wt>\CodeCoverage"
-  -coverageOptions "generateHtmlReport;generateAdditionalMetrics;dontClear;assemblyFilters:+Assembly-CSharp,+Engine.Editor,+Engine.Runtime"
+  -coverageOptions "generateHtmlReport;generateAdditionalMetrics;dontClear;assemblyFilters:+Game.Runtime,+Engine.Editor,+Engine.Runtime"
   -testFilter "<regex>"
 ```
 
@@ -304,7 +305,7 @@ python Docs/Tools/quiet_unity.py -projectPath "<wt>" -runTests
 - Coverage is written only when a run ends, so a killed run loses its data. Split the work into several
   runs with a cap each (`quiet_unity.py --minutes 30 …`). With `dontClear` they add up, and each run rebuilds
   `Report/Summary.md`.
-- The last result is 68.0 % of lines (Engine.Runtime 78.8 %, Assembly-CSharp 70.5 %, Engine.Editor 12.4 %),
+- The last result is 68.0 % of lines (Engine.Runtime 78.8 %, the game code 70.5 %, Engine.Editor 12.4 %),
   1 h 44 min. A full Burst-off EditMode run is no longer practical (fixture 11 of 76 after 2 h 46 min).
 - Headless `unity test --mode PlayMode` in batch mode crashed twice in `DomainUnloadAutoFree` (2026-10-25, before
   the fix). Coverage PlayMode passes ran without that on 2026-11-29.

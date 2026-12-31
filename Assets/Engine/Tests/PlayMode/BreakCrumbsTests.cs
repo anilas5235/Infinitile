@@ -60,7 +60,7 @@ namespace Engine.Tests.PlayMode{
             _stage = new int3((int)math.floor(_start.x), 400, (int)math.floor(_start.z));
             Assert.IsTrue(CommandConsole.Active.Submit("mode spectator"));
             yield return StageThere();
-            _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent("Player.VoxelEditor"));
+            _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent<Player.VoxelEditor>());
             Fill(null);
             // In front of the middle and above it
             Look(new float3(0.5f, 2.2f, -1.6f), new float3(0.5f, 0.4f, 0.5f));

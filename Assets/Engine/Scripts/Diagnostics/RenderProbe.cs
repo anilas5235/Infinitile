@@ -13,7 +13,6 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.SceneManagement;
 
 namespace Engine.Scripts.Diagnostics{
     /// <summary>
@@ -504,6 +503,7 @@ namespace Engine.Scripts.Diagnostics{
 
         /// <summary>The scene loaded again at the probe's draw distance, up to the frame after everything started.</summary>
         private IEnumerator LoadScene(bool hidePairFaces){
+            yield return GameScene.EnsureLoaded();
             VoxelWorld world = VoxelWorld.Instance;
             if (world == null || world.Scheduler == null){
                 Finish("no voxel world in the scene");
@@ -516,7 +516,7 @@ namespace Engine.Scripts.Diagnostics{
 
             PointBuilderHandler.DiagnosticHideCutoutPairFaces = hidePairFaces;
             world.Settings.Chunk.DrawDistance = _draw;
-            AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
             deadline = Time.realtimeSinceStartup + 60f;
             while (VoxelWorld.Instance == null || DataImporter.Instance == null || VoxelWorld.Instance.ChunkManager == null){

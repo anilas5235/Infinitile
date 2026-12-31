@@ -6,10 +6,11 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine.TestTools.Constraints;
-using static Engine.Tests.EditMode.BodyWorld;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Engine.Tests.EditMode{
+    using static BodyWorld; // in here, or the namespace Player hides BodyWorld.Player
+
     /// <summary>
     ///     Walking with gravity and jumps (<see cref="BodyWalk" />) with the player's numbers: how high a jump is and what it
     ///     reaches is the same at every frame rate and through a long hitch.

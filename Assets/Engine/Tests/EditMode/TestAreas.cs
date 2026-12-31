@@ -31,6 +31,12 @@ namespace Engine.Tests.EditMode{
         /// <summary>Plants in the wind. Only a rule of the file map brings it, never every code change.</summary>
         public const string Wind = Prefix + "Wind";
 
+        /// <summary>What the player carries and how it is kept. Only a rule of the file map brings it, never every code change.</summary>
+        public const string Inventory = Prefix + "Inventory";
+
+        /// <summary>The way into the game scene and its timing. Only a rule of the file map brings it, never every code change.</summary>
+        public const string WorldStart = Prefix + "WorldStart";
+
         /// <summary>The hashes of shipped chunks: the short proof that a change left the world alone.</summary>
         public const string ChunkHash = Prefix + "ChunkHash";
 
