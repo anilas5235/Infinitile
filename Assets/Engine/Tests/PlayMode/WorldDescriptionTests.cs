@@ -217,7 +217,7 @@ namespace Engine.Tests.PlayMode{
 
         private static IEnumerator LoadScene(){
             yield return WaitFor(() => WorldFailure.Happened || PlayModeFixtures.SchedulerSleeping(), "the world was not built");
-            AsyncOperation load = SceneManager.LoadSceneAsync(PlayModeFixtures.SceneName, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
             yield return null;
         }
