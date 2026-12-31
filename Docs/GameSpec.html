@@ -159,6 +159,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.20</b> · 2026-12-31 · PR (start of a world measured) — how long a world takes to start and what one look for a start place costs, and what follows for the menu (§3.9, §3.10, GAME-10, GAME-12).</li>
   <li><b>v1.19</b> · 2026-12-31 · PR (saved worlds, engine groundwork) — step 0a of §3.9 is built: the event per edited chunk, the last look at a chunk that leaves, the description of a world and the full settings hash (AD-445…447, §3.9); §3.2 and §3.5 follow the code.</li>
   <li><b>v1.18</b> · 2026-12-31 · PR (groundwork in the game code) — PR 0b of §3.9 is built: own assembly, the inventory out of the HUD, measuring runs load the game scene by name, a probe for the start of a world (DEC-1296…1299).</li>
   <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10); the owner's picks for the start place, the border and the extras (DEC-1285…1287), and the order of the PRs (§3.9).</li>
@@ -775,7 +776,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>waiting for a region keeps the loading stage awake;</li>
   <li><strong>built:</strong> the measuring runs load the game scene by its name (DEC-1298); before, they loaded the active one, which will be the menu;</li>
   <li><strong>built:</strong> the inventory is out of the HUD (DEC-1297), and the game code has an assembly of its own (DEC-1296);</li>
-  <li>measure how long a world takes to start: the probe is built (DEC-1299), the times are not measured yet;</li>
+  <li>measure how long a world takes to start: <strong>measured</strong> 2026-12-31 with the probe of DEC-1299, see §3.10 and <a href="Performance/README.md">Performance</a>;</li>
   <li>pin the shipped chunks by block names, not ids, and test whole chunks with a few more seeds.</li>
 </ul>
 <h4>Order of the PRs (plan of 2026-12-31)</h4>
@@ -802,7 +803,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-10">
 <h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>The <code>saves/</code> layout, <code>world.json</code> and <code>player.json</code> (JsonUtility DTOs), a <code>WorldSession</code>, the seed taken from the session (a runtime override, the asset is not written), a default "World 1" until the menu exists, an atomic write helper (temp + replace + <code>.bak</code>), save on quit and autosave of player and manifest, spawn at the saved pose (reusing <code>HoldUntilGrounded</code>), a dry start place picked by the seed for a new world (<a href="Decisions.html#dec-1285">DEC-1285</a>, its search time is still to be measured), time of day. No session (Editor Play, tests, goal run) = nothing read or written (Q10). Size M.</dd>
+<dt>What</dt><dd>The <code>saves/</code> layout, <code>world.json</code> and <code>player.json</code> (JsonUtility DTOs), a <code>WorldSession</code>, the seed taken from the session (a runtime override, the asset is not written), a default "World 1" until the menu exists, an atomic write helper (temp + replace + <code>.bak</code>), save on quit and autosave of player and manifest, spawn at the saved pose (reusing <code>HoldUntilGrounded</code>), a dry start place picked by the seed for a new world (<a href="Decisions.html#dec-1285">DEC-1285</a>, 1,000 looks cost about 0.12 s, §3.10), time of day. No session (Editor Play, tests, goal run) = nothing read or written (Q10). Size M.</dd>
 <dt>Origin</dt><dd>Persistence concept P1; owner quotes above (2026-11-17).</dd>
 <dt>Depends on</dt><dd>—.</dd>
 <dt>Open picks</dt><dd>None left from the concept. Risks: spawning into unloaded ground; the seed override must reach every config build (<code>Regenerate</code>, <code>ChangeDrawDistance</code>).</dd>
@@ -830,7 +831,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Origin</dt><dd><q>make game menu with + multiple worlds</q>, <q>worlds settings like seed and so on</q>, <q>add to TODO list: main menu with world selection</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-10, GAME-11. GAME-41 and GAME-51 hook into this menu.</dd>
 <dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). No border (<a href="Decisions.html#dec-1286">DEC-1286</a>). Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules). The way back to the title has to call <code>PlayerInventory.Save</code> before it leaves the scene: the voxels may go before the player, and without their names the inventory is not saved.</dd>
-<dt>Cost</dt><dd>Menu only; the world is not running behind it.</dd>
+<dt>Cost</dt><dd>Menu only; the world is not running behind it. Play makes the picture stand still for 2.0 s, 3.5 s for the first world of the program (§3.10).</dd>
 <dt>Tests</dt><dd>Create → folder and manifest; rename keeps the folder; delete removes it; Play loads the right seed; <code>HudTests</code> extended.</dd>
 </dl>
 </div>
@@ -872,6 +873,8 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <p>What the concept does not cover and the code of 2.0.0 shows. Facts and what they ask of the build.</p>
 <ul class="tight">
   <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start would look alike. So a new world starts at a dry place the seed picks (<a href="Decisions.html#dec-1285">DEC-1285</a>).</li>
+  <li><strong>The search for that place is cheap.</strong> One look at a column of the noise graph (<code>VoxelWorld.TrySampleColumn</code>) costs 0.12 ms, measured 2026-12-31 in a player. 1,000 looks are about 0.12 s, little beside the start of the world; how many a seed needs is not known yet. A look needs the graph of the new seed, which exists only once the world stands, so the search runs after that step and before the first chunks are asked for, or it makes the graph itself.</li>
+  <li><strong>The start of a world freezes the picture</strong> (measured 2026-12-31, draw distance 12, <a href="Performance/README.md">Performance</a>): for 2.0 s, and for 3.5 s when it is the first world since the program started. The player can move after 2.2 s and 3.8 s, all land is built after 4.6 s and 6.2 s. Nearly all of the wait is one step in one frame, while <code>VoxelWorld</code> and its renderer wake up. For the menu: Play needs a loading picture that is drawn before the scene is loaded, and nothing on it may move, because a bar or an animation would stop for these seconds. If it should move, the step has to be split over frames first; what in it takes the time is still to be found.</li>
   <li><strong>A ring chunk can be missing</strong> when the console edits at the edge of the load distance (§3.3). It has to be noted as kept and saved once it is generated.</li>
   <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must not leave a hole that stays for good. It cannot: a chunk whose job gives nothing is never loaded, so <code>ChunkLeaving</code> never shows it. What it does show, marked as given up, is a chunk whose upload or light failed three times. Its voxels are whole, with the player&rsquo;s edits, so an edited one should be saved like any other.</li>
   <li><strong>Making a chunk again</strong> because its light was lost has to go through the kept data too, or it drops edits.</li>

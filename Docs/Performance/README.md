@@ -114,6 +114,29 @@ the everyday benchmarks.
 |---|---|
 | [2026-12-29, 5264ebf7](runs/2026-12-29-5264ebf7.json) | The first whole run, so nothing to compare yet. All 61 places under 8.33 ms at p95, the slowest 4.30 ms (flight over the cloud forest). A mean chunk of the six classes: generation 7.4 ms, light 2.8 ms. Yellow: cinder cones 16.1 ms and volcano pipes 12.4 ms per chunk, cause not measured yet; light differs by 10 to 12 % between the passes in seven rows |
 
+## The start of a world
+
+How to run it: `Assets/Engine/Docs/ChunkPipeline.md`, "Measuring" (`-startprobe`). Measured 2026-12-31 on 1ec49710: a release
+player (Mono) at 1920 × 1080, full screen and in front, draw distance 12, Ryzen 7 5800X, RX 6900 XT. Two calls, each with one
+start of the program and five more starts of the world; they differ by at most 1.4 %. Seconds since the scene was asked for, in the
+first column since it woke up (Unity's own start and the splash screen are not in it):
+
+| | First world of the program (2) | Later worlds (mean of 10) |
+|---|---|---|
+| Voxels and textures ready | 0.17 | 0.11 |
+| World stands, no chunk yet | 2.29 and 2.32 | 2.00 |
+| First frame over: until here the picture stands still | 3.53 and 3.56 | 2.03 (2.00 to 2.06) |
+| Player can move | 3.75 and 3.78 | 2.18 (2.14 to 2.21) |
+| Everything in the draw distance built | 6.19 and 6.25 | 4.61 (4.54 to 4.66) |
+
+- **Nearly all of the wait is one step**, "world stands": 1.9 s later, 2.1 s at the first start, in a single frame. What takes the time
+  inside it is not split up yet.
+- **The first world costs 1.6 s more**, 1.2 s of it in its first frame (0.03 s later).
+- The ground is there 0.01 to 0.03 s after the first frame, the player is free 0.1 to 0.2 s after that. The longest frame in
+  between is 19 to 51 ms.
+- **One look at a column of the noise graph costs 0.12 ms** (0.120 and 0.127, mean of 200 far apart, on the main thread).
+- The files were in Windows' memory already, since the player had just been built. A start right after switching on the PC is not measured.
+
 ## Comparisons
 
 Only those that belong to no decision.
