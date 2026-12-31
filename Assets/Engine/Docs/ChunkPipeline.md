@@ -51,14 +51,14 @@ destroyed.
   scene. It completes the running batches, evicts every chunk through the normal events, makes the chunk store,
   the chunk and partition pool and the schedulers anew, raises `DrawDistanceRebuilding`
   (the renderer makes its draw-distance-sized buffers anew, `MeshAndRenderPipeline.md`, version 1.10) and starts
-  loading around the focus again; then `DrawDistanceChanged`. Edits to the world are lost, and the ground under
+  loading around the focus again; then `DrawDistanceChanged`. Edits stay ("Edited chunks stay" below), and the ground under
   the player is missing until the first chunks are built: the game holds the player meanwhile
   (`PlayerManager.HoldUntilGrounded`), unless that ground is too far below to be built. The same distance
   returns false and rebuilds nothing.
 - **When it does not work.** `VoxelWorld.CanDrawAt` compares the interval store at a distance, the largest buffer, with the
   largest buffer the graphics card allows. A distance that does not fit returns false before anything is torn down. If the
   building fails for another reason, the world is torn down once more and built at the old distance; that is false too,
-  and `DrawDistanceChanged` comes with the old distance, since the edits are gone. The game saves the player's choice only
+  and `DrawDistanceChanged` comes with the old distance, since the chunks are gone. The game saves the player's choice only
   after a true.
 
 ### When something fails
@@ -351,7 +351,15 @@ chunk the batch read applies the rest first).
   and for all chunks at once when the scene ends (`VoxelWorld.PrepareEnd`, before the registries go), while its data is there and
   nothing writes it. `VoxelWorld.ChunkLeaving` passes it on and
   says whether the chunk is given up (`ChunkScheduler.GaveUp`). A listener copies what it needs, and must not write voxels, load,
-  unload or throw: a chunk unloaded only halfway stops the loading for good.
+  or unload. If it throws, the error goes to the log and the chunk leaves all the same (AD-463): one unloaded only halfway would stop
+  the loading for good.
+- **Edited chunks stay** (`World/Saves/KeptChunks.cs`, AD-460…462). Every edited chunk and those up to 2 chunks round it are kept as
+  long as the world lives. When one is unloaded, its voxel data is not freed: `KeptChunks.Leaving` takes it over, `PackChunkJob` packs it on
+  a worker (`PackedChunk`: names instead of ids) and frees it. When the chunk is wanted again, `ChunkScheduler.Start` sees the copy and
+  puts it into `UnpackChunksJob` instead of `DensityChunkJob`; the job waits for the packing by its dependency, and the copy goes once the chunk is in the
+  store. So a kept chunk is in memory or has a copy, never both. `Regenerate` and a new draw distance unload everything the same way.
+  Beyond `KeptChunks.ShippedMaxBytes` (256 MB) the oldest copies go: first of chunks nobody edited, then edited ones, with an error in the log
+  and a line on the HUD (DEC-1350).
 - **Eviction is by plain distance.** `ChunkManager` and `ChunkPool` reclaim the chunk or partition
   farthest from the focus. The view direction only orders work, never eviction.
 - **After a jump the old place goes at once** (DEC-1220). The pool holds more than the draw window, so chunks stay

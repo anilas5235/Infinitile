@@ -6,7 +6,8 @@ using UnityEngine.UIElements;
 namespace UI{
     /// <summary>
     ///     What the HUD says when the world is not there: a page over everything when it could not be built
-    ///     (<see cref="WorldFailure" />), with Quit, and a line when the player is held longer than usual.
+    ///     (<see cref="WorldFailure" />), with Quit, and a line when the player is held longer than usual
+    ///     or when edits were lost.
     /// </summary>
     public partial class HudController{
         private const float LongHold = 4f; // seconds; a usual start and a usual teleport are over by then
@@ -44,12 +45,17 @@ namespace UI{
             return true;
         }
 
-        /// <summary>The line for a long hold: still loading, or that the place will not load.</summary>
+        /// <summary>
+        ///     The line for a long hold: still loading, or that the place will not load. Else, for some seconds, that edits were
+        ///     lost because too much of the world was changed.
+        /// </summary>
         private void RefreshWaiting(){
             bool held = PlayerHeld();
             bool failed = _playerManager && _playerManager.GroundFailed;
-            bool show = !_menuOpen && !_invOpen && (failed || (held && _playerManager.HeldFor > LongHold));
-            if (show) _waiting.text = failed ? "This place could not be loaded" : "Loading the world";
+            bool waits = failed || (held && _playerManager.HeldFor > LongHold);
+            bool lost = VoxelWorld.Instance && VoxelWorld.Instance.LosesEdits;
+            bool show = !_menuOpen && !_invOpen && (waits || lost);
+            if (show) _waiting.text = failed ? "This place could not be loaded" : waits ? "Loading the world" : "Too much was changed: the oldest edits are lost";
             Show(_waiting, show);
         }
     }

@@ -426,7 +426,7 @@ namespace Engine.Tests.PlayMode{
             World.RefreshVoxels(corner, corner + new int3(VoxelConstants.ChunkWidth, VoxelConstants.ChunkHeight, VoxelConstants.ChunkDepth) - 1);
             float ground = id == 0 ? 0f : VoxelConstants.ChunkHeight;
             yield return Until(() => Body.Grounded && math.abs(Body.Feet.y - ground) < 0.01f, 12f, $"it stands at {ground}");
-            World.Regenerate();
+            World.Regenerate(keepEdits: false);
         }
 
         // ── A long flight ────────────────────────────────────────────────────

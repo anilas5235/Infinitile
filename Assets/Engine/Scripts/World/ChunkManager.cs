@@ -7,6 +7,7 @@ using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World.Saves;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -62,10 +63,16 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Raised for every loaded chunk that leaves memory, whoever takes it out, while its data is still there and no job
-        ///     writes it: the last moment to copy it. Do not write to the chunk or load and unload others here, and do not throw:
-        ///     a chunk that is unloaded only halfway stops the loading for good.
+        ///     writes it: the last moment to copy it. Do not write to the chunk or load and unload others here. An error of a
+        ///     listener goes to the log and the chunk leaves all the same, as one that is unloaded only halfway would stop the
+        ///     loading for good.
         /// </summary>
         internal Action<Chunk> ChunkLeaving;
+
+        /// <summary>
+        ///     Takes over the data of the kept chunks that are unloaded, after <see cref="ChunkLeaving" />; null: none is kept.
+        /// </summary>
+        internal KeptChunks Kept{ private get; set; }
 
         private readonly List<(int3 position, ushort old)> _edits = new();
 
@@ -133,8 +140,17 @@ namespace Engine.Scripts.World{
         /// </summary>
         internal void LeaveAll(){
             if (ChunkLeaving == null) return;
-            foreach ((int2 _, Chunk chunk) in _chunks) ChunkLeaving(chunk);
+            foreach ((int2 _, Chunk chunk) in _chunks) RaiseLeaving(chunk);
             ChunkLeaving = null;
+        }
+
+        private void RaiseLeaving(Chunk chunk){
+            try{
+                ChunkLeaving?.Invoke(chunk);
+            }
+            catch (Exception e){
+                VoxelEngineLogger.Error<ChunkManager>($"Chunk {chunk.Position.x}, {chunk.Position.y} leaves, but not everybody could look at it: {e}");
+            }
         }
 
         /// <summary>
@@ -235,7 +251,8 @@ namespace Engine.Scripts.World{
 
             using StageMarker.Scope _ = VoxelProfilerMarkers.ChunkUnload.Auto();
             CompleteReadersOf(position);
-            ChunkLeaving?.Invoke(chunk);
+            RaiseLeaving(chunk);
+            Kept?.Leaving(chunk);
             chunk.Dispose();
             _chunks.Remove(position);
             _chunkObjectPool.Push(chunk);

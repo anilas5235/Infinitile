@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
 using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.TestTools;
 using static Engine.Scripts.Utils.VoxelConstants;
 using Object = UnityEngine.Object;
 
@@ -149,6 +152,33 @@ namespace Engine.Tests.EditMode{
             }
 
             CollectionAssert.AreEquivalent(new[]{ (Here, Grass), (Beside, Stone) }, _left);
+        }
+
+        /// <summary>A chunk that is unloaded only halfway would stop the loading: the error is said, and the chunk leaves.</summary>
+        [Test]
+        public void AListenerThatThrows_DoesNotStopTheUnload([Values("unload", "all", "dispose")] string way){
+            int told = 0;
+            _manager.ChunkLeaving += _ => throw new InvalidOperationException("no memory (this error belongs to the test)");
+            _manager.OnChunkUnloaded += _ => told++;
+            LogAssert.Expect(LogType.Error, new Regex("Chunk 0, 0 leaves, but not everybody could look at it.*no memory"));
+            if (way != "unload") LogAssert.Expect(LogType.Error, new Regex("Chunk 1, 0 leaves, but not everybody could look at it.*no memory"));
+            switch (way){
+                case "unload":
+                    Assert.IsTrue(_manager.UnloadChunk(Here));
+                    Assert.AreEqual(1, told);
+                    Assert.IsFalse(_manager.IsChunkLoaded(Here));
+                    _manager.ChunkLeaving = null; // for the other chunk, at the end of the test
+                    break;
+                case "all":
+                    _manager.UnloadAll();
+                    Assert.AreEqual(2, told);
+                    Assert.AreEqual(0, _manager.ChunkCount());
+                    break;
+                default:
+                    _manager.Dispose();
+                    _manager = null;
+                    break;
+            }
         }
 
         /// <summary>A chunk object goes back to a pool: what comes next under the same object is another chunk.</summary>

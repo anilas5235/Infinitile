@@ -123,9 +123,9 @@ namespace Engine.Scripts.Commands{
         }
     }
 
-    /// <summary>regen: builds every chunk again from the generator; edits and the undo steps are gone.</summary>
+    /// <summary>regen: builds every chunk again; the edited ones and those round them come back as they were. The undo steps are gone.</summary>
     public sealed class RegenCommand : ConsoleCommand{
-        public RegenCommand() : base("regen", "Builds the world again from the generator; edits are lost.", null){ }
+        public RegenCommand() : base("regen", "Builds the world again from the generator; what you changed stays.", null){ }
 
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
             ICommandWorldControl control = context.Get<ICommandWorldControl>();
@@ -135,7 +135,7 @@ namespace Engine.Scripts.Commands{
         }
 
         /// <summary>
-        ///     After a rebuild: a running edit and the undo steps point at cells that are gone, and a walking player is held until the
+        ///     After a rebuild: a running edit and the undo steps point at cells that are not loaded, and a walking player is held until the
         ///     ground is back (a teleport on the spot does that).
         /// </summary>
         internal static void WorldRebuilt(CommandContext context){

@@ -4,7 +4,7 @@
   "only_named": ["Body", "UI", "Wind", "Saves", "Inventory", "WorldStart"],
   "seconds": {
     "about": "measured on 2026-12-27 on a calm PC, for the estimate the script prints: [plain tests, slow tests] of an area",
-    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "Wind": [6, 0], "WindPlayMode": [15, 0], "Saves": [1, 0], "SavesPlayMode": [45, 0], "Inventory": [1, 0], "InventoryPlayMode": [5, 0], "WorldStart": [1, 0], "WorldStartPlayMode": [30, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
+    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "Wind": [6, 0], "WindPlayMode": [15, 0], "Saves": [2, 0], "SavesPlayMode": [100, 0], "Inventory": [1, 0], "InventoryPlayMode": [5, 0], "WorldStart": [1, 0], "WorldStartPlayMode": [30, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
     "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 0]
   },
   "rules": [
@@ -80,6 +80,7 @@
     {"path": "Assets/Engine/Scripts/World/VoxelWorld.cs", "run": ["Body", "Saves", "Engine", "PlayMode"], "users": "ignored", "why": "the running world, its voxel queries and edits; two world tests read its list of island and volcano ages, nothing else"},
     {"path": "Assets/Engine/Scripts/World/Collision/**", "run": ["Player", "Body", "Engine", "PlayMode", "Window"], "why": "collision on the voxel data"},
     {"path": "Assets/Engine/Scripts/World/ChunkManager.cs", "run": ["Body", "Wind", "Saves", "Engine", "PlayMode"], "why": "the voxel queries and edits of the loaded chunks"},
+    {"path": "Assets/Engine/Scripts/World/Saves/**", "run": ["Saves", "Engine", "PlayMode"], "why": "the edited chunks that stay in memory"},
     {"path": "Assets/Engine/Scripts/World/WorldDescription.cs", "run": ["Saves", "Engine", "PlayMode"], "why": "what a world is generated from"},
     {"path": "Assets/Engine/Scripts/World/**", "run": ["Engine", "PlayMode"], "why": "chunks round the player and edits"},
     {"path": "Assets/Engine/Scripts/Jobs/Meshing/**", "run": ["Engine", "PlayMode"], "why": "asks the renderer for the builds of the partitions"},
@@ -95,6 +96,7 @@
     {"path": "Assets/Engine/Scripts/Jobs/Core/VoxelEngineScheduler.cs", "run": ["Engine", "PlayMode"], "why": "only when work runs: the turns of the stages"},
     {"path": "Assets/Engine/Scripts/Jobs/Core/LightJobStateHandler.cs", "run": ["Light", "Engine", "PlayMode"], "why": "only when work runs: the loading queue of the light"},
     {"path": "Assets/Engine/Scripts/Jobs/Core/**", "run": ["All"], "why": "shared by the jobs"},
+    {"path": "Assets/Engine/Scripts/Jobs/Chunk/ChunkScheduler.cs", "run": ["Saves", "All"], "why": "the chunk job, and which chunks are made from their copy"},
     {"path": "Assets/Engine/Scripts/Jobs/Chunk/**", "run": ["All"], "why": "the chunk job"},
     {"path": "Assets/Engine/Scripts/Data/**", "run": ["All"], "why": "chunk data"},
     {"path": "Assets/Engine/Scripts/Settings/SchedulerSettings.cs", "run": ["Engine", "PlayMode"], "why": "only when work runs: batch sizes, threads and the frame budget"},
@@ -170,6 +172,7 @@
     {"path": "Assets/Engine/Tests/PlayMode/PlayerInventorySceneTests.cs", "run": ["Inventory", "PlayMode"], "why": "the inventory in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/WorldStartTests.cs", "run": ["WorldStart", "PlayMode"], "why": "the start of a world in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/MenuPageRig.cs", "run": ["UI", "PlayMode", "Window"], "why": "the menu of the running game for the tests of its pages"},
+    {"path": "Assets/Engine/Tests/PlayMode/KeptChunksWorldTests.cs", "run": ["Saves", "PlayMode"], "why": "edited chunks that leave memory and come back"},
     {"path": "Assets/Engine/Tests/PlayMode/WorldDescriptionTests.cs", "run": ["Saves", "PlayMode"], "why": "what a saved world needs from the running one"},
     {"path": "Assets/Engine/Tests/PlayMode/PlantWindWorldTests.cs", "run": ["Wind", "PlayMode"], "why": "the wind in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayerEdgeCaseRig.cs", "run": ["UI", "Body", "Wind", "PlayMode"], "why": "the running world of the player's and the Controls page's tests"},

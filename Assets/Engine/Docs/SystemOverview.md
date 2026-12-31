@@ -198,7 +198,8 @@ Most systems listen to these events instead of polling the world directly.
 It is generated from its own `WorldDescription` (seed, name of the generator, settings; AD-447), not straight from the settings
 asset: `VoxelWorld.Description` says what the running world is, `VoxelWorld.RequestedWorld` asks for another one before the scene
 loads. `VoxelEngineProvider.ChunkDataScheduler` picks the generator by its name. For saving worlds it raises `ChunkEdited` and
-`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)); nothing listens to them yet.
+`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)). `KeptChunks` keeps the edited chunks and
+those round them while the world lives, also through `Regenerate` and a new draw distance; nothing is on disk yet.
 
 ### `VoxelEngineScheduler`
 Coordinates the major job pipelines as three stages:

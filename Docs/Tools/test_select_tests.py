@@ -58,7 +58,7 @@ class Select(unittest.TestCase):
         self.assertLessEqual(set(s.slow()), {"Caves"})
 
     def test_a_shared_or_unknown_file_runs_every_plain_test_and_no_slow_one(self):
-        for path in (SHARED, S + "Jobs/Chunk/ChunkScheduler.cs", "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
+        for path in (SHARED, S + "Jobs/Chunk/ChunkPasses.cs", "Assets/Engine/Scripts/NewFolder/New.cs", "SomeNewFolder/file.txt"):
             s = picked(path)
             self.assertEqual(st.BASE + st.WORLD, s.areas(), path)
             self.assertEqual([], s.slow(), path)
@@ -118,6 +118,11 @@ class Select(unittest.TestCase):
                 self.assertIn(area, picked(path).parts, path)
             for path in (TILE, CAVES, RENDER, UI, SHARED, DOC, S + "World/ChunkManager.cs", S + "Diagnostics/GoalRunner.cs"):
                 self.assertNotIn(area, picked(path).parts, path)
+
+    def test_the_loader_runs_everything_and_the_saves(self):
+        s = picked(S + "Jobs/Chunk/ChunkScheduler.cs")
+        self.assertEqual({*st.BASE, *st.WORLD, "Saves"}, set(s.areas()))
+        self.assertIn("Saves", picked(S + "World/Saves/KeptChunks.cs").parts)
 
     def test_a_document_beside_code_takes_nothing_away(self):
         self.assertEqual(set(picked(SHARED).parts), set(picked(DOC, SHARED).parts))

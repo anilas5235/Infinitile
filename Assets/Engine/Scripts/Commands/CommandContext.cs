@@ -230,7 +230,7 @@ namespace Engine.Scripts.Commands{
         /// <summary>Builds the world again at the distance; false when it does not have that distance now.</summary>
         bool SetDrawDistance(int chunks);
 
-        /// <summary>Builds every chunk again from the generator; edits are lost. False when the world cannot.</summary>
+        /// <summary>Builds every chunk again; what was edited stays. False when the world cannot.</summary>
         bool Regenerate();
     }
 
