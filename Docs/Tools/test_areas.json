@@ -1,10 +1,10 @@
 {
   "about": "Which tests a changed file needs. Docs/Tools/select_tests.py takes the first rule that matches (* stays inside a folder, ** does not); TestAreasTests fails for a file under Assets, Packages or ProjectSettings without a rule and for a rule without a file. The first word is the file's own area. See the skill unity-tests.",
   "world": ["Terrain", "Biomes", "Water", "Caves", "Geology", "Flora"],
-  "only_named": ["Body", "UI", "Wind", "Inventory", "WorldStart"],
+  "only_named": ["Body", "UI", "Wind", "Saves", "Inventory", "WorldStart"],
   "seconds": {
     "about": "measured on 2026-12-27 on a calm PC, for the estimate the script prints: [plain tests, slow tests] of an area",
-    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "Wind": [6, 0], "WindPlayMode": [15, 0], "Inventory": [1, 0], "InventoryPlayMode": [5, 0], "WorldStart": [1, 0], "WorldStartPlayMode": [30, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
+    "Engine": [38, 0], "Light": [20, 39], "Player": [1, 0], "UI": [1, 0], "Body": [1, 0], "BodyPlayMode": [35, 0], "UIPlayMode": [15, 0], "Wind": [6, 0], "WindPlayMode": [15, 0], "Saves": [1, 0], "SavesPlayMode": [45, 0], "Inventory": [1, 0], "InventoryPlayMode": [5, 0], "WorldStart": [1, 0], "WorldStartPlayMode": [30, 0], "ChunkHash": [7, 0], "Smoke": [11, 0],
     "Terrain": [45, 15], "Biomes": [29, 38], "Water": [25, 0], "Caves": [179, 30], "Geology": [135, 11], "Flora": [31, 0]
   },
   "rules": [
@@ -77,9 +77,10 @@
     {"path": "Assets/Engine/Scripts/World/VoxelTargetShapes.cs", "run": ["Player", "Engine", "PlayMode", "Window"], "why": "the shapes the player picks and walks on"},
     {"path": "Assets/Engine/Scripts/World/PlantEdit.cs", "run": ["Player", "Body", "Engine", "PlayMode", "Window"], "why": "what one break or placing changes"},
     {"path": "Assets/Engine/Scripts/World/VoxelPlacement.cs", "run": ["Player", "Body", "Engine", "PlayMode", "Window"], "why": "how a placed voxel stands"},
-    {"path": "Assets/Engine/Scripts/World/VoxelWorld.cs", "run": ["Body", "Engine", "PlayMode"], "users": "ignored", "why": "the running world, its voxel queries and edits; two world tests read its list of island and volcano ages, nothing else"},
+    {"path": "Assets/Engine/Scripts/World/VoxelWorld.cs", "run": ["Body", "Saves", "Engine", "PlayMode"], "users": "ignored", "why": "the running world, its voxel queries and edits; two world tests read its list of island and volcano ages, nothing else"},
     {"path": "Assets/Engine/Scripts/World/Collision/**", "run": ["Player", "Body", "Engine", "PlayMode", "Window"], "why": "collision on the voxel data"},
-    {"path": "Assets/Engine/Scripts/World/ChunkManager.cs", "run": ["Body", "Wind", "Engine", "PlayMode"], "why": "the voxel queries and edits of the loaded chunks"},
+    {"path": "Assets/Engine/Scripts/World/ChunkManager.cs", "run": ["Body", "Wind", "Saves", "Engine", "PlayMode"], "why": "the voxel queries and edits of the loaded chunks"},
+    {"path": "Assets/Engine/Scripts/World/WorldDescription.cs", "run": ["Saves", "Engine", "PlayMode"], "why": "what a world is generated from"},
     {"path": "Assets/Engine/Scripts/World/**", "run": ["Engine", "PlayMode"], "why": "chunks round the player and edits"},
     {"path": "Assets/Engine/Scripts/Jobs/Meshing/**", "run": ["Engine", "PlayMode"], "why": "asks the renderer for the builds of the partitions"},
     {"path": "Assets/Engine/Scripts/Jobs/Light/**", "run": ["Light", "Engine", "PlayMode"], "why": "light"},
@@ -102,6 +103,7 @@
     {"path": "Assets/Engine/Scripts/Utils/StageMarker.cs", "run": ["Engine", "PlayMode"], "why": "measures the stages, changes nothing"},
     {"path": "Assets/Engine/Scripts/Utils/VoxelProfilerMarkers.cs", "run": ["Engine", "PlayMode"], "why": "names for the profiler"},
     {"path": "Assets/Engine/Scripts/Utils/HeldButton.cs", "run": ["Player", "Engine", "PlayMode", "Window"], "why": "the pace of a held button"},
+    {"path": "Assets/Engine/Scripts/Utils/VoxelEngineProvider.cs", "run": ["Saves", "All"], "why": "builds the parts of the engine and picks the generator"},
     {"path": "Assets/Engine/Scripts/Utils/**", "run": ["All"], "why": "shared helpers"},
     {"path": "Assets/Engine/Scripts/VoxelConfig/**/VoxelPlant*.cs", "run": ["Wind", "All"], "why": "what a plant is"},
     {"path": "Assets/Engine/Scripts/VoxelConfig/Registry/VoxelRegistry.cs", "run": ["Wind", "All"], "why": "voxel data and registries"},
@@ -168,6 +170,7 @@
     {"path": "Assets/Engine/Tests/PlayMode/PlayerInventorySceneTests.cs", "run": ["Inventory", "PlayMode"], "why": "the inventory in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/WorldStartTests.cs", "run": ["WorldStart", "PlayMode"], "why": "the start of a world in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/MenuPageRig.cs", "run": ["UI", "PlayMode", "Window"], "why": "the menu of the running game for the tests of its pages"},
+    {"path": "Assets/Engine/Tests/PlayMode/WorldDescriptionTests.cs", "run": ["Saves", "PlayMode"], "why": "what a saved world needs from the running one"},
     {"path": "Assets/Engine/Tests/PlayMode/PlantWindWorldTests.cs", "run": ["Wind", "PlayMode"], "why": "the wind in the running game"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayerEdgeCaseRig.cs", "run": ["UI", "Body", "Wind", "PlayMode"], "why": "the running world of the player's and the Controls page's tests"},
     {"path": "Assets/Engine/Tests/PlayMode/PlayerEdgeCase*.cs", "run": ["Body", "PlayMode"], "why": "the edge cases of the player's body in the running world"},

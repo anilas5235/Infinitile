@@ -72,11 +72,13 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <param name="chunkManager">Chunk manager that receives finished chunk data.</param>
         /// <param name="config">Generator configuration used by chunk jobs; released with this scheduler, or here when this throws.</param>
         /// <param name="world">Voxel world that raises events when chunk data is ready.</param>
+        /// <param name="worldGen">The settings <paramref name="config" /> was built from.</param>
         internal ChunkScheduler(
             VoxelEngineSettings settings,
             ChunkManager chunkManager,
             GeneratorConfig config,
-            VoxelWorld world
+            VoxelWorld world,
+            WorldGenSettings worldGen
         ){
             _chunkManager = chunkManager;
             _config = config;
@@ -85,11 +87,11 @@ namespace Engine.Scripts.Jobs.Chunk{
                 _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                 string drift = NoiseCodeWarning(_graph);
                 if (drift != null) VoxelEngineLogger.Warn<ChunkScheduler>(drift);
-                CheckLayout(settings.WorldGen, config.WorldGen, _graph);
+                CheckLayout(worldGen, config.WorldGen, _graph);
                 if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
                     UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
                                                  string.Join(", ", GraphOutputs.Aquifer) + "): caves get no aquifers and no seal.");
-                BindGraph(ref _config.WorldGen, settings.WorldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
+                BindGraph(ref _config.WorldGen, worldGen, _graph, VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null);
             }
             catch{
                 _graph?.Dispose();

@@ -341,8 +341,17 @@ chunk the batch read applies the rest first).
   regenerates away, so `UnloadChunk` clears `LightReady` of the 8 neighbours. A chunk that was lit before
   (`Chunk.WasLit`) flags its and its neighbours' partitions for remeshing when it is lit again.
 
+- **`VoxelsEdited` is for the light only.** `ChunkEdited` is the event for "this chunk differs from what the generator made":
+  every kind of edit raises it, `WriteColumns` and big `SetVoxels` calls too, once per call and changed chunk, after the last write into it
+  and before its upload, which can fail (AD-446). A long console fill makes many calls per frame: only note the position.
+
 ## Lifetime rules
 
+- **The last look at a chunk** (AD-446). `ChunkManager.ChunkLeaving` is raised for every loaded chunk that goes, in `UnloadChunk`
+  and for all chunks at once when the scene ends (`VoxelWorld.PrepareEnd`, before the registries go), while its data is there and
+  nothing writes it. `VoxelWorld.ChunkLeaving` passes it on and
+  says whether the chunk is given up (`ChunkScheduler.GaveUp`). A listener copies what it needs, and must not write voxels, load,
+  unload or throw: a chunk unloaded only halfway stops the loading for good.
 - **Eviction is by plain distance.** `ChunkManager` and `ChunkPool` reclaim the chunk or partition
   farthest from the focus. The view direction only orders work, never eviction.
 - **After a jump the old place goes at once** (DEC-1220). The pool holds more than the draw window, so chunks stay

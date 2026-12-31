@@ -1,20 +1,67 @@
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Surface;
 using UnityEngine;
 
 namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
     ///     Canonical JSON tree of a <see cref="WorldGenSettings" /> asset: every parameter that influences generation,
-    ///     with the <see cref="BiomeSet" />'s contents inlined. Run manifests hash the text, so keys and values must not change for unchanged settings.
+    ///     with the <see cref="BiomeSet" />'s contents inlined and the hash of every file the generator reads beside the asset. Saved
+    ///     worlds keep the hash of the text, so a renamed key or a new one marks every one of them as made with other
+    ///     settings: write a new field only when it differs from its neutral value. A test changes every field of the settings and
+    ///     fails for one that is missing here.
     /// </summary>
     internal static class WorldGenSettingsJson{
-        /// <summary>Serialized tree of <paramref name="settings" />; <paramref name="seed" /> adds the world seed.</summary>
-        internal static string Serialize(WorldGenSettings settings, int? seed){
-            return CanonicalJson.Serialize(ToTree(settings, seed));
+        /// <summary>
+        ///     Serialized tree of <paramref name="settings" />; <paramref name="seed" /> adds the world seed. Without
+        ///     <paramref name="files" /> only the asset's own fields, for a test that asks a thousand times.
+        /// </summary>
+        internal static string Serialize(WorldGenSettings settings, int? seed, bool files = true){
+            return CanonicalJson.Serialize(ToTree(settings, seed, files));
         }
 
-        private static Dictionary<string, object> ToTree(WorldGenSettings s, int? seed){
+        /// <summary>SHA-1 of a text as <c>sha1:</c> and 40 hex digits; the line ends of the file do not count.</summary>
+        internal static string Hash(string text){
+            if (text == null) return null;
+            using SHA1 sha = SHA1.Create();
+            StringBuilder hex = new("sha1:");
+            foreach (byte b in sha.ComputeHash(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")))) hex.Append(b.ToString("x2"));
+            return hex.ToString();
+        }
+
+        /// <summary>The hash of every template set the settings use, with its templates, by <see cref="FileName" />.</summary>
+        private static Dictionary<string, object> TemplateTree(WorldGenSettings s){
+            Dictionary<string, object> sets = new();
+            if (s.Volcano != null){
+                Add(s.Volcano.DeadTrees);
+                Add(s.Volcano.PalmTrees);
+            }
+
+            if (s.Biomes != null && s.Biomes.Biomes != null)
+                foreach (Biome biome in s.Biomes.Biomes)
+                    if (biome && biome.FloraRules != null)
+                        foreach (FloraRule rule in biome.FloraRules) Add(rule.TemplateSet);
+            return sets;
+
+            void Add(TextAsset set){
+                if (set && !sets.ContainsKey(FileName(set))) sets.Add(FileName(set), Hash(PlantTemplateLibrary.SetText(set)));
+            }
+        }
+
+        /// <summary>A template set's name with its package, as two packages may have sets of one name.</summary>
+        private static string FileName(TextAsset file){
+            return file ? PlantTemplateLibrary.PackageOf(file) + "/" + file.name : null;
+        }
+
+        private static List<object> Pair(Vector2 v){
+            return new List<object>{ v.x, v.y };
+        }
+
+        private static Dictionary<string, object> ToTree(WorldGenSettings s, int? seed, bool files){
             Dictionary<string, object> tree = new(){
                 ["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel),
                 ["MaterialMethod"] = s.MaterialMethod,
@@ -33,28 +80,16 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["GroundDetailsDensityWavelength"] = s.GroundDetailsDensityWavelength,
                 ["GroundDetailsDensityContrast"] = s.GroundDetailsDensityContrast,
                 ["Caves"] = CaveTree(s.Caves),
-                ["Biomes"] = BiomeSetTree(s.Biomes)
+                ["Biomes"] = BiomeSetTree(s.Biomes),
+                ["Features"] = FeatureTree(s.Features),
+                ["Strata"] = StrataTree(s.Strata),
+                ["Volcano"] = VolcanoTree(s.Volcano)
             };
-            // Written only when there are feature rows, so the manifests of earlier runs keep their hash.
-            if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
-            // Likewise only with strata rules.
-            if (s.Strata != null && (s.Strata.Rules is{ Count: > 0 } || s.Strata.Bodies is{ Count: > 0 } || s.Strata.Ribbons is{ Count: > 0 }))
-                tree["Strata"] = StrataTree(s.Strata);
-            // Likewise only with a cone rock.
-            if (s.Volcano != null && s.Volcano.Rock)
-                tree["Volcano"] = new Dictionary<string, object>{
-                    ["Rock"] = VoxelName(s.Volcano.Rock), ["FootRock"] = VoxelName(s.Volcano.FootRock), ["Obsidian"] = VoxelName(s.Volcano.Obsidian),
-                    ["Sulfur"] = VoxelName(s.Volcano.Sulfur), ["Ash"] = VoxelName(s.Volcano.Ash)
-                };
-            // Likewise only with a surface dress.
-            if (s.Volcano != null && (s.Volcano.Scoria || s.Volcano.Magma || s.Volcano.Glow || s.Volcano.Columns))
-                tree["VolcanoDress"] = new Dictionary<string, object>{
-                    ["Scoria"] = VoxelName(s.Volcano.Scoria), ["DarkScoria"] = VoxelName(s.Volcano.DarkScoria), ["Magma"] = VoxelName(s.Volcano.Magma),
-                    ["Glow"] = VoxelName(s.Volcano.Glow), ["Columns"] = VoxelName(s.Volcano.Columns)
-                };
-            // Likewise only with vent fields.
-            if (s.Volcano != null && (s.Volcano.VentChimney || s.Volcano.VentWorms))
-                tree["VentDress"] = new Dictionary<string, object>{ ["Chimney"] = VoxelName(s.Volcano.VentChimney), ["Worms"] = VoxelName(s.Volcano.VentWorms) };
+            if (files){
+                tree["NoiseGraph"] = Hash(ShippedNoiseGraph.LoadJson());
+                tree["SurfaceRules"] = Hash(SurfaceRuleSet.LoadShippedJson());
+                tree["Templates"] = TemplateTree(s);
+            }
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;
@@ -62,6 +97,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         private static List<object> FeatureTree(List<FeatureType> rows){
             List<object> list = new();
+            if (rows == null) return list;
             foreach (FeatureType t in rows){
                 if (t == null){
                     list.Add(null);
@@ -132,7 +168,43 @@ namespace Engine.Scripts.WorldGen.Settings{
 
 
 
+        private static Dictionary<string, object> VolcanoTree(VolcanoBodySettings v){
+            if (v == null) return null;
+            return new Dictionary<string, object>{
+                ["Rock"] = VoxelName(v.Rock), ["FootRock"] = VoxelName(v.FootRock), ["Obsidian"] = VoxelName(v.Obsidian), ["Sulfur"] = VoxelName(v.Sulfur),
+                ["Ash"] = VoxelName(v.Ash), ["Scoria"] = VoxelName(v.Scoria), ["DarkScoria"] = VoxelName(v.DarkScoria), ["Magma"] = VoxelName(v.Magma),
+                ["Glow"] = VoxelName(v.Glow), ["Columns"] = VoxelName(v.Columns), ["VentChimney"] = VoxelName(v.VentChimney), ["VentWorms"] = VoxelName(v.VentWorms),
+                ["Sinter"] = VoxelName(v.Sinter), ["SpringFloor"] = VoxelName(v.SpringFloor), ["MatYellow"] = VoxelName(v.MatYellow),
+                ["MatOrange"] = VoxelName(v.MatOrange), ["Travertine"] = VoxelName(v.Travertine), ["DirtCoarse"] = VoxelName(v.DirtCoarse),
+                ["DeadGrass"] = VoxelName(v.DeadGrass), ["DeadBush"] = VoxelName(v.DeadBush), ["DryGrass"] = VoxelName(v.DryGrass),
+                ["TravertineSlab"] = VoxelName(v.TravertineSlab), ["MatYellowSlab"] = VoxelName(v.MatYellowSlab), ["MatOrangeSlab"] = VoxelName(v.MatOrangeSlab),
+                ["SpringFloorSlab"] = VoxelName(v.SpringFloorSlab), ["DeadTrees"] = FileName(v.DeadTrees), ["PalmTrees"] = FileName(v.PalmTrees),
+                ["PalmBiomes"] = BiomeNames(v.PalmBiomes), ["SparseBiomes"] = BiomeNames(v.SparseBiomes)
+            };
+        }
+
+        private static Dictionary<string, object> PondTree(PondSettings p){
+            if (p == null) return null;
+            List<object> biomes = new();
+            if (p.Biomes != null)
+                foreach (PondBiome b in p.Biomes)
+                    biomes.Add(b == null ? null : new Dictionary<string, object>{ ["Biome"] = b.Biome ? b.Biome.name : null, ["Floor"] = VoxelName(b.Floor), ["Dry"] = b.Dry });
+            return new Dictionary<string, object>{
+                ["Biomes"] = biomes, ["Chance"] = p.Chance, ["Attempts"] = p.Attempts, ["Radius"] = new[]{ p.RadiusMin, p.RadiusMax }
+            };
+        }
+
+        private static Dictionary<string, object> LogTree(PetrifiedLogSettings l){
+            if (l == null) return null;
+            return new Dictionary<string, object>{
+                ["Voxel"] = VoxelName(l.Voxel), ["Biomes"] = BiomeNames(l.Biomes), ["Hosts"] = VoxelNames(l.Hosts), ["Buried"] = l.Buried,
+                ["Length"] = new[]{ l.LengthMin, l.LengthMax }, ["Depth"] = new[]{ l.DepthMin, l.DepthMax }, ["Surface"] = l.Surface,
+                ["SurfaceLength"] = new[]{ l.SurfaceLengthMin, l.SurfaceLengthMax }
+            };
+        }
+
         private static Dictionary<string, object> StrataTree(StrataSettings s){
+            if (s == null) return null;
             List<object> bodies = new(), ribbons = new();
             if (s.Bodies != null)
                 foreach (StrataBody b in s.Bodies)
@@ -206,6 +278,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Tilt"] = r.Tilt,
                     ["TiltWavelength"] = r.TiltWavelength,
                     ["Depth"] = new[]{ r.DepthMin, r.DepthMax },
+                    ["KeepTop"] = r.KeepTop,
                     ["Buried"] = r.Buried,
                     ["Provinces"] = Provinces(r.Provinces),
                     ["Biomes"] = BiomeNames(r.Biomes),
@@ -232,7 +305,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["OreFreeDepth"] = s.OreFreeDepth,
                 ["Rules"] = rules,
                 ["Bodies"] = bodies,
-                ["Ribbons"] = ribbons
+                ["Ribbons"] = ribbons,
+                ["Ponds"] = PondTree(s.Ponds),
+                ["Logs"] = LogTree(s.Logs)
             };
         }
 
@@ -526,6 +601,15 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (rule.GroupCell != 0) tree["GroupCell"] = rule.GroupCell;
             if (rule.TallVoxel) tree["TallVoxel"] = VoxelName(rule.TallVoxel);
             if (rule.TallTopVoxel) tree["TallTopVoxel"] = VoxelName(rule.TallTopVoxel);
+            if (rule.StackTopVoxel) tree["StackTopVoxel"] = VoxelName(rule.StackTopVoxel);
+            if (rule.TemplateSet) tree["TemplateSet"] = FileName(rule.TemplateSet);
+            if (rule.TemplateSwaps is{ Length: > 0 }){
+                List<object> swaps = new();
+                foreach (TemplateSwap swap in rule.TemplateSwaps)
+                    swaps.Add(new Dictionary<string, object>{ ["From"] = VoxelName(swap.From), ["To"] = VoxelName(swap.To) });
+                tree["TemplateSwaps"] = swaps;
+            }
+
             return tree;
         }
 
@@ -549,13 +633,26 @@ namespace Engine.Scripts.WorldGen.Settings{
                         ["MaxStackHeight"] = rule.MaxStackHeight
                     }));
 
+            List<object> boxes = new();
+            if (b.Boxes != null)
+                foreach (Biomes.BiomeBox box in b.Boxes)
+                    boxes.Add(box == null
+                        ? null
+                        : new Dictionary<string, object>{
+                            ["Temperature"] = Pair(box.TemperatureRange), ["Humidity"] = Pair(box.HumidityRange), ["Continentalness"] = Pair(box.ContinentalnessRange),
+                            ["Erosion"] = Pair(box.ErosionRange), ["Weirdness"] = Pair(box.WeirdnessRange), ["Depth"] = Pair(box.DepthRange)
+                        });
+
             return new Dictionary<string, object>{
                 ["Name"] = b.name,
+                ["Boxes"] = boxes,
                 ["TopBlock"] = VoxelName(b.TopBlock),
                 ["UnderwaterTopBlock"] = VoxelName(b.UnderwaterTopBlock),
                 ["UnderBlock"] = VoxelName(b.UnderBlock),
                 ["StoneBlock"] = VoxelName(b.StoneBlock),
                 ["SnowTopBlock"] = VoxelName(b.SnowTopBlock),
+                ["RockBlock"] = VoxelName(b.RockBlock),
+                ["NeverSnows"] = b.NeverSnows,
                 ["OwnSeaIce"] = b.OwnSeaIce,
                 ["SeaIceTemperature"] = b.SeaIceTemperature,
                 ["SeaIceWobble"] = b.SeaIceWobble,

@@ -189,7 +189,7 @@ namespace Engine.Scripts.Commands{
         public int Seed{
             get{
                 VoxelWorld world = VoxelWorld.Instance;
-                return world ? world.Settings.Seed : 0;
+                return world ? world.Description?.Seed ?? 0 : 0;
             }
         }
 

@@ -87,10 +87,10 @@ namespace Engine.Scripts.VoxelConfig{
         ///     Disposes the registry when the importer is destroyed.
         /// </summary>
         protected override void OnDestroy(){
+            // The chunk and light jobs and whoever takes a last look at the chunks read the registries; the world may still be
+            // there when the scene unloads and this importer is destroyed first.
+            if (world) world.PrepareEnd();
             base.OnDestroy();
-            // The chunk and light jobs read the registries; the world may still have them running when the scene
-            // unloads and this importer is destroyed first.
-            if (world) world.WaitForJobs();
             VoxelRegistry.Dispose();
             BiomeRegistry.Dispose();
         }

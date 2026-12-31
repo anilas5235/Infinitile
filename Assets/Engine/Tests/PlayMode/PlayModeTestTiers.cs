@@ -11,9 +11,9 @@ namespace Engine.Tests.PlayMode{
     ///         <item><see cref="Slow" />: long walks and flights of the player; the daily run has them.</item>
     ///         <item><see cref="Report" />: runs that only print pipeline timings, run on request.</item>
     ///     </list>
-    ///     <see cref="Body" />, <see cref="UI" />, <see cref="Wind" />, <see cref="Inventory" /> and <see cref="WorldStart" />
-    ///     are not tiers but areas, as in the EditMode <c>TestAreas</c>: their tests are plain, and only changes to what they
-    ///     check bring them.
+    ///     <see cref="Body" />, <see cref="UI" />, <see cref="Wind" />, <see cref="Saves" />, <see cref="Inventory" /> and
+    ///     <see cref="WorldStart" /> are not tiers but areas, as in the EditMode <c>TestAreas</c>: their tests are plain, and only
+    ///     changes to what they check bring them.
     /// </summary>
     internal static class PlayModeTestTiers{
         public const string Window = "Window";
@@ -25,6 +25,7 @@ namespace Engine.Tests.PlayMode{
         public const string Body = "AreaBody";
         public const string UI = "AreaUI";
         public const string Wind = "AreaWind";
+        public const string Saves = "AreaSaves";
         public const string Inventory = "AreaInventory";
         public const string WorldStart = "AreaWorldStart";
         public const string Report = "Report";

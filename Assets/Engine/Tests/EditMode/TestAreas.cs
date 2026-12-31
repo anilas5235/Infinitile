@@ -31,6 +31,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>Plants in the wind. Only a rule of the file map brings it, never every code change.</summary>
         public const string Wind = Prefix + "Wind";
 
+        /// <summary>What a saved world stands on: edits, unloading, the world's description. Only a rule of the file map brings it, never every code change.</summary>
+        public const string Saves = Prefix + "Saves";
+
         /// <summary>What the player carries and how it is kept. Only a rule of the file map brings it, never every code change.</summary>
         public const string Inventory = Prefix + "Inventory";
 

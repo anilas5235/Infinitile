@@ -69,7 +69,7 @@ namespace Engine.Tests.PlayMode{
                 Manager.OnChunkUnloaded += Unloaded.Add;
                 Manager.FocusUpdate(new PriorityUtil.Focus(int3.zero, new float3(0, 0, 1)));
                 Data = VoxelEngineProvider.Current.ChunkDataScheduler(Manager, DataImporter.Instance.CreateConfig(),
-                    _world);
+                    _world, new WorldDescription(_settings.Seed, settings: VoxelEngineProvider.Current.Settings.WorldGen));
                 for (int i = 0; i < BatchSize; i++) Batch.Add(new int2(i - BatchSize / 2, 0));
             }
 
