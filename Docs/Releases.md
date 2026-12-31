@@ -17,18 +17,7 @@ and `v0.3.0` were made by hand.
 
 The coordinator keeps this block true from the first step of "Before a release" on, and empties it when the release is out.
 
-**2.0.0** (`major`), state of 2026-12-30:
-
-- **Until it is out, only documents, skills, helper scripts and what the owner picks for 2.0 go into `master`.** A change to the game means:
-  tests again for what it touches, and a new dry run.
-- Done on `1e126019`: comparison with the last measured commit ([Performance](Performance/README.md)), world tour, the owner's tour in the
-  player of its dry run.
-- Done on `825dd7d3`: the build measured in 4K, all 61 places reach 120 fps at p95
-  ([result](Performance/player/2026-12-30-825dd7d3-3840x2160.md)). After it only the reset arrows of the Graphics page came in (PR 339).
-- Done on `d3a4f2bc`, the release state: all tests, benchmarks and gates (GREEN in the daily log), dry run (made on the branch of PR 339, the
-  same files) and start check.
-- Open: the README (PR 341), the owner's go.
-- Waits until after it: the world dump test (PR 328; its text says what goes with it).
+None. The next one planned is 2.1 with saved worlds ([GameSpec](GameSpec.html) §3).
 
 ## Which number goes up
 
@@ -52,7 +41,8 @@ only when there is a feature-sized reason or the owner asks.
 
 | Tag | Date | Release | What it brought |
 |---|---|---|---|
-| `v1.1.0` | 2026-11-21 | Infinitile 1.1.0 (Latest) | command console, biome colours, new water look, cut-out leaves, Badlands and biome-size tuning, smoother chunk loading, Unity 6000.3.28f1 (PRs #73–#82) |
+| `v2.0.0` | 2026-12-31 | Infinitile 2.0.0 (Latest) | a new world: generator v2 (512 blocks high, 13 land and 11 sea biomes, caves, volcanoes, rivers), plants and blocks with a 3D shape, wind, particles, swimming and sneaking, Controls page and display settings, 120 fps at p95 on the test PC also in 4K (PRs #83–#341) |
+| `v1.1.0` | 2026-11-21 | Infinitile 1.1.0 | command console, biome colours, new water look, cut-out leaves, Badlands and biome-size tuning, smoother chunk loading, Unity 6000.3.28f1 (PRs #73–#82) |
 | `v1.0.0` | 2026-11-17 | Infinitile 1.0.0 | first release of this pipeline, Windows and Linux players: the v1 world generator with ten biomes, flora, caves, light, inventory, frame budget (PR #71) |
 | `v0.3.0` | 2026-05-28 | v0.3 | GPU render and mesh pipeline (PR #20), made by hand |
 | `v0.3` | 2026-02-19 | none | tag only (PR #19, split chunks) |
