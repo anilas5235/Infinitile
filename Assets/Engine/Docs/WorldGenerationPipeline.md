@@ -42,8 +42,8 @@ The ores are `CaveSettings.DensityOres`. The settings and biome assets may still
 Unity ignores them and drops them when the asset is saved.
 
 **Was a world made with these inputs?** `WorldGenSettings.SettingsHash()` covers every row of the table but the voxels (AD-445): a new
-field of the settings goes into `WorldGenSettingsJson`, or `WorldGenSettingsHashTests` fails. A change of the code or of a voxel
-asset that makes other chunks raises `WorldGenerators.DensityVersion` by one; `ShippedChunkHashTests` shows such a change.
+field of the settings goes into `WorldGenSettingsJson`, or `WorldGenSettingsHashTests` fails. A change of the code, of a voxel
+asset or of a voxel's model file that makes other chunks raises `WorldGenerators.DensityVersion` by one; `ShippedChunkHashTests` shows such a change.
 
 ## Start-up: what is built once
 

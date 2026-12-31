@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
@@ -92,6 +93,20 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Grass, _atEdit, "raised after the write");
             _manager.WriteColumns(new[]{ (new int3(1, 60, 1), 1, Grass) }, new List<(int3, int, ushort)>(), out _);
             Assert.AreEqual(2, _edited.Count, "an edit over several frames names it in each of them");
+        }
+
+        /// <summary>The voxels are written, so the edit counts even when the renderer cannot take it (no graphics memory).</summary>
+        [Test]
+        public void AnEditWhoseUploadFails_IsStillNamed([Values(1, 8, 500)] int count){
+            _manager.OnChunkChange += _ => throw new InvalidOperationException("no memory");
+            List<(int3, ushort)> writes = new();
+            for (int i = 0; i < count; i++) writes.Add((new int3(1, 5 + i, 1), Grass));
+            Assert.Throws<InvalidOperationException>(() => {
+                if (count == 1) _manager.SetVoxel(Grass, _seen);
+                else _manager.SetVoxels(writes);
+            });
+            Assert.AreEqual(Grass, _manager.GetVoxel(_seen));
+            CollectionAssert.AreEqual(new[]{ Here }, _edited);
         }
 
         [Test]

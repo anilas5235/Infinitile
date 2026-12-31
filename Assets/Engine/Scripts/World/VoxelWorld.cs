@@ -67,7 +67,8 @@ namespace Engine.Scripts.World{
         ///     A loaded chunk leaves memory, and its voxels can be copied for the last time: it is unloaded, the world is built
         ///     again, or the game ends (<see cref="Engine.Scripts.World.ChunkManager.ChunkLeaving" />). True when the chunk is given up after too many
         ///     failures (<see cref="ChunkScheduler.GaveUp" />). What failed is its upload or its light: its voxels are whole, with
-        ///     every edit. A chunk whose job gives nothing is never loaded, so it never comes here.
+        ///     every edit. A chunk whose job gives nothing is never loaded, so it never comes here. When the scene ends, the
+        ///     registries and <see cref="Singleton{T}.Instance" /> are still there, but other objects of the scene may be gone.
         /// </summary>
         internal event Action<Chunk, bool> ChunkLeaving;
         internal event Action<int3> PartitionEvicted;
@@ -466,11 +467,13 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Waits for the running generation and light jobs, e.g. before the <see cref="DataImporter" />
-        ///     releases the registries they read. Destruction order between the two is not defined.
+        ///     The scene ends, and what the world works with goes: waits for the running generation and light jobs, and shows
+        ///     every loaded chunk for the last time (<see cref="ChunkLeaving" />). The world calls it when it is destroyed, and
+        ///     the <see cref="DataImporter" /> before it releases the registries; the order of the two is not defined.
         /// </summary>
-        internal void WaitForJobs(){
+        internal void PrepareEnd(){
             _scheduler?.WaitForJobs();
+            ChunkManager?.LeaveAll();
         }
 
         /// <summary>A focus no real position equals, so the next focus update always reaches the schedulers.</summary>
@@ -491,7 +494,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Regenerates the world with <paramref name="worldGen" /> (null = the settings it was started with),
-        ///     with the same seed and generator, e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
+        ///     with the seed and the generator it was started with (a world of the asset reads the asset's seed anew), e.g. to compare configurations at the same spot. Running jobs are completed, every loaded
         ///     chunk is evicted through the normal events (the renderer releases its buffers)
         ///     and the schedulers are rebuilt; loading restarts around the focus. The settings are copied into the
         ///     generation config, so the caller keeps ownership of <paramref name="worldGen" /> and may destroy it
@@ -526,7 +529,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     The world to start instead of the one of the settings asset, e.g. a saved one; null for the asset's. Read when a
         ///     world starts, so set it before the game scene loads; that world keeps it through <see cref="Regenerate" /> and
-        ///     <see cref="ChangeDrawDistance" />. It stays set for the next start: whoever wants the asset's world sets it back to null.
+        ///     <see cref="ChangeDrawDistance" />, so settings of its own must live as long as the world. It stays set for the next
+        ///     start: whoever wants the asset's world sets it back to null. It counts in a measuring run too, so none may be set there.
         /// </summary>
         public static WorldDescription RequestedWorld{ get; set; }
 
@@ -543,7 +547,11 @@ namespace Engine.Scripts.World{
         ///     request the settings asset is read anew each time.
         /// </summary>
         private WorldDescription Describe(WorldGenSettings worldGen = null){
-            if (!worldGen && _startedAs != null) worldGen = _startedAs.Settings;
+            if (!worldGen && _startedAs?.Settings is{ } own){
+                if (!own) throw new InvalidOperationException("The settings this world was started with are gone.");
+                worldGen = own;
+            }
+
             if (!worldGen) worldGen = settings.WorldGen;
             return _startedAs == null
                 ? new WorldDescription(settings.Seed, settings: worldGen)
@@ -901,6 +909,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         protected override void OnDestroy(){
             _isShuttingDown = true;
+            PrepareEnd(); // while Instance and the registries are there
             if (Instance == this){ // a duplicate changed nothing
                 if (settings) settings.Chunk.DrawDistanceOverride = 0; // the asset object outlives the world
                 JobWorkers.PutBack();
@@ -925,8 +934,7 @@ namespace Engine.Scripts.World{
             ChunkManager.OnChunkChange -= RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded -= HandleChunkUnloaded;
             ChunkManager.ChunkEdited -= RaiseChunkEdited;
-            ChunkManager.Dispose(); // the chunks still loaded leave here
-            ChunkManager.ChunkLeaving -= RaiseChunkLeaving;
+            ChunkManager.Dispose();
         }
 
         private IEnumerator FocusUpdateRoutine(){

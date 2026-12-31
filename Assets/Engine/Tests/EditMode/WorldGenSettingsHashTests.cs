@@ -5,7 +5,9 @@ using System.Linq;
 using System.Reflection;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
+using Engine.Scripts.WorldGen.Surface;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -53,7 +55,7 @@ namespace Engine.Tests.EditMode{
                 change();
                 bool written = Json() != baseline;
                 restore();
-                string exception = NotInTheWorld.FirstOrDefault(e => path.Contains(e));
+                string exception = NotInTheWorld.FirstOrDefault(path.Replace(" (empty)", "").Split(" > ").Contains);
                 if (exception == null && !written) missing.Add(path);
                 if (exception != null && !written) unused.Remove(exception);
             });
@@ -187,11 +189,12 @@ namespace Engine.Tests.EditMode{
             StringAssert.IsMatch("^sha1:[0-9a-f]{40}$", shipped.SettingsHash());
             Assert.AreEqual(shipped.SettingsHash(), shipped.SettingsHash());
             string json = shipped.ToCanonicalJson();
-            foreach (string file in new[]{ "NoiseGraph", "SurfaceRules" }) StringAssert.IsMatch($"\"{file}\": \"sha1:[0-9a-f]{{40}}\"", json);
+            StringAssert.Contains($"\"NoiseGraph\": \"{WorldGenSettingsJson.Hash(ShippedNoiseGraph.LoadJson())}\"", json);
+            StringAssert.Contains($"\"SurfaceRules\": \"{WorldGenSettingsJson.Hash(SurfaceRuleSet.LoadShippedJson())}\"", json);
             string[] sets = shipped.Biomes.Biomes.SelectMany(b => b.FloraRules).Select(r => r.TemplateSet)
                 .Append(shipped.Volcano.DeadTrees).Append(shipped.Volcano.PalmTrees).Where(s => s).Select(s => s.name).Distinct().ToArray();
             Assert.Greater(sets.Length, 5);
-            foreach (string set in sets) StringAssert.IsMatch($"\"{set}\": \"sha1:[0-9a-f]{{40}}\"", json);
+            foreach (string set in sets) StringAssert.IsMatch($"\"Standard/{set}\": \"sha1:[0-9a-f]{{40}}\"", json);
         }
 
         /// <summary>Git writes other line ends on Windows than on Linux; a world saved on one must be the same on the other.</summary>

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Settings;
+using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen;
 using Engine.Scripts.WorldGen.Settings;
@@ -61,13 +62,14 @@ namespace Engine.Tests.PlayMode{
             Assert.AreSame(_settings.WorldGen, VoxelWorld.Instance.Description.Settings);
 
             int seed = _assetSeed + 1;
-            VoxelWorld.RequestedWorld = new WorldDescription(seed);
+            WorldGenSettings ownSettings = Object.Instantiate(_settings.WorldGen);
+            VoxelWorld.RequestedWorld = new WorldDescription(seed, settings: ownSettings);
             yield return LoadScene();
             VoxelWorld.RequestedWorld = null; // a request counts at the start; this world has begun
             VoxelWorld world = VoxelWorld.Instance;
             Assert.AreEqual(seed, world.Description.Seed);
             Assert.AreEqual(_assetSeed, _settings.Seed, "the asset is not written");
-            Assert.AreSame(_settings.WorldGen, world.Description.Settings, "no settings of its own: those of the engine settings");
+            Assert.AreSame(ownSettings, world.Description.Settings);
             yield return Loaded(centre);
             ulong own = HashOf(centre);
             Assert.AreNotEqual(asset, own, "another seed is another world");
@@ -93,12 +95,15 @@ namespace Engine.Tests.PlayMode{
                 Object.Destroy(variant);
             }
 
-            yield return Loaded(centre);
-            Assert.AreNotEqual(own, HashOf(centre), "the other settings");
             world.Regenerate();
-            Assert.AreSame(_settings.WorldGen, world.Description.Settings, "back to the settings it was started with");
+            Assert.AreSame(ownSettings, world.Description.Settings, "back to the settings it was started with");
             yield return Loaded(centre);
             Assert.AreEqual(own, HashOf(centre), "after other settings");
+
+            // settings that are gone may not turn into the asset's: the world would change without a word
+            Object.DestroyImmediate(ownSettings);
+            Assert.Throws<InvalidOperationException>(() => world.Regenerate());
+            Assert.IsTrue(world.ChunkManager.IsChunkLoaded(centre), "the running world goes on");
         }
 
         /// <summary>A world made by a generator this version does not have is refused with a sentence, not made by another one.</summary>
@@ -132,10 +137,13 @@ namespace Engine.Tests.PlayMode{
 
             int loaded = world.ChunkManager.ChunkCount();
             Dictionary<int2, ushort> left = new();
-            bool twice = false, given = false;
+            bool twice = false, given = false, bare = false;
             world.ChunkLeaving += (c, gaveUp) => {
                 twice |= !left.TryAdd(c.Position, c.VoxelData.GetVoxel(new int3(3, ChunkHeight - 2, 3)));
                 given |= gaveUp;
+                // a copy of the chunk needs the names of its voxels and the world's description
+                bare |= VoxelWorld.Instance != world || !DataImporter.Instance ||
+                        !DataImporter.Instance.VoxelRegistry.TryGetId("std:Stone", out ushort _);
             };
             switch (end){
                 case "regenerate":
@@ -145,13 +153,16 @@ namespace Engine.Tests.PlayMode{
                     Assert.IsTrue(world.ChangeDrawDistance(Small + 1));
                     break;
                 default:
+                    VoxelWorld.RequestedWorld = new WorldDescription(_assetSeed);
                     yield return LoadScene();
+                    Assert.AreSame(_settings.WorldGen, VoxelWorld.Instance.Description.Settings, "a request without settings takes the asset's");
                     break;
             }
 
             Assert.GreaterOrEqual(left.Count, loaded, "every loaded chunk");
             Assert.IsFalse(twice, "once each");
             Assert.IsFalse(given);
+            Assert.IsFalse(bare, "the world and the registry are still there");
             Assert.AreEqual(PlayModeFixtures.Grass, left[chunk], "with its edit");
             yield return Built();
         }

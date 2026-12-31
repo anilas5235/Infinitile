@@ -11,8 +11,9 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
     ///     Canonical JSON tree of a <see cref="WorldGenSettings" /> asset: every parameter that influences generation,
     ///     with the <see cref="BiomeSet" />'s contents inlined and the hash of every file the generator reads beside the asset. Saved
-    ///     worlds keep the hash of the text, so keys and values must not change for unchanged settings. A test changes every
-    ///     field of the settings and fails for one that is missing here.
+    ///     worlds keep the hash of the text, so a renamed key or a new one marks every one of them as made with other
+    ///     settings: write a new field only when it differs from its neutral value. A test changes every field of the settings and
+    ///     fails for one that is missing here.
     /// </summary>
     internal static class WorldGenSettingsJson{
         /// <summary>
@@ -32,7 +33,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             return hex.ToString();
         }
 
-        /// <summary>The hash of every template set the settings use, with its templates, by set name.</summary>
+        /// <summary>The hash of every template set the settings use, with its templates, by <see cref="FileName" />.</summary>
         private static Dictionary<string, object> TemplateTree(WorldGenSettings s){
             Dictionary<string, object> sets = new();
             if (s.Volcano != null){
@@ -47,12 +48,13 @@ namespace Engine.Scripts.WorldGen.Settings{
             return sets;
 
             void Add(TextAsset set){
-                if (set && !sets.ContainsKey(set.name)) sets.Add(set.name, Hash(PlantTemplateLibrary.SetText(set)));
+                if (set && !sets.ContainsKey(FileName(set))) sets.Add(FileName(set), Hash(PlantTemplateLibrary.SetText(set)));
             }
         }
 
+        /// <summary>A template set's name with its package, as two packages may have sets of one name.</summary>
         private static string FileName(TextAsset file){
-            return file ? file.name : null;
+            return file ? PlantTemplateLibrary.PackageOf(file) + "/" + file.name : null;
         }
 
         private static List<object> Pair(Vector2 v){

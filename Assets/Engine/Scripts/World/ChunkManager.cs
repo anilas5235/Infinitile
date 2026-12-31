@@ -54,14 +54,16 @@ namespace Engine.Scripts.World{
         internal Action<int2, List<(int3 position, ushort old)>> VoxelsEdited;
 
         /// <summary>
-        ///     Raised once per call and chunk, after the last write of the call, when an edit of any kind changed voxels of the
-        ///     chunk. An edit over several frames raises it in each of them. Do not edit voxels in it.
+        ///     Raised once per call and chunk when an edit of any kind changed voxels of the chunk: after the last write into it, but
+        ///     before anything that can fail, like its upload. Other chunks of the same edit may still be written after it, and a
+        ///     long console fill makes many calls per frame, so only note the chunk's position here. Do not edit voxels in it.
         /// </summary>
         internal Action<Chunk> ChunkEdited;
 
         /// <summary>
         ///     Raised for every loaded chunk that leaves memory, whoever takes it out, while its data is still there and no job
-        ///     reads it: the last moment to copy it. Do not write to the chunk or load and unload others here.
+        ///     writes it: the last moment to copy it. Do not write to the chunk or load and unload others here, and do not throw:
+        ///     a chunk that is unloaded only halfway stops the loading for good.
         /// </summary>
         internal Action<Chunk> ChunkLeaving;
 
@@ -126,14 +128,22 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
+        ///     Raises <see cref="ChunkLeaving" /> for every loaded chunk, for the last time: the world ends, and what a listener
+        ///     needs may be gone before the chunks are.
+        /// </summary>
+        internal void LeaveAll(){
+            if (ChunkLeaving == null) return;
+            foreach ((int2 _, Chunk chunk) in _chunks) ChunkLeaving(chunk);
+            ChunkLeaving = null;
+        }
+
+        /// <summary>
         ///     Disposes native resources and all chunk data. No job may read a chunk any more.
         /// </summary>
         internal void Dispose(){
+            LeaveAll();
             _lightJobMap.Dispose();
-            foreach ((int2 _, Chunk chunk) in _chunks){
-                ChunkLeaving?.Invoke(chunk);
-                chunk.Dispose();
-            }
+            foreach ((int2 _, Chunk chunk) in _chunks) chunk.Dispose();
         }
 
         /// <summary>
@@ -629,6 +639,7 @@ namespace Engine.Scripts.World{
             CompleteReadersOf(chunkPos);
             ushort oldVoxel = chunk.VoxelData.GetVoxel(blockPos);
             bool result = chunk.VoxelData.SetVoxel(blockPos, voxelId);
+            if (result) ChunkEdited?.Invoke(chunk);
             if (result) RaiseEdited(chunkPos, position, oldVoxel); // light follows every edit
             if (remesh && result){
                 ReMeshPartitions(position, oldVoxel == 0, voxelId == 0);
@@ -636,7 +647,6 @@ namespace Engine.Scripts.World{
             }
             else if (result) OpenLinks(chunk, blockPos, 1);
 
-            if (result) ChunkEdited?.Invoke(chunk);
             return result;
         }
 
@@ -719,6 +729,7 @@ namespace Engine.Scripts.World{
                 set++;
             }
 
+            RaiseChunksEdited();
             foreach (int2 chunkPos in edited){
                 if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) OnChunkChange?.Invoke(chunk);
                 // light crosses chunk borders: the neighbours are lit again too
@@ -727,7 +738,6 @@ namespace Engine.Scripts.World{
                     InvalidateLight(chunkPos + new int2(x, z));
             }
 
-            RaiseChunksEdited();
             return set;
         }
 
@@ -756,11 +766,11 @@ namespace Engine.Scripts.World{
             }
 
             if (_edits.Count == 0) return 0;
+            ChunkEdited?.Invoke(chunk);
             VoxelsEdited?.Invoke(chunkPos, _edits);
             foreach ((int3 position, ushort old) in _edits)
                 ReMeshPartitions(position, old == 0, chunk.VoxelData.GetVoxel(GetLocalVoxelCoords(position)) == 0);
             OnChunkChange?.Invoke(chunk);
-            ChunkEdited?.Invoke(chunk);
             return _edits.Count;
         }
 

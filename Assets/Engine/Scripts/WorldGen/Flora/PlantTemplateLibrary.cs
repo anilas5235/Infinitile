@@ -99,6 +99,12 @@ namespace Engine.Scripts.WorldGen.Flora{
             return null;
         }
 
+        /// <summary>The name of the package a set or template file lies in, or null.</summary>
+        internal static string PackageOf(TextAsset file){
+            Load();
+            return _packageOf.TryGetValue(file, out string package) ? package : null;
+        }
+
         /// <summary>The text of a set file followed by the texts of the templates it names: all that makes its plants.</summary>
         internal static string SetText(TextAsset file){
             System.Text.StringBuilder text = new(file.text);
