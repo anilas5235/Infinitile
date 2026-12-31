@@ -136,6 +136,7 @@ td > a:only-child{white-space:nowrap}
     <li><a href="#s3-3">3.3 · Save model (D2)</a></li>
     <li><a href="#s3-6">3.6 · Persistence costs</a></li>
     <li><a href="#s3-9">3.9 · Persistence phases</a></li>
+    <li><a href="#s3-10">3.10 · Found in the check of 2026-12-31</a></li>
     <li><a href="#s4">4 · Content</a></li>
     <li><a href="#s5">5 · Feedback &amp; feel</a></li>
     <li><a href="#s6">6 · UI &amp; menus</a></li>
@@ -154,10 +155,11 @@ td > a:only-child{white-space:nowrap}
   <span class="chip">41 items: 33 open, 8 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
-  <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
+  <span class="chip">Persistence concept and decisions 2026-11-17, checked against the code 2026-12-31 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.17</b> · 2026-12-31 · PR (plan of release 2.1) — §3 checked against the code of 2.0.0: figures of the new generator and of chunks 512 high, measured sizes, block names, what loses edits, and what the concept did not cover yet (§3.10). No new decisions.</li>
   <li><b>v1.16</b> · 2026-12-30 · PR (reset arrows) — a changed setting of the Graphics page can be put back to the shipped value (DEC-1275, GAME-45).</li>
   <li><b>v1.15</b> · 2026-12-30 · PR (display settings) — GAME-45 is built: window mode, monitor, resolution, field of view, brightness and the size of the HUD (DEC-1270…DEC-1275); the row of key hints is gone (DEC-1269).</li>
   <li><b>v1.14</b> · 2026-12-30 · PR (workflow in the repository) — open points of the saved worlds that stood only in notes (§3.4, §3.5, §3.9, GAME-12), traps of the mod loader (GAME-MOD-02), a risk of the ticks (GAME-04), GAME-44 inventory tabs; colliders and the old generator’s figure are gone (GAME-06, GAME-32, §9).</li>
@@ -497,11 +499,11 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 
 <!-- ============================================================ -->
 <h2 id="s3">3 · Worlds and persistence</h2>
-<p>Today nothing is saved: block edits are lost when the world is built again (PR #70), and the inventory sits in <code>PlayerPrefs</code> (<code>InventoryStore</code>, DEC-113). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
+<p>Today nothing is saved: block edits are lost as soon as their chunk leaves memory, and the inventory sits in <code>PlayerPrefs</code> (<code>InventoryStore</code>, DEC-113). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
 <div class="box note">
 <p><strong>Origin.</strong> <q>replaced standard "made with unity" intro, make game menu with + multiple worlds, persistance of worlds, worlds settings like seed and so on.</q> Then: <q>add to TODO list: main menu with world selection</q> and <q>add to TODO list: save game and load game</q> (world edits, player position, inventory and hotbar). On the first draft, which saved only the changed voxels: <q>huge problem if we only save deltas a generator change will destroy the world.</q> Moving the concept here: <q>Move all</q>, then <q>persistence-concept results to the new spec than can be archived.</q> — owner, 2026-11-17.</p>
 </div>
-<p class="small">Word use: in this engine a <strong>chunk is a whole column</strong>, 32 × 256 × 32 voxels (8 partitions of 32³); since WorldGen v2's phase H1 (PR #91) it is 32 × 512 × 32 (16 partitions, <a href="WorldGenV2/design.html#s5-7">WorldGen v2 spec §5.7</a>). A "world column" is one x/z column of the chunk's height. A <strong>kept chunk</strong> is a chunk saved whole and loaded from disk instead of being generated.</p>
+<p class="small">Word use: in this engine a <strong>chunk is a whole column</strong>, 32 × 512 × 32 voxels (16 partitions of 32³, <a href="WorldGenV2/design.html#s5-7">WorldGen v2 spec §5.7</a>). A "world column" is one x/z column of the chunk's height. A <strong>kept chunk</strong> is a chunk saved whole and loaded from disk instead of being generated.</p>
 
 <h3 id="s3-1">3.1 Persistence decisions (owner, 2026-11-17)</h3>
 <p>Asked as options; binding. The question numbers are those of the concept. The owner first picked deltas (Q1 A), regions 16 × 16 (Q2) and Deflate (Q3), then stopped at Q4 with the objection above. Q1 and Q4 were asked again as Q1′ and Q4′ (§3.7); Q2 and Q3 still hold.</p>
@@ -520,25 +522,25 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 </table>
 
 <h3 id="s3-2">3.2 How the game works today</h3>
-<p class="small">Facts read on master and <code>feature/hud-settings-menu</code>, 2026-11-17.</p>
+<p class="small">First read on 2026-11-17, checked again on master (release 2.0.0) on 2026-12-31.</p>
 <table>
 <tr><th>Item</th><th>Today</th><th>Where</th></tr>
-<tr><td>Chunk</td><td>524 288 voxels, 32 × 512 × 32 since H1 (PR #91; 262 144 before), <code>ushort</code> ids, RLE interval list (<code>UnsafeIntervalList&lt;ushort&gt;</code>, node = value + cumulative end); 16 partitions (8 before H1), <code>OccupiedPartitions</code> bit mask</td><td><code>Data/Chunk.cs</code>, <code>VoxelConstants</code></td></tr>
-<tr><td>Generation</td><td><code>ChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + <code>WorldGenConfig</code> + chunk position; about 5–7 ms per chunk per worker (forest species, DistanceBlend, caves on). <i>Note 2026-12-29: this is the old generator of 2026-11-17, which is gone (DEC-137, DEC-1243). Today's is WorldGen v2, <code>DensityChunkJob</code>, with the same Burst options; a typical chunk takes 7.4 ms on one worker (<code>Docs/Performance/README.md</code>). Where the concept below names <code>ChunkJob</code>, read <code>DensityChunkJob</code>.</i></td><td><code>Jobs/Chunk/DensityChunkJob.cs</code>; DEC-45, 71, 73</td></tr>
-<tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read in <code>VoxelEngineProvider.ChunkDataScheduler</code></td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
-<tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot</td><td><code>WorldGen/Settings</code></td></tr>
-<tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 0.76–1.06 ms per chunk on workers; edits run <code>LightEditJob</code> synchronously. <i>Note 2026-12-10: 0.76–1.06 ms is the figure of 2026-11-17; after WorldGen v2 V6b S3a the light job measures 2.61 ms per chunk on the benchmark fixture mean (WorldGen v2 §11.5, DEC-630).</i></td><td><code>Jobs/Light</code></td></tr>
-<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelsEdited(chunk, list of position and old id)</code>; <code>SetVoxels</code> raises it once per edited chunk, but not for more than 64 voxels at once, which raise only <code>OnChunkChange</code></td><td><code>World/ChunkManager.cs</code></td></tr>
-<tr><td>Unload</td><td>Eviction by distance when the store is full → <code>UnloadChunk</code> disposes the data</td><td><code>ChunkManager.RemoveChunkData</code></td></tr>
-<tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code>, <code>ChangeDrawDistance</code> (Esc menu, DEC-111), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
+<tr><td>Chunk</td><td>524 288 voxels, 32 × 512 × 32, <code>ushort</code> ids, RLE interval list (<code>UnsafeIntervalList&lt;ushort&gt;</code>, node = value + cumulative end); 16 partitions, <code>OccupiedPartitions</code> bit mask; beside the voxels the biome and the surface biome per column and the cave biome cells</td><td><code>Data/Chunk.cs</code>, <code>VoxelConstants</code></td></tr>
+<tr><td>Generation</td><td><code>DensityChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + settings + chunk position; 7.6 ms per chunk on one worker (mean of the six classes, 2026-12-30, <code>Docs/Performance/README.md</code>)</td><td><code>Jobs/Chunk/DensityChunkJob.cs</code></td></tr>
+<tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read for the generator only in <code>VoxelEngineProvider.ChunkDataScheduler</code>; the console and the F3 panel show it from the asset too</td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
+<tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot, not complete yet (§3.5); no <code>generatorVersion</code> exists in the code</td><td><code>WorldGen/Settings</code></td></tr>
+<tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 2.9 ms per chunk on one worker (2026-12-30); edits run <code>LightEditJob</code> synchronously</td><td><code>Jobs/Light</code></td></tr>
+<tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelsEdited(chunk, list of position and old id)</code>; <code>SetVoxels</code> raises it once per edited chunk, but not for more than 64 voxels at once, which raise only <code>OnChunkChange</code>; long console edits write whole columns (<code>WriteColumns</code>) and do not raise it either</td><td><code>World/ChunkManager.cs</code></td></tr>
+<tr><td>Unload</td><td>By distance when the store is full, and after a jump at once (DEC-1220). Every unload in play goes through <code>UnloadChunk</code>, which disposes the data; quitting and a rebuild dispose the whole store at once (<code>Dispose</code>)</td><td><code>ChunkManager.UnloadChunk</code></td></tr>
+<tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code> (console <code>regen</code>), <code>ChangeDrawDistance</code> (Esc menu, DEC-111), a chunk made again because its light was lost (<code>RemakeChunksWithLostLight</code>), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
 <tr><td>Voxel ids</td><td><code>"package:Name"</code> → base id in registration order; turned variants are appended after all bases and <strong>shift whenever a base voxel is added</strong>. ROT-02: data that is ever persisted stores the base id plus the orientation</td><td><code>TopLevelRegistry</code>, <code>VoxelVariantTable</code></td></tr>
-<tr><td>Player</td><td>Position + body yaw + <code>LookController.Pitch</code>; <code>PlayerControllerManager.Mode</code> Walking / Flying / Spectator; spawn waits for ground (<code>HoldUntilGrounded</code>)</td><td><code>Assets/Scripts/Player</code></td></tr>
-<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370), <code>ViewSettings</code> (field of view, brightness, size of the HUD) and <code>GameScreen</code> (window mode, monitor, resolution; GAME-45); backpack and hotbar in <code>PlayerPrefs</code> by name (DEC-113)</td><td><code>UI/GameSettings.cs</code>, <code>UI/ViewSettings.cs</code>, <code>Engine/Scripts/Screens</code></td></tr>
+<tr><td>Player</td><td>Position + body yaw + <code>LookController.Pitch</code>; <code>PlayerControllerManager.Mode</code> Walking / Flying / Spectator; the start is fixed in the scene at (0, 250, 0) and waits for ground (<code>HoldUntilGrounded</code>), over water it is the surface</td><td><code>Assets/Scripts/Player</code></td></tr>
+<tr><td>Settings</td><td><code>GameSettings</code> in <code>PlayerPrefs</code> (draw distance, frame rate, vSync; video: textures Sharp or Pixel and anti-aliasing Off, FXAA or SMAA, DEC-370), <code>ViewSettings</code> (field of view, brightness, size of the HUD) and <code>GameScreen</code> (window mode, monitor, resolution; GAME-45); backpack and hotbar by name (DEC-113), the keys and look settings (<code>ControlSettings</code>), the console's history and its marks per seed (<code>ConsoleStore</code>), all in <code>PlayerPrefs</code></td><td><code>UI/GameSettings.cs</code>, <code>UI/ViewSettings.cs</code>, <code>Engine/Scripts/Screens</code></td></tr>
 <tr><td>Time of day</td><td><code>DayNightCycle.TimeOfDay</code> (0–24)</td><td><code>Render/DayNightCycle.cs</code></td></tr>
 <tr><td>Scenes, file IO</td><td>Only <code>SampleScene</code>, no main menu; no file IO for game data (only the goal run writes its report)</td><td><code>Assets/Scenes</code></td></tr>
 <tr><td>Product</td><td><code>productName: Infinitile</code>, <code>companyName: anilas5235</code> → <code>%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile</code>. The concept's P0 (rename before any save ships) is done (release builds, PR #71).</td><td>ProjectSettings</td></tr>
 </table>
-<p class="small">Sizes (from the interval store numbers, DEC-110): a generated chunk has about 15–20 k runs (about 20 per world column): 60–80 KB raw, 15–25 KB deflated as a file record. A single edit as a delta would cost 4–6 bytes.</p>
+<p class="small">Sizes, measured 2026-12-31 on 784 generated chunks of 2.0.0 (16 places of seed 1337, a script outside the game, Deflate level 6): a chunk has 22,500 runs on average (at most 35,300), 69 KB raw (at most 107), <strong>15.5 KB deflated</strong> (at most 27), and about 57 different voxels (at most 90). In memory a run takes 8 bytes, so a copy of a chunk is 180 KB on average, 282 KB at most. The files stay as small as the concept said (15–25 KB), although chunks are twice as high now. Not measured in the game: C# Deflate, the copy on the main thread, reading back.</p>
 
 <h3 id="s3-3">3.3 Save model (D2)</h3>
 <table>
@@ -556,7 +558,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <ul class="tight">
   <li>The first edit in a chunk marks it <strong>edited</strong> and every chunk within 2 chunks of it (5 × 5 = 25) <strong>kept</strong>. A kept chunk is saved whole (its interval list as runs) and from then on loaded from disk.</li>
   <li>The ring keeps the surroundings of a build (garden, path, the hill behind it) intact through a terrain update; the seam to regenerated land sits 64 blocks away. A ring of 1 would already cover all tree overhang (flora padding at most 13 since WorldGen v2 V6b S1b, AD-151).</li>
-  <li>Ring chunks are always loaded when the edit happens (they are within 2 chunks of the player's reach), so they come from the same generator as the edited chunk.</li>
+  <li>Ring chunks are always loaded when the edit happens (they are within 2 chunks of the player's reach), so they come from the same generator as the edited chunk. <i>Checked 2026-12-31: true for the player's hand, not for the console. <code>fill</code> and the like only need the edited chunk to be loaded, and at the edge of the load distance a part of its ring is not there yet (§3.10).</i></li>
   <li>Each record stores the generator version and settings hash that built it (diagnostics, a later "Update terrain").</li>
   <li>Cost: one lone block edit keeps 25 chunks ≈ 0.5 MB; a typical hour of building in one area ≈ 2.2 MB (§3.6).</li>
   <li>Light is recomputed for kept chunks as for any chunk.</li>
@@ -602,13 +604,13 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
   "yaw": 132.0, "pitch": -12.5,
   "mode": "Flying",
   "hotbar": { "selected": 3,
-    "slots": ["base:Grass",
-              "base:OakLog@east", null, …] },
+    "slots": ["std:Grass",
+              "std:Stone", "", …] },
   "backpack": [
-    { "block": "base:Stone", "count": null }, … ]
+    { "block": "std:Stone", "count": -1 }, … ]
 }</code></pre></div>
 </div>
-<p>To change in the example: the position is stored as chunk number plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
+<p>Empty slots are <code>""</code> and an endless stack is −1 (<code>BlockStack.Unlimited</code>, GAME-08), because <code>JsonUtility</code> cannot write <code>null</code> there; the inventory holds blocks without a direction. To change in the example: the position is stored as chunk number plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
 <h4>Region file <code>.ivr</code> (binary, little endian)</h4>
 <pre><code>Header   "IVRG" | u16 format | u8 regionSide (16) | u8 compression (0 none, 1 deflate) | u16 chunkHeight | i32 rx | i32 rz
 Table    256 × { u32 offset | u32 length | u32 crc32 | u8 kind }   kind 0 = none, 1 = snapshot edited, 2 = snapshot ring
@@ -618,7 +620,7 @@ Records  per chunk, each compressed on its own:
            u32 runCount;     runs:    { u16 palette index | varint length }</code></pre>
 <ul class="tight">
   <li><strong>Chunk height:</strong> the header stamps the chunk height (512 from WorldGen v2's H1); a record's runs cover 32 · 32 · chunkHeight voxels. A file with another height is not loaded as is (no saves exist before H1, so there is nothing to convert).</li>
-  <li><strong>Size:</strong> a kept chunk is 15–20 k runs, 60–80 KB raw, 15–25 KB deflated. A region with a build area holds 25–110 records, ≈ 0.5–2.5 MB. The cache keeps records compressed, so a save deflates only changed chunks, then writes the whole file (≈ 10–30 ms of IO-thread time for 2 MB).</li>
+  <li><strong>Size:</strong> a kept chunk is about 22,500 runs, 69 KB raw, 15.5 KB deflated (measured, §3.2). A region with a build area holds 25–110 records, ≈ 0.4–2.5 MB. The cache keeps records compressed, so a save deflates only changed chunks, then writes the whole file (≈ 10–30 ms of IO-thread time for 2 MB).</li>
   <li><strong>Palette by name + orientation per record:</strong> new, removed and re-ordered voxels or packages don't break a save (ROT-02). A record is rewritten alone, without touching other chunks' palettes. The palette also has to store the number of layers (snow) and whether the voxel stands in liquid, and the record the biomes per column and the cave biome cells, by name; else grass, water and fog get other colours after loading.</li>
   <li><strong>Unknown name</strong> on load (voxel deleted or renamed): a visible placeholder block; the original name is kept, so the next save writes it back unchanged. A <code>voxel-renames.json</code> table (old → new) handles deliberate renames. The registry closes before a world opens, so it reserves a range of placeholder ids, one per unknown name. The same holds for hotbar and backpack: an unknown block empties its slot today, and the next save would lose it.</li>
   <li><strong>Write = whole region file:</strong> serialise, write <code>r.X.Z.ivr.tmp</code>, flush to disk, <code>File.Replace(tmp, target, bak)</code>. Regions hold at most a few MB, so a rewrite is cheap and needs no sector allocator.</li>
@@ -637,7 +639,7 @@ Records  per chunk, each compressed on its own:
 Focus update ──► RegionCache.Prefetch(load dist + 1 region) ──► read, parse table + palettes ──► (records ready)
 Data stage scan: chunk's region ready? no → skip this turn
 Data dispatch:   kept chunk?  yes → decode job: inflate record, runs → interval list (≈ 0.2–0.5 ms, worker)
-                              no  → ChunkJob as today (5–7 ms, worker)
+                              no  → DensityChunkJob as today (≈ 7.6 ms, worker)
                  then light + mesh as today
 SetVoxel ──► VoxelsEdited(chunk, list) ──► KeepSet: chunk = edited, ring 2 = kept; chunk dirty
 Unload of a kept chunk ──► snapshot its interval list (1 item) ──► IO: deflate into the cached record, region dirty
@@ -649,8 +651,8 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li><strong>RegionCache:</strong> regions within the load distance + one region, plus every dirty one. A clean region outside that ring is dropped; a dirty one is saved first (in a session without disk it stays in memory instead).</li>
   <li><strong>Gate:</strong> the data stage dispatches only a chunk whose region is ready (read, or known absent from the directory listing taken at world open). Prefetch runs ahead of the focus, so the gate should almost never hold a chunk.</li>
   <li><strong>IO thread:</strong> one dedicated background thread, not a Unity job (file reads block, job workers must not). Palette names → ids are resolved there once per record, with a read-only dictionary built at world open.</li>
-  <li><strong>Decode job</strong> (Burst): inflated runs + id table → the chunk's interval list and <code>OccupiedPartitions</code>. Kept chunks skip <code>ChunkJob</code> entirely, so the generator's hot loop is not touched (no PrepareChunkMaps risk).</li>
-  <li><strong>Snapshot:</strong> copying a loaded chunk's interval list (15–20 k nodes) is a memcpy on the main thread; the conversion to runs + palette and Deflate run on the IO thread. It is taken in the one place where a chunk is unloaded, before its data is freed; that covers reuse by the pool, <code>Regenerate</code> and a new draw distance too. Quitting adds one pass over all loaded kept chunks.</li>
+  <li><strong>Decode job</strong> (Burst): inflated runs + id table → the chunk's interval list and <code>OccupiedPartitions</code>. Kept chunks skip <code>DensityChunkJob</code> entirely, so the generator's hot loop is not touched.</li>
+  <li><strong>Snapshot:</strong> copying a loaded chunk's interval list (180 KB on average) is a memcpy on the main thread; the conversion to runs + palette and Deflate run on the IO thread. It is taken in the one place where a chunk is unloaded, before its data is freed; that covers reuse by the pool, <code>Regenerate</code> and a new draw distance too. Quitting adds one pass over all loaded kept chunks.</li>
 </ul>
 <h4>When to save</h4>
 <ul class="tight">
@@ -680,18 +682,18 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <table>
 <tr><th>Work</th><th>Thread</th><th>Cost (estimate)</th><th>Budget item</th></tr>
 <tr><td>Region ready check per chunk at dispatch</td><td>main</td><td>&lt; 1 µs (hash lookup)</td><td>inside the dispatch item</td></tr>
-<tr><td>Dispatch a kept chunk's decode job instead of <code>ChunkJob</code></td><td>main</td><td>same as a <code>ChunkJob</code> dispatch</td><td>inside the dispatch item</td></tr>
+<tr><td>Dispatch a kept chunk's decode job instead of <code>DensityChunkJob</code></td><td>main</td><td>same as a <code>DensityChunkJob</code> dispatch</td><td>inside the dispatch item</td></tr>
 <tr><td>Record an edit: mark chunk + ring</td><td>main</td><td>&lt; 1 µs (25 set inserts on the first edit)</td><td>part of the edit (which already runs a sync light job)</td></tr>
 <tr><td>Read + parse a region (≤ 2.5 MB, records stay compressed)</td><td>IO</td><td>1–5 ms</td><td>not on main</td></tr>
-<tr><td>Decode a kept chunk (inflate + runs → interval list)</td><td>worker</td><td>≈ 0.2–0.5 ms, against 5–7 ms generation</td><td>not on main</td></tr>
-<tr><td>Save: copy one kept chunk's interval list</td><td>main</td><td>20–60 µs (15–20 k nodes × 8 B)</td><td>one item per chunk, sliced by <code>FrameBudget</code></td></tr>
-<tr><td>Runs + palette + deflate one chunk</td><td>IO</td><td>≈ 1–2 ms</td><td>not on main</td></tr>
+<tr><td>Decode a kept chunk (inflate + runs → interval list)</td><td>worker</td><td>≈ 0.2–0.5 ms, against 7.6 ms generation</td><td>not on main</td></tr>
+<tr><td>Save: copy one kept chunk's interval list</td><td>main</td><td>20–60 µs (180 KB on average, 282 KB at most)</td><td>one item per chunk, sliced by <code>FrameBudget</code></td></tr>
+<tr><td>Runs + palette + deflate one chunk</td><td>IO</td><td>≈ 3.5 ms, at most 7 (deflate alone, measured outside the game)</td><td>not on main</td></tr>
 <tr><td>Write a region (whole file)</td><td>IO</td><td>≈ 10–30 ms for 2 MB</td><td>not on main</td></tr>
 <tr><td>Save on quit</td><td>main waits</td><td>&lt; 1 s for typical worlds</td><td>quit only</td></tr>
 </table>
-<p>Performance pins for P2: the <code>ChunkJob</code> bench unchanged (it is not touched); goal run p95 and frames over 8.33 ms unchanged on a world with a build area; a PlayMode test that an autosave of 110 dirty kept chunks never puts a frame's scheduler time over the budget plus one item.</p>
+<p>Performance pins for P2: the <code>DensityChunkJob</code> bench unchanged (it is not touched); goal run p95 and frames over 8.33 ms unchanged on a world with a build area; a PlayMode test that an autosave of 110 dirty kept chunks never puts a frame's scheduler time over the budget plus one item.</p>
 <h4>Disk use per session</h4>
-<p class="small">Assumptions: a snapshot chunk is 15–20 k runs, 60–80 KB raw, about 20 KB deflated (15–25 KB). Draw distance 12 loads about 25 × 25 chunks (31 × 31 with the margin).</p>
+<p class="small">Assumptions: a snapshot chunk is 15–20 k runs, 60–80 KB raw, about 20 KB deflated (15–25 KB). Draw distance 12 loads about 25 × 25 chunks (31 × 31 with the margin). <i>These are the figures the owner picked from. Measured since (§3.2): 15.5 KB per chunk, so every value is about a quarter lower (1 h of building ≈ 1.7 MB); the comparison holds.</i></p>
 <table>
 <tr><th>Session</th><th>A deltas</th><th>B edited only</th><th>D, N = 1</th><th>D, N = 2 (picked)</th><th>C every visited</th></tr>
 <tr><td>1 h building in one area (≈ 40 edited chunks in a 7 × 6 patch, ≈ 1 000 chunks visited)</td><td>0.1–0.5 MB</td><td>≈ 0.8 MB</td><td>72 chunks ≈ 1.4 MB</td><td>110 chunks ≈ 2.2 MB</td><td>≈ 20–25 MB</td></tr>
@@ -701,16 +703,16 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h4>Load per chunk (worker / IO thread; main thread unchanged)</h4>
 <table>
 <tr><th>Path</th><th>Cost</th></tr>
-<tr><td>Generate (today)</td><td>5–7 ms</td></tr>
-<tr><td>From a snapshot: read ≈ 20 KB from the cached region, inflate, rebuild the interval list, map names to ids</td><td>≈ 0.2–0.5 ms (10–30× faster than generating)</td></tr>
-<tr><td>Light (either way)</td><td>0.8–1.1 ms</td></tr>
-<tr><td>Deltas: generate + patch</td><td>5–7 ms + µs</td></tr>
+<tr><td>Generate (today)</td><td>≈ 7.6 ms</td></tr>
+<tr><td>From a snapshot: read ≈ 20 KB from the cached region, inflate, rebuild the interval list, map names to ids</td><td>≈ 0.2–0.5 ms, an estimate (15–35× faster than generating)</td></tr>
+<tr><td>Light (either way)</td><td>≈ 2.9 ms</td></tr>
+<tr><td>Deltas: generate + patch</td><td>≈ 7.6 ms + µs</td></tr>
 </table>
 
 <h3 id="s3-7">3.7 Generator changes and determinism</h3>
 <h4>Is generation bit-identical?</h4>
 <p class="small">Read on <code>feature/hud-settings-menu</code>, Burst 1.8.28, Mathematics 1.2.1, 2026-11-17.</p>
-<p class="small"><b>Changed since the read</b> (note 2026-12-09): the list describes the v1 generator. <code>ChunkJobTerrainFirstTests</code> was deleted in PR #107 (<code>350a6b0b</code>), so no test guards the generator jobs' Burst options any more; the shipped <code>DensityChunkJob</code> carries the same options, and the noise-graph tests (<code>NoiseGraphEquivalenceTests</code>, <code>NoiseGraphNodeTests</code>) compile their own test jobs with them. The cave worms are no longer the only transcendental code: the v2 generator has transcendental <code>math</code> calls in <code>OreVeins.cs</code>, <code>Ponds.cs</code>, <code>Strata.cs</code>, <code>CaveDecor.cs</code> and <code>ChunkPasses.Ores.cs</code> as well.</p>
+<p class="small"><b>Changed since the read</b> (note 2026-12-09): the list describes the v1 generator. <code>ChunkJobTerrainFirstTests</code> was deleted in PR #107 (<code>350a6b0b</code>), so no test guards the generator jobs' Burst options any more; the shipped <code>DensityChunkJob</code> carries the same options, and the noise-graph tests (<code>NoiseGraphEquivalenceTests</code>, <code>NoiseGraphNodeTests</code>) compile their own test jobs with them. The cave worms are no longer the only transcendental code: the v2 generator has transcendental <code>math</code> calls in <code>OreVeins.cs</code>, <code>Ponds.cs</code>, <code>Strata.cs</code>, <code>CaveDecor.cs</code> and <code>ChunkPasses.Ores.cs</code> as well. Since then <code>ShippedChunkHashTests</code> pins a set of shipped chunks in EditMode, by voxel id; a hash by names and one from a player build are still missing.</p>
 <ul class="tight">
   <li>Every job that runs the sampler is <code>[BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]</code> (GEN-16, guarded by a test in <code>ChunkJobTerrainFirstTests</code>). <code>CompileSynchronously</code> keeps the Editor from running the managed fallback while Burst compiles.</li>
   <li>Noise is the project's own <code>SeededSimplex</code>: integer hash gradients + float add, mul, floor. No <code>Mathf</code>, <code>UnityEngine.Random</code> or <code>System.Random</code> in the generator. Flora spacing and placement are integer hashes.</li>
@@ -757,7 +759,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>Compression</td><td>Deflate, <code>System.IO.Compression</code> (rec.)</td><td><b>LZ4</b>: faster, 1.5–2.5× smaller (Deflate 2–4×), but a third-party package or an own port; Deflate's ~100 MB/s inflate is plenty for KB records. <b>None</b>: RLE only, bigger files.</td></tr>
 <tr><td>Old worlds' generator</td><td>Follow the current generator, store the hash (rec.)</td><td><b>Freeze the world's settings snapshot</b>: unedited terrain never shifts (until generator code changes), but tuning never reaches old worlds, new biomes and voxels never appear in them, and the settings would have to load from JSON into <code>WorldGenSettings</code> with asset references.</td></tr>
 <tr><td>Inventory</td><td>Per world, <code>player.json</code> (rec.)</td><td><b>Global (PlayerPrefs)</b>: one shelf everywhere, needs a move for survival later. <b>Per world, new worlds start from the last-used set</b>: also ready for survival; not picked.</td></tr>
-<tr><td>Light</td><td>Recompute (rec.)</td><td><b>Save</b>: about the size of the voxel data again on disk, stale after a generator change, and the regenerated part needs the light job anyway (0.8–1.1 ms per chunk on workers).</td></tr>
+<tr><td>Light</td><td>Recompute (rec.)</td><td><b>Save</b>: about the size of the voxel data again on disk, stale after a generator change, and the regenerated part needs the light job anyway (0.8–1.1 ms per chunk on workers then, 2.9 ms today).</td></tr>
 <tr><td>Editor Play</td><td>Saves nothing (Q10)</td><td>The owner chose a throwaway world for Editor Play without the menu, like tests and the goal run; this differs from the concept's first recommendation.</td></tr>
 </table>
 
@@ -789,11 +791,11 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-11">
 <h3><span class="id">GAME-11</span>P2 Block edits (D2) <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>A KeepSet (edited chunks + ring 2), the region file format with snapshot records stamped with generator version and settings hash, an IO thread, a RegionCache with a gate and prefetch, a Burst decode job for kept chunks (it replaces <code>ChunkJob</code> for them, so <code>ChunkJob</code> stays untouched), snapshots on unload, autosave, region eviction and quit, a palette by name and orientation, a placeholder for unknown names, CRC and corrupt-file handling, a format version with one migration fixture, a <code>generatorVersion</code> constant, and a <strong>golden-hash test</strong> (the voxels of a fixed set of chunks per seed, in EditMode and in a development player on Windows and Linux). Size L.</dd>
+<dt>What</dt><dd>A KeepSet (edited chunks + ring 2), the region file format with snapshot records stamped with generator version and settings hash, an IO thread, a RegionCache with a gate and prefetch, a Burst decode job for kept chunks (it replaces <code>DensityChunkJob</code> for them, so that stays untouched), snapshots on unload, autosave, region eviction and quit, a palette by name and orientation, a placeholder for unknown names, CRC and corrupt-file handling, a format version with one migration fixture, a <code>generatorVersion</code> constant, and a <strong>golden-hash test</strong> (the voxels of a fixed set of chunks per seed, in EditMode and in a development player on Windows and Linux). Size L.</dd>
 <dt>Origin</dt><dd>Persistence concept P2; <q>save game and load game</q> and the delta objection above (owner, 2026-11-17).</dd>
 <dt>Depends on</dt><dd>GAME-10.</dd>
-<dt>Open picks</dt><dd>None left from the concept. Risks: snapshot copy cost on the main thread in save bursts; lifetime of the inflated buffers in the decode job; region size with many builds (about 0.5 MB per lone edit); <code>DeflateStream</code> on the Linux player; a missed <code>generatorVersion</code> bump (the golden hash catches it).</dd>
-<dt>Cost</dt><dd>Main thread: a region check per chunk at dispatch (&lt; 1 µs), marking chunk + ring on an edit (&lt; 1 µs), copying one kept chunk's interval list for a save (20–60 µs), sliced by the frame budget (PERF-17). IO thread: read a region 1–5 ms, compress a chunk 1–2 ms, write a region 10–30 ms. Worker: decode a kept chunk 0.2–0.5 ms (generation is 5–7 ms). Quit waits under 1 s for typical worlds. Pins: <code>ChunkJob</code> bench unchanged; goal run p95 and frames over 8.33 ms unchanged on a world with a build area; a PlayMode test that an autosave of 110 changed kept chunks never puts a frame's scheduler time over the budget plus one item. Disk: about 2.2 MB per hour of building; flying writes nothing.</dd>
+<dt>Open picks</dt><dd>None left from the concept. Risks: snapshot copy cost on the main thread in save bursts; lifetime of the inflated buffers in the decode job; region size with many builds (about 0.4 MB per lone edit); <code>DeflateStream</code> on the Linux player; a missed <code>generatorVersion</code> bump (the golden hash catches it).</dd>
+<dt>Cost</dt><dd>Main thread: a region check per chunk at dispatch (&lt; 1 µs), marking chunk + ring on an edit (&lt; 1 µs), copying one kept chunk's interval list for a save (20–60 µs), sliced by the frame budget (PERF-17). IO thread: read a region 1–5 ms, compress a chunk about 3.5 ms, write a region 10–30 ms. Worker: decode a kept chunk 0.2–0.5 ms (generation is 7.6 ms). Quit waits under 1 s for typical worlds. Pins: <code>DensityChunkJob</code> bench unchanged; goal run p95 and frames over 8.33 ms unchanged on a world with a build area; a PlayMode test that an autosave of 110 changed kept chunks never puts a frame's scheduler time over the budget plus one item. Disk: about 1.7 MB per hour of building; flying writes nothing.</dd>
 <dt>Tests</dt><dd>Edit → save → reload → same voxels in the edited chunk and the ring (with turned variants and a new voxel that shifts ids); a ring chunk is loaded from disk, not generated; edits survive unload and <code>ChangeDrawDistance</code> without a save; a changed settings hash keeps kept chunks and regenerates the rest; truncated or bad-CRC region; an unknown name round-trips; migration fixture; golden hash.</dd>
 </dl>
 </div>
@@ -801,10 +803,10 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-12">
 <h3><span class="id">GAME-12</span>P3 Main menu, world list and per-world settings <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world uses today's spawn. <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
+<dt>What</dt><dd>A MainMenu scene (build index 0, UI Toolkit, the block-menu look of PR #70). Title: Play, Settings (the existing page), Quit. World list: one card per world folder, sorted by last played (name, last played, play time, mode; thumbnail later), with Play, Rename, Delete and Create. Create asks name (default "World N") and seed (text; empty = random; numbers as is, text hashed with a stable FNV-1a); preset and game mode are shown greyed until they exist. Rename changes <code>world.json</code> only. Delete asks to confirm, then removes the folder; refused while the world's <code>session.lock</code> is held. Play sets <code>WorldSession.Current</code> (folder, manifest) and loads the game scene; <code>VoxelWorld.Awake</code> takes the seed from the session as it takes <code>RequestedDrawDistance</code> today (a run-time override, the asset is not written); the player spawns at the saved pose and waits for ground (<code>HoldUntilGrounded</code>), a new world uses today's spawn (it always lies in a river, §3.10). <code>session.lock</code> keeps two running copies from writing one world. The Esc menu gets "Save and quit to title" (it replaces Quit in the game) and shows "Saved" briefly after a save; the world list shows the "terrain updated" status (§3.5). Size M–L.</dd>
 <dt>Origin</dt><dd><q>make game menu with + multiple worlds</q>, <q>worlds settings like seed and so on</q>, <q>add to TODO list: main menu with world selection</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-10, GAME-11. GAME-41 and GAME-51 hook into this menu.</dd>
-<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). Does a world get a border, and where (DEC-1228 set none for now)? Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
+<dt>Open picks</dt><dd>Which further per-world settings beyond the seed (preset, game mode once GAME-01 exists). Where does a new world start (§3.10)? Does a world get a border, and where (DEC-1228 set none for now)? Risk: the scene switch must tear the world down cleanly (dispose order, domain-reload rules).</dd>
 <dt>Cost</dt><dd>Menu only; the world is not running behind it.</dd>
 <dt>Tests</dt><dd>Create → folder and manifest; rename keeps the folder; delete removes it; Play loads the right seed; <code>HudTests</code> extended.</dd>
 </dl>
@@ -842,6 +844,21 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Cost</dt><dd>None during play.</dd>
 </dl>
 </div>
+
+<h3 id="s3-10">3.10 Found in the check of 2026-12-31</h3>
+<p>What the concept does not cover and the code of 2.0.0 shows. Facts and what they ask of the build; no decision of the owner is in here.</p>
+<ul class="tight">
+  <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start looks alike (GAME-12).</li>
+  <li><strong>A ring chunk can be missing</strong> when the console edits at the edge of the load distance (§3.3). It has to be noted as kept and saved once it is generated.</li>
+  <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must never be saved, or the hole stays for good.</li>
+  <li><strong>Making a chunk again</strong> because its light was lost has to go through the kept data too, or it drops edits.</li>
+  <li><strong>Editor and game share one folder:</strong> both use the same company and product name, so an Editor that saves would write into the owner's real worlds.</li>
+  <li><strong>The console's marks</strong> are stored per seed; two worlds with the same seed would share them.</li>
+  <li><strong>Garbage of the IO thread</strong> is collected on the main thread too: buffers of 70 to 280 KB per chunk need a pool, or saving can cost a frame.</li>
+  <li><strong>A save that fails</strong> (disk full, file locked) is not described yet.</li>
+  <li><strong>Voxels may no longer just be deleted</strong> once worlds are saved: DEC-203 allowed it because none existed. From then on a removed or renamed voxel needs its line in <code>voxel-renames.json</code>.</li>
+  <li><strong>Far from the origin</strong> a world works to about 65,000 blocks; from about 130,000 the picture trembles, from about 1 million the land gets steps. The file format has no limit there (border: GAME-12).</li>
+</ul>
 
 <!-- ============================================================ -->
 <h2 id="s4">4 · Content</h2>
