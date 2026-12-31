@@ -138,6 +138,10 @@ namespace Engine.Tests.EditMode{
             LogAssert.Expect(LogType.Warning, new Regex("is damaged and cannot be read"));
             WorldNotOpenedException refused = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _));
             StringAssert.Contains(Path.GetFileName(saved.Folder), refused.Message);
+            LogAssert.Expect(LogType.Warning, new Regex("world.json is damaged"));
+            LogAssert.Expect(LogType.Warning, new Regex("is damaged and cannot be read"));
+            Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _), "the next start says the same");
+            Assert.AreEqual("{", File.ReadAllText(path));
             Assert.AreEqual(1, Directory.GetDirectories(_saves).Length);
         }
 
@@ -171,6 +175,34 @@ namespace Engine.Tests.EditMode{
             LogAssert.ignoreFailingMessages = false;
             Assert.IsNull(read.Player);
             Assert.IsTrue(read.World.HasSpawn);
+        }
+
+        [TestCase("\0\0\0")]
+        [TestCase("home 1 2 3\nca")]
+        public void DamagedMarks_AreReadFromTheirCopy(string damage){
+            WorldSession saved = Saved();
+            saved.Marks = "home 1 2 3\ncave 4 5 6";
+            Assert.IsTrue(saved.Save());
+            File.WriteAllText(Path.Combine(saved.Folder, WorldSession.MarksName), damage);
+            LogAssert.Expect(LogType.Warning, new Regex("marks.txt is damaged"));
+            Assert.AreEqual("home 1 2 3", WorldSession.Open(saved.Folder).Marks);
+        }
+
+        [Test]
+        public void TwoRunningGamesCannotPlayOneWorld(){
+            WorldSession first = Saved(), second = WorldSession.Open(first.Folder);
+            Assert.IsTrue(first.Hold());
+            Assert.IsTrue(first.Save(), first.Problem);
+            Assert.IsFalse(second.Hold());
+            first.Release();
+            Assert.IsTrue(second.Hold());
+            second.Release();
+            Assert.IsFalse(File.Exists(Path.Combine(first.Folder, WorldSession.LockName)));
+
+            WorldSession unsaved = WorldSession.Create(_saves, "x", 1);
+            Assert.IsTrue(unsaved.Hold());
+            unsaved.Release();
+            Assert.IsFalse(Directory.Exists(unsaved.Folder), "no empty folder is left");
         }
 
         [TestCase("Swimming")]

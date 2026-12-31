@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
@@ -60,10 +59,16 @@ namespace Engine.Scripts.World{
         /// <summary>How far the ground of the spot may lie from the height the noise graph gives in the chunk's middle, in blocks.</summary>
         internal const int FromExpected = 12;
 
+        /// <summary>How far, in blocks, the first look has to be free to count as open, and how many ways it can go.</summary>
+        internal const int Sight = 14, Views = 8;
+
         /// <summary>What a search did.</summary>
         internal struct Found{
             /// <summary>The first free cell above the ground.</summary>
             public int3 Feet;
+
+            /// <summary>The way the player looks first, in degrees: the most open one.</summary>
+            public float Yaw;
 
             /// <summary>Points looked at in the noise graph, and chunks generated.</summary>
             public int Looks, Chunks;
@@ -107,7 +112,7 @@ namespace Engine.Scripts.World{
                 foreach ((int index, int height) in dry){
                     int2 chunk = Candidate(worldGen.Seed, index);
                     found.Chunks++;
-                    if (!TryChunk(source, chunk, height, out found.Feet)) continue;
+                    if (!TryChunk(source, chunk, height, out found.Feet, out found.Yaw)) continue;
                     found.Candidate = index;
                     found.Good = true;
                     return found;
@@ -173,10 +178,13 @@ namespace Engine.Scripts.World{
 
         // ── The real chunk ───────────────────────────────────────────────────
 
-        private static bool TryChunk(in Source source, int2 chunk, int height, out int3 feet){
-            ChunkVoxelData data = Generate(source, chunk);
+        private static bool TryChunk(in Source source, int2 chunk, int height, out int3 feet, out float yaw){
+            feet = default;
+            yaw = 0f;
+            if (!TryGenerate(source, chunk, out ChunkVoxelData data)) return false;
             try{
                 bool found = TrySpot(data, source.Registry, source.Config.WorldGen.IceVoxel, source.Config.WorldGen.WaterLevel, height, out feet);
+                yaw = found ? OpenView(data, feet) : 0f;
                 feet += new int3(chunk.x * ChunkWidth, 0, chunk.y * ChunkDepth);
                 return found;
             }
@@ -185,14 +193,14 @@ namespace Engine.Scripts.World{
             }
         }
 
-        /// <summary>One chunk as the game builds it, on this thread; the caller disposes it.</summary>
-        private static ChunkVoxelData Generate(in Source source, int2 chunk){
+        /// <summary>One chunk as the game builds it, on this thread; the caller disposes it. False when its job gave nothing.</summary>
+        private static bool TryGenerate(in Source source, int2 chunk, out ChunkVoxelData data){
             using NativeList<int2> jobs = new(1, Allocator.TempJob);
             using NativeParallelHashMap<int2, ChunkVoxelData> results = new(8, Allocator.TempJob);
             jobs.Add(chunk);
             if (source.GeneratedCode) Run<ShippedNoiseGraphCode>(source, jobs, results);
             else Run<InterpretedPrograms>(source, jobs, results);
-            return results.TryGetValue(chunk, out ChunkVoxelData data) ? data : throw new InvalidOperationException($"chunk {chunk} was not generated");
+            return results.TryGetValue(chunk, out data);
         }
 
         private static void Run<TPrograms>(in Source source, NativeList<int2> jobs, NativeParallelHashMap<int2, ChunkVoxelData> results) where TPrograms : struct, IGraphPrograms{
@@ -226,6 +234,42 @@ namespace Engine.Scripts.World{
             }
 
             return best < int.MaxValue;
+        }
+
+        /// <summary>
+        ///     The way out of <see cref="Views" /> with the most free sight from the player's eyes, level (which counts more) and a little up, as a
+        ///     tree's crown hides more than its trunk. Plants block it too. What lies outside the chunk counts as free. The
+        ///     first one wins a draw.
+        /// </summary>
+        internal static float OpenView(in ChunkVoxelData chunk, int3 feet){
+            float3 eye = feet + new float3(0.5f, 1.6f, 0.5f);
+            int best = -1;
+            float yaw = 0f;
+            for (int view = 0; view < Views; view++){
+                float middle = view * 360f / Views;
+                int free = 0;
+                for (int side = -2; side <= 2; side++)
+                for (int up = 0; up <= 2; up++){
+                    float turn = math.radians(middle + side * 15f);
+                    free += (up == 0 ? 3 : 1) * FreeSight(chunk, eye, new float3(math.sin(turn), up * 0.2f, math.cos(turn)));
+                }
+
+                if (free <= best) continue;
+                best = free;
+                yaw = middle;
+            }
+
+            return yaw;
+        }
+
+        private static int FreeSight(in ChunkVoxelData chunk, float3 eye, float3 way){
+            for (int step = 1; step <= Sight; step++){
+                int3 at = (int3)math.floor(eye + way * step);
+                if (at.x < 0 || at.z < 0 || at.x >= ChunkWidth || at.z >= ChunkDepth || at.y >= ChunkHeight) break;
+                if (chunk.GetVoxel(at) != 0) return step - 1;
+            }
+
+            return Sight;
         }
 
         private static bool IsOpen(int[] ground, int x, int z, int height){

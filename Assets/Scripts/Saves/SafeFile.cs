@@ -16,7 +16,7 @@ namespace Saves{
         /// <summary>The file was damaged or gone; the copy of the version before it was read.</summary>
         FromBackup,
 
-        /// <summary>Neither the file nor a copy can be read.</summary>
+        /// <summary>Neither the file nor a copy can be read; both stay where they are.</summary>
         Damaged
     }
 
@@ -65,25 +65,24 @@ namespace Saves{
         }
 
         /// <summary>
-        ///     Reads a file with <paramref name="parse" />, which throws for a text it cannot use. A damaged file is moved aside, so
-        ///     that the next write does not turn it into the copy, and the copy is read in its place. A
-        ///     <see cref="NewerFormatException" /> goes on to the caller, and the file stays as it is.
+        ///     Reads a file with <paramref name="parse" />, which throws for a text it cannot use. For a damaged file its copy is
+        ///     read, and the file is moved aside, so that the next write does not turn it into the copy. Without a good copy
+        ///     nothing is moved: the next start has to find it damaged again. A <see cref="NewerFormatException" /> goes on to
+        ///     the caller, and the file stays as it is.
         /// </summary>
         public static ReadResult Read<T>(string path, Func<string, T> parse, out T value) where T : class{
             value = null;
             bool there = File.Exists(path), copy = File.Exists(path + Backup);
             if (!there && !copy) return ReadResult.Missing;
-            if (there){
-                if (TryParse(path, parse, out value)) return ReadResult.Read;
-                MoveAside(path);
-            }
-
-            return copy && TryParse(path + Backup, parse, out value) ? ReadResult.FromBackup : ReadResult.Damaged;
+            if (there && TryParse(path, parse, out value)) return ReadResult.Read;
+            if (!copy || !TryParse(path + Backup, parse, out value)) return ReadResult.Damaged;
+            if (there) MoveAside(path);
+            return ReadResult.FromBackup;
         }
 
         private static bool TryParse<T>(string path, Func<string, T> parse, out T value) where T : class{
             try{
-                value = parse(File.ReadAllText(path, Encoding.UTF8));
+                value = parse(ReadText(path));
                 return value != null;
             }
             catch (Exception e) when (e is not (NewerFormatException or IOException or UnauthorizedAccessException)){
@@ -93,7 +92,18 @@ namespace Saves{
             }
         }
 
-        private static void MoveAside(string path){
+        private static string ReadText(string path){
+            for (int left = Tries;; left--)
+                try{
+                    return File.ReadAllText(path, Encoding.UTF8);
+                }
+                catch (Exception e) when (left > 1 && e is IOException or UnauthorizedAccessException){
+                    Thread.Sleep(PauseMs);
+                }
+        }
+
+        /// <summary>Keeps a damaged file under another name, for a caller that goes on without it.</summary>
+        public static void MoveAside(string path){
             try{
                 File.Move(path, path + Corrupt + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture));
             }

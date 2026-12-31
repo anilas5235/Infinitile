@@ -152,13 +152,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">41 items: 33 open, 8 done (GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
+  <span class="chip">41 items: 32 open, 9 done (GAME-10 world folder and player, GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17, checked against the code 2026-12-31 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.21</b> · 2026-12-31 · PR (saved worlds, step 1) — GAME-10 is built: world folder, player and time of day, saving on quit and every 5 minutes, the dry start place, the Editor's own folder, marks per world (DEC-1340…1345, AD-448, AD-449, §3.4, §3.5, §3.9, §3.10).</li>
   <li><b>v1.20</b> · 2026-12-31 · PR (start of a world measured) — how long a world takes to start and what one look for a start place costs, and what follows for the menu (§3.9, §3.10, GAME-10, GAME-12).</li>
   <li><b>v1.19</b> · 2026-12-31 · PR (saved worlds, engine groundwork) — step 0a of §3.9 is built: the event per edited chunk, the last look at a chunk that leaves, the description of a world and the full settings hash (AD-445…447, §3.9); §3.2 and §3.5 follow the code.</li>
   <li><b>v1.18</b> · 2026-12-31 · PR (groundwork in the game code) — PR 0b of §3.9 is built: own assembly, the inventory out of the HUD, measuring runs load the game scene by name, a probe for the start of a world (DEC-1296…1299).</li>
@@ -228,7 +229,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-06">GAME-06</a></td><td>Mobs and day/night spawning</td><td>Mechanics</td><td>normal</td><td><span class="nw">GAME-01</span>, <span class="nw">GAME-11</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-07">GAME-07</a></td><td>Support rule: torch drops when its block breaks</td><td>Mechanics</td><td>normal</td><td><span class="nw">GAME-02</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-08">GAME-08</a></td><td>Saved count 0 must load as empty, not Unlimited</td><td>Mechanics</td><td>normal</td><td>before <span class="nw">GAME-01</span></td><td>later</td></tr>
-<tr><td><a href="#GAME-10">GAME-10</a></td><td>P1 World folder and player</td><td>Persistence</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-10">GAME-10</a></td><td>P1 World folder and player</td><td>Persistence</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-11">GAME-11</a></td><td>P2 Block edits (D2)</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-12">GAME-12</a></td><td>P3 Main menu, world list, per-world settings</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span>, <span class="nw">GAME-11</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-13">GAME-13</a></td><td>P4 Inventory into the world</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-10</span></td><td>later</td></tr>
@@ -502,7 +503,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 
 <!-- ============================================================ -->
 <h2 id="s3">3 · Worlds and persistence</h2>
-<p>Today nothing is saved: block edits are lost as soon as their chunk leaves memory, and the inventory sits in <code>PlayerPrefs</code> (<code>PlayerInventory</code>, DEC-113, DEC-1297). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. Nothing is built yet; it is planned for release 2.1 (owner, 2026-12-28). This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
+<p>A world has a folder, and the game remembers the player in it (GAME-10). Block edits are not saved yet: they are lost as soon as their chunk leaves memory. The inventory sits in <code>PlayerPrefs</code> (<code>PlayerInventory</code>, DEC-113, DEC-1297). On 2026-11-17 a concept session worked out how to save worlds, and the owner picked every open question. It is planned for release 2.1 (owner, 2026-12-28); §3.9 says what is built. This section holds the full concept (v3), so the spec stands on its own; the concept's owner page "Persistence concept" (a private page, not linked) is background only. Phases P1 → P4, then P5, are the items GAME-10…14 below.</p>
 <div class="box note">
 <p><strong>Origin.</strong> <q>replaced standard "made with unity" intro, make game menu with + multiple worlds, persistance of worlds, worlds settings like seed and so on.</q> Then: <q>add to TODO list: main menu with world selection</q> and <q>add to TODO list: save game and load game</q> (world edits, player position, inventory and hotbar). On the first draft, which saved only the changed voxels: <q>huge problem if we only save deltas a generator change will destroy the world.</q> Moving the concept here: <q>Move all</q>, then <q>persistence-concept results to the new spec than can be archived.</q> — owner, 2026-11-17.</p>
 </div>
@@ -574,7 +575,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
     world.json.bak                   previous good manifest
     player.json                      player pose, mode, hotbar, backpack
     worldgen.json                    canonical JSON of the generator settings (reference only)
-    session.lock                     "open in a game" lock (pid + time)
+    session.lock                     held open while the world is played
     icon.png                         thumbnail (P5)
     region/
       r.0.0.ivr                      16 × 16 chunks = 512 × 512 blocks
@@ -604,7 +605,8 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <div class="box"><p><strong><code>player.json</code></strong> (example)</p>
 <pre><code>{
   "format": 1,
-  "position": [216.5, 141.0, 424.5],
+  "chunk": [6, 13],
+  "position": [24.5, 141.0, 8.5],
   "yaw": 132.0, "pitch": -12.5,
   "mode": "Flying",
   "hotbar": { "selected": 3,
@@ -614,7 +616,8 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
     { "block": "std:Stone", "count": -1 }, … ]
 }</code></pre></div>
 </div>
-<p>Empty slots are <code>""</code> and an endless stack is −1 (<code>BlockStack.Unlimited</code>, GAME-08), because <code>JsonUtility</code> cannot write <code>null</code> there; the inventory holds blocks without a direction. To change in the example: the position is stored as chunk number plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
+<p>Empty slots are <code>""</code> and an endless stack is −1 (<code>BlockStack.Unlimited</code>, GAME-08), because <code>JsonUtility</code> cannot write <code>null</code> there; the inventory holds blocks without a direction. The position is the feet, as chunk number (x, z) plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
+<p><strong>As built (GAME-10).</strong> Format 1 has no <code>seedText</code>, <code>preset</code> and <code>mode</code> in <code>world.json</code> and no <code>hotbar</code> and <code>backpack</code> in <code>player.json</code> yet. The item that brings one adds it without a new format number, because a field a file does not have keeps the value of a new object: no text, the default settings, creative, the bags as they are. <code>spawn</code> is empty until a place is picked; <code>timeOfDay</code> below 0 means never played. <code>marks.txt</code> holds the console's marks, one per line: name x y z. <code>session.lock</code> is held open while the world is played. Not written yet: <code>icon.png</code>, <code>region/</code>.</p>
 <h4>Region file <code>.ivr</code> (binary, little endian)</h4>
 <pre><code>Header   "IVRG" | u16 format | u8 regionSide (16) | u8 compression (0 none, 1 deflate) | u16 chunkHeight | i32 rx | i32 rz
 Table    256 × { u32 offset | u32 length | u32 crc32 | u8 kind }   kind 0 = none, 1 = snapshot edited, 2 = snapshot ring
@@ -784,7 +787,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><th>PR</th><th>Content</th><th>Needs</th></tr>
 <tr><td>0a</td><td><strong>Built</strong> (below). Engine: one event per edited chunk, one description per world (seed, settings), one snapshot point at unload and quit, the full settings hash and <code>generatorVersion</code></td><td>—</td></tr>
 <tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, a probe for the world start (<strong>built</strong>, DEC-1296…1299)</td><td>—, beside 0a</td></tr>
-<tr><td>1</td><td>GAME-10: world folder, player, start place</td><td>0a</td></tr>
+<tr><td>1</td><td><strong>Built</strong> (below). GAME-10: world folder, player, start place</td><td>0a</td></tr>
 <tr><td>2a</td><td>GAME-11, in memory: kept chunks survive unload, <code>Regenerate</code> and a new draw distance</td><td>0a, beside 1</td></tr>
 <tr><td>2b</td><td>GAME-11, on disk: region files, IO thread, autosave, damaged files, unknown names</td><td>1, 2a</td></tr>
 <tr><td>3</td><td>GAME-12: main menu and world list; mock-ups for the owner earlier</td><td>2b</td></tr>
@@ -799,15 +802,24 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li><strong>Two events (AD-446).</strong> <code>ChunkEdited</code>: once per call and chunk, for every kind of edit and only when a voxel really changed, after the last write into the chunk and before its upload, which can fail. A neighbour in the same edit may be written after it, and a long console fill raises it many times per frame, so a listener only notes the position (chunk objects are used again). <code>ChunkLeaving</code>: for every loaded chunk that goes, before its data is freed, whatever takes it out (distance, <code>Regenerate</code>, a new draw distance, lost light, the end of the scene or the game). At the end of the scene all chunks come at once, before the block registry and the world go; other objects of the scene may be gone by then, so the saver should not be one of them. Nothing listens yet. A listener that throws stops the loading for good, so 2a has to catch its own errors.</li>
   <li><strong>Description of a world (AD-447).</strong> <code>WorldDescription</code>: seed, name of the generator, settings. <code>VoxelWorld.RequestedWorld</code> asks for a world before the scene loads; without it the world is the asset&rsquo;s, as before. A request counts in a measuring run too, so PR 1 sets none there (§3.5), and settings of its own must live as long as the world. The generator is picked by its name in <code>VoxelEngineProvider.ChunkDataScheduler</code> and nowhere else; an unknown name is refused with a sentence. Versions count per generator, so the density generator starts at 1.</li>
 </ul>
+<h4>What 1 built (2026-12-31)</h4>
+<ul class="tight">
+  <li><strong>Session (AD-448).</strong> <code>WorldSession</code> (<code>Assets/Scripts/Saves</code>) is the world that is played: its folder, what it knows, and saving. <code>WorldSession.Current</code> is set before the game scene loads; without one nothing is read or written. <code>WorldSaver</code>, an object of the scene that wakes before all others, opens it, passes seed and generator to <code>VoxelWorld.RequestedWorld</code>, and puts player and time of day back before the world's first <code>Start</code>, so the land loads around the saved place at once. It copies the player's pose into the session every frame, because at the end of the scene the player may be gone before it.</li>
+  <li><strong>Which world, until the menu exists.</strong> The one played last; without any, "World 1" with the seed of the settings asset. It takes over the marks the console kept for that seed. Worlds that cannot be read are passed over, unless there is no other: then the start stops with a sentence, as a new world in their place would look as if they were lost.</li>
+  <li><strong>Which folder (<a href="Decisions.html#dec-1342">DEC-1342</a>).</strong> A player build uses <code>saves/</code> of the user. The Editor uses <code>UserSettings/Saves</code> of the project (not in git), and only with the tick in <em>Infinitile &rarr; Save Worlds in Play Mode</em>. <code>-saves &lt;folder&gt;</code> names another one, for trial runs of a player. Tests and measuring runs have none without it.</li>
+  <li><strong>Writing (<a href="Decisions.html#dec-1343">DEC-1343</a>).</strong> Into a <code>.tmp</code>, flushed to the disk, then put in the file's place in one step; the old version stays as <code>.bak</code>. The world's own file is last. A damaged file is moved aside and the copy is read; without a good copy it stays, and every start says so. <code>session.lock</code> keeps a second running game out of the world. A newer format or an unknown generator is refused, and the files stay as they are. Autosave every 5 minutes on another thread, after a failure again in one minute; at quitting, at the end of the scene and at the end of Play mode it waits for the disk.</li>
+  <li><strong>A failed save (<a href="Decisions.html#dec-1344">DEC-1344</a>).</strong> A line at the top of the screen as long as it is so; quitting asks: try again or quit anyway, and the menu key closes the question.</li>
+  <li><strong>Start place (<a href="Decisions.html#dec-1340">DEC-1340</a>, AD-449).</strong> <code>StartPlace</code> in the engine, asked through <code>VoxelWorld.TryFindStart</code>; see §3.10 for the numbers. The place is stored as <code>spawn</code>, so a later generator does not move it.</li>
+</ul>
 
 <div class="item" id="GAME-10">
-<h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">LATER</span></h3>
+<h3><span class="id">GAME-10</span>P1 World folder and player <span class="st">DONE</span></h3>
 <dl class="f">
 <dt>What</dt><dd>The <code>saves/</code> layout, <code>world.json</code> and <code>player.json</code> (JsonUtility DTOs), a <code>WorldSession</code>, the seed taken from the session (a runtime override, the asset is not written), a default "World 1" until the menu exists, an atomic write helper (temp + replace + <code>.bak</code>), save on quit and autosave of player and manifest, spawn at the saved pose (reusing <code>HoldUntilGrounded</code>), a dry start place picked by the seed for a new world (<a href="Decisions.html#dec-1285">DEC-1285</a>, 1,000 looks cost about 0.12 s, §3.10), time of day. No session (Editor Play, tests, goal run) = nothing read or written (Q10). Size M.</dd>
 <dt>Origin</dt><dd>Persistence concept P1; owner quotes above (2026-11-17).</dd>
 <dt>Depends on</dt><dd>—.</dd>
-<dt>Open picks</dt><dd>None left from the concept. Risks: spawning into unloaded ground; the seed override must reach every config build (<code>Regenerate</code>, <code>ChangeDrawDistance</code>).</dd>
-<dt>Cost</dt><dd>Writes happen on quit and every 5 min, small files; no per-frame work.</dd>
+<dt>Decisions</dt><dd>DEC-1340…1345: <a href="Decisions.html#dec-1340">Decisions.html</a>.</dd>
+<dt>Cost</dt><dd>Writes happen on quit and every 5 min, small files; per frame only a copy of the player's pose. A new world looks for its start once.</dd>
 <dt>Tests</dt><dd>Manifest and player round trip (EditMode); an interrupted write leaves the old file intact; a newer format is refused; PlayMode: save → reload scene → same pose and mode; same seed → same world, other seed → other world.</dd>
 </dl>
 </div>
@@ -873,7 +885,8 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <p>What the concept does not cover and the code of 2.0.0 shows. Facts and what they ask of the build.</p>
 <ul class="tight">
   <li><strong>Every new world would start in a river.</strong> At x = z = 0 the climate noises are 0 for every seed, so the origin always has the same climate: temperate, in a river valley, about at sea level. Read from the noise graph; generated land of three seeds agrees. With one fixed world nobody saw it; with a seed per world every start would look alike. So a new world starts at a dry place the seed picks (<a href="Decisions.html#dec-1285">DEC-1285</a>).</li>
-  <li><strong>The search for that place is cheap.</strong> One look at a column of the noise graph (<code>VoxelWorld.TrySampleColumn</code>) costs 0.12 ms, measured 2026-12-31 in a player. 1,000 looks are about 0.12 s, little beside the start of the world; how many a seed needs is not known yet. A look needs the graph of the new seed, which exists only once the world stands, so the search runs after that step and before the first chunks are asked for, or it makes the graph itself.</li>
+  <li><strong>The search for that place is cheap.</strong> One look at a column of the noise graph (<code>VoxelWorld.TrySampleColumn</code>) costs 0.12 ms, measured 2026-12-31 in a player. 1,000 looks are about 0.12 s, little beside the start of the world; a seed needs 304 in the middle and 624 at most (1,608 seeds, 2026-12-31). A look needs the graph of the new seed, which exists only once the world stands, so the search runs after that step and before the first chunks are asked for.</li>
+  <li><strong>How the place is found.</strong> The seed gives a list of chunks within 8,192 blocks of the origin. The noise graph throws out water, river land, shores and slopes: the middle of 32 chunks at once, then 16 points round those that are left, 16 and 48 blocks away; up to two of the far ones may be water. The first chunk that is left is generated as the game builds it, because the graph knows no trees, ponds, cave mouths, islands and volcanoes. In it the search takes the spot nearest to the middle with open sky and level ground of earth or rock for two blocks round, and no liquid, hole or cliff for six; the player first looks the way that is most open. If there is none, the next chunk is tried. All 1,608 seeds found one: usually in the first chunk, at most in the eighth; read in the Editor beside other work, not a timing: 33 ms in the middle, 215 ms at most. Starts by biome: Plains 27 %, Taiga 23, Savanna 15, Forest 13, Desert 8, BirchForest 5, the rest 9.</li>
   <li><strong>The start of a world freezes the picture</strong> (measured 2026-12-31, draw distance 12, <a href="Performance/README.md">Performance</a>): for 2.0 s, and for 3.5 s when it is the first world since the program started. The player can move after 2.2 s and 3.8 s, all land is built after 4.6 s and 6.2 s. Nearly all of the wait is one step in one frame, while <code>VoxelWorld</code> and its renderer wake up. For the menu: Play needs a loading picture that is drawn before the scene is loaded, and nothing on it may move, because a bar or an animation would stop for these seconds. If it should move, the step has to be split over frames first; what in it takes the time is still to be found.</li>
   <li><strong>A ring chunk can be missing</strong> when the console edits at the edge of the load distance (§3.3). It has to be noted as kept and saved once it is generated.</li>
   <li><strong>A chunk that was given up</strong> after three failed tries (<code>ChunkScheduler</code>) must not leave a hole that stays for good. It cannot: a chunk whose job gives nothing is never loaded, so <code>ChunkLeaving</code> never shows it. What it does show, marked as given up, is a chunk whose upload or light failed three times. Its voxels are whole, with the player&rsquo;s edits, so an edited one should be saved like any other.</li>

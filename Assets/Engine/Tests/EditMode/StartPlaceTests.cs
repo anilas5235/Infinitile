@@ -56,6 +56,27 @@ namespace Engine.Tests.EditMode{
             Assert.Less(found.Chunks, 60, "chunks generated for one start");
         }
 
+        /// <summary>A ring of blocks at eye height with one gap: the first look goes through it.</summary>
+        [Test]
+        public void TheFirstLookGoesTheOpenWay([Values(0f, 90f, 225f)] float yaw){
+            ChunkVoxelData chunk = new(64);
+            try{
+                chunk.AddVoxels(0, ChunkWidth * ChunkHeight * ChunkDepth);
+                int3 feet = new(16, 100, 16);
+                for (int x = -4; x <= 4; x++)
+                for (int z = -4; z <= 4; z++){
+                    float turn = math.degrees(math.atan2(x, z)), away = math.abs((turn - yaw + 540f) % 360f - 180f);
+                    if (math.max(math.abs(x), math.abs(z)) < 3 || away < 35f) continue;
+                    for (int y = 0; y < 6; y++) chunk.SetVoxel(feet + new int3(x, y, z), 1);
+                }
+
+                Assert.AreEqual(yaw, StartPlace.OpenView(chunk, feet));
+            }
+            finally{
+                chunk.Dispose();
+            }
+        }
+
         /// <summary>The place in chunks generated the ordinary way, three by three, so also over the chunk's border.</summary>
         private void CheckGround(StartPlace.Source source, int3 feet){
             const int around = 8;

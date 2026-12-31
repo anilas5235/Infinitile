@@ -52,8 +52,9 @@ namespace Engine.Tests.PlayMode{
             yield return LoadScene(WorldSession.Create(_saves, "Test", seed));
             string folder = WorldSession.Current.Folder;
             Assert.AreEqual(seed, VoxelWorld.Instance.Description.Seed);
-            Assert.IsTrue(VoxelWorld.Instance.TryFindStart(out Vector3 dry));
+            Assert.IsTrue(VoxelWorld.Instance.TryFindStart(out Vector3 dry, out float yaw));
             Assert.AreEqual(dry, WorldSession.Current.World.SpawnFeet);
+            Assert.AreEqual(0f, Mathf.DeltaAngle(yaw, _player.transform.eulerAngles.y), 0.1f, "it looks the open way");
             yield return PlayerFree();
             Assert.AreEqual(dry.x, _player.Pose.Feet.x, 0.01f);
             Assert.AreEqual(dry.z, _player.Pose.Feet.z, 0.01f);

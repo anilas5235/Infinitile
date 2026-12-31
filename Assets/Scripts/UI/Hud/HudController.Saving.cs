@@ -5,8 +5,8 @@ using UnityEngine.UIElements;
 namespace UI{
     /// <summary>
     ///     What the HUD says about a saved world that could not be written: a line at the top as long as that is so, and over the
-    ///     menu a question when the game was to end: try again, or quit without the last minutes. The menu key goes back into
-    ///     the game.
+    ///     menu a question when the game was to end: try again, or quit without the last minutes. The menu key closes
+    ///     the question.
     /// </summary>
     public partial class HudController{
         private VisualElement _quitAsk;

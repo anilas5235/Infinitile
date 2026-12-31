@@ -814,13 +814,15 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The dry place a new world of this seed starts at (<see cref="StartPlace" />): the middle of a block's top, where the
-        ///     feet go. It takes some hundredths of a second. False while the world is not running, and in a world without such a place.
+        ///     feet go, and the most open way to look from there in degrees. It takes some hundredths of a second. False while the world is not running, and in a world without such a place.
         /// </summary>
-        public bool TryFindStart(out Vector3 feet){
+        public bool TryFindStart(out Vector3 feet, out float yaw){
             feet = default;
+            yaw = 0f;
             if (_isShuttingDown || _chunkScheduler == null || !_chunkScheduler.WorldGen.Layout.HasBoxes) return false;
             StartPlace.Found found = StartPlace.Find(_chunkScheduler.StartSource(DataImporter.Instance.VoxelRegistry));
             feet = new Vector3(found.Feet.x + 0.5f, found.Feet.y, found.Feet.z + 0.5f);
+            yaw = found.Yaw;
             return found.Good;
         }
 

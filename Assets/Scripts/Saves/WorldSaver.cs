@@ -44,6 +44,11 @@ namespace Saves{
             Instance = this;
             WorldSession.Current ??= OpenDefault();
             _session = WorldSession.Current;
+            if (_session != null && !_session.Hold()){
+                Ask(WorldDescription.NotOpened($"The world \"{_session.Name}\" is already open in another running game."));
+                WorldSession.Current = _session = null;
+            }
+
             if (_session != null) Ask(_session.Describe());
             Application.wantsToQuit += MayQuit;
         }
@@ -77,14 +82,27 @@ namespace Saves{
             if (_session.World.timeOfDay >= 0f) dayNight.TimeOfDay = _session.World.timeOfDay;
             if (_session.Player is{ } pose) player.Resume(pose);
             else{
-                if (!_session.World.HasSpawn && world.TryFindStart(out Vector3 feet)) _session.SetSpawn(feet);
-                if (_session.World.HasSpawn) player.StartAt(_session.World.SpawnFeet);
+                if (FindStart(out Vector3 feet, out float yaw) && !_session.World.HasSpawn) _session.SetSpawn(feet);
+                if (_session.World.HasSpawn) player.StartAt(_session.World.SpawnFeet, yaw);
             }
 
             _ready = true;
             Remember();
             _session.SaveInBackground();
             _next = Time.unscaledTime + Interval;
+        }
+
+        /// <summary>A search that breaks costs the dry place, not the saving of the whole visit.</summary>
+        private bool FindStart(out Vector3 feet, out float yaw){
+            try{
+                return world.TryFindStart(out feet, out yaw);
+            }
+            catch (Exception e){
+                Debug.LogException(e);
+                feet = default;
+                yaw = 0f;
+                return false;
+            }
         }
 
         private void LateUpdate(){
@@ -113,6 +131,7 @@ namespace Saves{
         public bool MayQuit(){
             if (_quitAnyway || !_ready) return true;
             bool saved = _session.Save();
+            if (!saved) _next = Mathf.Min(_next, Time.unscaledTime + Retry);
             QuitRefused = !saved && !WorldFailure.Happened; // without a world the HUD has only its page, and nobody could answer
             return !QuitRefused;
         }
@@ -136,6 +155,7 @@ namespace Saves{
             // Also when Play mode ends or another scene loads, where nobody asked before
             if (_ready && !_quitAnyway) _session.Save();
             else _session.Finish();
+            _session.Release();
             if (WorldSession.Current == _session) WorldSession.Current = null;
         }
     }

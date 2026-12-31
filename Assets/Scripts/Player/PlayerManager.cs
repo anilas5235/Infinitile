@@ -105,7 +105,8 @@ namespace Player{
         }
 
         /// <summary>The place a new player is set down at, on the ground under it. Call it before the world's Start.</summary>
-        public void StartAt(Vector3 feet){
+        public void StartAt(Vector3 feet, float yaw){
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             _body.MoveFeetTo(feet);
         }
 

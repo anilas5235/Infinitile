@@ -16,7 +16,7 @@ namespace Saves{
     ///     A save that fails keeps everything here, and the next one writes it.
     /// </summary>
     public sealed class WorldSession{
-        internal const string WorldName = "world.json", PlayerName = "player.json", SettingsName = "worldgen.json", MarksName = "marks.txt";
+        internal const string WorldName = "world.json", PlayerName = "player.json", SettingsName = "worldgen.json", MarksName = "marks.txt", LockName = "session.lock";
 
         /// <summary>The world of a player who has made none.</summary>
         internal const string DefaultName = "World 1";
@@ -38,6 +38,7 @@ namespace Saves{
         private bool _marksChanged;
         private string _settings;       // the generator's settings as text, while they are to be written
         private Task _writing;
+        private FileStream _held;       // open as long as the world is played
 
         private WorldSession(string folder, WorldFile world){
             Folder = folder;
@@ -82,9 +83,13 @@ namespace Saves{
                 WorldSession session = new(folder, world);
                 ReadResult player = SafeFile.Read(Path.Combine(folder, PlayerName), PlayerFile.Parse, out PlayerFile file);
                 if (file != null) session.Player = file.Pose;
-                else if (player == ReadResult.Damaged) Debug.LogWarning($"The player of the world \"{world.name}\" could not be read; it starts anew.");
+                else if (player == ReadResult.Damaged){
+                    Debug.LogWarning($"The player of the world \"{world.name}\" could not be read; it starts anew.");
+                    SafeFile.MoveAside(Path.Combine(folder, PlayerName));
+                }
+
                 string marks = Path.Combine(folder, MarksName);
-                if (SafeFile.Read(marks, text => text, out string known) != ReadResult.Missing) session._marks = known;
+                if (SafeFile.Read(marks, ParseMarks, out session._marks) == ReadResult.Damaged) SafeFile.MoveAside(marks);
                 return session;
             }
             catch (NewerFormatException e){
@@ -146,7 +151,39 @@ namespace Saves{
             return text.Length > 0 ? text : "world";
         }
 
+        /// <summary>The marks stay text, but not every text is one: a line is a name and three numbers.</summary>
+        private static string ParseMarks(string text){
+            foreach (string line in text.Split('\n'))
+                if (line.Trim().Length > 0 && (line.Contains('\0') || line.Split(' ').Length != 4)) throw new FormatException("a line is no mark");
+            return text;
+        }
+
         // ── While it is played ───────────────────────────────────────────────
+
+        /// <summary>
+        ///     Keeps the world for this game until <see cref="Release" />, so that two running games never write over each other.
+        ///     False when another one has it. The system lets go of it when the game crashes. A folder that cannot be written does
+        ///     not stop the game here; the first save says so.
+        /// </summary>
+        internal bool Hold(){
+            string path = Path.Combine(Folder, LockName);
+            try{
+                Directory.CreateDirectory(Folder);
+                _held ??= new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
+                return !File.Exists(path);
+            }
+        }
+
+        internal void Release(){
+            if (_held == null) return;
+            _held.Dispose();
+            _held = null;
+            // A world that never got its first save leaves no empty folder; one with anything in it is not touched
+            if (Directory.Exists(Folder) && Directory.GetFileSystemEntries(Folder).Length == 0) Directory.Delete(Folder);
+        }
 
         /// <summary>What the engine builds the world from.</summary>
         internal WorldDescription Describe(){
