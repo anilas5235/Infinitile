@@ -423,6 +423,7 @@ GameObject:
   - component: {fileID: 455605774}
   - component: {fileID: 455605775}
   - component: {fileID: 455605776}
+  - component: {fileID: 455605793}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -595,7 +596,29 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c63618488e9d4530a963440fb2dfebd4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Player.PlayerManager
+  m_EditorClassIdentifier: Game.Runtime::Player.PlayerManager
+--- !u!114 &455605793
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 455605763}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c30d9b96bd4b40d7aa4c84a4a569944e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Runtime::Inventory.PlayerInventory
+  startHotbar:
+  - std:Grass
+  - std:Dirt
+  - std:Stone
+  - std:Sand
+  - std:LogOak
+  - std:Planks
+  - std:Leaves
+  - std:Glass
+  - std:Water
 --- !u!1 &746607514
 GameObject:
   m_ObjectHideFlags: 0
@@ -688,22 +711,13 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cb512f9ea132b184b84aa4d8357b5d38, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UI.HudController
+  m_EditorClassIdentifier: Game.Runtime::UI.HudController
   crosshair: {fileID: 2800000, guid: a806b62bf102cba438ef1e10c13c0e05, type: 3}
-  hotbarVoxels:
-  - std:Grass
-  - std:Dirt
-  - std:Stone
-  - std:Sand
-  - std:LogOak
-  - std:Planks
-  - std:Leaves
-  - std:Glass
-  - std:Water
   showDebugPanels: 0
   displayFont: {fileID: 12800000, guid: 3f719857cdd396540bd023a3b40d0ac5, type: 3}
   refreshInterval: 0.1
   voxelEditor: {fileID: 455605775}
+  inventory: {fileID: 455605793}
 --- !u!114 &812062173
 MonoBehaviour:
   m_ObjectHideFlags: 0

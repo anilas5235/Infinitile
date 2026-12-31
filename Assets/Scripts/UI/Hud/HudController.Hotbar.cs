@@ -1,26 +1,24 @@
 using System.Collections.Generic;
-using Engine.Scripts.Commands;
 using Engine.Scripts.Controls;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Inventory;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace UI{
     /// <summary>
-    ///     The hotbar: nine block slots of the player's <see cref="BlockInventory" />; 1–9, the wheel or the shoulder
+    ///     The hotbar: the nine hotbar slots of the <see cref="PlayerInventory" />; 1–9, the wheel or the shoulder
     ///     buttons select one, the chosen slot is lifted and its block is the one placed.
     /// </summary>
-    public partial class HudController : ICommandInventory{
+    public partial class HudController{
         private readonly List<VisualElement> _slots = new();
-        private BlockInventory _blocks = new();
-        private bool _blocksDirty, _blocksLoaded;
         private VisualElement _hotbar;
-        private int _selected, _pressedSlot = -1;
+        private int _pressedSlot = -1;
         private Label _voxelName;
 
         private void BuildHotbar(){
@@ -37,11 +35,18 @@ namespace UI{
             }
 
             RefreshSlotKeys();
-            _blocks = new BlockInventory();
-            _blocks.Changed += OnBlocksChanged;
-            _blocksLoaded = false;
-            LoadBlocks();
+            inventory.BlocksChanged += OnBlocksChanged;
+            inventory.SelectionChanged += ShowSelected;
+            OnBlocksChanged();
         }
+
+        private void UnbindHotbar(){
+            if (!inventory) return; // the player may go before the HUD
+            inventory.BlocksChanged -= OnBlocksChanged;
+            inventory.SelectionChanged -= ShowSelected;
+        }
+
+        private BlockInventory Blocks => inventory.Blocks;
 
         /// <summary>
         ///     Remembers the slot when its key goes down: a key that is pressed and let go of within one frame is no longer
@@ -99,85 +104,17 @@ namespace UI{
             SetIcon(icon, known && registry.TryGet(registry.Plants?.PieceAt(id, 0, 1) ?? id, out Voxel voxel) ? voxel : null);
         }
 
-        /// <summary>
-        ///     Loads the saved hotbar and backpack once the registry has its voxels (it fills in the DataImporter's
-        ///     Awake); without a save, the hotbar gets <see cref="hotbarVoxels" /> and the backpack stays empty.
-        /// </summary>
-        private void LoadBlocks(){
-            VoxelRegistry registry = Registry();
-            if (_blocksLoaded || registry == null || registry.BaseCount <= 1) return;
-            _blocksLoaded = true;
-            if (!InventoryStore.TryLoad(_blocks, registry)){
-                for (int i = 0; i < BlockInventory.HotbarSize && i < hotbarVoxels.Length; i++)
-                    _blocks.Set(BlockInventory.Area.Hotbar, i, InventoryStore.IdOf(registry, hotbarVoxels[i]));
-            }
-
-            _blocksDirty = false;
-            int current = voxelEditor && voxelEditor.voxelId != 0
-                ? _blocks.IndexOf(BlockInventory.Area.Hotbar, voxelEditor.voxelId)
-                : -1;
-            RefreshHotbar();
-            SelectSlot(current >= 0 ? current : _selected);
-        }
-
-        private void SaveBlocks(){
-            if (!_blocksDirty || !_blocksLoaded) return;
-            // stays dirty when the save was skipped (the registry may already be gone on quit)
-            if (InventoryStore.Save(_blocks, Registry())) _blocksDirty = false;
-        }
-
         private void OnBlocksChanged(){
-            _blocksDirty = true;
-            RefreshHotbar();
-            // the selected slot may hold another block now
-            ushort id = _blocks.Get(BlockInventory.Area.Hotbar, _selected).Id;
-            SelectInEditor(id);
-            ShowVoxelName(id);
-            if (_invOpen) RefreshInventory();
-        }
-
-        private void RefreshHotbar(){
             for (int i = 0; i < _slots.Count; i++)
-                SetIcon(_slots[i].Q<BlockIcon>("icon"), _blocks.Get(BlockInventory.Area.Hotbar, i).Id);
+                SetIcon(_slots[i].Q<BlockIcon>("icon"), Blocks.Get(BlockInventory.Area.Hotbar, i).Id);
+            ShowSelected();
         }
 
-        private void SelectSlot(int index){
-            _selected = index;
-            for (int i = 0; i < _slots.Count; i++) _slots[i].EnableInClassList("hs--on", i == index);
-            ushort id = _blocks.Get(BlockInventory.Area.Hotbar, index).Id;
-            SelectInEditor(id);
-            ShowVoxelName(id);
+        /// <summary>Lifts the selected slot and names its block.</summary>
+        private void ShowSelected(){
+            for (int i = 0; i < _slots.Count; i++) _slots[i].EnableInClassList("hs--on", i == inventory.Selected);
+            ShowVoxelName(inventory.SelectedId);
             if (_invOpen) RefreshInventory();
-        }
-
-        /// <summary>The voxel editor places the selected slot's block; an empty slot places nothing.</summary>
-        private void SelectInEditor(ushort id){
-            if (!voxelEditor) return;
-            if (id != 0) voxelEditor.SelectVoxel(id);
-            else voxelEditor.ClearSelection();
-        }
-
-        /// <summary>A pick (middle click) selects the slot holding the voxel, or puts it into the selected slot.</summary>
-        private void OnVoxelIdChanged(ushort id){
-            if (!_blocksLoaded || _blocks.Get(BlockInventory.Area.Hotbar, _selected).Id == id) return;
-            int existing = _blocks.IndexOf(BlockInventory.Area.Hotbar, id);
-            if (existing >= 0) SelectSlot(existing);
-            else _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
-        }
-
-        /// <summary>The console's give: the slot that holds the voxel is selected, else it goes into the selected slot.</summary>
-        int ICommandInventory.Give(ushort id, out string error){
-            error = null;
-            if (!_blocksLoaded || id == 0){
-                error = id == 0 ? "Air cannot go into the hotbar." : "The hotbar is not ready yet.";
-                return -1;
-            }
-
-            id = Registry()?.EntryOf(id) ?? id;
-            int existing = _blocks.IndexOf(BlockInventory.Area.Hotbar, id);
-            if (existing >= 0) SelectSlot(existing);
-            else _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
-            return (existing >= 0 ? existing : _selected) + 1;
         }
 
         private void ShowVoxelName(ushort id){

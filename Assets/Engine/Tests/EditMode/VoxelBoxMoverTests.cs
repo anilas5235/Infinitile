@@ -8,11 +8,12 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine.TestTools.Constraints;
-using static Engine.Tests.EditMode.BodyWorld;
 using Random = Unity.Mathematics.Random;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Engine.Tests.EditMode{
+    using static BodyWorld; // in here, or the namespace Player hides BodyWorld.Player
+
     /// <summary>
     ///     The mover of the player's box (<see cref="VoxelBoxMover" />) against every kind of shape, with the expected places
     ///     written by hand: walls, steps up and down, ceilings, gaps, being buried, the edge of the loaded world, far from

@@ -12,13 +12,11 @@ using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>Shared helpers for the PlayMode tests: scene loading, settings and reflection access.</summary>
     internal static class PlayModeFixtures{
-        public const string SceneName = "SampleScene";
         public const ushort Air = 0;
         public const ushort Grass = 1;
 
@@ -60,8 +58,8 @@ namespace Engine.Tests.PlayMode{
             AutomatedRun.Active = true; // the player's saved draw distance and frame cap stay out of the tests
             if (VoxelWorld.Instance == null || !VoxelWorld.Instance.isActiveAndEnabled){ // off: a test made it fail
                 SetAssetDrawDistance(drawDistance);
-                AsyncOperation load = SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
-                Assert.IsNotNull(load, $"scene '{SceneName}' is not in the build settings");
+                AsyncOperation load = GameScene.Load();
+                Assert.IsNotNull(load, $"scene '{GameScene.Name}' is not in the build settings");
                 while (!load.isDone) yield return null;
             }
 
@@ -81,7 +79,7 @@ namespace Engine.Tests.PlayMode{
             float deadline = Time.realtimeSinceStartup + 300f;
             while (!SchedulerSleeping() && Time.realtimeSinceStartup < deadline) yield return null;
             VoxelWorld.Instance.Settings.Chunk.DrawDistance = drawDistance;
-            AsyncOperation load = SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
             yield return WaitForEngine(timeoutSeconds);
         }

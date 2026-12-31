@@ -12,7 +12,6 @@ using Engine.Scripts.World;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Engine.Scripts.Diagnostics{
     /// <summary>
@@ -259,6 +258,7 @@ namespace Engine.Scripts.Diagnostics{
         private IEnumerator Start(){
             WriteHeader();
             if (_options.Trace) _trace = new FrameTrace(TraceCapacity);
+            yield return GameScene.EnsureLoaded();
             foreach (int draw in _options.DrawDistances){
                 DrawRun run = new(){ Draw = draw };
                 _runs.Add(run);
@@ -289,7 +289,7 @@ namespace Engine.Scripts.Diagnostics{
             _settings.Chunk.DrawDistance = draw;
             if (_options.FreeWorkers is{ } free) _settings.Scheduler.freeWorkerThreads = free;
             if (_options.CullUnreachable is{ } cull) _settings.Renderer.cullUnreachable = cull;
-            AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
+            AsyncOperation load = GameScene.Load();
             while (!load.isDone) yield return null;
 
             deadline = Time.realtimeSinceStartup + 60f;

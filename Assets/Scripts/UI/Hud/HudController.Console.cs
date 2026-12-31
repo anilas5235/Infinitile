@@ -69,7 +69,7 @@ namespace UI{
             _console ??= new CommandConsole(CommandRegistry.Default, () => Time.unscaledTime){
                 World = new VoxelWorldCommands(), Storage = new ConsoleStore()
             };
-            _console.SetService<ICommandInventory>(this);
+            _console.SetService<ICommandInventory>(inventory);
             _console.SetService<ICommandHud>(this);
             _console.LinesChanged += OnConsoleLinesChanged;
             EnsureConsoleServices();

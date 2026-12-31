@@ -47,7 +47,7 @@ namespace Engine.Tests.PlayMode{
             _start = Camera.main!.transform.position;
             _block = new int3((int)math.floor(_start.x), 400, (int)math.floor(_start.z));
             Assert.IsTrue(CommandConsole.Active.Submit("mode spectator"));
-            _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent("Player.VoxelEditor"));
+            _rig = new PlayerButtonRig(rig => _editor = rig.AddGameComponent<Player.VoxelEditor>());
             Select("Stone");
             Clear();
             // In front of the row, looking along it

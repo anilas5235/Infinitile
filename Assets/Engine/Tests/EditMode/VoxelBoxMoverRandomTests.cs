@@ -1,9 +1,10 @@
 using Engine.Scripts.World.Collision;
 using NUnit.Framework;
 using Unity.Mathematics;
-using static Engine.Tests.EditMode.BodyWorld;
 
 namespace Engine.Tests.EditMode{
+    using static BodyWorld; // in here, or the namespace Player hides BodyWorld.Player
+
     /// <summary>
     ///     The mover on random moves in random small worlds of every shape: never in a box, never further than asked, and along one
     ///     axis exactly as far as a slow reference that creeps forward and tests every box around it.

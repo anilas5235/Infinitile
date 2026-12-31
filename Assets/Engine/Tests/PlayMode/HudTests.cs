@@ -8,6 +8,7 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Inventory;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -22,7 +23,7 @@ namespace Engine.Tests.PlayMode{
     ///     world panel shows the biome of the column under the camera, its GPU memory panel the engine's buffers, and
     ///     the Esc menu opens, goes to its settings page (the video settings lit as shipped, and their tiles switch the
     ///     textures and the camera's anti-aliasing) and back, and closes; the inventory opens with its backpack and
-    ///     block list, filters and closes. The HUD lives in the game assembly, so the test reads it by element names.
+    ///     block list, filters and closes. The tests read the HUD by its element names.
     /// </summary>
     public class HudTests{
         /// <summary>
@@ -288,8 +289,8 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator EmptyHotbarSlot_PlacesNothing(){
             VisualElement hudRoot = FindHud(out UIDocument document);
             Assert.IsNotNull(hudRoot, "no UIDocument with a \"hud\" element in the scene");
-            Component hud = document.GetComponent("HudController");
-            Assert.IsNotNull(hud, "HudController on the HUD document");
+            PlayerInventory inventory = Object.FindFirstObjectByType<PlayerInventory>();
+            Assert.IsNotNull(inventory, "PlayerInventory in the scene");
             MonoBehaviour editor = null;
             foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
                 if (behaviour.GetType().Name == "VoxelEditor")
@@ -310,8 +311,8 @@ namespace Engine.Tests.PlayMode{
                 last = camera.transform.position;
             }
 
-            BlockInventory blocks = (BlockInventory)Private(hud, "_blocks");
-            int selected = (int)Private(hud, "_selected");
+            BlockInventory blocks = inventory.Blocks;
+            int selected = inventory.Selected;
             HeldButton place = (HeldButton)Private(editor, "_place");
             System.Reflection.FieldInfo voxelId = editor.GetType().GetField("voxelId");
             System.Reflection.MethodInfo lookAt = editor.GetType().GetMethod("TryGetLookedAt");
