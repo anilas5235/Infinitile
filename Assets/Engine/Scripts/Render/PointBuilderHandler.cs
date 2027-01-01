@@ -48,8 +48,9 @@ namespace Engine.Scripts.Render{
         private const int ReadBackCounts = RenderLayerCount + FaceDirectionCount;
         private bool _disposed;
         private bool _readBackPending;
-        private bool _readBackDone, _readBackFailed; // kept: Unity gives a finished request up after a frame, and it counts as failed then
-        private AsyncGPUReadbackRequest _readBackRequest; // polled, not awaited, so a build allocates nothing
+        private bool _readBackDone, _readBackFailed;
+        private AsyncGPUReadbackRequest _readBackRequest;
+        private readonly Action<AsyncGPUReadbackRequest> _readBackEnded; // one for all builds, so a build allocates nothing
 
         /// <summary>
         ///     Initializes a new instance of the PointBuilderHandler class.
@@ -89,6 +90,7 @@ namespace Engine.Scripts.Render{
             _metadata = new GraphicsBuffer(Target.Structured, 1, Marshal.SizeOf<PartitionMetadata>());
             _readBackCountBuffer = new GraphicsBuffer(Target.Raw, ReadBackCounts, sizeof(uint));
             _counts = new NativeArray<uint>(_readBackCountBuffer.count, Allocator.Domain);
+            _readBackEnded = ReadBackEnded;
             pointBuilder.SetBuffer(_pointBuilderKernelID, QuadBufferNameID, quadBuffer);
             QuadBuffer = quadBuffer;
         }
@@ -135,7 +137,7 @@ namespace Engine.Scripts.Render{
 
             // A read-back into _counts may still be pending; the array cannot be released before it has completed.
             // Every resource is released on its own so one failure does not leak the others.
-            if (_readBackPending) _readBackRequest.WaitForCompletion();
+            if (!IsReadBackDone) _readBackRequest.WaitForCompletion();
 
             SafeDispose(SolidPointsOut);
             SafeDispose(TransparentPointsOut);
@@ -181,17 +183,18 @@ namespace Engine.Scripts.Render{
         private bool _solidFacesValid;
 
         /// <summary>
-        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending). Ask every
-        ///     frame: the first answer after the end keeps the result, which may then wait for <see cref="TryCompleteBuild" />.
+        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending); the result
+        ///     may wait for <see cref="TryCompleteBuild" /> as long as it likes.
         /// </summary>
-        internal bool IsReadBackDone{
-            get{
-                if (!_readBackPending || _readBackDone) return true;
-                if (!_readBackRequest.done) return false;
-                _readBackFailed = _readBackRequest.hasError;
-                _readBackDone = true;
-                return true;
-            }
+        internal bool IsReadBackDone => !_readBackPending || _readBackDone;
+
+        /// <summary>
+        ///     Unity calls this when a read-back ends. A frame later it gives the request up, and one that went well says it has
+        ///     failed: so the answer is taken here, not asked for, which a game that stands still would do too late.
+        /// </summary>
+        internal void ReadBackEnded(AsyncGPUReadbackRequest request){
+            _readBackFailed = request.hasError;
+            _readBackDone = true;
         }
 
         /// <summary>
@@ -234,9 +237,9 @@ namespace Engine.Scripts.Render{
             CopyCount(FoliagePointsOut, _readBackCountBuffer, sizeof(uint) * 2);
             CopyCount(CutoutPointsOut, _readBackCountBuffer, sizeof(uint) * RenderLayerCutout);
 
-            _readBackRequest = AsyncGPUReadback.RequestIntoNativeArray(ref _counts, _readBackCountBuffer);
-            _readBackPending = true;
             _readBackDone = false;
+            _readBackRequest = AsyncGPUReadback.RequestIntoNativeArray(ref _counts, _readBackCountBuffer, _readBackEnded);
+            _readBackPending = true;
         }
 
         /// <summary>
@@ -267,7 +270,7 @@ namespace Engine.Scripts.Render{
         internal bool TryCompleteBuild(out int[] counts){
             counts = _pointCounts;
             if (!_readBackPending) return true;
-            bool failed = IsReadBackDone && _readBackFailed;
+            bool failed = _readBackDone && _readBackFailed;
             _readBackPending = false;
             _solidFacesValid = false;
 
