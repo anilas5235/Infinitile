@@ -14,7 +14,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         Horizontal,
 
         /// <summary>The front turns to one of the four horizontal directions or straight up or down.</summary>
-        Full
+        Full,
+
+        /// <summary>A half block: lies as authored (and in the upper half with the toggle), or stands upright at one of the four sides.</summary>
+        Slab
     }
 
     /// <summary>
@@ -46,18 +49,30 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public const byte FrontPosY = 4;
         public const byte FrontNegY = 5;
 
-        /// <summary>Number of facings of a mode: 1 / 3 / 4 / 6.</summary>
+        // Facing indices of the Slab mode: 0 lies, the others stand with their open side (the authored top) to that direction
+        public const byte SlabLies = 0;
+        public const byte SlabPosX = 1;
+        public const byte SlabNegZ = 2;
+        public const byte SlabNegX = 3;
+        public const byte SlabPosZ = 4;
+
+        /// <summary>Number of facings of a mode: 1 / 3 / 4 / 6 / 5.</summary>
         public static int FacingCount(VoxelFacing facing){
             return facing switch{
                 VoxelFacing.Axis => 3,
                 VoxelFacing.Horizontal => 4,
                 VoxelFacing.Full => 6,
+                VoxelFacing.Slab => 5,
                 _ => 1
             };
         }
 
-        /// <summary>Number of orientations (the base included): facings × 2 with the top/bottom toggle.</summary>
+        /// <summary>
+        ///     Number of orientations (the base included): facings × 2 with the top/bottom toggle. An upright slab has no
+        ///     upper half, so the toggle adds one orientation to a slab.
+        /// </summary>
         public static int Count(VoxelFacing facing, bool topBottom){
+            if (facing == VoxelFacing.Slab) return topBottom ? 6 : 5;
             return FacingCount(facing) * (topBottom ? 2 : 1);
         }
 
@@ -74,18 +89,25 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             int facingIndex = orientation & FacingMask;
             bool upper = (orientation & UpsideDown) != 0;
             if (orientation >= Slots || facingIndex >= FacingCount(facing) || (upper && !topBottom)) return -1;
+            if (facing == VoxelFacing.Slab){
+                if (facingIndex == SlabLies) return upper ? 1 : 0;
+                return upper ? -1 : facingIndex + (topBottom ? 1 : 0);
+            }
+
             return facingIndex * (topBottom ? 2 : 1) + (upper ? 1 : 0);
         }
 
         /// <summary>Orientation byte at a position of the variant order; the inverse of <see cref="Index" />.</summary>
-        public static byte AtIndex(bool topBottom, int index){
+        public static byte AtIndex(VoxelFacing facing, bool topBottom, int index){
+            if (facing == VoxelFacing.Slab && topBottom) return index < 2 ? Make(SlabLies, index == 1) : (byte)(index - 1);
             return topBottom ? Make(index >> 1, (index & 1) != 0) : (byte)index;
         }
 
         /// <summary>
         ///     Rotation of the authored shape for an orientation. The upper half is 180° about Z (the authored front
         ///     axis), applied before the facing: Axis X is 90° about Z, Axis Z 90° about X; the fronts +X, −Z, −X are
-        ///     90°, 180°, 270° about Y, and front ±Y is ∓90° about X.
+        ///     90°, 180°, 270° about Y, and front ±Y is ∓90° about X. An upright slab is tipped 90° about X (its top
+        ///     looks +Z), then turned about Y.
         /// </summary>
         public static int3x3 Rotation(VoxelFacing facing, byte orientation){
             int facingIndex = orientation & FacingMask;
@@ -103,6 +125,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
                     FrontNegY => RotX90,
                     _ => int3x3.identity
                 },
+                VoxelFacing.Slab => facingIndex switch{
+                    SlabPosX => math.mul(RotY90, RotX90),
+                    SlabNegZ => math.mul(RotY90, math.mul(RotY90, RotX90)),
+                    SlabNegX => math.mul(RotY90, math.mul(RotY90, math.mul(RotY90, RotX90))),
+                    SlabPosZ => RotX90,
+                    _ => int3x3.identity
+                },
                 _ => int3x3.identity
             };
             return (orientation & UpsideDown) != 0 ? math.mul(turn, RotZ180) : turn;
@@ -113,6 +142,11 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         private static readonly int3x3 RotX90 = new(new int3(1, 0, 0), new int3(0, 0, 1), new int3(0, -1, 0));
         private static readonly int3x3 RotY90 = new(new int3(0, 0, -1), new int3(0, 1, 0), new int3(1, 0, 0));
         private static readonly int3x3 RotZ180 = new(new int3(-1, 0, 0), new int3(0, -1, 0), new int3(0, 0, 1));
+
+        /// <summary>Where the open half of a slab is: the direction its authored top looks to.</summary>
+        public static int3 SlabOpen(byte orientation){
+            return math.mul(Rotation(VoxelFacing.Slab, orientation), new int3(0, 1, 0));
+        }
 
         /// <summary>Unit direction a draw condition stands for; zero for <see cref="QuadDrawCondition.Always" />.</summary>
         public static int3 Direction(QuadDrawCondition condition){
@@ -155,6 +189,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
                         FrontPosX => "+x",
                         FrontNegZ => "-z",
                         FrontNegX => "-x",
+                        SlabPosZ when facing == VoxelFacing.Slab => "+z",
                         FrontPosY => "+y",
                         _ => "-y"
                     };

@@ -1,3 +1,6 @@
 {
-  "renames": []
+  "renames": [
+    { "from": "std:Planks", "to": "std:PlanksOak" },
+    { "from": "std:PlanksRed", "to": "std:PlanksAcacia" }
+  ]
 }

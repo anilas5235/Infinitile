@@ -141,6 +141,15 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(f, back & VoxelOrientation.FacingMask, "the turn is undone");
                 }
 
+                for (byte s = VoxelOrientation.SlabPosX; s <= VoxelOrientation.SlabPosZ; s++){
+                    byte turned = PlantTemplatePalette.Turn(VoxelFacing.Slab, s, o);
+                    Assert.AreEqual(TemplateShape.Orient(VoxelOrientation.SlabOpen(s).xz, o), VoxelOrientation.SlabOpen(turned).xz, $"slab {s}, orientation {o}");
+                    Assert.AreEqual(s, PlantTemplatePalette.Turn(VoxelFacing.Slab, turned, PlantTemplatePalette.Inverse(o)), "the turn is undone");
+                    Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Slab, VoxelOrientation.Suffix(VoxelFacing.Slab, s)[1..], out byte read) && read == s);
+                }
+
+                Assert.AreEqual(VoxelOrientation.UpsideDown, PlantTemplatePalette.Turn(VoxelFacing.Slab, VoxelOrientation.UpsideDown, o), "an upper slab stays");
+
                 byte x = PlantTemplatePalette.Turn(VoxelFacing.Axis, VoxelOrientation.AxisX, o);
                 Assert.AreEqual((o & 1) != 0 ? VoxelOrientation.AxisZ : VoxelOrientation.AxisX, x, $"a lying log, orientation {o}");
                 Assert.AreEqual(VoxelOrientation.AxisY, PlantTemplatePalette.Turn(VoxelFacing.Axis, VoxelOrientation.AxisY, o), "an upright log stays");
@@ -149,6 +158,8 @@ namespace Engine.Tests.EditMode{
 
             Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Axis, "x", out byte axis) && axis == VoxelOrientation.AxisX);
             Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Horizontal, "-z", out byte front2) && front2 == VoxelOrientation.FrontNegZ);
+            Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Slab, "u", out byte above) && above == VoxelOrientation.UpsideDown);
+            Assert.IsFalse(PlantTemplatePalette.TryOrientation(VoxelFacing.Slab, "+xu", out _), "an upright slab has no upper half");
             Assert.IsFalse(PlantTemplatePalette.TryOrientation(VoxelFacing.None, "x", out _), "a voxel without orientations cannot turn");
             Assert.IsFalse(PlantTemplatePalette.TryOrientation(VoxelFacing.Horizontal, "+y", out _), "a horizontal voxel cannot face up");
         }

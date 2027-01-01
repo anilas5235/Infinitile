@@ -102,7 +102,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Engine Spec</div>
-  <div class="ver">v1.21 · 2026-12-31</div>
+  <div class="ver">v1.23 · 2027-01-01</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li><a href="#versions">Version log</a></li>
@@ -145,6 +145,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <h3 id="versions">Version log</h3>
 <p class="small">One line per PR, newest first.</p>
 <ul class="vlog">
+  <li><b>v1.23</b> · 2027-01-01 · PR (wood for building) — §18: the mode Slab, upright slabs and two halves that make a block (DEC-1374…1377).</li>
   <li><b>v1.22</b> · 2027-01-01 · PR (pages for the faces between leaf blocks) — CUL-01 and CUL-02: the leaves are sorted too, and pages with only folded faces are not drawn (DEC-1289).</li>
   <li><b>v1.21</b> · 2026-12-31 · PR (saved worlds, edits stay in memory) — edits survive a new draw distance, PERF-21 (AD-460).</li>
   <li><b>v1.20</b> · 2026-12-30 · PR (unused things out of the project) — PERF-18 names the one queue that is left; §16.26 has the stored values without a field (DEC-1283, DEC-1284).</li>
@@ -525,6 +526,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <tr><td>Horizontal</td><td>front +Z = identity · +X, −Z, −X = 90°, 180°, 270° about Y</td></tr>
 <tr><td>Full</td><td>the four of Horizontal, plus front +Y and front −Y (±90° about X)</td></tr>
 <tr><td>TopBottom</td><td>upper variant = 180° about the authored front axis (Z), applied before the facing rotation. The profile is mirrored vertically and the front stays the front (a slab moves to the upper half, a stair turns upside down).</td></tr>
+<tr><td>Slab</td><td>lies = identity, with TopBottom also in the upper half · upright with its open side to +Z = 90° about X, to +X, −Z, −X then 90°, 180°, 270° about Y. Six orientations with TopBottom, because an upright slab has no upper half (DEC-1374)</td></tr>
 </table>
 <div class="req"><span class="id">ROT-05</span><span class="kw must">MUST</span>Face culling and colliders keep today's rules. The mesher compares mesh layers of neighbours, and a rotated variant takes part in that exactly like its base. Colliders stay per voxel, as today. Before StoneSlab gets TopBottom, the agent checks how the slab culls its neighbours today. If a slab, or a slab after rotation, leaves holes in the faces next to it, the agent asks the user before changing the culling. It did; the user chose an occluder flag for full cubes (DEC-62). Shape-accurate culling or colliders are not part of this phase; if they are wanted, they go to §16 as an idea.</div>
 
@@ -535,6 +537,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <li><b>Horizontal:</b> the front faces the player, taken from the dominant horizontal component of −<code>lookDir</code>.</li>
 <li><b>Full:</b> the front faces the player, taken from the dominant component of −<code>lookDir</code> including y. Looking steeply down gives front +Y.</li>
 <li><b>TopBottom:</b> clicking the top face of a block gives the lower variant, clicking the bottom face gives the upper one. On a side face, the upper variant is chosen when the hit point lies in the upper half of that face.</li>
+<li><b>Slab:</b> as TopBottom, but the middle half of a side face stands it upright against that face. A click on the edge of a slab goes on with it the same way (DEC-1375), and in a cell that gives way (grass) it lies. So <code>Resolve</code> also takes the clicked voxel.</li>
 <li>Combined modes apply both rules. Ties between components break in a fixed order: horizontal before vertical, X before Z.</li>
 </ul></div>
 <div class="req"><span class="id">ROT-11</span><span class="kw must">MUST</span><code>VoxelEditor</code> passes <code>hitInfo.normal</code>, <code>hitInfo.point</code> and the camera's forward vector to <code>Resolve</code>, and hands the resulting id to <code>VoxelWorld.SetVoxel</code>, whose signature does not change. The hotbar and any inventory hold base ids only. Breaking a variant gives its base, and a pick action, if there is one, returns the base.</div>
@@ -549,7 +552,8 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <tr><td>LogOak, LogBirch, LogSpruce</td><td>Axis</td><td>TopBottomSides textures: the ring texture moves to the ends of the log.</td></tr>
 <tr><td>Oven</td><td>Horizontal</td><td>SixSidesUnique; its <code>front</code> texture is the front.</td></tr>
 <tr><td>Workbench</td><td>Horizontal</td><td>TopBottomSides today, so all four sides look the same and the rotation is invisible. It needs a front texture, which the user makes or approves (as DEC-34). Until then the agent may use SixSidesUnique with the current side texture on all sides. The user chose to leave it unrotated for now (DEC-63).</td></tr>
-<tr><td>StoneSlab</td><td>TopBottom</td><td>See ROT-05 for the culling check first.</td></tr>
+<tr><td>All slabs (stone, nine planks, five of the hot springs)</td><td>Slab, TopBottom</td><td>See ROT-05 for the culling. Two halves of one slab make <code>Voxel.doubled</code> (DEC-1376).</td></tr>
+<tr><td>All stairs</td><td>Horizontal, TopBottom</td><td>—</td></tr>
 </table>
 
 <h3 id="s18-5">18.5 Tests and performance <span class="was">was v1 §18.5</span></h3>

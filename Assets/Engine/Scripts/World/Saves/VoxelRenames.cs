@@ -11,7 +11,7 @@ namespace Engine.Scripts.World.Saves{
     ///     name goes in there, at the end, or saved worlds show a stand-in where it was. The order tells what a name stood for at
     ///     the time: after A to B and B to C, an old A is a C.
     /// </summary>
-    internal static class VoxelRenames{
+    public static class VoxelRenames{
         [Serializable]
         private sealed class Table{
             public Rename[] renames = Array.Empty<Rename>();
@@ -40,6 +40,13 @@ namespace Engine.Scripts.World.Saves{
                 if (all[later].Item1.Equals(all[i].Item2))
                     all[i] = (all[i].Item1, all[later].Item2);
             return all.ToArray();
+        }
+
+        /// <summary>What a voxel of an earlier version is called today; the name itself when it was never renamed.</summary>
+        public static FixedString32Bytes Today(FixedString32Bytes name){
+            foreach ((FixedString32Bytes from, FixedString32Bytes to) in All)
+                if (from.Equals(name)) return to;
+            return name;
         }
 
         /// <summary>Tests only: other names until null is set.</summary>

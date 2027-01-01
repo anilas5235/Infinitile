@@ -2292,6 +2292,24 @@ tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
 tiles['dirt_grey_litter'] = soil(tiles['dirt_litter'], *SOILS['grey'], _grass_band).convert('RGBA')
 # Moss on the red soil: the first picture of dirt_moss again, with its fringe, on red earth.
 tiles['dirt_red_moss'] = soil(recolour(load('dirt_grass'), GREEN, 74, .66, .66), *SOILS['red'], _grass_band).convert('RGBA')
+# Planks of the nine woods: Kenney's lying red boards (wood_red) in the colour of each log's rings. The tile's own
+# lights and darks stay, as one factor on the colour. The owner's pick; turned down: Kenney's upright boards (wood) in
+# nine colours, and long calm boards with few joints ("too plain, does not look organic").
+PLANKS = {'oak': (187, 130, 66), 'birch': (232, 221, 192), 'spruce': (112, 74, 46), 'pine': (229, 194, 124),
+          'acacia': (206, 104, 66), 'cherry': (222, 152, 152), 'jungle': (154, 84, 62), 'palm': (190, 158, 122),
+          'bog_oak': (69, 69, 74)}
+
+
+def planks(col, k=1.15):
+    """wood_red in the colour col (k: contrast)."""
+    lum = lambda c: .3 * c[0] + .59 * c[1] + .11 * c[2]
+    im = load('wood_red').convert('RGB'); px = list(im.get_flattened_data()); mean = sum(map(lum, px)) / len(px)
+    o = Image.new('RGB', im.size)
+    o.putdata([tuple(max(0, min(255, round(c * (1 + (lum(q) / mean - 1) * k)))) for c in col) for q in px])
+    return o.convert('RGBA')
+
+
+for n, col in PLANKS.items(): tiles[f'planks_{n}'] = planks(col)
 # Coarse dirt in the soils: the pebbles of coarse_dirt in tones for each soil, a little lighter than the dark and the red
 # one (much lighter ones stand in columns on a large area), darker than the grey one (light ones melt into it).
 for n, pebbles in {'dark': [(122, 108, 96, 255), (84, 68, 57, 255), (134, 120, 106, 255)],

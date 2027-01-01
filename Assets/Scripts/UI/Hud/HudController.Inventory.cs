@@ -25,7 +25,7 @@ namespace UI{
         private const float DragThreshold = 6f;
 
         private static readonly string[] TabNames = { "Backpack", "All blocks", "Saved hotbars", "Found nearby" };
-        private static readonly string[] TabIcons = { "std:Planks", "std:Grass", "std:BrickRed", "std:Leaves" };
+        private static readonly string[] TabIcons = { "std:PlanksOak", "std:Grass", "std:BrickRed", "std:Leaves" };
 
         /// <summary>The category chips in order; <see cref="AllCategories" /> first.</summary>
         private static readonly int[] Chips = {

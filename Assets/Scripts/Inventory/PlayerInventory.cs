@@ -15,7 +15,7 @@ namespace Inventory{
     public sealed class PlayerInventory : MonoBehaviour, ICommandInventory{
         [Tooltip("The hotbar of a new player (no saved inventory), slots 1–9 by full name (package:name).")]
         [SerializeField] internal string[] startHotbar = {
-            "std:Grass", "std:Dirt", "std:Stone", "std:Sand", "std:LogOak", "std:Planks", "std:Leaves", "std:Glass",
+            "std:Grass", "std:Dirt", "std:Stone", "std:Sand", "std:LogOak", "std:PlanksOak", "std:Leaves", "std:Glass",
             "std:Water"
         };
 

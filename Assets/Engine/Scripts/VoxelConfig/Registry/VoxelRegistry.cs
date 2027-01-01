@@ -355,7 +355,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     !_voxelRenderDefRegistry.TryGet(baseId, out Voxel.VoxelDef baseDef)) continue;
                 int count = VoxelOrientation.Count(so.facing, so.topBottom);
                 for (int index = 1; index < count; index++){
-                    byte orientation = VoxelOrientation.AtIndex(so.topBottom, index);
+                    byte orientation = VoxelOrientation.AtIndex(so.facing, so.topBottom, index);
                     ushort id = NameRegistry.Register(VariantName(baseId, so.facing, orientation));
                     _voxelRenderDefRegistry.Register(id, BuildVariant(so, baseDef, id,
                         VoxelOrientation.Rotation(so.facing, orientation)));
@@ -998,6 +998,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             if (variant != 0) return variant;
             if (!TryGet(baseId, out Voxel so) || !so.layersFull || layers != _variantTable.LayerCount(baseId) + 1) return 0;
             return SoRegistry.TryGetId(so.layersFull, out ushort full) ? full : (ushort)0;
+        }
+
+        /// <summary>The block two halves of <paramref name="id" />'s slab make (<see cref="Voxel.doubled" />); 0 for none.</summary>
+        public ushort DoubledOf(ushort id){
+            return TryGet(BaseOf(id), out Voxel so) && so.facing == VoxelFacing.Slab && so.doubled && SoRegistry.TryGetId(so.doubled, out ushort full)
+                ? full
+                : (ushort)0;
         }
 
         /// <summary>Whether an id is a leaf block (<see cref="Voxel.alphaCutout" />), which moves in the wind.</summary>

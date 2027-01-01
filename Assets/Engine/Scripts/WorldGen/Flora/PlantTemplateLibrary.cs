@@ -281,6 +281,17 @@ namespace Engine.Scripts.WorldGen.Flora{
             int index;
             if (facing == VoxelFacing.Axis)
                 index = f switch{ "" or "y" => VoxelOrientation.AxisY, "x" => VoxelOrientation.AxisX, "z" => VoxelOrientation.AxisZ, _ => -1 };
+            else if (facing == VoxelFacing.Slab){
+                index = f switch{
+                    "" when up => VoxelOrientation.SlabLies,
+                    "+x" => VoxelOrientation.SlabPosX,
+                    "-z" => VoxelOrientation.SlabNegZ,
+                    "-x" => VoxelOrientation.SlabNegX,
+                    "+z" => VoxelOrientation.SlabPosZ,
+                    _ => -1
+                };
+                if (up && index != VoxelOrientation.SlabLies) return false; // an upright slab has no upper half
+            }
             else
                 index = f switch{
                     "" or "+z" => VoxelOrientation.FrontPosZ,
@@ -313,6 +324,14 @@ namespace Engine.Scripts.WorldGen.Flora{
                     if (f < 4){
                         if ((o & 4) != 0 && (f == VoxelOrientation.FrontPosX || f == VoxelOrientation.FrontNegX)) f = 4 - f;
                         f = (f + (o & 3)) & 3;
+                    }
+
+                    break;
+                case VoxelFacing.Slab:
+                    if (f != VoxelOrientation.SlabLies){
+                        if ((o & 4) != 0 && (f == VoxelOrientation.SlabPosX || f == VoxelOrientation.SlabNegX)) f = 4 - f;
+                        f = (f + (o & 3)) & 3;
+                        if (f == 0) f = VoxelOrientation.SlabPosZ;
                     }
 
                     break;
