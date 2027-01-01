@@ -167,6 +167,8 @@ first 20 s after the world starts are exempt.
   main measurement, and a 120-fps-capped run is an extra view.
 - Main-thread work per frame must stay bounded by the per-frame budget (2 ms, cap share 0.5, PR #61). A throughput gain that
   adds unbounded main-thread work works against the goal.
+- **Unity's GPU time (`gpuFrameTime`, "GPU p50" of the probe) leaves out compute work** dispatched in `beginCameraRendering`. A change
+  that moves work from drawing into compute is judged by the frame time; the GPU time once showed 0.71 ms for a gain of 0.19 (DEC-1288).
 - Editor numbers are inflated. The final judgement is in a standalone player build (the goal run
   of the full suite: `Docs/Performance/README.md`, results in `Docs/Performance/runs/`). Player builds stay few, and small PRs ride along
   with the next real build.
