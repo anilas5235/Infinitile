@@ -25,13 +25,20 @@ namespace Saves{
         internal static WorldCheck Of(WorldSession session, WorldGenSettings settings){
             WorldCheck check = new();
             if (session.Blocks != null) check.MissingVoxels = session.Blocks.FindMissingVoxels();
-            if (_hashed != settings || _hash == null){
-                _hash = settings.SettingsHash();
-                _hashed = settings;
-            }
-
-            check.GeneratorChanged = Changed(session.World.generator, WorldGenerators.DensityVersion, _hash);
+            check.GeneratorChanged = Changed(session.World.generator, WorldGenerators.DensityVersion, Hash(settings));
             return check;
+        }
+
+        /// <summary><see cref="GeneratorChanged" /> for a row of the list. The first call takes a moment.</summary>
+        internal static bool IsOlder(WorldEntry world, WorldGenSettings settings){
+            return world.Generator is{ } last && Changed(last, WorldGenerators.DensityVersion, Hash(settings));
+        }
+
+        private static string Hash(WorldGenSettings settings){
+            if (_hashed == settings && _hash != null) return _hash;
+            _hash = settings.SettingsHash();
+            _hashed = settings;
+            return _hash;
         }
 
         /// <summary>A world that was made and never played has no stamp yet, and no land either.</summary>

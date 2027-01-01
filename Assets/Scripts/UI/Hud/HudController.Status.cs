@@ -8,7 +8,7 @@ using static UI.MenuParts;
 namespace UI{
     /// <summary>
     ///     What the HUD says when the world is not there: a page over everything when it could not be built
-    ///     (<see cref="WorldFailure" />), with Quit, and a line when the player is held longer than usual
+    ///     (<see cref="WorldFailure" />), with the way to the main menu, and a line when the player is held longer than usual
     ///     or when edits were lost or saved blocks turned out damaged.
     /// </summary>
     public partial class HudController{
@@ -16,7 +16,7 @@ namespace UI{
         internal float ShowLost = 10f; // seconds a line about lost or damaged blocks can be seen
 
         private VisualElement _failedPage;
-        private Button _failedQuit, _failedAnyway;
+        private Button _failedLeave, _failedAnyway;
         private Label _waiting;
         private Notice _lost = Notice.None, _damaged = Notice.None;
         private float _lastWaiting;
@@ -30,11 +30,11 @@ namespace UI{
 
         private void BindStatus(){
             _failedPage = Root.Q("failed");
-            _failedQuit = PlainButton(Root.Q<Button>("failed-quit"));
-            _failedQuit.clicked += Quit;
+            _failedLeave = PlainButton(Root.Q<Button>("failed-leave"));
+            _failedLeave.clicked += LeaveToMenu;
             _failedAnyway = PlainButton(Root.Q<Button>("failed-anyway"));
             _failedAnyway.clicked += QuitAnyway;
-            AddGlyph(Root, "failed-quit-icon", GlyphKind.Exit, ExitRed);
+            AddGlyph(Root, "failed-leave-icon", GlyphKind.Exit, ExitRed);
             _waiting = Root.Q<Label>("waiting");
             BindSaving();
             Show(_failedPage, false);
@@ -42,7 +42,7 @@ namespace UI{
         }
 
         private void UnbindStatus(){
-            if (_failedQuit != null) _failedQuit.clicked -= Quit;
+            if (_failedLeave != null) _failedLeave.clicked -= LeaveToMenu;
             if (_failedAnyway != null) _failedAnyway.clicked -= QuitAnyway;
             UnbindSaving();
         }
@@ -57,12 +57,13 @@ namespace UI{
             if (_consoleOpen) SetConsole(false);
             if (_invOpen) SetInventory(false);
             Root.Q<Label>("failed-reason").text = unsaved ? WorldFailure.Reason + "\nThe world could not be saved" : WorldFailure.Reason;
+            Root.Q<Label>("failed-anyway-text").text = AnywayText;
             Show(_failedAnyway, unsaved);
             Show(_waiting, false);
             Show(_unsaved, false);
             Show(_failedPage, true);
             SetCursorFree(true);
-            _failedQuit.Focus();
+            _failedLeave.Focus();
             return true;
         }
 

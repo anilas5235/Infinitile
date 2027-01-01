@@ -146,6 +146,7 @@ namespace UI{
         private int _closedFrame = -1;
 
         private void HandleInput(){
+            if (WorldOpening.Covers) return;
             if (_settings.Picking()){
                 _slashTyped = false;
                 return;

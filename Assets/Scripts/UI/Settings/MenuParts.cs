@@ -27,6 +27,9 @@ namespace UI{
 
         public static readonly Color CapGrey = new Color32(150, 160, 178, 255);
 
+        /// <summary>On a block that cannot be pressed now.</summary>
+        public static readonly Color OffGrey = new Color32(120, 130, 148, 255);
+
         public static void BuildLogo(VisualElement logo){
             logo.Clear();
             foreach (var tile in Logo){

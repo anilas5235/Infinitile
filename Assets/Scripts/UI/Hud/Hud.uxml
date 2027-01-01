@@ -195,7 +195,10 @@
 
             <ui:VisualElement name="menu-main" class="menu__main" picking-mode="Ignore">
                 <ui:VisualElement name="menu-logo" class="logo" picking-mode="Ignore" />
-                <ui:Label text="PAUSED" class="menu__paused" />
+                <ui:VisualElement class="menu__where" picking-mode="Ignore">
+                    <ui:Label text="PAUSED" class="menu__paused" />
+                    <ui:Label name="menu-world" class="menu__world" />
+                </ui:VisualElement>
                 <ui:Button name="menu-continue" class="big big--accent">
                     <ui:VisualElement name="menu-continue-icon" class="big__well" />
                     <ui:Label text="Continue" class="big__text" />
@@ -204,9 +207,9 @@
                     <ui:VisualElement name="menu-settings-icon" class="big__well" />
                     <ui:Label text="Settings" class="big__text" />
                 </ui:Button>
-                <ui:Button name="menu-quit" class="big big--dark">
-                    <ui:VisualElement name="menu-quit-icon" class="big__well" />
-                    <ui:Label text="Quit" class="big__text" />
+                <ui:Button name="menu-leave" class="big big--dark">
+                    <ui:VisualElement name="menu-leave-icon" class="big__well" />
+                    <ui:Label text="Save and go to main menu" class="big__text" />
                 </ui:Button>
             </ui:VisualElement>
 
@@ -215,7 +218,7 @@
             <!-- The settings (Graphics, Controls), the controls overview and the windows over them -->
             <ui:Instance template="Settings" name="settings" class="settings" picking-mode="Ignore" />
 
-            <!-- Over the whole menu when the game was to end and the world could not be saved -->
+            <!-- Over the whole menu when the player wanted out and the world could not be saved -->
             <ui:VisualElement name="quit-ask" class="ask">
                 <ui:VisualElement class="ask__box">
                     <ui:Label text="The world could not be saved" class="ask__title" />
@@ -225,7 +228,7 @@
                             <ui:Label text="Try again" class="apply__text" />
                         </ui:Button>
                         <ui:Button name="quit-anyway" class="back ask__back">
-                            <ui:Label text="Quit anyway" class="back__text" />
+                            <ui:Label name="quit-anyway-text" class="back__text" />
                         </ui:Button>
                     </ui:VisualElement>
                 </ui:VisualElement>
@@ -243,12 +246,12 @@
             <ui:VisualElement class="failed__main">
                 <ui:Label text="The world could not be built" class="failed__title" />
                 <ui:Label name="failed-reason" class="failed__reason" />
-                <ui:Button name="failed-quit" class="big big--dark">
-                    <ui:VisualElement name="failed-quit-icon" class="big__well" />
-                    <ui:Label text="Quit" class="big__text" />
+                <ui:Button name="failed-leave" class="big big--dark">
+                    <ui:VisualElement name="failed-leave-icon" class="big__well" />
+                    <ui:Label text="Main menu" class="big__text" />
                 </ui:Button>
                 <ui:Button name="failed-anyway" class="back">
-                    <ui:Label text="Quit anyway" class="back__text" />
+                    <ui:Label name="failed-anyway-text" class="back__text" />
                 </ui:Button>
             </ui:VisualElement>
         </ui:VisualElement>

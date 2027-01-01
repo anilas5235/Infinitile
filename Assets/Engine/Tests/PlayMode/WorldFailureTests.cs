@@ -117,8 +117,8 @@ namespace Engine.Tests.PlayMode{
             for (int i = 0; i < 60; i++) yield return null;
             Assert.IsTrue(Shown("failed"), "the page is there");
             Assert.AreEqual(WorldFailure.Reason, _hud.Q<Label>("failed-reason").text);
-            Assert.IsTrue(_hud.Q<Button>("failed-quit").enabledInHierarchy);
-            Assert.AreEqual(CursorLockMode.None, UnityEngine.Cursor.lockState, "Quit can be clicked");
+            Assert.IsTrue(_hud.Q<Button>("failed-leave").enabledInHierarchy);
+            Assert.AreEqual(CursorLockMode.None, UnityEngine.Cursor.lockState, "the button can be clicked");
             Assert.IsFalse(PlayerEnabled);
         }
 

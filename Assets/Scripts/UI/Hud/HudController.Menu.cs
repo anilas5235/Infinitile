@@ -13,7 +13,7 @@ using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
-    ///     The Esc menu: a main page (Continue, Settings, Quit, the version in the corner) and the settings
+    ///     The Esc menu: a main page (the world's name, Continue, Settings, the way out to the main menu, the version) and the settings
     ///     (<see cref="SettingsPages" />). The game keeps running while it is open; the player's input is off, the cursor is
     ///     free and the panels and hotbar are hidden. The menu key goes one step back in the settings, and closes the menu from
     ///     its main page.
@@ -22,7 +22,7 @@ namespace UI{
         private Texture2D _dimTexture;
         private Label _menuVersion;
         private VisualElement _menu, _menuMain;
-        private Button _menuContinue, _menuSettingsButton, _menuQuit;
+        private Button _menuContinue, _menuSettingsButton, _menuLeave;
         private SettingsPages _settings;
         private bool _menuOpen;
 
@@ -33,14 +33,14 @@ namespace UI{
             _menuVersion.text = Application.version; // the release build writes it, everything else says "dev"
             _menuContinue = Root.Q<Button>("menu-continue");
             _menuSettingsButton = Root.Q<Button>("menu-settings");
-            _menuQuit = Root.Q<Button>("menu-quit");
+            _menuLeave = Root.Q<Button>("menu-leave");
 
             BuildLogo(Root.Q("menu-logo"));
             _dimTexture = DimGradient();
             Root.Q("menu-dim").style.backgroundImage = _dimTexture;
             AddGlyph(Root, "menu-continue-icon", GlyphKind.Play, Ink);
             AddGlyph(Root, "menu-settings-icon", GlyphKind.Gear, Paper);
-            AddGlyph(Root, "menu-quit-icon", GlyphKind.Exit, ExitRed);
+            AddGlyph(Root, "menu-leave-icon", GlyphKind.Exit, ExitRed);
 
             _settings = new SettingsPages(_menu, Root, GetComponent<UIDocument>().panelSettings, this);
             GameScreen.Settled += CatchMouse;
@@ -50,7 +50,7 @@ namespace UI{
 
             _menuContinue.clicked += CloseMenu;
             _menuSettingsButton.clicked += OpenSettingsPage;
-            _menuQuit.clicked += Quit;
+            _menuLeave.clicked += LeaveToMenu;
             _menu.style.display = DisplayStyle.None;
         }
 
@@ -61,7 +61,7 @@ namespace UI{
             GameScreen.Settled -= CatchMouse;
             _menuContinue.clicked -= CloseMenu;
             _menuSettingsButton.clicked -= OpenSettingsPage;
-            _menuQuit.clicked -= Quit;
+            _menuLeave.clicked -= LeaveToMenu;
             if (_dimTexture) Object.Destroy(_dimTexture);
         }
 
@@ -116,6 +116,7 @@ namespace UI{
 
         private void OpenMainPage(){
             _settings.Close();
+            Root.Q<Label>("menu-world").text = WorldSession.Current?.Name ?? "";
             Show(_menuMain, true);
             Show(_menuVersion, true);
         }

@@ -408,6 +408,8 @@ namespace Engine.Tests.PlayMode{
                     HudController.SendMessage("SetMenu", true);
                     yield return Frames(3);
                     Inside(faults, at, "main page", "menu-main", "menu-version");
+                    foreach (VisualElement text in Hud.Q("menu-main").Query(className: "big__text").ToList())
+                        if (text.worldBound.xMax > text.parent.worldBound.xMax - 4f) faults.Add($"{at}: \"{((Label)text).text}\" leaves its button");
                     yield return OpenPage();
                     yield return Frames(2);
                     Inside(faults, at, "settings", "menu-settings-page");

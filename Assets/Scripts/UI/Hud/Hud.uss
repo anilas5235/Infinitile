@@ -924,9 +924,21 @@
     -unity-text-align: middle-center;
 }
 
+.menu__where {
+    flex-direction: row;
+    align-items: flex-end;
+    margin: 0 0 22px 4px;
+}
+
+.menu__world {
+    padding: 0;
+    margin: 0 0 0 16px;
+    font-size: 22px;
+}
+
 .menu__paused {
     padding: 0;
-    margin: 0 0 22px 4px;
+    margin: 0;
     font-size: 22px;
     letter-spacing: 3px;
     color: rgb(242, 179, 61);
@@ -935,7 +947,7 @@
 .big {
     flex-direction: row;
     align-items: center;
-    width: 440px;
+    width: 500px; /* "Save and go to main menu" fits */
     height: 72px;
     margin: 0 0 16px 0;
     padding: 0 0 0 14px;
@@ -988,6 +1000,7 @@
 .big__well {
     width: 46px;
     height: 46px;
+    flex-shrink: 0;
     margin-right: 18px;
     border-radius: 9px;
     background-color: rgba(0, 0, 0, 0.18);

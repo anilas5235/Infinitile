@@ -53,6 +53,8 @@
     {"path": "Assets/Scripts/Saves/**", "run": ["Saves", "UI", "Engine", "PlayMode"], "why": "the saved worlds"},
     {"path": "Assets/Scripts/UI/ConsoleStore.cs", "run": ["Saves", "UI", "Engine", "PlayMode", "Window"], "why": "where the console's marks and history are kept"},
     {"path": "Assets/Scripts/UI/Hud/HudController.Saving.cs", "run": ["Saves", "UI", "Engine", "PlayMode", "Window"], "why": "what the HUD says about a failed save"},
+    {"path": "Assets/Scripts/UI/Hud/HudController.Menu.cs", "run": ["Saves", "UI", "Engine", "PlayMode", "Window"], "why": "the way out of a saved world"},
+    {"path": "Assets/Scripts/UI/Menu/**", "run": ["Saves", "UI", "WorldStart", "Engine", "PlayMode", "Window"], "why": "the main menu, which opens the saved worlds"},
     {"path": "Assets/Scripts/UI/GameSettings.cs", "run": ["UI", "Wind", "Engine", "PlayMode", "Window"], "why": "the saved choices of the settings menu"},
     {"path": "Assets/Engine/Scripts/Screens/**", "run": ["UI", "Engine", "PlayMode", "Window"], "why": "the window, the size of the HUD and the brightness"},
     {"path": "Assets/Scripts/UI/Hud/HudController.cs", "run": ["UI", "Inventory", "Engine", "PlayMode", "Window"], "why": "the HUD, which selects the slots of the inventory"},

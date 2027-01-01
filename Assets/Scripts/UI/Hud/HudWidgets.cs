@@ -133,7 +133,13 @@ namespace UI{
         Arrow,
 
         /// <summary>A corner that points down: opens a list.</summary>
-        Open
+        Open,
+
+        Plus,
+        Pen,
+        Bin,
+        Cube,
+        Lock
     }
 
     /// <summary>A small mouse with one button or the wheel filled, for the name of a mouse button.</summary>
@@ -372,7 +378,47 @@ namespace UI{
                     painter.LineTo(P(19f, 9f));
                     painter.Stroke();
                     break;
+                case GlyphKind.Plus:
+                    painter.lineWidth = 3.6f * scale;
+                    Line(painter, P(12f, 4.5f), P(12f, 19.5f));
+                    Line(painter, P(4.5f, 12f), P(19.5f, 12f));
+                    break;
+                case GlyphKind.Pen:
+                    Polygon(painter, P(4f, 20f), P(5f, 15f), P(16f, 4f), P(20f, 8f), P(9f, 19f));
+                    painter.Stroke();
+                    Line(painter, P(13.5f, 6.5f), P(17.5f, 10.5f));
+                    break;
+                case GlyphKind.Bin:
+                    Line(painter, P(4f, 6.5f), P(20f, 6.5f));
+                    Line(painter, P(9f, 6.5f), P(9f, 3.5f), P(15f, 3.5f), P(15f, 6.5f));
+                    Line(painter, P(6f, 6.5f), P(7f, 20.5f), P(17f, 20.5f), P(18f, 6.5f));
+                    Line(painter, P(10f, 10.5f), P(10f, 16.5f));
+                    Line(painter, P(14f, 10.5f), P(14f, 16.5f));
+                    break;
+                case GlyphKind.Cube:
+                    Polygon(painter, P(12f, 2.5f), P(20.5f, 7.3f), P(20.5f, 16.7f), P(12f, 21.5f), P(3.5f, 16.7f), P(3.5f, 7.3f));
+                    painter.Stroke();
+                    Line(painter, P(3.5f, 7.3f), P(12f, 12f), P(20.5f, 7.3f));
+                    Line(painter, P(12f, 12f), P(12f, 21.5f));
+                    break;
+                case GlyphKind.Lock:
+                    Polygon(painter, P(5f, 11f), P(19f, 11f), P(19f, 20.5f), P(5f, 20.5f));
+                    painter.Stroke();
+                    painter.BeginPath();
+                    painter.MoveTo(P(8f, 11f));
+                    painter.LineTo(P(8f, 7.5f));
+                    painter.Arc(P(12f, 7.5f), 4f * scale, new Angle(180f, AngleUnit.Degree), new Angle(360f, AngleUnit.Degree));
+                    painter.LineTo(P(16f, 11f));
+                    painter.Stroke();
+                    break;
             }
+        }
+
+        private static void Line(Painter2D painter, params Vector2[] points){
+            painter.BeginPath();
+            painter.MoveTo(points[0]);
+            for (int i = 1; i < points.Length; i++) painter.LineTo(points[i]);
+            painter.Stroke();
         }
 
         private static void Polygon(Painter2D painter, params Vector2[] points){

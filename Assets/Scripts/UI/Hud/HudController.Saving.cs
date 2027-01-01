@@ -6,13 +6,14 @@ using static UI.MenuParts;
 namespace UI{
     /// <summary>
     ///     What the HUD says about a saved world that could not be written: a line at the top as long as that is so, and over the
-    ///     menu a question when the game was to end: try again, or quit without the last minutes. The menu key closes
-    ///     the question.
+    ///     menu a question when the player wanted out of it, to the main menu or out of the game: try again, or go without the
+    ///     last minutes. The menu key closes the question.
     /// </summary>
     public partial class HudController{
         private VisualElement _quitAsk;
         private Button _quitAgain, _quitAnyway;
         private Label _unsaved;
+        private bool _leaving; // the last way out asked for led to the main menu, not out of the game
 
         private void BindSaving(){
             _unsaved = Root.Q<Label>("unsaved");
@@ -48,6 +49,7 @@ namespace UI{
                     if (!_menuOpen) SetMenu(true);
                 }
 
+                Root.Q<Label>("quit-anyway-text").text = AnywayText;
                 Show(_quitAsk, ask);
             }
 
@@ -56,17 +58,29 @@ namespace UI{
             if (focused != _quitAgain && focused != _quitAnyway) _quitAgain.Focus();
         }
 
-        private static void QuitAgain(){
+        private string AnywayText => _leaving ? "Leave anyway" : "Quit anyway";
+
+        /// <summary>Saves and goes to the main menu (DEC-1365); when it cannot be saved, the question comes instead.</summary>
+        private void LeaveToMenu(){
+            _leaving = true;
+            if (inventory) inventory.Save();
+            if (!WorldSaver.Instance || WorldSaver.Instance.MayQuit()) MenuScene.Load();
+        }
+
+        private void QuitAgain(){
             WorldSaver.Instance.KeepPlaying(); // asked anew when it fails again
-            Quit();
+            if (_leaving) LeaveToMenu();
+            else Quit();
         }
 
-        private static void QuitAnyway(){
+        private void QuitAnyway(){
             WorldSaver.Instance.QuitAnyway();
-            Quit();
+            if (_leaving) MenuScene.Load();
+            else Quit();
         }
 
-        private static void KeepPlaying(){
+        private void KeepPlaying(){
+            _leaving = false;
             WorldSaver.Instance.KeepPlaying();
         }
 

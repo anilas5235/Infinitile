@@ -240,10 +240,14 @@ namespace UI{
             ApplyAntiAliasing(Camera.main, mode);
         }
 
+        /// <summary>Frames per second of a menu without a world behind it, at most.</summary>
+        private const int MenuFrameRate = 60;
+
         /// <summary>Applies the saved frame cap and VSync. The engine's main-thread budget follows the cap by itself.</summary>
         public static void ApplyFrameCap(){
             QualitySettings.vSyncCount = VSync ? 1 : 0;
-            Application.targetFrameRate = VSync || FrameRate <= 0 ? -1 : FrameRate;
+            int rate = VSync || FrameRate <= 0 ? -1 : FrameRate;
+            Application.targetFrameRate = WithoutWorld && !VSync ? MenuFrameRate : rate;
         }
 
         /// <summary>What the player picked, when a scene with a menu starts; nothing in a measurement run or a test.</summary>

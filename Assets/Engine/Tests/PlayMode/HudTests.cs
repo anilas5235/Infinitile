@@ -120,7 +120,7 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(DisplayStyle.None, hud.Q("debug-left").resolvedStyle.display, "panels hidden");
                 Assert.AreEqual(DisplayStyle.Flex, hud.Q("menu-main").resolvedStyle.display, "the main page opens");
                 Assert.IsNotNull(hud.Q<Button>("menu-continue"));
-                Assert.IsNotNull(hud.Q<Button>("menu-quit"));
+                Assert.IsNotNull(hud.Q<Button>("menu-leave"));
                 menu.Query<Label>().ForEach(label => StringAssert.DoesNotContain("Esc", label.text, "no key text"));
 
                 Button settings = hud.Q<Button>("menu-settings");
