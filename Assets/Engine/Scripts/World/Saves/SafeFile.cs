@@ -72,7 +72,7 @@ namespace Engine.Scripts.World.Saves{
                 }
 
                 check?.Invoke(temporary);
-                if (File.Exists(path)) File.Replace(temporary, path, aside ?? path + Backup, true);
+                if (File.Exists(path)) Replace(temporary, path, aside ?? path + Backup);
                 else File.Move(temporary, path);
             }
             catch{
@@ -81,6 +81,13 @@ namespace Engine.Scripts.World.Saves{
                 if (File.Exists(path)) Delete(temporary);
                 throw;
             }
+        }
+
+        /// <summary>Tests only: the system's replace, which puts a file in the place of another and that one under a third name.</summary>
+        internal static Action<string, string, string> Replace = ReplaceFile;
+
+        internal static void ReplaceFile(string from, string path, string old){
+            File.Replace(from, path, old, true);
         }
 
         private static void MoveBack(string aside, string path){

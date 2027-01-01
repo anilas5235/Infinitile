@@ -244,6 +244,9 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>A save runs; <see cref="StepSave" /> carries it on.</summary>
         internal bool Saving{ get; private set; }
 
+        /// <summary>Chunks the running save has not copied yet.</summary>
+        internal int StillToCopy => _toSave.Count - _next;
+
         /// <summary>Chunks that left memory wait for too long, or take too much: it is time for a save of the copies.</summary>
         internal bool CopiesWait => _store != null && !Saving && Bytes > 0 && (Bytes >= WriteAtOnceBytes || Time.unscaledTime >= _copiesSaved + CopiesEvery);
 

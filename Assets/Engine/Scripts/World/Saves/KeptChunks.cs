@@ -46,6 +46,9 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Tests only: no copy gets packed, as if there was no memory for it.</summary>
         internal bool FailsToPack;
 
+        /// <summary>Tests only: a chunk that leaves is not taken over, as if there was no memory for the copy.</summary>
+        internal bool FailsToKeep;
+
         /// <summary>What is known of a kept chunk.</summary>
         private sealed class Entry{
             internal int2 Position;
@@ -183,6 +186,7 @@ namespace Engine.Scripts.World.Saves{
                 if (entry.Copy != null) Release(entry.Copy); // cannot be: it was loaded
                 Stamp(entry);
                 copy = Make(entry);
+                if (FailsToKeep) throw new OutOfMemoryException("this error belongs to the test");
                 _pending.Add(copy);
                 copy.Pending = true;
                 copy.Raw = chunk.VoxelData;

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using Engine.Scripts.World.Saves;
@@ -218,15 +219,21 @@ namespace Engine.Tests.EditMode{
         public void ASaveTakesOneChunkAFrame_AndQuittingInItsMiddleLosesNothing(){
             Visit();
             List<int2> chunks = new();
-            for (int i = 0; i < 90; i++) chunks.Add(new int2(i % 10 * 3, i / 10 * 3)); // over four regions
+            for (int i = 0; i < 110; i++) chunks.Add(new int2(i % 10 * 3, i / 10 * 3)); // over four regions
             foreach (int2 chunk in chunks){
                 Generate(chunk);
                 Put(chunk, 5, "std:Torch");
             }
 
             _kept.StartSave(true);
-            for (int i = 0; i < 20; i++) _kept.StepSave();
-            Assert.IsTrue(_kept.Saving, "20 frames, 90 chunks");
+            for (int i = 0; i < 20; i++){
+                int before = _kept.StillToCopy;
+                _kept.StepSave();
+                Assert.LessOrEqual(before - _kept.StillToCopy, 1, "copied in one frame");
+            }
+
+            Assert.IsTrue(_kept.Saving, "20 frames, 110 chunks");
+            Assert.Less(_kept.StillToCopy, 110, "it goes on");
             foreach (int2 chunk in chunks) Put(chunk, 6, "std:Dirt");
             Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
             Assert.IsFalse(_kept.Saving);
@@ -509,6 +516,81 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
         }
 
+        /// <summary>A drive that does not answer says nothing about the file: it is tried again. A bad place on the disk is damage.</summary>
+        [TestCase(433, "second", Description = "the device is gone")]
+        [TestCase(21, "second", Description = "the device is not ready")]
+        [TestCase(1167, "second", Description = "the device is not connected")]
+        [TestCase(23, "first", Description = "a bad place on the disk")]
+        public void AnErrorWhileReading_IsDamageOnlyWhenTheFileIsToBlame(int number, string state){
+            TwoSaves();
+            Visit();
+            SavedChunks.PauseMs = 1;
+            _kept.HeldFor = 0.05f;
+            bool damage = state == "first";
+            string file = FileOf(Here);
+            int errors = damage ? int.MaxValue : 2;
+            _store.BeforeRead = path => {
+                if (path == file && Interlocked.Decrement(ref errors) >= 0) throw new IOException("this error belongs to the test", unchecked((int)0x80070000) | number);
+            };
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual(state, State(Here));
+            Assert.AreEqual(damage, _kept.DamagedAt > float.NegativeInfinity);
+        }
+
+        /// <summary>The drive goes away while a file is put together: that save fails, and the file is not taken for a damaged one.</summary>
+        [Test]
+        public void ADriveThatDoesNotAnswerDuringASave_IsNoDamage(){
+            TwoSaves();
+            byte[] before = File.ReadAllBytes(FileOf(Here));
+            Visit();
+            Assert.IsTrue(Come(Near));
+            Put(Near, 8, "std:Dirt");
+            _store.BeforeRead = _ => throw new IOException("this error belongs to the test", unchecked((int)0x80070000) | 433);
+            LogAssert.Expect(LogType.Error, new Regex("could not be written"));
+            Assert.IsFalse(_kept.SaveNow());
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(FileOf(Here)));
+            _store.BeforeRead = null;
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.IsEmpty(Aside());
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("second", State(Here));
+        }
+
+        /// <summary>Too little memory while a chunk is unpacked says nothing about the file.</summary>
+        [Test]
+        public void TooLittleMemoryWhileReading_IsNoDamage([Values] bool asMonoSaysIt){
+            TwoSaves();
+            Visit();
+            _kept.HeldFor = 0.05f;
+            int errors = 2;
+            _store.BeforeInflate = () => {
+                if (Interlocked.Decrement(ref errors) < 0) return;
+                throw asMonoSaysIt ? new IOException("Not enough memory") : new OutOfMemoryException();
+            };
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("second", State(Here));
+            Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
+            Assert.IsTrue(_kept.SaveNow());
+            Assert.IsEmpty(Aside());
+        }
+
+        /// <summary>A chunk that could not be taken over when it left: what the last save had is there again.</summary>
+        [Test]
+        public void AChunkThatCannotBeKept_FallsBackToTheDisk(){
+            TwoSaves();
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Put(Here, 6, "std:Torch");
+            _kept.FailsToKeep = true;
+            LogAssert.Expect(LogType.Error, new Regex("could not be kept"));
+            _manager.UnloadChunk(Here);
+            _kept.FailsToKeep = false;
+            Assert.Greater(_kept.LostAt, float.NegativeInfinity);
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("second", State(Here));
+        }
+
         /// <summary>The bytes are as they were written, but they are no chunk: the copy counts, and nobody asks for ever.</summary>
         [Test]
         public void ARecordThatCannotBeUnpacked_ComesFromTheCopy(){
@@ -746,7 +828,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void MoreUnknownVoxelsThanIds_ShareTheLast_AndTheFileIsKept(){
+        public void MoreUnknownVoxelsThanIds_ShareTheLast(){
             using ChunkNames names = new(_registry, KeptChunksTests.Biomes);
             List<VoxelKey> keys = new();
             for (int i = 0; i < VoxelRegistry.UnknownIds + 5; i++) keys.Add(new VoxelKey{ Name = $"old:Voxel{i}", Orientation = (byte)(i % 3) });
@@ -761,6 +843,38 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < keys.Count; i++) Assert.AreEqual(_registry.FirstUnknown + math.min(i, VoxelRegistry.UnknownIds - 1), second.Ids[keys[i]]);
             Assert.AreEqual(keys[3].Name, second.Voxels[_registry.FirstUnknown + 3].Name);
             Assert.AreEqual(keys[VoxelRegistry.UnknownIds - 1].Name, second.Voxels[_registry.FirstUnknown + VoxelRegistry.UnknownIds - 1].Name);
+        }
+
+        /// <summary>More unknown voxels than free ids: some lose their name in the next save, so the file that has it is kept, once.</summary>
+        [Test]
+        public void AFileWithTooManyUnknownVoxels_IsKept(){
+            Visit();
+            ChunkVoxelData all = KeptChunksTests.EveryVoxel(_registry, 5);
+            Assert.IsTrue(_manager.AddChunk(Here, all, out _));
+            Put(Here, 5, "std:Torch");
+            Put(Near, "std:Torch");
+            Assert.IsTrue(_kept.SaveNow());
+            byte[] before = File.ReadAllBytes(FileOf(Here));
+            string[] known ={ "Torch", "Dirt", "Stone", "Granite", "Sand", "CottonRed" };
+            string[] others = Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages").SelectMany(p => p.voxel).Where(v => v && !known.Contains(v.name)).Select(v => v.name).ToArray();
+            VoxelRegistry least = KeptChunksTests.Registry(false, out GameObject host, others);
+            try{
+                Visit(least);
+                Assert.IsTrue(Come(Here));
+                Assert.AreEqual(VoxelRegistry.UnknownIds, Ids(Data(Here)).Count(id => id >= least.FirstUnknown), "the test wants all of them used");
+                Assert.IsTrue(Come(Near));
+                Put(Near, 8, "std:Dirt");
+                Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(Aside().Single()));
+                Put(Near, 9, "std:Dirt");
+                Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+                Assert.AreEqual(1, Aside().Length, "once for what was read");
+            }
+            finally{
+                End();
+                least.Dispose();
+                Object.DestroyImmediate(host);
+            }
         }
 
         [Test]
@@ -906,6 +1020,11 @@ namespace Engine.Tests.EditMode{
         private string[] Regions(){
             string folder = Path.Combine(_folder, SavedChunks.FolderName);
             return Directory.Exists(folder) ? Directory.GetFiles(folder).Where(f => f.EndsWith(RegionFile.Extension)).OrderBy(f => f).ToArray() : Array.Empty<string>();
+        }
+
+        /// <summary>The files of the region of <see cref="Here" /> that were kept under another name.</summary>
+        private string[] Aside(){
+            return Directory.GetFiles(Path.GetDirectoryName(FileOf(Here))!, "*" + SafeFile.Corrupt + "*");
         }
 
         private void BreakRecord(int2 chunk){

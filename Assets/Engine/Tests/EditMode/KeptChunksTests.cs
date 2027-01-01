@@ -315,6 +315,30 @@ namespace Engine.Tests.EditMode{
             was.Dispose();
         }
 
+        /// <summary>No memory even for taking a chunk over: it is lost and said, and no empty copy stays in its place.</summary>
+        [Test]
+        public void AChunkThatCannotBeKept_IsSaid_AndLeavesNoEmptyCopy(){
+            Add(Here);
+            Edit(Here);
+            _kept.FailsToKeep = true;
+            LogAssert.Expect(LogType.Error, new Regex("could not be kept"));
+            _manager.UnloadChunk(Here);
+            Pack();
+            Assert.Greater(_kept.LostAt, float.NegativeInfinity);
+            Assert.IsFalse(_kept.HasCopy(Here));
+            Assert.IsFalse(_kept.IsEdited(Here), "the generator makes it");
+            Assert.AreEqual((0, 0L), (_kept.CopyCount, _kept.Bytes));
+            _kept.FailsToKeep = false;
+            Add(Here);
+            Edit(Here);
+            ChunkVoxelData was = CopyOf(Here);
+            _manager.UnloadChunk(Here);
+            Pack();
+            Load(Here);
+            AssertSame(was, Data(Here), true);
+            was.Dispose();
+        }
+
         /// <summary>Other settings can have other biomes in another order, while the copies stay.</summary>
         [Test]
         public void OtherBiomes_FindTheirPlaceInTheCopies(){

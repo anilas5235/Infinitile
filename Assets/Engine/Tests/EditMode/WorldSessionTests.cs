@@ -7,6 +7,7 @@ using Engine.Scripts.Diagnostics;
 using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen;
 using NUnit.Framework;
+using Unity.Mathematics;
 using Player;
 using Saves;
 using UnityEngine;
@@ -354,6 +355,49 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(2, Directory.GetFiles(_saves).Length, "nothing else is left");
             SafeFile.Write(path, third, 1, aside);
             Assert.AreEqual(("3", aside ? "first" : "second"), (File.ReadAllText(path), File.ReadAllText(path + SafeFile.Backup)));
+        }
+
+        /// <summary>
+        ///     The system's replace is two renames and can break off between them. The damaged file has its other name then, and without
+        ///     it in its place an older copy would count as the last save.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(100)]
+        public void AReplaceThatBreaksInItsMiddle_PutsTheOldFileBack(int breaks){
+            Directory.CreateDirectory(_saves);
+            string path = Path.Combine(_saves, "file");
+            SafeFile.Write(path, "first");
+            SafeFile.Write(path, "second");
+            byte[] third ={ 51 };
+            int broken = 0;
+            SafeFile.Replace = (from, to, old) => {
+                if (broken >= breaks){
+                    SafeFile.ReplaceFile(from, to, old);
+                    return;
+                }
+
+                broken++;
+                File.Move(to, old);
+                throw new IOException("this error belongs to the test");
+            };
+            try{
+                if (breaks > 4){
+                    Assert.Throws<IOException>(() => SafeFile.Write(path, third, 1, true));
+                    Assert.AreEqual("second", File.ReadAllText(path));
+                    Assert.AreEqual(2, Directory.GetFiles(_saves).Length, "nothing else is left");
+                }
+                else{
+                    SafeFile.Write(path, third, 1, true);
+                    Assert.AreEqual("3", File.ReadAllText(path));
+                    Assert.AreEqual("second", File.ReadAllText(Directory.GetFiles(_saves, "*" + SafeFile.Corrupt + "*").Single()));
+                }
+
+                Assert.AreEqual("first", File.ReadAllText(path + SafeFile.Backup));
+                Assert.AreEqual(math.min(breaks, 4), broken);
+            }
+            finally{
+                SafeFile.Replace = SafeFile.ReplaceFile;
+            }
         }
 
         /// <summary>The world's own file is written last: it is the sign that the others are whole.</summary>
