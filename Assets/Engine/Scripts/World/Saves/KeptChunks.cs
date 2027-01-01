@@ -194,9 +194,14 @@ namespace Engine.Scripts.World.Saves{
                 VoxelEngineLogger.Error<KeptChunks>(copy is{ Raw: { Data: { Length: > 0 } } }
                     ? $"Chunk {chunk.Position.x}, {chunk.Position.y} could not be packed; its edits are kept: {e}"
                     : $"Chunk {chunk.Position.x}, {chunk.Position.y} could not be kept: {e}");
-                if (!entry.Edited || entry.Copy != null && copy is{ Raw: { Data: { Length: > 0 } } }) return;
-                EditsLost++;
-                LostAt = Time.unscaledTime;
+                if (copy is{ Raw: { Data: { Length: > 0 } } }) return;
+                if (entry.Edited){
+                    EditsLost++;
+                    LostAt = Time.unscaledTime;
+                }
+
+                GoBack(entry);
+                if (entry.Copy != null) Release(entry.Copy); // without data it would hide what the disk has
             }
         }
 
@@ -306,12 +311,17 @@ namespace Engine.Scripts.World.Saves{
                     LostAt = Time.unscaledTime;
                 }
 
-                if (entry.OnDisk) entry.Saved = entry.Version; // what the last save had is there again
-                else Forget(entry);
+                GoBack(entry);
             }
 
             Release(copy);
             return true;
+        }
+
+        /// <summary>What memory had of the chunk is lost: what the last save had is there again, or the generator makes it.</summary>
+        private static void GoBack(Entry entry){
+            if (entry.OnDisk) entry.Saved = entry.Version;
+            else Forget(entry);
         }
 
         /// <summary>Nothing of the chunk is left: the generator makes it. What is round it stays kept, and it is as one of these.</summary>

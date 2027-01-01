@@ -341,7 +341,7 @@ namespace Saves{
             Finish();
             List<(string path, string text)> files = Snapshot();
             try{
-                Write(files);
+                Write(files, _held != null);
                 Problem = null;
             }
             catch (Exception e){
@@ -356,7 +356,8 @@ namespace Saves{
             if (Saving) return;
             Finish();
             List<(string path, string text)> files = Snapshot();
-            _writing = Task.Run(() => Write(files));
+            bool there = _held != null;
+            _writing = Task.Run(() => Write(files, there));
         }
 
         /// <summary>Takes the outcome of a save that has ended. True when one has.</summary>
@@ -408,7 +409,10 @@ namespace Saves{
             return files;
         }
 
-        private static void Write(List<(string path, string text)> files){
+        /// <param name="there">The folder was there when the world was opened: with its drive gone, no second world is begun in its place.</param>
+        internal static void Write(List<(string path, string text)> files, bool there){
+            string folder = Path.GetDirectoryName(files[0].path);
+            if (there && !Directory.Exists(folder)) throw new DirectoryNotFoundException($"{folder} is gone.");
             foreach ((string path, string text) in files) SafeFile.Write(path, text);
         }
     }

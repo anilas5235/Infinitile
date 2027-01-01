@@ -50,10 +50,11 @@ namespace Engine.Scripts.World.Saves{
         ///     The old version is damaged: it is kept under the name <see cref="MoveAside" /> gives, and does not become the copy, as the
         ///     copy there is may be a good one. Nothing of it is read, so this works with a bad place on the disk too.
         /// </param>
-        public static void Write(string path, byte[] bytes, int length, bool aside = false){
+        /// <param name="check">Looks at the new file under its first name, before it takes the place, and throws when it is not whole.</param>
+        public static void Write(string path, byte[] bytes, int length, bool aside = false, Action<string> check = null){
             for (int left = Tries;; left--)
                 try{
-                    WriteOnce(path, bytes, length, aside);
+                    WriteOnce(path, bytes, length, aside ? AsideOf(path) : null, check);
                     return;
                 }
                 catch (Exception e) when (left > 1 && e is IOException or UnauthorizedAccessException){
@@ -61,7 +62,7 @@ namespace Engine.Scripts.World.Saves{
                 }
         }
 
-        private static void WriteOnce(string path, byte[] bytes, int length, bool aside){
+        private static void WriteOnce(string path, byte[] bytes, int length, string aside, Action<string> check){
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temporary = path + Temporary;
             try{
@@ -70,14 +71,23 @@ namespace Engine.Scripts.World.Saves{
                     file.Flush(true); // to the disk, not only to the system's cache
                 }
 
-                if (File.Exists(path)) File.Replace(temporary, path, aside ? AsideOf(path) : path + Backup, true);
+                check?.Invoke(temporary);
+                if (File.Exists(path)) File.Replace(temporary, path, aside ?? path + Backup, true);
                 else File.Move(temporary, path);
             }
             catch{
+                if (aside != null && !File.Exists(path)) MoveBack(aside, path); // else an older copy would count as the last save
                 // On a full disk every byte counts; but without the file itself the new one is all there is beside the copy
                 if (File.Exists(path)) Delete(temporary);
                 throw;
             }
+        }
+
+        private static void MoveBack(string aside, string path){
+            try{
+                if (File.Exists(aside)) File.Move(aside, path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){ }
         }
 
         private static void Delete(string path){
@@ -91,6 +101,12 @@ namespace Engine.Scripts.World.Saves{
         public static bool IsHeld(Exception e){
             const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
             return e is IOException && (e.HResult & 0xFFFF) is sharing or locked;
+        }
+
+        /// <summary>Whether the drive or the share did not answer; that says nothing about what is on it.</summary>
+        internal static bool IsAway(Exception e){
+            // The system's numbers: not ready, device gone, share gone, no answer in time, no such device, volume changed, not connected
+            return e is IOException && (e.HResult & 0xFFFF) is 21 or 55 or 64 or 121 or 433 or 1006 or 1167;
         }
 
         /// <summary>

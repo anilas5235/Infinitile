@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -327,6 +328,32 @@ namespace Engine.Tests.EditMode{
             WorldSession read = WorldSession.Open(session.Folder);
             Assert.AreEqual("home 1 2 3", read.Marks);
             Assert.AreEqual(Pose.Feet, read.Player?.Feet);
+        }
+
+        /// <summary>Another drive has the letter now: the files of the world are not begun anew there.</summary>
+        [Test]
+        public void AFolderThatIsGone_IsNotMadeAgain(){
+            string folder = Path.Combine(_saves, "gone");
+            List<(string, string)> files = new(){ (Path.Combine(folder, WorldSession.WorldName), "{}") };
+            Assert.Throws<DirectoryNotFoundException>(() => WorldSession.Write(files, true));
+            Assert.IsFalse(Directory.Exists(folder));
+            WorldSession.Write(files, false);
+            Assert.IsTrue(Directory.Exists(folder));
+        }
+
+        /// <summary>A new file that is not whole never takes the place, whether or not the one before is damaged.</summary>
+        [Test]
+        public void ANewFileThatIsNotWhole_LeavesTheOldOne([Values] bool aside){
+            Directory.CreateDirectory(_saves);
+            string path = Path.Combine(_saves, "file");
+            SafeFile.Write(path, "first");
+            SafeFile.Write(path, "second");
+            byte[] third ={ 51 };
+            Assert.Throws<IOException>(() => SafeFile.Write(path, third, 1, aside, _ => throw new IOException("this error belongs to the test")));
+            Assert.AreEqual(("second", "first"), (File.ReadAllText(path), File.ReadAllText(path + SafeFile.Backup)));
+            Assert.AreEqual(2, Directory.GetFiles(_saves).Length, "nothing else is left");
+            SafeFile.Write(path, third, 1, aside);
+            Assert.AreEqual(("3", aside ? "first" : "second"), (File.ReadAllText(path), File.ReadAllText(path + SafeFile.Backup)));
         }
 
         /// <summary>The world's own file is written last: it is the sign that the others are whole.</summary>

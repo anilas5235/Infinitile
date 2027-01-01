@@ -555,6 +555,45 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("std:Dirt", Name(Here, 8));
         }
 
+        /// <summary>The error comes while half a region waits for the rest: the save does not say that all is saved.</summary>
+        [Test]
+        public void AnErrorInTheMiddleOfARegion_IsAFailedSave(){
+            TwoSaves();
+            Visit();
+            _kept.HeldFor = 0.05f;
+            Assert.IsTrue(Come(Here));
+            Put(Here, 8, "std:Dirt");
+            Generate(Near + new int2(1, 0));
+            Put(Near + new int2(1, 0), 8, "std:Dirt");
+            int tasks = 0, errors = 0;
+            _store.BeforeTask = () => {
+                Interlocked.Increment(ref tasks);
+                if (Interlocked.Decrement(ref errors) >= 0) throw new InvalidOperationException("this error belongs to the test");
+            };
+            _kept.StartSave(true);
+            for (int i = 0; i < 500 && Volatile.Read(ref tasks) == 0; i++){
+                _kept.StepSave();
+                Thread.Sleep(2);
+            }
+
+            Assert.IsTrue(_kept.Saving, "the rest of the region is still to come");
+            Volatile.Write(ref errors, 1);
+            LogAssert.Expect(LogType.Error, new Regex("goes on after an error"));
+            Assert.IsTrue(_kept.WaitsForDisk(Near));
+            for (int i = 0; i < 500 && Volatile.Read(ref errors) > 0; i++) Thread.Sleep(2);
+            for (int i = 0; i < 500 && _kept.Saving; i++){
+                _kept.StepSave();
+                Thread.Sleep(2);
+            }
+
+            Assert.IsFalse(_kept.Saving);
+            Assert.IsNotNull(_kept.Problem);
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("std:Dirt", Name(Here, 8));
+        }
+
         /// <summary>Another world begins while chunks are being copied for a save: their memory goes once, and the files stay as they are.</summary>
         [Test]
         public void AWorldThatIsDroppedDuringASave_LeavesItsFiles([Values] bool packed){

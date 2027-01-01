@@ -401,6 +401,7 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>A snapshot is back: the disk has that version now, or the chunk is as unsaved as before.</summary>
         private void TakeWritten(Snapshot snapshot){
             _given--;
+            if (snapshot.Failed) _failed ??= "not every chunk could be written"; // never "all saved" without a reason given
             if (!snapshot.Empty && _kept.TryGetValue(snapshot.Chunk, out Entry entry) && entry.Taken == snapshot.Version){
                 entry.Taken = 0;
                 if (!snapshot.Failed){

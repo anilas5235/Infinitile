@@ -233,11 +233,11 @@ namespace Engine.Scripts.World.Saves{
         }
 
         /// <summary>
-        ///     Whether an error says that the content is bad. A file that somebody else has, that may not be read, or whose folder is
-        ///     gone with its drive, is whole.
+        ///     Whether an error says that the content is bad. A file that somebody else has, that may not be read, or whose drive
+        ///     does not answer or is gone, is whole.
         /// </summary>
         private bool IsDamage(Exception e){
-            return e is InvalidDataException || (e is IOException && !SafeFile.IsHeld(e) && Directory.Exists(_folder));
+            return e is InvalidDataException || (e is IOException && !SafeFile.IsHeld(e) && !SafeFile.IsAway(e) && Directory.Exists(_folder));
         }
 
         private static int Fill(Stream from, byte[] into, int length){
@@ -256,9 +256,9 @@ namespace Engine.Scripts.World.Saves{
         /// </summary>
         private bool ReadRecord(ref FileStream file, string path, in RegionFile.Record record){
             while (!TryReadRecord(ref file, path, record)){
-                if (_again-- <= 0) return false;
-                file?.Dispose();
+                file?.Dispose(); // also after the last try: the next record gets a fresh one
                 file = null;
+                if (_again-- <= 0) return false;
                 Thread.Sleep(PauseMs);
             }
 
@@ -302,7 +302,9 @@ namespace Engine.Scripts.World.Saves{
 
                 return whole = filled == packed.Length && inflate.ReadByte() < 0 && packed.IsWhole();
             }
-            catch (Exception e) when (e is InvalidDataException or IOException){ // Mono has the second for bytes that are not deflated
+            catch (Exception e) when (e is InvalidDataException or IOException){
+                // Mono has the second for bytes that are not deflated, and for too little memory, which says nothing about them
+                if (e.Message.Contains("memory", StringComparison.OrdinalIgnoreCase)) throw;
                 return false;
             }
             finally{
@@ -659,13 +661,11 @@ namespace Engine.Scripts.World.Saves{
 
             lock (_gate){
                 _done.AddRange(_writing);
-                _found.AddRange(_bad);
+                _writing.Clear(); // at once: each goes back once, whatever happens next
                 _problem ??= problem;
-                if (problem == null) _keepAside.Remove(position);
+                _found.AddRange(_bad);
                 Monitor.PulseAll(_gate);
             }
-
-            _writing.Clear();
         }
 
         private void WriteRegion(int2 position){
@@ -682,13 +682,15 @@ namespace Engine.Scripts.World.Saves{
 
             RegionFile.Record[] table = Compose(region);
             string own = PathOf(position), copy = own + SafeFile.Backup;
-            bool aside;
-            lock (_gate) aside = region.Damaged || _keepAside.Contains(position);
+            bool asked;
+            lock (_gate) asked = _keepAside.Contains(position);
+            bool aside = region.Damaged || asked;
             // Without the file itself the copy is the damaged one, and the save after this would be its end
             if (aside && !File.Exists(own) && File.Exists(copy) && (region.Path == null || _bad.Count > 0)) SafeFile.CopyAside(copy);
             int length = (int)_file.Length;
-            SafeFile.Write(own, _file.GetBuffer(), length, aside);
-            Check(own, length);
+            SafeFile.Write(own, _file.GetBuffer(), length, aside, written => Check(written, length));
+            if (asked)
+                lock (_gate) _keepAside.Remove(position); // one that was asked for meanwhile stays for the next time
             region.Table = table;
             region.Path = own;
             region.Damaged = false;
@@ -744,7 +746,7 @@ namespace Engine.Scripts.World.Saves{
             return record;
         }
 
-        /// <summary>Reads the head back: a file that did not get there is noticed while everything is still in memory.</summary>
+        /// <summary>Reads the head back: a file that did not get there is noticed while the one before is still in its place.</summary>
         private void Check(string path, int length){
             using FileStream file = OpenFile(path);
             byte[] head = new byte[RegionFile.HeadBytes], written = _file.GetBuffer();
