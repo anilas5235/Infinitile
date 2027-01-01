@@ -88,7 +88,9 @@ namespace Engine.Scripts.World.Saves{
             try{
                 lock (_keys) _changed |= chunk.AddKeys(_keys);
             }
-            catch (OutOfMemoryException){ } // a name less; the chunk goes its way
+            catch (OutOfMemoryException){ // a name less; the chunk goes its way
+                _changed = true; // some of them may be in
+            }
         }
 
         /// <summary>

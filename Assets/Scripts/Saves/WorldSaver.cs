@@ -41,7 +41,7 @@ namespace Saves{
         private bool _filesNext;        // the session's files follow it
         private string _blocksProblem;
         private float _away = float.NegativeInfinity; // when switching away saved last, in real time
-        private int _awayFailed = -1;                 // the frame in which it could not
+        private int _awayFrame = -1;                  // the frame of the last try
         private PlayerPose? _awayPose;
 
         /// <summary>The one of the running scene; null without a scene.</summary>
@@ -221,11 +221,12 @@ namespace Saves{
         ///     thread, which goes on without frames. Nothing when nothing has changed.
         /// </summary>
         private void SwitchedAway(){
-            if (!_ready || _quitAnyway) return;
-            float now = Time.realtimeSinceStartup; // the other clock stands still while the game does
-            if (now < _away + AwayPause || Time.frameCount == _awayFailed) return; // the system tells it twice
+            if (!_ready || _quitAnyway || Time.frameCount == _awayFrame) return; // the system tells it twice
+            // In real time, as the other clock stands still while the game does
+            if (Problem == null && Time.realtimeSinceStartup < _away + AwayPause) return;
             bool built = world && world.HasUnsavedEdits();
             if (!built && !_blocks && !_filesNext && !_session.WantsSave && Problem == null && Nullable.Equals(_awayPose, _session.Player)) return;
+            _awayFrame = Time.frameCount;
             _awayPose = _session.Player;
             _next = Time.unscaledTime + Interval;
             if (built) SaveBlocks();
@@ -233,8 +234,7 @@ namespace Saves{
             TakeBlocksProblem(Time.unscaledTime);
             _session.Finish(); // one that runs has the state of before
             _session.SaveInBackground();
-            if (_blocksProblem == null) _away = Time.realtimeSinceStartup;
-            else _awayFailed = Time.frameCount; // back and away again is the next chance
+            _away = Time.realtimeSinceStartup;
         }
 
         /// <summary>Keeps the state in the session every frame: when the scene ends, the player may be gone before this object.</summary>

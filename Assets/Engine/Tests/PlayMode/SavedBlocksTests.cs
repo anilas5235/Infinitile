@@ -181,15 +181,36 @@ namespace Engine.Tests.PlayMode{
             Assert.IsNull(WorldSaver.Instance.Problem);
             WorldSaver.Instance.AwayPause = 3600f;
             Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Granite"), cell));
+            yield return null;
             SwitchAway();
             Assert.IsTrue(World.HasUnsavedEdits(), "too soon after one that worked");
+
+            // The same when only the small files failed
             WorldSaver.Instance.AwayPause = 0f;
+            string manifest = Path.Combine(_folder, WorldSession.WorldName);
+            WorldSession.Current.Finish(); // its thread may still have the file
+            LogAssert.ignoreFailingMessages = true;
+            using (new FileStream(manifest, FileMode.Open, FileAccess.Read, FileShare.None)){
+                SwitchAway();
+                WorldSession.Current.Finish();
+            }
+
+            LogAssert.ignoreFailingMessages = false;
+            Assert.IsFalse(World.HasUnsavedEdits());
+            Assert.IsNotNull(WorldSaver.Instance.Problem);
+            WorldSaver.Instance.AwayPause = 3600f;
+            yield return null;
+            SwitchAway();
+            WorldSession.Current.Finish();
+            Assert.IsNull(WorldSaver.Instance.Problem);
+            WorldSaver.Instance.AwayPause = 0f;
+            yield return null;
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Dirt"), cell));
             SwitchAway();
             byte[] second = File.ReadAllBytes(file);
             CollectionAssert.AreNotEqual(first, second);
             Assert.IsFalse(World.HasUnsavedEdits());
             WorldSession.Current.Finish();
-            string manifest = Path.Combine(_folder, WorldSession.WorldName);
             byte[] world = File.ReadAllBytes(manifest);
             yield return null;
             SwitchAway();
@@ -197,7 +218,8 @@ namespace Engine.Tests.PlayMode{
             CollectionAssert.AreEqual(second, File.ReadAllBytes(file));
             CollectionAssert.AreEqual(world, File.ReadAllBytes(manifest), "nothing has changed");
 
-            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Dirt"), cell));
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Torch"), cell));
+            yield return null;
             LogAssert.ignoreFailingMessages = true;
             using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) SwitchAway();
             LogAssert.ignoreFailingMessages = false;

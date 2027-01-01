@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -37,8 +38,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             _files = new Dictionary<string, TextAsset>();
             _packageOf = new Dictionary<TextAsset, string>();
             _voxels = new Dictionary<string, VoxelSo>();
-            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>(PackagesFolder)){
-                if (!package) continue;
+            foreach ((_, VoxelDataPackage package) in VoxelPackages.Find()){ // in the order of the ids, as the first with a template counts
                 if (package.voxel != null)
                     foreach (VoxelSo v in package.voxel)
                         if (v)
