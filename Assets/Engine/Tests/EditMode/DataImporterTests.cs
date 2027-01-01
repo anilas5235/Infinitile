@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Editor.Performance;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig;
@@ -15,6 +16,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Engine.Tests.EditMode{
@@ -99,6 +101,76 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEquivalent((pictures + " m_Name").Split(' '), differ);
             foreach (string picture in pictures.Split(' '))
                 Assert.IsNotNull(a.FindProperty(picture).objectReferenceValue, picture);
+        }
+
+        /// <summary>However the packages are found, the ids are the same: the game's own first, then by prefix (AD-468).</summary>
+        [Test]
+        public void PackagesInAnyOrder_GiveTheSameIds(){
+            List<Object> made = new();
+            VoxelDataPackage Package(string prefix, string asset){
+                VoxelDataPackage package = ScriptableObject.CreateInstance<VoxelDataPackage>();
+                package.name = asset;
+                package.packagePrefix = prefix;
+                package.voxel = new List<Voxel>();
+                package.biomes = new List<Biome>();
+                package.plants = new List<VoxelPlant>();
+                made.Add(package);
+                foreach (string name in new[]{ "Zinc", "Amber" }){
+                    Voxel voxel = Object.Instantiate(_packages[0].voxel.First(v => v && v.name == "Stone"));
+                    voxel.name = name;
+                    voxel.package = package;
+                    package.voxel.Add(voxel);
+                    made.Add(voxel);
+                }
+
+                Biome biome = Object.Instantiate(_packages[0].biomes.First(b => b));
+                biome.name = "Moor";
+                package.biomes.Add(biome);
+                made.Add(biome);
+                return package;
+            }
+
+            (string[] voxels, string[] biomes, int bases) Load(IEnumerable<VoxelDataPackage> found){
+                GameObject host = new("Packages");
+                host.SetActive(false);
+                DataImporter importer = host.AddComponent<DataImporter>();
+                try{
+                    importer.Load(found);
+                    List<string> biomes = new();
+                    for (ushort id = 0; importer.BiomeRegistry.TryGetName(id, out FixedString32Bytes name); id++) biomes.Add(name.ToString());
+                    importer.VoxelRegistry.FinalizeRegistry(); // the turned and in-liquid forms too
+                    return (importer.VoxelRegistry.GetAllEntries().OrderBy(e => e.Key).Select(e => $"{e.Key} {e.Value}").ToArray(), biomes.ToArray(), importer.VoxelRegistry.BaseCount);
+                }
+                finally{
+                    importer.VoxelRegistry.Dispose();
+                    importer.BiomeRegistry.Dispose();
+                    Object.DestroyImmediate(host);
+                }
+            }
+
+            try{
+                (string[] voxels, string[] biomes, int bases) alone = Load(_packages);
+                VoxelDataPackage[] all = _packages.Concat(new[]{ Package("abc", "Last"), Package("Zoo", "First"), Package("stone", "Middle") }).ToArray();
+                (string[] voxels, string[] biomes, int bases) one = Load(all), two = Load(Enumerable.Reverse(all)), three = Load(all.Skip(2).Concat(all.Take(2)));
+                CollectionAssert.AreEqual(one.voxels, two.voxels);
+                CollectionAssert.AreEqual(one.voxels, three.voxels);
+                CollectionAssert.AreEqual(one.biomes, two.biomes);
+                CollectionAssert.AreEqual(one.biomes, three.biomes);
+                CollectionAssert.AreEqual(alone.voxels.Take(alone.bases), one.voxels.Take(alone.bases), "the game's own keep their ids");
+                CollectionAssert.AreEqual(alone.biomes, one.biomes.Take(alone.biomes.Length));
+                CollectionAssert.AreEqual(new[]{ "Zoo:Zinc", "Zoo:Amber", "abc:Zinc", "abc:Amber", "stone:Zinc", "stone:Amber" },
+                    one.voxels.Take(one.bases).Skip(alone.bases).Select(line => line.Split(' ')[1]), "by prefix, and inside a package as its list has them");
+
+                // Two with one prefix: said, and the same one stays in both orders
+                VoxelDataPackage other = Package("abc", "Another");
+                foreach (VoxelDataPackage[] found in new[]{ new[]{ all[^3], other }, new[]{ other, all[^3] } }){
+                    LogAssert.Expect(LogType.Error, new Regex("'Another' and 'Last' have the same prefix 'abc'"));
+                    Assert.AreSame(other, VoxelPackages.InOrder(found).Single().package);
+                }
+            }
+            finally{
+                foreach (Object o in made) Object.DestroyImmediate(o);
+            }
         }
 
         [Test]

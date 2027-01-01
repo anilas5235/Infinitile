@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Jobs.Core;
+using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -83,13 +84,13 @@ namespace Engine.Editor.Performance{
 
         /// <summary>The registry of every shipped voxel package, as the game fills it.</summary>
         public static VoxelRegistry LoadRegistry(){
-            VoxelDataPackage[] packages = Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages");
-            if (packages.Length == 0) throw new InvalidOperationException("no VoxelDataPackage in Resources/VoxelDataPackages");
+            List<(FixedString32Bytes prefix, VoxelDataPackage package)> packages = VoxelPackages.Find();
+            if (packages.Count == 0) throw new InvalidOperationException("no VoxelDataPackage in Resources/VoxelDataPackages");
             Texture2D transparent = Resources.Load<Texture2D>("Artwork/TexErrorT");
             VoxelRegistry registry = new();
             registry.Initialize(Resources.Load<Texture2D>("Artwork/TexError"), transparent, transparent);
-            foreach (VoxelDataPackage package in packages){
-                foreach (Voxel voxel in package.voxel.Where(v => v)) registry.Register(package.packagePrefix, voxel);
+            foreach ((FixedString32Bytes prefix, VoxelDataPackage package) in packages){
+                foreach (Voxel voxel in package.voxel.Where(v => v)) registry.Register(prefix, voxel);
                 registry.RegisterPlants(package.plants);
             }
 
