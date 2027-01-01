@@ -743,6 +743,40 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("std:Basalt", Name(Here, 5));
         }
 
+        /// <summary>Renamed twice: the oldest name finds the voxel as well, and a name that came back is no circle.</summary>
+        [Test]
+        public void AVoxelRenamedTwice_IsFoundUnderItsFirstName(){
+            static string Line(string from, string to) => $"{{ \"from\": \"std:{from}\", \"to\": \"std:{to}\" }}";
+            static string To(string name, params string[] lines){
+                foreach ((FixedString32Bytes from, FixedString32Bytes to) in VoxelRenames.Parse($"{{ \"renames\": [ {string.Join(",", lines)} ] }}"))
+                    if (from == "std:" + name) return to.ToString();
+                return null;
+            }
+
+            Assert.AreEqual("std:C", To("A", Line("A", "B"), Line("X", "Y"), Line("B", "C")));
+            Assert.AreEqual("std:C", To("B", Line("A", "B"), Line("X", "Y"), Line("B", "C")));
+            Assert.AreEqual("std:D", To("A", Line("A", "B"), Line("B", "C"), Line("C", "D")));
+            Assert.AreEqual("std:B", To("A", Line("B", "C"), Line("A", "B")), "the B of today is another voxel than the one before");
+            Assert.AreEqual("std:A", To("B", Line("A", "B"), Line("B", "A")), "renamed back");
+            Assert.AreEqual("std:A", To("A", Line("A", "B"), Line("B", "A")));
+
+            Visit();
+            Generate(Here);
+            Put(Here, 5, "std:" + Gone);
+            Assert.IsTrue(_kept.SaveNow());
+            VoxelRenames.ForTests = VoxelRenames.Parse($"{{ \"renames\": [ {Line(Gone, "Between")}, {Line("Between", "Basalt")} ] }}");
+            Visit(_few);
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("std:Basalt", Name(Here, 5));
+        }
+
+        /// <summary>Each line of the game's own list leads to a voxel there is: one in the wrong place or with a wrong name would not.</summary>
+        [Test]
+        public void TheRenamesOfTheGame_LeadToVoxels(){
+            foreach ((FixedString32Bytes from, FixedString32Bytes to) in VoxelRenames.All)
+                Assert.IsTrue(_registry.TryGetId(to.ToString(), out ushort _), $"{from} to {to}");
+        }
+
         // ── Helpers ──────────────────────────────────────────────────────────
 
         /// <summary>Ends the visit that runs, without a save, and opens the world again.</summary>
