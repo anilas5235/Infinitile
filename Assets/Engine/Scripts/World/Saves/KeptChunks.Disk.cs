@@ -250,6 +250,15 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Chunks that left memory wait for too long, or take too much: it is time for a save of the copies.</summary>
         internal bool CopiesWait => _store != null && !Saving && Bytes > 0 && (Bytes >= WriteAtOnceBytes || Time.unscaledTime >= _copiesSaved + CopiesEvery);
 
+        /// <summary>Whether a save has something to do, or one runs. Looks at every kept chunk: not for every frame.</summary>
+        internal bool HasUnsaved(){
+            if (_store == null) return false;
+            if (Saving) return true;
+            foreach (Entry entry in _kept.Values)
+                if (IsToSave(entry)) return true;
+            return false;
+        }
+
         /// <summary>Whether the disk does not have the chunk as it is now, and it can be written. A ring chunk nobody has loaded yet has nothing to write.</summary>
         private bool IsToSave(Entry entry){
             return !entry.Clean && entry.Taken != entry.Version && (entry.Copy != null || IsLoaded(entry.Position));

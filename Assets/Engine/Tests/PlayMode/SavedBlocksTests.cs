@@ -121,6 +121,78 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(Id("Torch"), World.GetVoxel(last));
         }
 
+        /// <summary>
+        ///     The player switches to another program while a save runs. No frame follows, so all of it has to be on the disk when the
+        ///     event is over; then the game ends without a word, as in a crash.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator SwitchingAway_WritesEverythingAtOnce([Values] bool whileSaving){
+            int2 centre = World.Focus.Pos.xz;
+            Build(centre);
+            yield return Built();
+            if (whileSaving){
+                World.SaveEdits(true);
+                for (int i = 0; i < 4; i++) yield return null;
+                Assert.IsTrue(World.SavingEdits);
+                Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Torch"), Cell(centre, 20, 300, 20)));
+            }
+
+            Dictionary<int2, (ushort, int)[]> built = Voxels();
+            SwitchAway();
+            Assert.IsFalse(World.SavingEdits);
+            Assert.IsFalse(World.HasUnsavedEdits());
+            Assert.IsNull(WorldSaver.Instance.Problem);
+            WorldSession.Current.Finish(); // its own thread
+            WorldSaver.Instance.QuitAnyway();
+            yield return LoadScene(WorldSession.Open(_folder));
+            yield return Built();
+            AssertSame(built, "at the next visit");
+        }
+
+        /// <summary>Back and forth saves once, and not at all when nothing has changed; a disk that fails is said and costs nothing.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator SwitchingAwayAgain_SavesOnlyWhatIsNew_AndNotEachTime(){
+            int2 centre = World.Focus.Pos.xz;
+            string file = Path.Combine(_folder, SavedChunks.FolderName, RegionFile.NameOf(RegionFile.RegionOf(centre)));
+            yield return PlayerFree();
+            for (int i = 0; i < 60; i++) yield return null; // it stands still
+            int3 cell = Cell(centre, 20, 300, 20);
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Torch"), cell));
+            SwitchAway();
+            byte[] first = File.ReadAllBytes(file);
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Stone"), cell));
+            yield return null;
+            SwitchAway();
+            CollectionAssert.AreEqual(first, File.ReadAllBytes(file), "a moment later");
+            Assert.IsTrue(World.HasUnsavedEdits());
+
+            WorldSaver.Instance.AwayPause = 0f;
+            SwitchAway();
+            byte[] second = File.ReadAllBytes(file);
+            CollectionAssert.AreNotEqual(first, second);
+            Assert.IsFalse(World.HasUnsavedEdits());
+            WorldSession.Current.Finish();
+            string manifest = Path.Combine(_folder, WorldSession.WorldName);
+            byte[] world = File.ReadAllBytes(manifest);
+            yield return null;
+            SwitchAway();
+            WorldSession.Current.Finish();
+            CollectionAssert.AreEqual(second, File.ReadAllBytes(file));
+            CollectionAssert.AreEqual(world, File.ReadAllBytes(manifest), "nothing has changed");
+
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Dirt"), cell));
+            LogAssert.ignoreFailingMessages = true;
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) SwitchAway();
+            LogAssert.ignoreFailingMessages = false;
+            Assert.IsNotNull(WorldSaver.Instance.Problem);
+            Assert.IsTrue(World.HasUnsavedEdits(), "it stays in memory");
+            SwitchAway();
+            Assert.IsNull(WorldSaver.Instance.Problem);
+            Assert.IsFalse(World.HasUnsavedEdits());
+        }
+
         /// <summary>The disk fails for the blocks only: the line, the question, and nothing is lost once it works again.</summary>
         [UnityTest]
         [Timeout(300000)]
@@ -220,6 +292,12 @@ namespace Engine.Tests.PlayMode{
             }
 
             World.SetVoxels(writes);
+        }
+
+        /// <summary>As Unity does it: both, one after the other.</summary>
+        private static void SwitchAway(){
+            WorldSaver.Instance.SendMessage("OnApplicationFocus", false);
+            WorldSaver.Instance.SendMessage("OnApplicationPause", true);
         }
 
         private static int3 Cell(int2 chunk, int x, int y, int z){

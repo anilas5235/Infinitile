@@ -24,7 +24,8 @@ namespace Engine.Tests.PlayMode{
     ///     saved world with a built place of 121 chunks that all change before every save. The player flies out and back,
     ///     and edits something ten times a second; in half of the flights one save follows the other, which is far more than the
     ///     game does, in the other half nothing is written. Order without, with, with, without, twice. Prints the frames of both, the
-    ///     main thread's part of a save per frame, how long quitting waits, and what the main thread does when as many chunks as may be
+    ///     main thread's part of a save per frame, how long quitting waits and how long the game stands still when the player switches
+    ///     to another program (DEC-1363), and what the main thread does when as many chunks as may be
     ///     asked for come from the disk in one frame (<see cref="KeptChunks.MostWants" />), which has no limit per frame. A timing run: it needs one focused Editor, and its
     ///     numbers are higher than a player's.
     /// </summary>
@@ -77,6 +78,7 @@ namespace Engine.Tests.PlayMode{
                 Application.targetFrameRate = cap;
             }
 
+            foreach (int count in new[]{ 0, 1, 12, _chunks.Count }) yield return SwitchingAway(count);
             yield return Arrivals(player, start);
             _lines.Add($"{_saves} saves; " + Says("the main thread's part of a save in a frame", _steps, 1000, "µs"));
             _lines.Add(Says($"quitting with {_chunks.Count} changed chunks waits", _waits, 1, "ms"));
@@ -127,6 +129,25 @@ namespace Engine.Tests.PlayMode{
             if (!counts) yield break;
             _waits.Add((Stopwatch.GetTimestamp() - wait) * 1000.0 / Stopwatch.Frequency);
             _lines.Add(Says($"flight, {(saves ? "saving" : "not saving")}", frames, 1, "ms") + $"; {frames.Count(f => f > 8.33)} over 8.33, {frames.Count(f => f > 16.7)} over 16.7");
+        }
+
+        /// <summary>The event of the lost focus, with so many chunks changed since the last save.</summary>
+        private IEnumerator SwitchingAway(int changed){
+            WorldSaver saver = WorldSaver.Instance;
+            saver.AwayPause = 0f;
+            List<double> times = new();
+            for (int round = 0; round < 12; round++){
+                for (int i = 0; i < changed; i++) Edit(_chunks[i]);
+                yield return Quiet();
+                long began = Stopwatch.GetTimestamp();
+                saver.SendMessage("OnApplicationFocus", false);
+                double time = (Stopwatch.GetTimestamp() - began) * 1000.0 / Stopwatch.Frequency;
+                Assert.IsFalse(_world.HasUnsavedEdits(), _world.EditsProblem);
+                if (round >= 2) times.Add(time);
+                yield return null;
+            }
+
+            _lines.Add(Says($"switching away with {changed} changed chunks", times, 1, "ms"));
         }
 
         /// <summary>

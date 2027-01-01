@@ -8,7 +8,8 @@ using UnityEngine;
 namespace Saves{
     /// <summary>
     ///     Opens the saved world before the engine builds it, puts the player and the time of day back, and saves both and what was
-    ///     built: every few minutes on other threads, and when the game or the scene ends. What was built goes first, as the file
+    ///     built: every few minutes on other threads, when the player switches to another program, and when the game or the scene
+    ///     ends. What was built goes first, as the file
     ///     that says the others are there is the last of the session's. A new world gets its dry start place first. Does
     ///     nothing without a <see cref="WorldSession" />. It wakes before everything else in the scene, as the world is built in
     ///     the first Awake calls.
@@ -17,6 +18,9 @@ namespace Saves{
     public sealed class WorldSaver : MonoBehaviour{
         /// <summary>Seconds between two saves while playing, and after one that failed.</summary>
         internal const float Interval = 300f, Retry = 60f;
+
+        /// <summary>Seconds after the player has switched away in which doing it again saves nothing.</summary>
+        internal float AwayPause = 10f;
 
         private const float LongestFrame = 1f; // seconds of play time one frame counts at most
 
@@ -36,6 +40,8 @@ namespace Saves{
         private bool _blocks;           // a save of the blocks runs
         private bool _filesNext;        // the session's files follow it
         private string _blocksProblem;
+        private float _away = float.NegativeInfinity; // when the player switched away last and it was saved, in real time
+        private PlayerPose? _awayPose;
 
         /// <summary>The one of the running scene; null without a scene.</summary>
         public static WorldSaver Instance{ get; private set; }
@@ -198,6 +204,35 @@ namespace Saves{
             bool files = _session.Save();
             if (!files) _next = Mathf.Min(_next, Time.unscaledTime + Retry);
             return files && _blocksProblem == null;
+        }
+
+        private void OnApplicationFocus(bool has){
+            if (!has) SwitchedAway();
+        }
+
+        private void OnApplicationPause(bool paused){
+            if (paused) SwitchedAway();
+        }
+
+        /// <summary>
+        ///     The player goes to another program, maybe for hours, and no frame runs until the game is in front again (DEC-1363). So
+        ///     what was built is written here and now, with what a running save still has to do; the small files follow on their own
+        ///     thread, which goes on without frames. Nothing when nothing has changed.
+        /// </summary>
+        private void SwitchedAway(){
+            if (!_ready || _quitAnyway) return;
+            float now = Time.realtimeSinceStartup; // the other clock stands still while the game does
+            if (now < _away + AwayPause) return;
+            bool built = world && world.HasUnsavedEdits();
+            if (!built && !_blocks && !_filesNext && !_session.WantsSave && Nullable.Equals(_awayPose, _session.Player)) return;
+            _away = now;
+            _awayPose = _session.Player;
+            _next = Time.unscaledTime + Interval;
+            if (built) SaveBlocks();
+            _blocks = _filesNext = false;
+            TakeBlocksProblem(Time.unscaledTime);
+            _session.Finish(); // one that runs has the state of before
+            _session.SaveInBackground();
         }
 
         /// <summary>Keeps the state in the session every frame: when the scene ends, the player may be gone before this object.</summary>

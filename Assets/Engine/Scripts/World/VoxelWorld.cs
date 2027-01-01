@@ -936,6 +936,11 @@ namespace Engine.Scripts.World{
             return _kept == null || _kept.SaveNow();
         }
 
+        /// <summary>Whether there is something for <see cref="SaveEditsNow" /> to write. Looks at every kept chunk: not for every frame.</summary>
+        public bool HasUnsavedEdits(){
+            return _kept != null && _kept.HasUnsaved();
+        }
+
         public bool SavingEdits => _kept is{ Saving: true };
 
         /// <summary>Changed chunks left memory some time ago or take much of it: a save of those is due.</summary>
