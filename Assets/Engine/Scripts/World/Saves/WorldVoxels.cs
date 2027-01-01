@@ -64,7 +64,7 @@ namespace Engine.Scripts.World.Saves{
             catch (NewerFormatException){
                 _read = _newer = true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
+            catch (Exception e){ // whatever it is: the world opens without the list
                 VoxelEngineLogger.Warn<WorldVoxels>($"{FileName} cannot be read now: {e.Message}");
             }
         }
@@ -89,7 +89,7 @@ namespace Engine.Scripts.World.Saves{
         }
 
         /// <summary>
-        ///     Writes the list when it has something new; the world's folder is there. Never throws for the disk, and after a failure
+        ///     Writes the list when it has something new; the world's folder is there. Never throws, and after a failure
         ///     tries again only after a while, unless it is the <paramref name="last" /> chance.
         /// </summary>
         internal void Write(bool last = false){
@@ -105,7 +105,7 @@ namespace Engine.Scripts.World.Saves{
                 SafeFile.Write(_path, bytes, bytes.Length, _damaged);
                 _changed = _damaged = _failed = false;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
+            catch (Exception e){ // whatever it is: the chunks come first
                 _failed = true;
                 _failedAt = Environment.TickCount;
                 VoxelEngineLogger.Warn<WorldVoxels>($"{FileName} could not be written, the chunks are written all the same: {e.Message}");
