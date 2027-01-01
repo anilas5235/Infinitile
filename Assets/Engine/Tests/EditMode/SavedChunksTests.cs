@@ -68,6 +68,7 @@ namespace Engine.Tests.EditMode{
         public void TearDown(){
             End();
             VoxelRenames.ForTests = null;
+            SavedChunks.PauseMs = 40;
             if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
         }
 
@@ -363,6 +364,7 @@ namespace Engine.Tests.EditMode{
             byte[] whole = File.ReadAllBytes(file), older = File.ReadAllBytes(copy);
             Random random = new(99);
             int good = 0, old = 0, lost = 0;
+            SavedChunks.PauseMs = 0;
             LogAssert.ignoreFailingMessages = true;
             for (int i = 0; i < 60; i++){
                 byte[] bytes = (byte[])whole.Clone();
@@ -431,8 +433,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("second", State(Here));
             BreakRecord(Here);
             Put(Near, 8, "std:Dirt");
-            Assert.IsTrue(_kept.SaveNow()); // finds it
-            Assert.IsTrue(_kept.SaveNow()); // writes it
+            Assert.IsTrue(_kept.SaveNow(), "one save finds it and writes it");
             Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt, "nothing is lost, so nothing is said");
             Visit();
             Assert.IsTrue(Come(Here));
@@ -473,6 +474,108 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(Come(Here));
             Assert.AreEqual("second", State(Here));
             Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
+        }
+
+        /// <summary>The bytes are as they were written, but they are no chunk: the copy counts, and nobody asks for ever.</summary>
+        [Test]
+        public void ARecordThatCannotBeUnpacked_ComesFromTheCopy(){
+            TwoSaves();
+            string file = FileOf(Here);
+            byte[] bytes = File.ReadAllBytes(file);
+            RegionFile.Record[] table = RegionFile.ReadHead(bytes, bytes.Length, RegionFile.RegionOf(Here));
+            ref RegionFile.Record record = ref table[RegionFile.IndexOf(Here)];
+            for (int i = 0; i < record.Length; i++) bytes[record.Offset + i] = 0xFF;
+            record.Crc = Crc32.Of(bytes, (int)record.Offset, (int)record.Length);
+            RegionFile.WriteHead(bytes, RegionFile.RegionOf(Here), table);
+            File.WriteAllBytes(file, bytes);
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("first", State(Here));
+            Assert.Greater(_kept.DamagedAt, float.NegativeInfinity);
+            Assert.IsTrue(Come(Near));
+            Assert.AreEqual("second", State(Near));
+        }
+
+        /// <summary>The drive with the worlds goes while a save runs: what is on it is not lost, and is there again when the drive is.</summary>
+        [Test]
+        public void ADriveThatGoesAway_LosesNothing(){
+            TwoSaves();
+            Visit();
+            _kept.HeldFor = 0.05f;
+            Assert.IsTrue(Come(Near));
+            Put(Near, 8, "std:Dirt");
+            Generate(Beyond); // in a region that has no file yet
+            Put(Beyond, 8, "std:Dirt");
+            string away = _folder + "-away";
+            Directory.Move(_folder, away);
+            try{
+                for (int i = 0; i < 2; i++) LogAssert.Expect(LogType.Error, new Regex("could not be written"));
+                Assert.IsFalse(_kept.SaveNow());
+                Assert.IsFalse(Directory.Exists(_folder), "no second world is begun");
+                Assert.IsTrue(_kept.WaitsForDisk(Here));
+                Settle(() => !_kept.TakeArrival(), false);
+                Assert.IsTrue(_kept.WaitsForDisk(Here), "it is not generated");
+                Assert.IsTrue(_kept.IsEdited(Here));
+            }
+            finally{
+                Directory.Move(away, _folder);
+            }
+
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("second", State(Here));
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Assert.IsTrue(Come(Near));
+            Assert.AreEqual(("second", "std:Dirt"), (State(Here), Name(Near, 8)));
+        }
+
+        /// <summary>An error nobody expected on the thread: nobody waits for ever, and the next try works.</summary>
+        [Test]
+        public void AnUnexpectedErrorOnTheThread_IsAFailedSave_AndAReadIsTriedAgain(){
+            TwoSaves();
+            Visit();
+            _kept.HeldFor = 0.05f;
+            int errors = 1;
+            _store.BeforeTask = () => {
+                if (Interlocked.Decrement(ref errors) >= 0) throw new InvalidOperationException("this error belongs to the test");
+            };
+            LogAssert.Expect(LogType.Error, new Regex("goes on after an error"));
+            Assert.IsTrue(Come(Here), "asked for again");
+            Assert.AreEqual("second", State(Here));
+            Put(Here, 8, "std:Dirt");
+            errors = 1;
+            LogAssert.Expect(LogType.Error, new Regex("goes on after an error"));
+            Assert.IsFalse(_kept.SaveNow());
+            Assert.IsNotNull(_kept.Problem);
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Assert.AreEqual("std:Dirt", Name(Here, 8));
+        }
+
+        /// <summary>Another world begins while chunks are being copied for a save: their memory goes once, and the files stay as they are.</summary>
+        [Test]
+        public void AWorldThatIsDroppedDuringASave_LeavesItsFiles([Values] bool packed){
+            TwoSaves();
+            byte[] before = File.ReadAllBytes(FileOf(Here));
+            Visit();
+            Assert.IsTrue(Come(Here));
+            Assert.IsTrue(Come(Near));
+            Put(Here, 8, "std:Dirt");
+            Put(Near, 8, "std:Dirt");
+            _kept.StartSave(true);
+            _kept.StepSave();
+            JobHandle.ScheduleBatchedJobs();
+            if (packed) Thread.Sleep(100);
+            _kept.Clear();
+            Assert.IsFalse(_kept.Saving);
+            _kept.StepSave();
+            Assert.IsFalse(_kept.SaveNow());
+            StringAssert.Contains("not saved", _kept.Problem);
+            End();
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(FileOf(Here)));
         }
 
         [Test]
@@ -541,11 +644,12 @@ namespace Engine.Tests.EditMode{
             List<VoxelKey> keys = new();
             for (int i = 0; i < VoxelRegistry.UnknownIds + 5; i++) keys.Add(new VoxelKey{ Name = $"old:Voxel{i}", Orientation = (byte)(i % 3) });
             int used = 0;
-            using ChunkNames first = names.WithUnknown(keys.Take(10).ToList(), _registry.FirstUnknown, ref used, out bool all);
-            Assert.IsTrue(all);
+            List<VoxelKey> shared = new();
+            using ChunkNames first = names.WithUnknown(keys.Take(10).ToList(), _registry.FirstUnknown, ref used, shared);
+            Assert.IsEmpty(shared);
             Assert.AreEqual(10, used);
-            using ChunkNames second = first.WithUnknown(keys, _registry.FirstUnknown, ref used, out all);
-            Assert.IsFalse(all);
+            using ChunkNames second = first.WithUnknown(keys, _registry.FirstUnknown, ref used, shared);
+            CollectionAssert.AreEquivalent(keys.Skip(VoxelRegistry.UnknownIds), shared);
             Assert.AreEqual(VoxelRegistry.UnknownIds, used);
             for (int i = 0; i < keys.Count; i++) Assert.AreEqual(_registry.FirstUnknown + math.min(i, VoxelRegistry.UnknownIds - 1), second.Ids[keys[i]]);
             Assert.AreEqual(keys[3].Name, second.Voxels[_registry.FirstUnknown + 3].Name);
@@ -570,6 +674,7 @@ namespace Engine.Tests.EditMode{
         private void Visit(VoxelRegistry registry = null){
             End();
             _now = registry ?? _registry;
+            Directory.CreateDirectory(_folder); // the world's own, which the session makes
             _store = SavedChunks.Open(_folder);
             _manager = new ChunkManager(_settings);
             _kept = new KeptChunks(_now, _store){ Loaded = _manager };
@@ -688,7 +793,7 @@ namespace Engine.Tests.EditMode{
             store.Want(chunk, 1);
             List<ReadChunk> read = new();
             double until = Time.realtimeSinceStartupAsDouble + 10;
-            while (read.Count == 0 && Time.realtimeSinceStartupAsDouble < until) store.Take(new List<Snapshot>(), read, new List<(int2, bool)>());
+            while (read.Count == 0 && Time.realtimeSinceStartupAsDouble < until) store.Take(new List<Snapshot>(), read, new List<(int2, bool)>(), out _);
             Assert.AreEqual(1, read.Count);
             Assert.AreEqual(ReadState.Good, read[0].State);
             read[0].Packed.Free();

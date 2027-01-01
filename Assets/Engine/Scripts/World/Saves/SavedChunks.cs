@@ -51,6 +51,7 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>The end of the object itself.</summary>
         internal void Free(){
             Packing.Complete();
+            if (Packed->Bytes != null) Raw = default; // the job released it
             Clear();
             UnsafeUtility.Free(Packed, ChunkLists.Allocator);
         }
@@ -93,13 +94,12 @@ namespace Engine.Scripts.World.Saves{
             internal RegionFile.Record[] Table = new RegionFile.Record[RegionFile.Chunks];
             internal string Path; // the file the table is from: the region's own or its copy; null: no chunk is on the disk
             internal bool Damaged; // something in its own file cannot be read, so that file is kept and never becomes the copy
-            internal bool KeptAside; // since it got damaged
             internal bool Unsure; // a write broke off: read the table again before anything else
         }
 
         private readonly string _folder;
         private readonly Dictionary<int2, Region> _regions = new(); // after Open only the thread touches it
-        private readonly List<Snapshot> _writing = new(); // the thread's: those of the region it is at
+        private readonly List<Snapshot> _writing = new(2 * RegionFile.Chunks); // the thread's: those of the region it is at
         private readonly Snapshot[] _fresh = new Snapshot[RegionFile.Chunks];
         private byte[] _bytes = new byte[1 << 16];
         private readonly MemoryStream _file = new();
@@ -114,11 +114,14 @@ namespace Engine.Scripts.World.Saves{
         private readonly HashSet<int2> _keepAside = new();
         private string _problem;
         private int _deflating;
-        private bool _hurry, _repair, _stop, _left;
+        private bool _hurry, _repair, _repairing, _stop, _left;
         private readonly Thread _thread;
 
         /// <summary>Tests only: runs on the thread before a region is written, and may throw as a full disk does.</summary>
         internal Action<int2> BeforeWrite;
+
+        /// <summary>Tests only: runs on the thread before each of its tasks, outside of everything that expects an error.</summary>
+        internal Action BeforeTask;
 
         /// <summary>At the start: regions whose copy of the save before is in use, and regions of which nothing is left.</summary>
         internal int OlderRegions{ get; private set; }
@@ -174,6 +177,14 @@ namespace Engine.Scripts.World.Saves{
         private void Load(Region region){
             string own = PathOf(region.Position), copy = own + SafeFile.Backup;
             bool there = File.Exists(own);
+            if (!there && region.Path != null && !File.Exists(copy)){
+                // It was there: with its drive gone it is whole, else somebody deleted it, and each chunk is found missing
+                if (!Directory.Exists(_folder)) throw new DirectoryNotFoundException($"{_folder} is gone.");
+                region.Damaged = true;
+                region.Unsure = false;
+                return;
+            }
+
             RegionFile.Record[] table = there ? ReadTable(own, region.Position) : null;
             string path = own;
             if (table == null && File.Exists(copy)) table = ReadTable(path = copy, region.Position);
@@ -185,20 +196,31 @@ namespace Engine.Scripts.World.Saves{
 
         /// <summary>The table of a file; null when it is damaged. Throws when the file may be read later, and for a newer format.</summary>
         private RegionFile.Record[] ReadTable(string path, int2 region){
-            try{
-                using FileStream file = OpenFile(path);
-                byte[] head = new byte[RegionFile.HeadBytes];
-                return RegionFile.ReadHead(head, Fill(file, head, head.Length), region);
-            }
-            catch (Exception e) when (e is FormatException || IsDamage(e)){
-                VoxelEngineLogger.Warn<SavedChunks>($"{Path.GetFileName(path)} is damaged: {e.Message}");
-                return null;
-            }
+            for (_again = Again;; _again--)
+                try{
+                    using FileStream file = OpenFile(path);
+                    byte[] head = new byte[RegionFile.HeadBytes];
+                    return RegionFile.ReadHead(head, Fill(file, head, head.Length), region);
+                }
+                catch (Exception e) when (e is FormatException || IsDamage(e)){
+                    if (_again > 0){
+                        Thread.Sleep(PauseMs);
+                        continue;
+                    }
+
+                    VoxelEngineLogger.Warn<SavedChunks>($"{Path.GetFileName(path)} is damaged: {e.Message}");
+                    return null;
+                }
         }
 
         // ── Files ────────────────────────────────────────────────────────────
 
-        private const int Tries = 4, PauseMs = 40;
+        private const int Tries = 4, Again = 2;
+
+        /// <summary>Between two tries; tests with many damaged files do not wait.</summary>
+        internal static int PauseMs = 40;
+
+        private int _again; // how often something that looks damaged is read once more: one bad moment of a drive is no damage
 
         private static FileStream OpenFile(string path){
             for (int left = Tries;; left--)
@@ -233,6 +255,17 @@ namespace Engine.Scripts.World.Saves{
         ///     Reads a record into <see cref="_bytes" />. False when it is damaged; throws when the file may be read later.
         /// </summary>
         private bool ReadRecord(ref FileStream file, string path, in RegionFile.Record record){
+            while (!TryReadRecord(ref file, path, record)){
+                if (_again-- <= 0) return false;
+                file?.Dispose();
+                file = null;
+                Thread.Sleep(PauseMs);
+            }
+
+            return true;
+        }
+
+        private bool TryReadRecord(ref FileStream file, string path, in RegionFile.Record record){
             try{
                 file ??= OpenFile(path);
                 if (!record.Exists || record.Offset < RegionFile.HeadBytes || (long)record.Offset + record.Length > file.Length) return false;
@@ -269,7 +302,7 @@ namespace Engine.Scripts.World.Saves{
 
                 return whole = filled == packed.Length && inflate.ReadByte() < 0 && packed.IsWhole();
             }
-            catch (InvalidDataException){
+            catch (Exception e) when (e is InvalidDataException or IOException){ // Mono has the second for bytes that are not deflated
                 return false;
             }
             finally{
@@ -282,7 +315,7 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Asks for a chunk; the answer comes with <see cref="Take" />.</summary>
         internal void Want(int2 chunk, uint version){
             lock (_gate){
-                if (_stop){
+                if (IsOver){
                     _read.Add(new ReadChunk{ Chunk = chunk, Version = version, State = ReadState.NotNow });
                     return;
                 }
@@ -298,9 +331,9 @@ namespace Engine.Scripts.World.Saves{
         /// </summary>
         internal void Write(Snapshot snapshot){
             lock (_gate){
-                if (_stop){
+                if (IsOver){
                     snapshot.Failed = true;
-                    _problem ??= "the world is closed already";
+                    _problem ??= Over;
                     _done.Add(snapshot);
                     return;
                 }
@@ -309,6 +342,11 @@ namespace Engine.Scripts.World.Saves{
                 Monitor.PulseAll(_gate);
             }
         }
+
+        internal const string Over = "the files of the world are closed already";
+
+        /// <summary>The thread takes nothing any more: it was ended, or an error ended it.</summary>
+        internal bool IsOver => _stop || !_thread.IsAlive;
 
         /// <summary>Given snapshots that are not deflated yet.</summary>
         internal int Waiting{
@@ -333,18 +371,23 @@ namespace Engine.Scripts.World.Saves{
         ///     Makes whole what was damaged at the start, once: a region whose copy holds is written from it, and the files of one of
         ///     which nothing is left are moved aside. Opening a world must not do it, as it changes nothing.
         /// </summary>
-        internal void Repair(){
-            if (OlderRegions + LostRegions == 0) return;
+        /// <returns>Whether there is something to do.</returns>
+        internal bool Repair(){
+            if (OlderRegions + LostRegions == 0) return false;
             OlderRegions = LostRegions = 0;
             lock (_gate){
-                _repair = true;
+                _repair = _repairing = true;
                 Monitor.PulseAll(_gate);
             }
+
+            return true;
         }
 
         /// <summary>Adds what is ready to the lists; the text says why something was not written, null when all was.</summary>
-        internal string Take(List<Snapshot> done, List<ReadChunk> read, List<(int2 chunk, bool older)> found){
+        /// <param name="repairing">Whether the repair goes on; what it finds is not in the lists yet.</param>
+        internal string Take(List<Snapshot> done, List<ReadChunk> read, List<(int2 chunk, bool older)> found, out bool repairing){
             lock (_gate){
+                repairing = _repairing && !IsOver;
                 done.AddRange(_done);
                 read.AddRange(_read);
                 found.AddRange(_found);
@@ -397,52 +440,92 @@ namespace Engine.Scripts.World.Saves{
 
         // ── The thread ───────────────────────────────────────────────────────
 
-        private readonly List<Snapshot> _batch = new();
+        private readonly List<Snapshot> _batch = new(1024);
+        private int _batchAt; // those before it are in _writing or done
+        private bool _answering;
+        private ReadChunk _asked;
 
         private void Run(){
-            while (true){
-                ReadChunk wanted = default;
-                bool reads, repairs = false;
-                _batch.Clear();
-                lock (_gate){
-                    while (!_stop && !_repair && _wanted.Count == 0 && _given.Count == 0) Monitor.Wait(_gate);
-                    while (_stop && _wanted.Count > 0){
-                        ReadChunk open = _wanted.Dequeue();
-                        open.State = ReadState.NotNow;
-                        _read.Add(open);
-                    }
+            while (true)
+                try{
+                    if (!DoTask()) return;
+                }
+                catch (Exception e){
+                    GiveBack(e.Message); // first, as the log needs memory too
+                    VoxelEngineLogger.Error<SavedChunks>($"The thread of the saved chunks goes on after an error: {e}");
+                }
+        }
 
-                    reads = _wanted.Count > 0; // before the next file: the world waits for it
-                    if (reads) wanted = _wanted.Dequeue();
-                    else if (_repair){
-                        repairs = true;
-                        _repair = false;
-                    }
-                    else{
-                        if (_given.Count == 0) return;
-                        do _batch.Add(_given.Dequeue());
-                        while (_hurry && _given.Count > 0);
-                        _deflating = _batch.Count;
-                    }
+        /// <summary>An error nobody expected: what the thread had goes back undone, so that nobody waits for it.</summary>
+        private void GiveBack(string problem){
+            lock (_gate){
+                for (; _batchAt < _batch.Count; _batchAt++) _writing.Add(_batch[_batchAt]);
+                foreach (Snapshot snapshot in _writing) snapshot.Failed = true;
+                _done.AddRange(_writing);
+                if (_batch.Count > 0) _problem ??= problem;
+                _writing.Clear();
+                _batch.Clear();
+                _deflating = 0;
+                if (!_repair) _repairing = false;
+                if (_answering){
+                    _asked.Packed.Free();
+                    _asked.Packed = default;
+                    _asked.State = ReadState.NotNow;
+                    _read.Add(_asked);
+                    _answering = false;
                 }
 
-                if (reads) Answer(wanted);
-                else if (repairs) RepairRegions();
-                else Write(_batch);
+                Monitor.PulseAll(_gate);
             }
         }
 
-        private void Answer(ReadChunk wanted){
+        /// <summary>The next thing to do; false when the end has come and nothing is left.</summary>
+        private bool DoTask(){
+            bool repairs = false;
+            _batch.Clear();
+            _batchAt = 0;
+            lock (_gate){
+                while (!_stop && !_repair && _wanted.Count == 0 && _given.Count == 0) Monitor.Wait(_gate);
+                while (_stop && _wanted.Count > 0){
+                    ReadChunk open = _wanted.Dequeue();
+                    open.State = ReadState.NotNow;
+                    _read.Add(open);
+                }
+
+                _answering = _wanted.Count > 0; // before the next file: the world waits for it
+                if (_answering) _asked = _wanted.Dequeue();
+                else if (_repair){
+                    repairs = true;
+                    _repair = false;
+                }
+                else{
+                    if (_given.Count == 0) return false;
+                    do _batch.Add(_given.Dequeue());
+                    while (_hurry && _given.Count > 0);
+                    _deflating = _batch.Count;
+                }
+            }
+
+            BeforeTask?.Invoke();
+            if (_answering) Answer();
+            else if (repairs) RepairRegions();
+            else Write(_batch);
+            return true;
+        }
+
+        private void Answer(){
             try{
-                Read(ref wanted);
+                Read(ref _asked);
             }
             catch (Exception e){ // never "lost" for an error that says nothing about the file
-                VoxelEngineLogger.Warn<SavedChunks>($"Chunk {wanted.Chunk.x}, {wanted.Chunk.y} cannot be read now, it is tried again: {e.Message}");
-                wanted.State = ReadState.NotNow;
+                VoxelEngineLogger.Warn<SavedChunks>($"Chunk {_asked.Chunk.x}, {_asked.Chunk.y} cannot be read now, it is tried again: {e.Message}");
+                _asked.State = ReadState.NotNow;
             }
 
             lock (_gate){
-                _read.Add(wanted);
+                _read.Add(_asked);
+                _answering = false;
+                _asked = default;
                 Monitor.PulseAll(_gate);
             }
         }
@@ -450,6 +533,7 @@ namespace Engine.Scripts.World.Saves{
         private void Read(ref ReadChunk wanted){
             Region region = _regions[RegionFile.RegionOf(wanted.Chunk)];
             if (region.Unsure) Load(region);
+            _again = Again;
             int index = RegionFile.IndexOf(wanted.Chunk);
             FileStream file = null;
             try{
@@ -472,6 +556,7 @@ namespace Engine.Scripts.World.Saves{
                 }
             }
 
+            if (!Directory.Exists(_folder)) throw new DirectoryNotFoundException($"{_folder} is gone.");
             region.Table[index] = default; // not taken along into the next file; the damaged one is kept
             wanted.State = ReadState.Lost;
         }
@@ -491,8 +576,12 @@ namespace Engine.Scripts.World.Saves{
                 Monitor.PulseAll(_gate);
             }
 
-            foreach (Snapshot snapshot in batch){
+            while (_batchAt < batch.Count){
+                Snapshot snapshot = batch[_batchAt];
+                // The end of a region did not come: never mix two, each has its own places
+                if (_writing.Count > 0 && !RegionFile.RegionOf(_writing[0].Chunk).Equals(RegionFile.RegionOf(snapshot.Chunk))) WriteRegion();
                 _writing.Add(snapshot);
+                _batchAt++;
                 if (snapshot.EndsRegion) WriteRegion();
             }
         }
@@ -538,6 +627,11 @@ namespace Engine.Scripts.World.Saves{
                     VoxelEngineLogger.Warn<SavedChunks>($"{RegionFile.NameOf(region.Position)} could not be repaired: {e.Message}");
                 }
             }
+
+            lock (_gate){
+                _repairing = false;
+                Monitor.PulseAll(_gate);
+            }
         }
 
         private readonly List<(int2 chunk, bool older)> _bad = new();
@@ -576,6 +670,8 @@ namespace Engine.Scripts.World.Saves{
 
         private void WriteRegion(int2 position){
             BeforeWrite?.Invoke(position);
+            string world = Path.GetDirectoryName(_folder);
+            if (!Directory.Exists(world)) throw new DirectoryNotFoundException($"{world} is gone."); // never begin a second one in its place
             if (!_regions.TryGetValue(position, out Region region)){
                 region = new Region{ Position = position };
                 Load(region); // a file that came after the start is not written over unseen
@@ -585,21 +681,17 @@ namespace Engine.Scripts.World.Saves{
             else if (region.Path != null && !Directory.Exists(_folder)) throw new DirectoryNotFoundException($"{_folder} is gone.");
 
             RegionFile.Record[] table = Compose(region);
-            string own = PathOf(position);
+            string own = PathOf(position), copy = own + SafeFile.Backup;
             bool aside;
-            lock (_gate) aside = _keepAside.Contains(position);
-            if ((region.Damaged || aside) && !region.KeptAside){
-                string damaged = File.Exists(own) ? own : own + SafeFile.Backup;
-                if (File.Exists(damaged)) SafeFile.CopyAside(damaged);
-                region.KeptAside = true;
-            }
-
+            lock (_gate) aside = region.Damaged || _keepAside.Contains(position);
+            // Without the file itself the copy is the damaged one, and the save after this would be its end
+            if (aside && !File.Exists(own) && File.Exists(copy) && (region.Path == null || _bad.Count > 0)) SafeFile.CopyAside(copy);
             int length = (int)_file.Length;
-            SafeFile.Write(own, _file.GetBuffer(), length, !region.Damaged);
+            SafeFile.Write(own, _file.GetBuffer(), length, aside);
             Check(own, length);
             region.Table = table;
             region.Path = own;
-            region.Damaged = region.KeptAside = false;
+            region.Damaged = false;
         }
 
         /// <summary>Puts the new file together in <see cref="_file" />. A chunk that stays is checked; a bad one is taken from the copy, or left out.</summary>
@@ -609,6 +701,7 @@ namespace Engine.Scripts.World.Saves{
                 if (!snapshot.Empty && !snapshot.Failed) _fresh[RegionFile.IndexOf(snapshot.Chunk)] = snapshot;
             RegionFile.Record[] table = new RegionFile.Record[RegionFile.Chunks], older = null;
             string copy = null;
+            _again = Again; // for all of them together: a file full of damage must not hold up the end of the game
             FileStream own = null, before = null;
             _file.SetLength(RegionFile.HeadBytes);
             _file.Position = RegionFile.HeadBytes;

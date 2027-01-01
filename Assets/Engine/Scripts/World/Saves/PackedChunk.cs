@@ -212,6 +212,15 @@ namespace Engine.Scripts.World.Saves{
                 if (TakeKey(ref reader, out VoxelKey key) && !names.Ids.ContainsKey(key)) into.Add(key);
         }
 
+        /// <summary>Whether a whole chunk has one of these voxels.</summary>
+        internal readonly bool HasAny(HashSet<VoxelKey> keys){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key) && keys.Contains(key)) return true;
+            return false;
+        }
+
         private static bool TakeKey(ref Reader reader, out VoxelKey key){
             key = default;
             int length = reader.Byte();

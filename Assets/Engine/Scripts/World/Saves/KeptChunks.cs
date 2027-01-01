@@ -194,6 +194,9 @@ namespace Engine.Scripts.World.Saves{
                 VoxelEngineLogger.Error<KeptChunks>(copy is{ Raw: { Data: { Length: > 0 } } }
                     ? $"Chunk {chunk.Position.x}, {chunk.Position.y} could not be packed; its edits are kept: {e}"
                     : $"Chunk {chunk.Position.x}, {chunk.Position.y} could not be kept: {e}");
+                if (!entry.Edited || entry.Copy != null && copy is{ Raw: { Data: { Length: > 0 } } }) return;
+                EditsLost++;
+                LostAt = Time.unscaledTime;
             }
         }
 

@@ -46,13 +46,14 @@ namespace Engine.Scripts.World.Saves{
             Write(path, bytes, bytes.Length);
         }
 
-        /// <param name="keepOld">
-        ///     False: the old version does not become the copy, as it is damaged and the copy there is may be a good one.
+        /// <param name="aside">
+        ///     The old version is damaged: it is kept under the name <see cref="MoveAside" /> gives, and does not become the copy, as the
+        ///     copy there is may be a good one. Nothing of it is read, so this works with a bad place on the disk too.
         /// </param>
-        public static void Write(string path, byte[] bytes, int length, bool keepOld = true){
+        public static void Write(string path, byte[] bytes, int length, bool aside = false){
             for (int left = Tries;; left--)
                 try{
-                    WriteOnce(path, bytes, length, keepOld);
+                    WriteOnce(path, bytes, length, aside);
                     return;
                 }
                 catch (Exception e) when (left > 1 && e is IOException or UnauthorizedAccessException){
@@ -60,7 +61,7 @@ namespace Engine.Scripts.World.Saves{
                 }
         }
 
-        private static void WriteOnce(string path, byte[] bytes, int length, bool keepOld){
+        private static void WriteOnce(string path, byte[] bytes, int length, bool aside){
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temporary = path + Temporary;
             try{
@@ -69,7 +70,7 @@ namespace Engine.Scripts.World.Saves{
                     file.Flush(true); // to the disk, not only to the system's cache
                 }
 
-                if (File.Exists(path)) File.Replace(temporary, path, keepOld ? path + Backup : null, true);
+                if (File.Exists(path)) File.Replace(temporary, path, aside ? AsideOf(path) : path + Backup, true);
                 else File.Move(temporary, path);
             }
             catch{
@@ -140,17 +141,17 @@ namespace Engine.Scripts.World.Saves{
         }
 
         /// <summary>
-        ///     Keeps a copy of a damaged file under another name, where the file itself is still needed. Throws when it did not work;
-        ///     nothing of the copy is left then.
+        ///     Keeps a copy of a file under another name, where the file itself is still needed. When that does not work nothing of the
+        ///     copy is left, and only the log tells.
         /// </summary>
         public static void CopyAside(string path){
             string aside = AsideOf(path);
             try{
                 File.Copy(path, aside);
             }
-            catch{
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
                 Delete(aside);
-                throw;
+                Debug.LogWarning($"{Path.GetFileName(path)} could not be copied aside: {e.Message}");
             }
         }
 

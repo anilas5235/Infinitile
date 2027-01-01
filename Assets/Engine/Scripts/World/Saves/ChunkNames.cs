@@ -89,21 +89,21 @@ namespace Engine.Scripts.World.Saves{
         ///     under the right name.
         /// </summary>
         /// <param name="used">How many free ids are taken already; counts on.</param>
-        internal readonly ChunkNames WithUnknown(List<VoxelKey> keys, int first, ref int used, out bool all){
+        /// <param name="shared">Gets those that cannot be packed under their own name.</param>
+        internal readonly ChunkNames WithUnknown(List<VoxelKey> keys, int first, ref int used, ICollection<VoxelKey> shared){
             ChunkNames next = new(){
                 Voxels = new NativeArray<VoxelKey>(Voxels, Allocator.Persistent), Ids = new NativeHashMap<VoxelKey, ushort>(Ids.Count + keys.Count, Allocator.Persistent),
                 Biomes = new NativeArray<FixedString64Bytes>(Biomes, Allocator.Persistent), CaveBiomeNames = new NativeArray<FixedString64Bytes>(CaveBiomeNames, Allocator.Persistent)
             };
             foreach (KVPair<VoxelKey, ushort> pair in Ids) next.Ids.Add(pair.Key, pair.Value);
-            all = true;
             foreach (VoxelKey key in keys){
                 if (next.Ids.ContainsKey(key)) continue;
-                all &= used < VoxelRegistry.UnknownIds;
                 int id = first + math.min(used, VoxelRegistry.UnknownIds - 1);
                 if (used < VoxelRegistry.UnknownIds){
                     next.Voxels[id] = key;
                     used++;
                 }
+                else shared.Add(key);
 
                 next.Ids.Add(key, (ushort)id);
             }

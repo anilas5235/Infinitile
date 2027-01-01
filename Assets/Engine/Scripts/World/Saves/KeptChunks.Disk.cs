@@ -34,6 +34,9 @@ namespace Engine.Scripts.World.Saves{
         private int _given; // snapshots at the store
         private bool _everything; // the running save is one of all there is, not of the copies only
         private string _failed; // of the running save
+        private bool _repairing; // the store makes damaged files whole, which belongs to the save
+        private bool _once; // the disk lost a chunk that memory has: one more save
+        private int _repeats;
         private float _copiesSaved = float.NegativeInfinity;
         private readonly Queue<Snapshot> _packing = new();
         private readonly Stack<Snapshot> _freeSnapshots = new();
@@ -42,6 +45,7 @@ namespace Engine.Scripts.World.Saves{
         private readonly List<ReadChunk> _read = new();
         private readonly List<(int2 chunk, bool older)> _found = new();
         private readonly List<VoxelKey> _unknownKeys = new();
+        private readonly HashSet<VoxelKey> _shared = new(); // unknown voxels beyond the free ids, which lose their name in a save
 
         internal bool HasStore => _store != null;
 
@@ -74,7 +78,9 @@ namespace Engine.Scripts.World.Saves{
             if (_store == null) return;
             while (_packing.Count > 0) _packing.Dequeue().Free();
             _toSave.Clear();
-            _next = _given = _wants = 0; // what the store still has goes with it
+            _next = _given = _wants = _repeats = 0; // what the store still has goes with it
+            Saving = _repairing = _once = false;
+            _failed = null;
             _held.Clear();
             _store.Leave();
             _store = null;
@@ -128,15 +134,23 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Takes what the store has ready: chunks that were read, and what became of those that were to be written.</summary>
         private void TakeFromDisk(){
             if (_store == null) return;
-            string problem = _store.Take(_done, _read, _found);
+            string problem = _store.Take(_done, _read, _found, out _repairing);
             _failed ??= problem;
-            foreach (Snapshot snapshot in _done) TakeWritten(snapshot);
-            foreach ((int2 chunk, bool older) in _found) TakeDamage(chunk, older);
-            foreach (ReadChunk read in _read) TakeRead(read);
-            _done.Clear();
-            _found.Clear();
-            _read.Clear();
+            // Each leaves its list first: after an error in one of them none is taken twice
+            while (_done.Count > 0) TakeWritten(Last(_done));
+            while (_found.Count > 0){
+                (int2 chunk, bool older) = Last(_found);
+                TakeDamage(chunk, older);
+            }
+
+            while (_read.Count > 0) TakeRead(Last(_read));
             if (_held.Count > 0) TryHeldAgain();
+        }
+
+        private static T Last<T>(List<T> list){
+            T last = list[^1];
+            list.RemoveAt(list.Count - 1);
+            return last;
         }
 
         private void TakeRead(ReadChunk read){
@@ -175,13 +189,13 @@ namespace Engine.Scripts.World.Saves{
             _unknownKeys.Clear();
             read.Packed.FindUnknown(_names, _unknownKeys);
             if (_unknownKeys.Count > 0) Learn(read.Chunk);
+            if (_shared.Count > 0 && read.Packed.HasAny(_shared)) _store.KeepAside(RegionFile.RegionOf(read.Chunk));
         }
 
         /// <summary>Gives voxels this version does not have an id each. They keep their name, so the next save writes them as they were.</summary>
         private void Learn(int2 chunk){
             _oldNames.Add(_names); // jobs may still read it
-            _names = _names.WithUnknown(_unknownKeys, _firstUnknown, ref _unknown, out bool all);
-            if (!all) _store.KeepAside(RegionFile.RegionOf(chunk));
+            _names = _names.WithUnknown(_unknownKeys, _firstUnknown, ref _unknown, _shared);
             VoxelEngineLogger.Warn<KeptChunks>($"Chunk {chunk.x}, {chunk.y} has {_unknownKeys.Count} voxels this version does not have, {_unknownKeys[0].Name} for one; they look like another voxel and keep their name");
         }
 
@@ -200,7 +214,8 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>A record nobody had asked for turned out damaged when its region was written.</summary>
         private void TakeDamage(int2 chunk, bool older){
             if (!_kept.TryGetValue(chunk, out Entry entry)) return;
-            if (entry.Copy != null || IsLoaded(chunk)){ // memory has it, so nothing is lost: it is written the next time
+            if (entry.Copy != null || IsLoaded(chunk)){ // memory has it, so nothing is lost: it is written again at once
+                _once = true;
                 entry.Saved = 0;
                 entry.OnDisk = older;
                 Sort(entry);
@@ -234,7 +249,9 @@ namespace Engine.Scripts.World.Saves{
         /// </summary>
         internal void StartSave(bool everything){
             if (_store == null || Saving) return;
-            if (everything) _store.Repair();
+            everything |= _once;
+            _once = false;
+            if (everything) _repairing |= _store.Repair();
             _toSave.Clear();
             _next = 0;
             _failed = null;
@@ -260,8 +277,10 @@ namespace Engine.Scripts.World.Saves{
         ///     hands on what is packed.
         /// </summary>
         internal void StepSave(bool waits = false){
+            bool over = _store is{ IsOver: true }; // asked first: what came before the end is taken now
             TakeFromDisk();
             if (!Saving) return;
+            if (over && _given > 0) GiveUpWaiting();
             while (_packing.Count > 0 && (waits || _packing.Peek().Packing.IsCompleted)) HandOn(_packing.Dequeue());
             int most = waits ? OnTheirWayInAHurry : OnTheirWay;
             for (int left = waits ? most : 1; left > 0 && _next < _toSave.Count && _packing.Count + _store.Waiting < most; left--)
@@ -271,13 +290,30 @@ namespace Engine.Scripts.World.Saves{
         }
 
         private void EndSaveWhenOver(){
-            if (!Saving || _next < _toSave.Count || _packing.Count > 0 || _given > 0) return;
+            if (!Saving || _next < _toSave.Count || _packing.Count > 0 || _given > 0 || _repairing) return;
             Saving = false;
             _toSave.Clear();
             _copiesSaved = Time.unscaledTime;
+            if (_once && _failed == null){
+                if (_repeats++ < 2){
+                    StartSave(true);
+                    return;
+                }
+
+                _failed = "the disk does not keep what is written";
+            }
+
+            _repeats = 0;
             if (_failed != null) Problem = _failed;
             else if (_everything) Problem = null; // a save of the copies says nothing about the rest
             _failed = null;
+        }
+
+        /// <summary>The thread of the files is gone with what it had: that is as unsaved as before.</summary>
+        private void GiveUpWaiting(){
+            _given = 0;
+            foreach (Entry entry in _kept.Values) entry.Taken = 0;
+            _failed ??= SavedChunks.Over;
         }
 
         /// <summary>
@@ -310,8 +346,8 @@ namespace Engine.Scripts.World.Saves{
         private bool TakeSnapshot(bool waits){
             Entry entry = _toSave[_next];
             if (entry.Copy is{ Pending: true } packing && !waits && !packing.Packing.IsCompleted) return false;
-            _next++;
             Snapshot snapshot = _freeSnapshots.Count > 0 ? _freeSnapshots.Pop() : new Snapshot();
+            _next++; // after what can fail: the last of a region ends it
             snapshot.Chunk = entry.Position;
             snapshot.EndsRegion = _next == _toSave.Count || !RegionFile.RegionOf(_toSave[_next].Position).Equals(RegionFile.RegionOf(entry.Position));
             snapshot.Empty = !IsToSave(entry); // given up or written meanwhile
