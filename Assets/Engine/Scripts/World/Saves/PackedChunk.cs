@@ -220,6 +220,16 @@ namespace Engine.Scripts.World.Saves{
                 if (TakeKey(ref reader, out VoxelKey key) && !names.Ids.ContainsKey(key)) into.Add(key);
         }
 
+        /// <summary>Adds all voxels of a whole chunk to <paramref name="into" />; whether one of them is new there.</summary>
+        internal readonly bool AddKeys(HashSet<VoxelKey> into){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            bool any = false;
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key)) any |= into.Add(key);
+            return any;
+        }
+
         /// <summary>Whether a whole chunk has one of these voxels.</summary>
         internal readonly bool HasAny(HashSet<VoxelKey> keys){
             Reader reader = new(Bytes, Length);

@@ -131,6 +131,9 @@ namespace Engine.Scripts.World.Saves{
 
         internal Action BeforeInflate;
 
+        /// <summary>Tests only: runs on the thread before the new file of a region is put together.</summary>
+        internal Action BeforeCompose;
+
         /// <summary>At the start: regions whose copy of the save before is in use, and regions of which nothing is left.</summary>
         internal int OlderRegions{ get; private set; }
 
@@ -138,8 +141,12 @@ namespace Engine.Scripts.World.Saves{
 
         internal bool IsDisposed => _stop;
 
-        private SavedChunks(string folder){
-            _folder = folder;
+        /// <summary>The voxels this world ever had on the disk; after the start the thread's.</summary>
+        internal WorldVoxels Voxels{ get; }
+
+        private SavedChunks(string worldFolder){
+            _folder = Path.Combine(worldFolder, FolderName);
+            Voxels = new WorldVoxels(worldFolder);
             _thread = new Thread(Run){ Name = "Saved chunks", IsBackground = true };
         }
 
@@ -151,7 +158,7 @@ namespace Engine.Scripts.World.Saves{
         ///     file does not stop the world: its copy holds, or the generator makes that place.
         /// </summary>
         public static SavedChunks Open(string worldFolder){
-            SavedChunks saved = new(Path.Combine(worldFolder, FolderName));
+            SavedChunks saved = new(worldFolder);
             if (Directory.Exists(saved._folder))
                 foreach (string path in Directory.GetFiles(saved._folder)){
                     string name = Path.GetFileName(path);
@@ -433,6 +440,7 @@ namespace Engine.Scripts.World.Saves{
             }
 
             _thread.Join();
+            if (Directory.Exists(Path.GetDirectoryName(_folder))) Voxels.Write(true);
             lock (_gate){
                 foreach (Snapshot snapshot in _writing) snapshot.Failed = true; // the end of its region never came
                 _done.AddRange(_writing);
@@ -535,6 +543,7 @@ namespace Engine.Scripts.World.Saves{
             bool all = false; // the file is to blame, so the other chunks that wait for it need no try of their own
             try{
                 Read(ref _asked);
+                if (_asked.Packed.Bytes != null) Voxels.Add(_asked.Packed);
             }
             catch (NewerFormatException){
                 _asked.State = ReadState.Newer;
@@ -711,6 +720,10 @@ namespace Engine.Scripts.World.Saves{
             else if (region.Unsure) Load(region);
             else if (region.Path != null && !Directory.Exists(_folder)) throw new DirectoryNotFoundException($"{_folder} is gone.");
 
+            foreach (Snapshot snapshot in _writing)
+                if (!snapshot.Empty && !snapshot.Failed) Voxels.Add(*snapshot.Packed);
+            Voxels.Write();
+            BeforeCompose?.Invoke();
             RegionFile.Record[] table = Compose(region);
             string own = PathOf(position), copy = own + SafeFile.Backup;
             bool asked;

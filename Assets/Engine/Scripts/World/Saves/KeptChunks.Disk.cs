@@ -58,9 +58,17 @@ namespace Engine.Scripts.World.Saves{
 
         internal bool DamageLost{ get; private set; }
 
+        /// <summary>
+        ///     Names of voxels the saved world had at some time and this version does not have, known before any chunk is read. A
+        ///     world may have lost them since, and one whose list is not complete yet may have more.
+        /// </summary>
+        internal string[] MissingVoxels{ get; private set; } = Array.Empty<string>();
+
         private void Use(SavedChunks store){
             if (store.IsDisposed) throw new InvalidOperationException("The saved chunks of this world are closed already.");
             _store = store;
+            MissingVoxels = store.Voxels.Missing(_names);
+            if (MissingVoxels.Length > 0) VoxelEngineLogger.Warn<KeptChunks>($"This version does not have {MissingVoxels.Length} voxels of the saved world: {string.Join(", ", MissingVoxels)}");
             List<int2> edited = new();
             foreach ((int2 chunk, bool wasEdited) in store.Known()){
                 Entry entry = Keep(chunk);

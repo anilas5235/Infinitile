@@ -936,6 +936,9 @@ namespace Engine.Scripts.World{
             return _kept == null || _kept.SaveNow();
         }
 
+        /// <summary>Names of voxels the saved world had and this version does not have (<see cref="KeptChunks.MissingVoxels" />).</summary>
+        public IReadOnlyList<string> MissingVoxels => _kept?.MissingVoxels ?? Array.Empty<string>();
+
         /// <summary>Whether there is something for <see cref="SaveEditsNow" /> to write. Looks at every kept chunk: not for every frame.</summary>
         public bool HasUnsavedEdits(){
             return _kept != null && _kept.HasUnsaved();

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
+using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
@@ -815,7 +816,11 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(stand.Length, 2, "one id for each of them");
             VoxelVariantTable variants = _few.GetVariantTable();
             Assert.IsTrue(_few.TryGetId("std:CottonRed", out ushort look));
-            foreach (ushort id in stand) Assert.AreEqual(look, variants.BaseOf(id));
+            foreach (ushort id in stand){
+                Assert.AreEqual(look, variants.BaseOf(id));
+                AssertErrorCube(_few.GetVoxelGenData().VoxelRenderDefs[id]);
+            }
+
             Put(Here, 6, "std:Torch");
             Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
 
@@ -825,6 +830,129 @@ namespace Engine.Tests.EditMode{
             KeptChunksTests.AssertSame(was, Data(Here));
             all.Dispose();
             was.Dispose();
+        }
+
+        /// <summary>A full solid block, each side one whole face with the error texture, which comes first in the solid array.</summary>
+        private void AssertErrorCube(Voxel.VoxelDef def){
+            Assert.AreEqual((MeshLayer.Solid, true, true, 16), (def.MeshLayer, def.Collision, def.HidesNeighbourFaces, (int)def.FloorHeight));
+            Assert.AreEqual(VoxelLightLimits.MaxLevel, def.LightAttenuation);
+            Assert.IsTrue(_few.TryGetTextureIndex(Resources.Load<Texture2D>("Artwork/TexError"), MeshLayer.Solid, out ushort error));
+            Assert.AreEqual(0, def.Always.y);
+            foreach (uint2 side in new[]{ def.Right, def.Left, def.Up, def.Down, def.Front, def.Back }){
+                Assert.AreEqual(1, side.y);
+                Assert.AreEqual(error, _few.QuadTexPairs[(int)side.x] >> 16);
+            }
+        }
+
+        // ── The list of all voxels of a world ────────────────────────────────
+
+        private string ListPath => Path.Combine(_folder, WorldVoxels.FileName);
+
+        private void SaveWith(params string[] voxels){
+            Visit();
+            Generate(Here);
+            for (int i = 0; i < voxels.Length; i++) Put(Here, 5 + i, voxels[i]);
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+        }
+
+        [Test]
+        public void WhatIsMissing_IsKnownBeforeAnyChunkIsRead(){
+            SaveWith("std:" + Gone, "std:Torch");
+            Assert.IsEmpty(_kept.MissingVoxels);
+            Visit(_few);
+            CollectionAssert.AreEqual(new[]{ "std:" + Gone }, _kept.MissingVoxels);
+
+            // The list only grows: a version without the voxel writes its chunk, and the voxel is still named
+            Assert.IsTrue(Come(Here));
+            Put(Here, 8, "std:Dirt");
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Visit(_few);
+            CollectionAssert.AreEqual(new[]{ "std:" + Gone }, _kept.MissingVoxels);
+            Visit();
+            Assert.IsEmpty(_kept.MissingVoxels);
+
+            VoxelRenames.ForTests = VoxelRenames.Parse("{ \"renames\": [ { \"from\": \"std:" + Gone + "\", \"to\": \"std:Basalt\" } ] }");
+            Visit(_few);
+            Assert.IsEmpty(_kept.MissingVoxels, "renamed is not missing");
+        }
+
+        /// <summary>It is on the disk before the region file with a new name is, and a save without a new one leaves it alone.</summary>
+        [Test]
+        public void TheList_ComesBeforeTheChunks(){
+            Visit();
+            Generate(Here);
+            Put(Here, 5, "std:Torch");
+            bool listFirst = false;
+            string region = FileOf(Here);
+            _store.BeforeCompose = () => listFirst = File.ReadAllText(ListPath).Contains("std:Torch") && !File.Exists(region);
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.IsTrue(listFirst);
+            File.SetLastWriteTimeUtc(ListPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            Put(Here, 6, "std:Torch");
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.AreEqual(2020, File.GetLastWriteTimeUtc(ListPath).Year, "nothing new");
+        }
+
+        public enum ListFault{ Gone, Cut, NoJson, Empty, NoVoxels }
+
+        /// <summary>Nothing depends on the list: the world opens without it, and it is made again from what is read and written.</summary>
+        [Test]
+        public void AListThatIsGoneOrDamaged_IsMadeAgain([Values] ListFault fault){
+            SaveWith("std:" + Gone, "std:Torch");
+            End();
+            string was = File.ReadAllText(ListPath);
+            if (fault == ListFault.Gone) File.Delete(ListPath);
+            else File.WriteAllText(ListPath, fault switch{ ListFault.Cut => was[..(was.Length / 2)], ListFault.NoJson => "\0\0\0", ListFault.Empty => "", _ => "{ \"format\": 1 }" });
+            File.Delete(ListPath + SafeFile.Backup);
+            Visit(_few);
+            Assert.IsEmpty(_kept.MissingVoxels);
+            Assert.IsTrue(Come(Here), "the chunk has its own names");
+            Assert.AreEqual(1, Ids(Data(Here)).Count(id => id >= _few.FirstUnknown));
+            Put(Here, 8, "std:Dirt");
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            Assert.AreEqual(fault == ListFault.Gone ? 0 : 1, Directory.GetFiles(_folder, "*" + SafeFile.Corrupt + "*").Length, "a damaged one is kept");
+            Visit(_few);
+            CollectionAssert.AreEqual(new[]{ "std:" + Gone }, _kept.MissingVoxels);
+        }
+
+        /// <summary>A list nobody can write or read now costs no edit, and no name that is in it is lost.</summary>
+        [Test]
+        public void AListSomebodyElseHas_StopsNoSave([Values] bool fromTheStart){
+            SaveWith("std:" + Gone);
+            End();
+            FileStream held = null;
+            try{
+                if (fromTheStart) held = new FileStream(ListPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                Visit();
+                held ??= new FileStream(ListPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                Generate(Near);
+                Put(Near, 5, "std:Torch");
+                Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+                Assert.IsNull(_kept.Problem);
+            }
+            finally{
+                held?.Dispose();
+            }
+
+            End(); // the last chance to write it
+            string list = File.ReadAllText(ListPath);
+            StringAssert.Contains("std:Torch", list);
+            StringAssert.Contains("std:" + Gone, list);
+        }
+
+        [Test]
+        public void AListOfANewerVersion_StaysAsItIs(){
+            SaveWith("std:" + Gone);
+            End();
+            string newer = File.ReadAllText(ListPath).Replace("\"format\":1", "\"format\":2");
+            File.WriteAllText(ListPath, newer);
+            Visit();
+            Generate(Near);
+            Put(Near, 5, "std:Torch");
+            Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            End();
+            Assert.AreEqual(newer, File.ReadAllText(ListPath));
+            StringAssert.Contains("\"format\":2", newer);
         }
 
         [Test]
