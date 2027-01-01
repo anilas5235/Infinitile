@@ -52,7 +52,7 @@ namespace Engine.Tests.PlayMode{
                 int2 centre = world.Focus.Pos.xz;
 
                 // A clean world first: earlier tests may have edited voxels.
-                world.Regenerate();
+                world.Regenerate(keepEdits: false);
                 yield return WaitForChunk(world, buffers, centre);
                 int[] original = ColumnHashes(world, centre, out int[] originalHeights);
 

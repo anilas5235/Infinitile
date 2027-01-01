@@ -7,6 +7,7 @@ using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.World;
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
@@ -41,6 +42,15 @@ namespace Engine.Scripts.Jobs.Chunk{
         private JobHandle _handle;
         private NativeList<int2> _jobs;
         private NativeParallelHashMap<int2, ChunkVoxelData> _results;
+
+        // The chunks of the batch from _firstKept on are made from their copies; their results wait here until the job is over
+        private int _firstKept;
+        private NativeArray<KeptChunkSource> _sources;
+        private NativeArray<ChunkVoxelData> _unpacked;
+        private NativeArray<int2> _keptPositions;
+
+        /// <summary>The chunks that are not generated once they have a copy; null: every chunk is generated.</summary>
+        internal KeptChunks Kept{ private get; set; }
 
         // Where a collect the budget cut stands: the next job of the batch to add (and upload), and whether the jobs
         // that read the chunk the store evicts next were completed in an earlier item
@@ -211,6 +221,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>What computes the noise graph, for the result files of measurements.</summary>
         internal string NoiseSource => _generatedCode ? "generated noise code" : "INTERPRETED noise graph (the generated code is out of date)";
 
+        /// <summary>What the search for a new world's start reads.</summary>
+        internal StartPlace.Source StartSource(VoxelConfig.Registry.VoxelRegistry registry) => new(_graph, _terrain, _config, registry, _generatedCode);
+
         /// <summary>The compiled noise graph the chunks come from.</summary>
         internal CompiledNoiseGraph Graph => _graph;
 
@@ -226,8 +239,44 @@ namespace Engine.Scripts.Jobs.Chunk{
         internal void Start(HashSet<int2> jobs){
             using StageMarker.Scope _ = VoxelProfilerMarkers.DataGenSchedule.Auto();
             IsReady = false;
-            foreach (int2 j in jobs) _jobs.Add(j);
-            _handle = _generatedCode ? Schedule<ShippedNoiseGraphCode>() : Schedule<InterpretedPrograms>();
+            foreach (int2 j in jobs)
+                if (Kept == null || !Kept.HasCopy(j)) _jobs.Add(j);
+            _firstKept = _jobs.Length;
+            _handle = _firstKept == 0 ? default : _generatedCode ? Schedule<ShippedNoiseGraphCode>() : Schedule<InterpretedPrograms>();
+            if (_firstKept < jobs.Count) ScheduleKept(jobs);
+        }
+
+        /// <summary>The chunks of the batch that have a copy, after the generated ones: they are made from it.</summary>
+        private void ScheduleKept(HashSet<int2> jobs){
+            int count = jobs.Count - _firstKept;
+            // Not into _jobs: the generation job may run already and reads it. _unpacked last, as TakeUnpacked goes by it
+            _keptPositions = new NativeArray<int2>(count, Allocator.Persistent);
+            _sources = new NativeArray<KeptChunkSource>(count, Allocator.Persistent);
+            _unpacked = new NativeArray<ChunkVoxelData>(count, Allocator.Persistent);
+            JobHandle ready = default;
+            int n = 0;
+            foreach (int2 j in jobs){
+                if (!Kept.HasCopy(j)) continue;
+                _keptPositions[n] = j;
+                _sources[n++] = Kept.BeginRead(j, out JobHandle packed); // it may still be being packed
+                ready = JobHandle.CombineDependencies(ready, packed);
+            }
+
+            JobHandle unpacking = new UnpackChunksJob{ Sources = _sources, Names = Kept.Names, View = _config.View, Results = _unpacked }.Schedule(count, 1, ready);
+            _handle = JobHandle.CombineDependencies(_handle, unpacking);
+        }
+
+        /// <summary>The job is over: what was made from copies joins the results.</summary>
+        private void TakeUnpacked(){
+            if (!_unpacked.IsCreated) return;
+            for (int i = 0; i < _unpacked.Length; i++){
+                _jobs.Add(_keptPositions[i]);
+                if (_unpacked[i].Data.Length > 0) _results.TryAdd(_keptPositions[i], _unpacked[i]);
+            }
+
+            _unpacked.Dispose();
+            _sources.Dispose();
+            _keptPositions.Dispose();
         }
 
         private JobHandle Schedule<TPrograms>() where TPrograms : struct, IGraphPrograms{
@@ -261,6 +310,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             budget ??= FrameBudget.Unlimited;
             using StageMarker.Scope _ = VoxelProfilerMarkers.DataGenComplete.Auto();
             _handle.Complete();
+            TakeUnpacked();
 
             if (BatchAddInOneItem ? !AddBatchInOneItem(budget) : !AddChunks(budget)) return false;
 
@@ -283,7 +333,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 int2 position = _jobs[_next];
                 DropForTests(position);
                 if (!_results.TryGetValue(position, out ChunkVoxelData data)){
-                    Failed(position, "its job gave no result");
+                    Failed(position, _next < _firstKept ? "its job gave no result" : "its kept copy could not be read");
+                    Kept?.EndRead(position);
                     continue;
                 }
 
@@ -310,7 +361,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 using (VoxelProfilerMarkers.DataGenAdd.Auto()){
                     _results.Remove(position); // the store owns the chunk data from here on
                     try{
-                        if (_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) _world.RaiseChunkDataReady(chunk);
+                        if (!_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) continue;
+                        Kept?.Loaded(position);
+                        _world.RaiseChunkDataReady(chunk);
                     }
                     catch (Exception e){
                         // In the store, but not with everybody who needs it: out again, so that it is made anew
@@ -414,6 +467,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 if (!budget.Next()) return false;
 
                 _chunkManager.AddChunks(_results);
+                foreach (int2 position in _jobs)
+                    if (_chunkManager.IsChunkLoaded(position)) Kept?.Loaded(position);
+                    else Kept?.EndRead(position); // no result, or evicted again by the rest of the batch
                 _results.Clear(); // the store owns the chunk data from here on
                 _added = true;
                 _next = 0;
@@ -442,8 +498,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         internal void Dispose(){
             _handle.Complete();
+            TakeUnpacked();
 
             foreach (KeyValue<int2, ChunkVoxelData> r in _results) r.Value.Dispose();
+            foreach (int2 position in _jobs) Kept?.EndRead(position);
             _jobs.Dispose();
             _results.Dispose();
             _config.Dispose(); // Releases the noise parameters created for this scheduler's config

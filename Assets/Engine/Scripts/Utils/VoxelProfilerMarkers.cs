@@ -64,6 +64,7 @@ namespace Engine.Scripts.Utils{
 
         // Eviction and reuse (ChunkManager, ChunkPool)
         internal static readonly StageMarker ChunkUnload = new("Voxel.Chunk.Unload");
+        internal static readonly StageMarker ChunkKeep = new("Voxel.Chunk.Keep"); // inside the unload, for a kept chunk only
         internal static readonly StageMarker PoolClaimPartition = new("Voxel.Pool.ClaimPartition");
         internal static readonly StageMarker PoolReclaimChunk = new("Voxel.Pool.ReclaimChunk");
     }

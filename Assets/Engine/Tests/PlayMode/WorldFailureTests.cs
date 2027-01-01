@@ -10,6 +10,7 @@ using Engine.Scripts.Settings;
 using Engine.Scripts.World;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
+using UI;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -332,6 +333,27 @@ namespace Engine.Tests.PlayMode{
             _manager.SendMessage("EnablePlayer");
             yield return Seconds(0.5f);
             Assert.IsFalse(Shown("waiting"));
+        }
+
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator LostEdits_AreTold_AndAnOpenMenuDoesNotUseUpTheTime(){
+            HudController hud = Object.FindAnyObjectByType<HudController>();
+            hud.ShowLost = 1.5f;
+            hud.SendMessage("SetMenu", true);
+            VoxelWorld.Instance.Kept.LostAt = Time.unscaledTime;
+            yield return Seconds(2.5f);
+            Assert.IsFalse(Shown("waiting"), "the menu hides it");
+            hud.SendMessage("SetMenu", false);
+            yield return Seconds(0.7f);
+            Assert.IsTrue(Shown("waiting"));
+            Assert.AreEqual("Too much was changed: the oldest edits are lost", _hud.Q<Label>("waiting").text);
+            yield return Seconds(1.8f);
+            Assert.IsFalse(Shown("waiting"), "it goes");
+
+            VoxelWorld.Instance.Kept.LostAt = Time.unscaledTime;
+            yield return Seconds(0.5f);
+            Assert.IsTrue(Shown("waiting"), "more were lost");
         }
 
         [UnityTest]

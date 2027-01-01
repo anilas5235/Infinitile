@@ -32,6 +32,7 @@ namespace Engine.Scripts.Commands{
         private readonly List<VoxelRun> _batch = new(Batch);
         private readonly List<VoxelRun> _before = new();
         private readonly long _cells;
+        private readonly Action _ended;
         private readonly List<VoxelRun> _changed = new();
         private readonly Func<Vector3Int, ushort, bool> _keep;
         private readonly List<VoxelWrite> _plantWrites = new();
@@ -56,8 +57,9 @@ namespace Engine.Scripts.Commands{
         ///     took the hold from break off, except in these cells, and stacked plants get their pieces
         ///     (<see cref="ICommandPlants" />); undo takes that back too. Null: it writes its cells and nothing else.
         /// </param>
+        /// <param name="ended">Called once when it is over, done or stopped, before the result is asked for.</param>
         public VoxelEditTask(CommandContext context, string label, IEnumerable<VoxelRun?> steps, long cells, long columns,
-            bool undoable, Func<VoxelEditTask, string> result, Func<Vector3Int, ushort, bool> keep = null){
+            bool undoable, Func<VoxelEditTask, string> result, Func<Vector3Int, ushort, bool> keep = null, Action ended = null){
             _keep = undoable ? keep : null;
             _context = context;
             Label = label;
@@ -66,6 +68,7 @@ namespace Engine.Scripts.Commands{
             Total = columns;
             _undoable = undoable;
             _result = result;
+            _ended = ended;
         }
 
         public string Label{ get; }
@@ -115,8 +118,26 @@ namespace Engine.Scripts.Commands{
 
             RunAtOnce();
             if (FollowsPlants) _context.Console.StartEdit(this);
-            else Done = true;
+            else{
+                Done = true;
+                _ended?.Invoke();
+            }
+
             return true;
+        }
+
+        /// <summary>
+        ///     Ends a running edit where it is, because its world was built again: what it wrote so far is an undo step like a whole
+        ///     edit. The chunks were unloaded with it, so nothing has to be drawn. Returns the line that says so.
+        /// </summary>
+        internal string Stop(){
+            if (Done) return null;
+            Done = true;
+            if (_undoable) _context.Console?.Undo.Record(Label, _before);
+            _ended?.Invoke();
+            string text = $"The {Label} was stopped at {Percent} %";
+            return !_undoable ? $"{text}; undo again takes back the rest." :
+                _before.Count > 0 ? $"{text}; undo takes back what it changed." : $"{text}; it had changed nothing yet.";
         }
 
         /// <summary>
@@ -256,6 +277,7 @@ namespace Engine.Scripts.Commands{
             Done = true;
             if (_any) _context.World.RefreshVoxels(_min, _max);
             if (_undoable) _context.Console?.Undo.Record(Label, _before);
+            _ended?.Invoke();
         }
     }
 }

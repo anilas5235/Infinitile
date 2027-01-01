@@ -1038,6 +1038,10 @@
     display: none;
 }
 
+.unsaved {
+    top: 6%;
+}
+
 /* Settings page */
 
 /* Left-anchored like the main page; the right edge keeps 40px off the screen edge on narrow screens

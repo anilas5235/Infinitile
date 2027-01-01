@@ -220,7 +220,7 @@ namespace Engine.Tests.PlayMode{
             Chimney(0, 0, 5);
             yield return Searched();
             Assert.AreEqual(1, Smoke.Plumes);
-            _world.Regenerate();
+            _world.Regenerate(keepEdits: false);
             for (float until = Time.realtimeSinceStartup + 60f; !_world.TryGetLight(_stage, out _) && Time.realtimeSinceStartup < until;) yield return null;
             yield return Searched();
             Assert.AreEqual(0, Smoke.Plumes);

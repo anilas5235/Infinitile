@@ -75,7 +75,10 @@ namespace UI{
             EnsureConsoleServices();
             CommandConsole.Active = _console;
             _consoleWorld = VoxelWorld.Instance;
-            if (_consoleWorld) _consoleWorld.DrawDistanceChanged += OnWorldRebuilt;
+            if (_consoleWorld){
+                _consoleWorld.DrawDistanceChanged += OnWorldRebuilt;
+                _consoleWorld.EditsDropped += _console.ForgetEdits;
+            }
 
             _conLog.Clear();
             _conLines.Clear();
@@ -140,7 +143,11 @@ namespace UI{
             if (_con == null) return;
             if (_consoleOpen) SetConsole(false);
             if (CommandConsole.Active == _console) CommandConsole.Active = null;
-            if (_consoleWorld) _consoleWorld.DrawDistanceChanged -= OnWorldRebuilt;
+            if (_consoleWorld){
+                _consoleWorld.DrawDistanceChanged -= OnWorldRebuilt;
+                _consoleWorld.EditsDropped -= _console.ForgetEdits;
+            }
+
             _consoleWorld = null;
             _console.LinesChanged -= OnConsoleLinesChanged;
             _conField.UnregisterValueChangedCallback(OnConsoleChanged);
@@ -153,10 +160,9 @@ namespace UI{
             _conKeyboard = null;
         }
 
-        /// <summary>A running edit and the undo steps belong to the world that is gone, whoever changed the draw distance.</summary>
+        /// <summary>The cells of a running edit are not loaded any more, whoever changed the draw distance.</summary>
         private void OnWorldRebuilt(int drawDistance){
             _console.StopEdit();
-            _console.Undo.Clear();
         }
 
         // ── Open, close ──────────────────────────────────────────────────────

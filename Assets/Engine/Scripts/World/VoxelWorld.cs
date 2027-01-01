@@ -15,6 +15,7 @@ using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
@@ -52,6 +53,7 @@ namespace Engine.Scripts.World{
         private Vector4[] _biomeAirFogs = Array.Empty<Vector4>(); // same order: the air fog, linear colour and density
 
         private VoxelEngineScheduler _scheduler;
+        private KeptChunks _kept; // the edited chunks and those round them; it outlives the chunk store and the schedulers
 
         internal event Action<Chunk> ChunkChanged;
         internal event Action<Chunk> ChunkDataReady;
@@ -85,9 +87,20 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The world was built again with the draw distance passed (the old one when the new one failed); loading
-        ///     restarts around the focus, and edits are gone.
+        ///     restarts around the focus.
         /// </summary>
         public event Action<int> DrawDistanceChanged;
+
+        /// <summary>
+        ///     Every edit was dropped while the world is built again: it got another seed or generator, or the caller of
+        ///     <see cref="Regenerate" /> asked for it.
+        /// </summary>
+        public event Action EditsDropped;
+
+        private void DropEdits(){
+            _kept.Clear();
+            EditsDropped?.Invoke();
+        }
 
         internal void RaiseChunkChanged(Chunk chunk){
             ChunkChanged?.Invoke(chunk);
@@ -114,7 +127,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     A chunk whose light could not be handed on is made anew like one whose voxels could not: nobody would send that
-        ///     light again, and nothing around it could be drawn. Edits in it are lost.
+        ///     light again, and nothing around it could be drawn. An edited one comes back with its edits.
         /// </summary>
         private void RemakeChunksWithLostLight(){
             // By index: an unload may finish the running light step, and that may add more
@@ -133,6 +146,7 @@ namespace Engine.Scripts.World{
         }
 
         private void RaiseChunkEdited(Chunk chunk){
+            _kept.Edited(chunk.Position);
             ChunkEdited?.Invoke(chunk);
         }
 
@@ -305,10 +319,13 @@ namespace Engine.Scripts.World{
         ///     via the <see cref="VoxelEngineProvider" />.
         /// </summary>
         private void ConstructEngineComponents(){
-            Description = Describe();
+            WorldDescription description = Describe();
+            if (_kept != null && OtherWorld(description)) DropEdits(); // the asset's seed changed before a new draw distance
+            Description = description;
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
             ChunkManager.IsLeaves = DataImporter.Instance.VoxelRegistry.IsLeaves;
+            ChunkManager.Kept = _kept ??= new KeptChunks(DataImporter.Instance.VoxelRegistry);
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
             ChunkManager.ChunkEdited += RaiseChunkEdited;
@@ -347,6 +364,7 @@ namespace Engine.Scripts.World{
                 MaxBiomeAirFogDensity = Mathf.Max(MaxBiomeAirFogDensity, _biomeAirFogs[i].w);
             }
 
+            _kept.SetBiomes(_biomeNames);
             BiomeColorsVersion++;
             _biomeTintPalette = BiomeTintPalette.FromBiomes(biomes, BiomeColorsVersion);
         }
@@ -427,6 +445,7 @@ namespace Engine.Scripts.World{
         /// </summary>
         private void ConstructSchedulers(ChunkScheduler chunkScheduler){
             _chunkScheduler = chunkScheduler;
+            _chunkScheduler.Kept = _kept;
 
             _partitionBuilder = VoxelEngineProvider.Current.PartitionBuilder(ChunkManager, _chunkPool, this);
 
@@ -498,10 +517,13 @@ namespace Engine.Scripts.World{
         ///     chunk is evicted through the normal events (the renderer releases its buffers)
         ///     and the schedulers are rebuilt; loading restarts around the focus. The settings are copied into the
         ///     generation config, so the caller keeps ownership of <paramref name="worldGen" /> and may destroy it
-        ///     afterwards. Edits made to the world are lost. Throws like <see cref="WorldGenSettings.ToConfig" />
-        ///     before anything is torn down.
+        ///     afterwards. Edited chunks and those round them (<see cref="KeptChunks" />) come back as they were, also with other
+        ///     settings; with another seed they would stand in another world, so they go. Throws like
+        ///     <see cref="WorldGenSettings.ToConfig" /> before anything is torn down.
         /// </summary>
-        public void Regenerate(WorldGenSettings worldGen = null){
+        /// <param name="worldGen">The settings, null for those the world was started with.</param>
+        /// <param name="keepEdits">False drops every edit: the whole world comes from the generator.</param>
+        public void Regenerate(WorldGenSettings worldGen = null, bool keepEdits = true){
             if (_isShuttingDown) return;
 
             // Built first, so invalid settings throw while the running world is still intact.
@@ -515,15 +537,22 @@ namespace Engine.Scripts.World{
 
             _scheduler.CompleteRunning();
             _scheduler.Dispose(); // unsubscribes the job-completion listeners and releases the old config
+            if (!keepEdits || OtherWorld(description)) DropEdits();
             _chunkPool.ReclaimAll(); // active chunks with their data, with the eviction events
             ChunkManager.UnloadAll(); // the load ring outside the draw distance
             Regenerating?.Invoke();
+            _kept.WaitsForLoading = true;
 
             Description = description;
             ConstructSchedulers(chunkScheduler);
             RememberBiomeNames(description.Settings);
             Focus = UnsetFocus;
             TryFocusUpdate();
+        }
+
+        /// <summary>Whether edits of the running world would stand in the wrong place in <paramref name="next" />.</summary>
+        private bool OtherWorld(WorldDescription next){
+            return next.Seed != Description.Seed || next.Generator != Description.Generator;
         }
 
         /// <summary>
@@ -598,7 +627,7 @@ namespace Engine.Scripts.World{
         ///     every chunk is evicted through the normal events, and everything sized from the draw distance is made
         ///     anew: the chunk store, the chunk and partition pool, the schedulers and the
         ///     renderer's stores (<see cref="DrawDistanceRebuilding" />). Loading restarts around the focus, so the
-        ///     ground under the player is missing for a moment; edits made to the world are lost, and the world is
+        ///     ground under the player is missing for a moment; edits stay (<see cref="KeptChunks" />), and the rest is
         ///     generated as it was started again (not with settings passed to <see cref="Regenerate" />).
         ///     The settings asset is not written: the distance is held as an override until the world is destroyed.
         ///     When the graphics card cannot hold the distance (<see cref="CanDrawAt" />), the running world is left alone; when
@@ -696,6 +725,7 @@ namespace Engine.Scripts.World{
             settings.Chunk.DrawDistanceOverride = drawDistance == settings.Chunk.DrawDistance ? 0 : drawDistance;
             DrawDistanceRebuilding?.Invoke();
             ConstructEngineComponents();
+            _kept.WaitsForLoading = true;
             Focus = UnsetFocus;
             TryFocusUpdate();
         }
@@ -812,6 +842,20 @@ namespace Engine.Scripts.World{
             return WorldLocator.TryLocate(_chunkScheduler.Graph, _chunkScheduler.WorldGen, _biomeNames, target, from, count, into, out error);
         }
 
+        /// <summary>
+        ///     The dry place a new world of this seed starts at (<see cref="StartPlace" />): the middle of a block's top, where the
+        ///     feet go, and the most open way to look from there in degrees. It takes some hundredths of a second. False while the world is not running, and in a world without such a place.
+        /// </summary>
+        public bool TryFindStart(out Vector3 feet, out float yaw){
+            feet = default;
+            yaw = 0f;
+            if (_isShuttingDown || _chunkScheduler == null || !_chunkScheduler.WorldGen.Layout.HasBoxes) return false;
+            StartPlace.Found found = StartPlace.Find(_chunkScheduler.StartSource(DataImporter.Instance.VoxelRegistry));
+            feet = new Vector3(found.Feet.x + 0.5f, found.Feet.y, found.Feet.z + 0.5f);
+            yaw = found.Yaw;
+            return found.Good;
+        }
+
         /// <summary>Loaded chunks and job queue lengths; zero while the world is not running.</summary>
         public WorldStats Stats{
             get{
@@ -839,6 +883,14 @@ namespace Engine.Scripts.World{
         internal VoxelEngineScheduler Scheduler => _scheduler;
 
         internal ChunkPool Pool => _chunkPool;
+        internal KeptChunks Kept => _kept;
+
+        /// <summary>
+        ///     When the changed chunks took too much memory last and the edits of some were given up
+        ///     (<see cref="KeptChunks.MaxBytes" />), in <see cref="Time.unscaledTime" />; negative infinity when that never happened.
+        /// </summary>
+        public float EditsLostAt => _kept?.LostAt ?? float.NegativeInfinity;
+
         internal Transform FocusTransform => focus;
 
         public VoxelEngineSettings Settings => settings;
@@ -869,6 +921,7 @@ namespace Engine.Scripts.World{
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
             _startedAs = RequestedWorld;
+            if (_startedAs?.Refusal is{ } refusal) throw new InvalidOperationException(refusal);
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
             int wanted = requested >= MinDrawDistance && requested <= MaxDrawDistance ? requested : settings.Chunk.DrawDistance;
             int distance = LargestDrawDistance(wanted);
@@ -902,6 +955,8 @@ namespace Engine.Scripts.World{
             if (_scheduler == null) return;
             if (_lostLights.Count > 0) RemakeChunksWithLostLight();
             _scheduler.ScheduleUpdate(Focus);
+            if (_kept.WaitsForLoading && PipelineIdle) _kept.WaitsForLoading = false;
+            _kept.Update(); // after the evictions of this frame, so that their packing starts at once
         }
 
         /// <summary>
@@ -919,6 +974,8 @@ namespace Engine.Scripts.World{
             base.OnDestroy();
             _scheduler?.Dispose();
             DisposeChunkManager();
+            _kept?.Dispose(); // after the jobs that read it
+            _kept = null;
         }
 
         /// <summary>Unsubscribes from and disposes the pool.</summary>
