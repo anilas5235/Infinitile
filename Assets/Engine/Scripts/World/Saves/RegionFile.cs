@@ -38,7 +38,16 @@ namespace Engine.Scripts.World.Saves{
     /// </summary>
     internal static class RegionFile{
         internal const string Extension = ".ivr";
+
+        /// <summary>
+        ///     Counts up with every change of what a file or a record holds, also when something is only added: a game that does not
+        ///     know the number leaves the file alone, and one that does not notice would write it back without the new part.
+        /// </summary>
         internal const ushort Format = 1;
+
+        /// <summary>For the player, about a file or a record of a later format.</summary>
+        internal const string Newer = "These blocks were saved by a newer version of the game.";
+
         internal const int Side = 16, Chunks = Side * Side;
 
         private const int FixedBytes = 10, EntryBytes = 17, TableStart = FixedBytes + 12;
@@ -123,7 +132,7 @@ namespace Engine.Scripts.World.Saves{
             if (length < FixedBytes || bytes[0] != 'I' || bytes[1] != 'V' || bytes[2] != 'R' || bytes[3] != 'G' || Get32(bytes, 6) != Crc32.Of(bytes, 0, 6))
                 throw new FormatException("the file does not begin like a region");
             int format = Get16(bytes, 4);
-            if (format > Format) throw new NewerFormatException("These blocks were saved by a newer version of the game.");
+            if (format > Format) throw new NewerFormatException(Newer);
             if (format != Format || length < HeadBytes || Get32(bytes, HeadBytes - 4) != Crc32.Of(bytes, FixedBytes, HeadBytes - 4 - FixedBytes))
                 throw new FormatException("the table is damaged");
             if (bytes[FixedBytes] != Side || bytes[FixedBytes + 1] != 1) throw new FormatException("the region has another form");

@@ -1016,6 +1016,7 @@ namespace Engine.Scripts.World{
             _scheduler.ScheduleUpdate(Focus);
             if (_kept.WaitsForLoading && PipelineIdle) _kept.WaitsForLoading = false;
             _kept.Update(); // after the evictions of this frame, so that their packing starts at once
+            if (_kept.TakeNewer()) WorldFailure.Report<VoxelWorld>(new NewerFormatException(RegionFile.Newer));
         }
 
         /// <summary>

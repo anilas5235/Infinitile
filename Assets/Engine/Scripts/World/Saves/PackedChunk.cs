@@ -19,9 +19,11 @@ namespace Engine.Scripts.World.Saves{
     /// u8 parts:     1 = biomes, 2 = surface biomes, 4 = cave biomes; each that is there:
     ///               u8 count | { u8 length, name } | u8 per column or cell: the place of its name
     ///     </code>
+    ///     The list goes up a column, then to the next z, then to the next x. Another part, another order or another size of the chunk
+    ///     needs a new <see cref="RegionFile.Format" />: who does not know a part would write the chunk back without it.
     /// </summary>
     internal unsafe struct PackedChunk{
-        private const byte HasBiomes = 1, HasSurface = 2, HasCaves = 4;
+        private const byte HasBiomes = 1, HasSurface = 2, HasCaves = 4, AllParts = HasBiomes | HasSurface | HasCaves;
 
         internal byte* Bytes; // null: not packed (yet)
         internal int Length;
@@ -151,11 +153,11 @@ namespace Engine.Scripts.World.Saves{
             }
 
             int parts = reader.Byte();
-            bool fine = reader.Fine && made.Data.Length == VoxelsPerChunk;
+            bool fine = reader.Fine && made.Data.Length == VoxelsPerChunk && (parts & ~AllParts) == 0;
             if (fine && (parts & HasBiomes) != 0) fine = TakePlaces(ref reader, names.Biomes, ChunkWidth * ChunkDepth, out made.Biomes);
             if (fine && (parts & HasSurface) != 0) fine = TakePlaces(ref reader, names.Biomes, ChunkWidth * ChunkDepth, out made.SurfaceBiomes);
             if (fine && (parts & HasCaves) != 0) fine = TakePlaces(ref reader, names.CaveBiomeNames, CaveBiomes.Cells, out made.CaveBiomeCells);
-            if (!fine){
+            if (!fine || !reader.AtEnd){
                 made.Dispose();
                 return false;
             }
@@ -167,7 +169,9 @@ namespace Engine.Scripts.World.Saves{
         // ── Look inside without the names of this world ──────────────────────
 
         /// <summary>Whether the bytes are a whole chunk, whatever its voxels are called; the thread of the save files asks.</summary>
-        internal readonly bool IsWhole(){
+        /// <param name="newer">They are one with something in it that this version does not know.</param>
+        internal readonly bool IsWhole(out bool newer){
+            newer = false;
             if (Bytes == null) return false;
             Reader reader = new(Bytes, Length);
             int count = reader.Number();
@@ -183,10 +187,14 @@ namespace Engine.Scripts.World.Saves{
             }
 
             int parts = reader.Byte();
-            return reader.Fine && voxels == VoxelsPerChunk &&
-                   ((parts & HasBiomes) == 0 || SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) &&
-                   ((parts & HasSurface) == 0 || SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) &&
-                   ((parts & HasCaves) == 0 || SkipPlaces(ref reader, CaveBiomes.Cells));
+            if (!reader.Fine || voxels != VoxelsPerChunk) return false;
+            newer = (parts & ~AllParts) != 0;
+            if (newer) return false;
+            if ((parts & HasBiomes) != 0 && !SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) return false;
+            if ((parts & HasSurface) != 0 && !SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) return false;
+            if ((parts & HasCaves) != 0 && !SkipPlaces(ref reader, CaveBiomes.Cells)) return false;
+            newer = !reader.AtEnd;
+            return !newer;
         }
 
         private static bool SkipPlaces(ref Reader reader, int cells){
@@ -263,6 +271,8 @@ namespace Engine.Scripts.World.Saves{
             private int _at;
 
             internal bool Fine{ get; private set; }
+
+            internal readonly bool AtEnd => _at == _length;
 
             internal Reader(byte* bytes, int length){
                 _bytes = bytes;

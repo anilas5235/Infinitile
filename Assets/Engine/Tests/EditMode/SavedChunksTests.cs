@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -631,6 +632,41 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(newer, File.ReadAllBytes(file));
         }
 
+        /// <summary>A record with a part this version does not know, in a file of the format it knows: it is not shown, not generated, and stays as it is.</summary>
+        [Test]
+        public void ARecordOfANewerVersion_StopsTheWorld_AndStays(){
+            TwoSaves();
+            PackedChunk packed;
+            using (ChunkNames names = new(_registry, KeptChunksTests.Biomes)){
+                ChunkVoxelData ground = Ground(5);
+                Assert.IsTrue(PackedChunk.TryPack(ground, names, out packed));
+                ground.Dispose();
+            }
+
+            PackedChunk newer = KeptChunksTests.Newer(packed, true);
+            packed.Free();
+            byte[] raw = new byte[ChunkStamp.Bytes + newer.Length];
+            RegionFile.Put16(raw, 0, 1);
+            for (int i = 0; i < newer.Length; i++) raw[ChunkStamp.Bytes + i] = newer.Bytes[i];
+            newer.Free();
+            byte[] record = PutRecord(Here, raw);
+            Visit();
+            Assert.IsTrue(_kept.WaitsForDisk(Here));
+            Settle(() => !_kept.TakeArrival());
+            Assert.IsTrue(_kept.TakeNewer());
+            Assert.IsFalse(_kept.TakeNewer(), "said once");
+            Assert.IsTrue(_kept.WaitsForDisk(Here), "nobody generates it");
+            Assert.IsFalse(_kept.MayLoad(Here));
+            Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
+            Assert.IsTrue(Come(Near));
+            Put(Near, 8, "std:Dirt");
+            Assert.IsTrue(_kept.SaveNow(), "the rest of the region is saved");
+            End();
+            byte[] bytes = File.ReadAllBytes(FileOf(Here));
+            RegionFile.Record after = RegionFile.ReadHead(bytes, bytes.Length, RegionFile.RegionOf(Here))[RegionFile.IndexOf(Here)];
+            CollectionAssert.AreEqual(record, bytes.Skip((int)after.Offset).Take((int)after.Length));
+        }
+
         /// <summary>The chunk was edited, left and came back while its old state was still on the way: the answer is dropped.</summary>
         [Test]
         public void AnAnswerThatComesTooLate_ChangesNothing(){
@@ -812,6 +848,20 @@ namespace Engine.Tests.EditMode{
             RegionFile.Record record = RegionFile.ReadHead(bytes, bytes.Length, RegionFile.RegionOf(chunk))[RegionFile.IndexOf(chunk)];
             bytes[record.Offset + record.Length / 2] ^= 16;
             File.WriteAllBytes(file, bytes);
+        }
+
+        /// <summary>Puts other content into the file in the place of a chunk's, with right checksums; gives the bytes of the record.</summary>
+        private byte[] PutRecord(int2 chunk, byte[] raw){
+            MemoryStream deflated = new();
+            using (DeflateStream deflate = new(deflated, CompressionMode.Compress, true)) deflate.Write(raw, 0, raw.Length);
+            byte[] record = deflated.ToArray(), file = File.ReadAllBytes(FileOf(chunk));
+            RegionFile.Record[] table = RegionFile.ReadHead(file, file.Length, RegionFile.RegionOf(chunk));
+            ref RegionFile.Record place = ref table[RegionFile.IndexOf(chunk)];
+            place = new RegionFile.Record{ Offset = (uint)file.Length, Length = (uint)record.Length, Unpacked = (uint)raw.Length, Crc = Crc32.Of(record, 0, record.Length), Kind = place.Kind };
+            byte[] longer = file.Concat(record).ToArray();
+            RegionFile.WriteHead(longer, RegionFile.RegionOf(chunk), table);
+            File.WriteAllBytes(FileOf(chunk), longer);
+            return record;
         }
 
         /// <summary>As the data stage does it: from the disk or its copy. False when the generator has to make the chunk.</summary>

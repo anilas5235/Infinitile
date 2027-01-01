@@ -162,6 +162,53 @@ namespace Engine.Tests.EditMode{
             packed.Free();
         }
 
+        /// <summary>Something in the bytes that this version does not know: neither a chunk nor damage, else it would be written back without it.</summary>
+        [Test]
+        public void APartOfANewerVersion_IsNoticed([Values] bool withBit){
+            Assert.IsTrue(PackedChunk.TryPack(_all, _kept.Names, out PackedChunk packed));
+            Assert.IsTrue(packed.IsWhole(out bool newer));
+            Assert.IsFalse(newer);
+            PackedChunk more = Newer(packed, withBit);
+            Assert.IsFalse(more.IsWhole(out newer));
+            Assert.IsTrue(newer);
+            Assert.IsFalse(more.TryUnpack(_kept.Names, out ChunkVoxelData _));
+            PackedChunk cut = new(){ Bytes = packed.Bytes, Length = packed.Length - 1 };
+            Assert.IsFalse(cut.IsWhole(out newer));
+            Assert.IsFalse(newer, "that is damage");
+            more.Free();
+            packed.Free();
+        }
+
+        /// <summary>The chunk with three more bytes behind it, and with a bit that announces them.</summary>
+        internal static PackedChunk Newer(in PackedChunk packed, bool withBit){
+            PackedChunk more = new(){ Length = packed.Length + 3, Bytes = (byte*)UnsafeUtility.Malloc(packed.Length + 3, 1, ChunkLists.Allocator) };
+            UnsafeUtility.MemCpy(more.Bytes, packed.Bytes, packed.Length);
+            UnsafeUtility.MemSet(more.Bytes + packed.Length, 1, 3);
+            if (withBit) more.Bytes[PartsAt(packed)] |= 8;
+            return more;
+        }
+
+        /// <summary>Where the byte is that says which parts follow: the lengths of the three parts are known from their own counts.</summary>
+        private static int PartsAt(in PackedChunk packed){
+            int at = 0;
+            int Number(byte* bytes){
+                int number = 0;
+                for (int shift = 0;; shift += 7){
+                    byte next = bytes[at++];
+                    number |= (next & 0x7F) << shift;
+                    if ((next & 0x80) == 0) return number;
+                }
+            }
+
+            for (int names = Number(packed.Bytes); names > 0; names--) at += packed.Bytes[at] + 4;
+            for (int runs = Number(packed.Bytes); runs > 0; runs--){
+                Number(packed.Bytes);
+                Number(packed.Bytes);
+            }
+
+            return at;
+        }
+
         internal static string Says(VoxelRegistry registry, ushort id){
             VoxelVariantTable variants = registry.GetVariantTable();
             Assert.IsTrue(registry.TryGetName(variants.BaseOf(id), out FixedString32Bytes name));

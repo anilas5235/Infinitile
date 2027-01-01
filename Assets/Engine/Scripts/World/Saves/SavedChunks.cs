@@ -67,7 +67,10 @@ namespace Engine.Scripts.World.Saves{
         Lost,
 
         /// <summary>The file cannot be read now, but it may be later: another program has it, or its drive is gone.</summary>
-        NotNow
+        NotNow,
+
+        /// <summary>Whole, but of a newer version of the game: it is not shown and never written over.</summary>
+        Newer
     }
 
     /// <summary>A chunk from the disk, or why there is none. Who takes it frees the bytes.</summary>
@@ -279,7 +282,10 @@ namespace Engine.Scripts.World.Saves{
             }
         }
 
-        /// <summary>The record in <see cref="_bytes" /> as a chunk; false when it is none.</summary>
+        /// <summary>
+        ///     The record in <see cref="_bytes" /> as a chunk; false when it is none. Throws a <see cref="NewerFormatException" /> when
+        ///     it holds more than this version knows.
+        /// </summary>
         private bool TryInflate(in RegionFile.Record record, out PackedChunk packed, out ChunkStamp stamp){
             packed = default;
             stamp = default;
@@ -300,7 +306,10 @@ namespace Engine.Scripts.World.Saves{
                     filled += read;
                 }
 
-                return whole = filled == packed.Length && inflate.ReadByte() < 0 && packed.IsWhole();
+                bool newer = false;
+                whole = filled == packed.Length && inflate.ReadByte() < 0 && packed.IsWhole(out newer);
+                if (newer) throw new NewerFormatException(RegionFile.Newer);
+                return whole;
             }
             catch (Exception e) when (e is InvalidDataException or IOException){
                 // Mono has the second for bytes that are not deflated, and for too little memory, which says nothing about them
@@ -518,6 +527,9 @@ namespace Engine.Scripts.World.Saves{
         private void Answer(){
             try{
                 Read(ref _asked);
+            }
+            catch (NewerFormatException){
+                _asked.State = ReadState.Newer;
             }
             catch (Exception e){ // never "lost" for an error that says nothing about the file
                 VoxelEngineLogger.Warn<SavedChunks>($"Chunk {_asked.Chunk.x}, {_asked.Chunk.y} cannot be read now, it is tried again: {e.Message}");

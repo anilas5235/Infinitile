@@ -27,6 +27,7 @@ namespace Engine.Scripts.World.Saves{
         private SavedChunks _store; // null: nothing is saved
         private int _wants;
         private bool _arrived; // the data stage has to look again
+        private bool _newer; // a chunk of a newer version of the game is there
         private readonly Dictionary<int2, float> _held = new(); // regions that cannot be read now, and when to try again
 
         private readonly List<Entry> _toSave = new(256);
@@ -131,6 +132,13 @@ namespace Engine.Scripts.World.Saves{
             return arrived;
         }
 
+        /// <summary>True once after the disk had a chunk of a newer version of the game: this world cannot be played here.</summary>
+        internal bool TakeNewer(){
+            bool newer = _newer;
+            _newer = false;
+            return newer;
+        }
+
         /// <summary>Takes what the store has ready: chunks that were read, and what became of those that were to be written.</summary>
         private void TakeFromDisk(){
             if (_store == null) return;
@@ -163,6 +171,11 @@ namespace Engine.Scripts.World.Saves{
             switch (read.State){
                 case ReadState.NotNow:
                     _held[RegionFile.RegionOf(read.Chunk)] = Time.realtimeSinceStartup + HeldFor;
+                    return;
+                case ReadState.Newer:
+                    if (!still) return;
+                    entry.Wanted = true; // for good: nobody asks again, and nobody generates it
+                    _newer = true;
                     return;
                 case ReadState.Lost:
                     if (!still) return;
