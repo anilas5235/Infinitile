@@ -124,8 +124,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The copy into the render buffers groups the solid points by face direction: every page holds exactly the
         ///     directions its mask says (most hold one; a page where a direction's run ends holds two or more), and
-        ///     every layer's render pages hold the same points as the build output, only in another order. The other
-        ///     layers' pages carry no mask.
+        ///     every layer's render pages hold the same points as the build output, only in another order. The leaves' pages
+        ///     say in the same way which of their two groups they hold; the other layers' pages carry no mask.
         /// </summary>
         [TestCase(0)] // cave pockets on the world bottom
         [TestCase(3)] // surface, water and every voxel type
@@ -168,12 +168,14 @@ namespace Engine.Tests.EditMode{
                             copied.AddRange(points);
 
                             uint mask = buffer.Pages.BoundsPerPage[page].FaceMask;
+                            uint held = 0u;
                             if (l != RenderLayerSolid){
-                                Assert.AreEqual(0u, mask, $"layer {l} page {page} carries a face mask");
+                                if (l == RenderLayerCutout)
+                                    foreach (RawPoint p in points) held |= 1u << (p.LeafInner ? PointGroupLeafInner : PointGroupLeaf);
+                                Assert.AreEqual(held, mask, $"layer {l} page {page}");
                                 continue;
                             }
 
-                            uint held = 0u;
                             foreach (RawPoint p in points) held |= 1u << FaceDirections.Of(registry.QuadArray[p.D & 0xFFFF]);
                             Assert.AreEqual(mask, held, $"solid page {page}: mask 0x{mask:X2}, points 0x{held:X2}");
                             if (math.countbits(held) == 1) singlePages++;
@@ -1192,6 +1194,9 @@ namespace Engine.Tests.EditMode{
 
             /// <summary>packed.x bit 30 (VoxelCommon.hlsl): a liquid's side that reaches down to a lower liquid's surface.</summary>
             public bool LiquidStep => (D >> 30 & 1u) != 0;
+
+            /// <summary>packed.x bit 30 of a cut-out point (VoxelCommon.hlsl): the face lies between two leaf blocks of its partition.</summary>
+            public bool LeafInner => Cutout && (D >> 30 & 1u) != 0;
 
             /// <summary>packed.z bit 14 (VoxelCommon.hlsl).</summary>
             public bool Cutout => (F >> 14 & 1u) != 0;

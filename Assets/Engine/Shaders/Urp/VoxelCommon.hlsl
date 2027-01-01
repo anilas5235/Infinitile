@@ -221,6 +221,12 @@ void set_leaf_inner(inout uint4 packed, in bool inner)
     packed.x = (packed.x & 0xBFFFFFFF) | (inner ? 1u : 0u) << 30;
 }
 
+// The group a cut-out point is sorted into in its render pages.
+uint leaf_group(in uint4 packed)
+{
+    return get_leaf_inner(packed) ? POINT_GROUP_LEAF_INNER : POINT_GROUP_LEAF;
+}
+
 // corners: bit c for the quad's position0c
 void set_still_corners(inout uint4 packed, in uint corners)
 {

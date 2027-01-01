@@ -26,9 +26,9 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     The mask of page <paramref name="page" /> of a partition whose points are grouped by face direction, in
-        ///     direction order with <paramref name="counts" /> points each: the directions whose run of points
-        ///     overlaps the page's <c>PointsPerPage</c> slots.
+        ///     The mask of page <paramref name="page" /> of a partition whose points are grouped by face direction (or,
+        ///     the leaves, by the two point groups behind those), in that order with <paramref name="counts" /> points each:
+        ///     the groups whose run of points overlaps the page's <c>PointsPerPage</c> slots.
         /// </summary>
         internal static uint PageMask(ReadOnlySpan<int> counts, int page){
             int pageStart = page * PointsPerPage;

@@ -126,7 +126,7 @@ namespace Engine.Scripts.Render{
         /// <param name="planes">Frustum planes of the camera.</param>
         /// <param name="extrusion">Light direction times shadow distance for the shadow list, zero otherwise.</param>
         /// <param name="cullingEnabled">False appends every page with points ("all valid pages visible").</param>
-        /// <param name="cameraPosition">World position of the camera, for <paramref name="maxDistance" />.</param>
+        /// <param name="cameraPosition">World position of the camera, for <paramref name="maxDistance" /> and <paramref name="foldedLeavesBeyond" />.</param>
         /// <param name="maxDistance">
         ///     Pages whose bounds lie farther than this from the camera are skipped; 0 or less = no limit. Only with
         ///     <paramref name="cullingEnabled" />.
@@ -142,9 +142,14 @@ namespace Engine.Scripts.Render{
         ///     Skips the pages of the partitions that are not in it; the default skips none. Only for a list drawn from the
         ///     camera it was made for (not the shadow list), and only with <paramref name="cullingEnabled" />.
         /// </param>
+        /// <param name="foldedLeavesBeyond">
+        ///     Skips the pages with nothing but faces between leaf blocks whose partition lies farther than this from
+        ///     <paramref name="cameraPosition" />, where the vertex shader folds them (<see cref="FarLeaves.FoldedBeyond" />);
+        ///     0 = none. Only with <paramref name="cullingEnabled" />, not for the shadow list.
+        /// </param>
         internal void Cull(RenderBuffer buffer, CullList list, in FrustumPlanes planes, float3 extrusion,
             bool cullingEnabled, float3 cameraPosition = default, float maxDistance = 0f, bool cullBackFaces = false,
-            float3 facingViewpoint = default, in ReachedPartitions reached = default){
+            float3 facingViewpoint = default, in ReachedPartitions reached = default, float foldedLeavesBeyond = 0f){
             using StageMarker.Scope _ = VoxelProfilerMarkers.RenderCulling.Auto();
 
             planes.CopyTo(_planeUpload);
@@ -163,6 +168,7 @@ namespace Engine.Scripts.Render{
             _shader.SetInt(CullBackFacesNameID, cullBackFaces ? 1 : 0);
             _shader.SetVector(FacingViewpointNameID,
                 new Vector4(facingViewpoint.x, facingViewpoint.y, facingViewpoint.z, 0f));
+            _shader.SetFloat(FoldedLeavesSqNameID, foldedLeavesBeyond * foldedLeavesBeyond);
             _shader.SetBuffer(_cullKernel, ReachedPartitionsNameID, reached.Bits ?? _noPartitions);
             _reachedWindow[0] = reached.Origin.x;
             _reachedWindow[1] = reached.Origin.y;

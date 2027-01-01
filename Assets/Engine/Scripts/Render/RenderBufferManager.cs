@@ -92,8 +92,8 @@ namespace Engine.Scripts.Render{
         /// <param name="partitionPos">The position of the partition.</param>
         /// <param name="pointCount">The number of points to allocate space for.</param>
         /// <param name="faceCounts">
-        ///     Points per face direction when the copy groups them by direction in that order (the solid layer): the
-        ///     pages get the masks of the directions they hold. Empty: the pages are never skipped for their facing.
+        ///     Points per face direction when the copy groups them by direction in that order (the solid layer), or per point
+        ///     group (leaves): the pages get the masks of those they hold. Empty: the pages are never skipped for what they hold.
         /// </param>
         /// <returns>Allocation information, or default if pointCount is 0.</returns>
         /// <exception cref="ObjectDisposedException">Thrown if this manager has been disposed.</exception>
@@ -139,7 +139,7 @@ namespace Engine.Scripts.Render{
         /// <param name="pointCount">The total number of points.</param>
         /// <param name="numPages">The number of pages needed.</param>
         /// <param name="bounds">Bounds of the owning partition, stored per page.</param>
-        /// <param name="faceCounts">Points per face direction, grouped in that order; empty for none.</param>
+        /// <param name="faceCounts">Points per face direction or group of leaves, in that order; empty for none.</param>
         /// <returns>The allocation info for the allocated pages.</returns>
         private AllocInfo AllocPages(int pointCount, int numPages, in PageBounds bounds, ReadOnlySpan<int> faceCounts){
             bool success = false;

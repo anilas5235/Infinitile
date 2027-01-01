@@ -99,9 +99,7 @@ float3 plant_sway(const uint4 packed, const float3 position, const float3 corner
 // of the box is nearer than the limit, so the wind has faded out there (detail_fade), on both sides of the border.
 bool is_far_leaf(const float3 position, const float3 camera)
 {
-    const float3 low = floor((position + 0.5f) / (float)PARTITION_SIZE) * (float)PARTITION_SIZE;
-    const float3 way = clamp(camera, low, low + (float)PARTITION_SIZE) - camera;
-    return _VoxelFarLeaves.x > 0.0f && dot(way, way) > _VoxelDetail.x * _VoxelDetail.x;
+    return _VoxelFarLeaves.x > 0.0f && is_partition_beyond(position + 0.5f, camera, _VoxelDetail.x * _VoxelDetail.x);
 }
 
 // Sideways shift of corner position0c of a leaf block's face, resting at rest. Real branches: of all the leaves in view most
