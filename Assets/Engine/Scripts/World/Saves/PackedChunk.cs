@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Utils.Collections;
@@ -18,9 +19,11 @@ namespace Engine.Scripts.World.Saves{
     /// u8 parts:     1 = biomes, 2 = surface biomes, 4 = cave biomes; each that is there:
     ///               u8 count | { u8 length, name } | u8 per column or cell: the place of its name
     ///     </code>
+    ///     The list goes up a column, then to the next z, then to the next x. Another part, another order or another size of the chunk
+    ///     needs a new <see cref="RegionFile.Format" />: who does not know a part would write the chunk back without it.
     /// </summary>
     internal unsafe struct PackedChunk{
-        private const byte HasBiomes = 1, HasSurface = 2, HasCaves = 4;
+        private const byte HasBiomes = 1, HasSurface = 2, HasCaves = 4, AllParts = HasBiomes | HasSurface | HasCaves;
 
         internal byte* Bytes; // null: not packed (yet)
         internal int Length;
@@ -131,14 +134,7 @@ namespace Engine.Scripts.World.Saves{
             if (!reader.Fine || count <= 0 || count > Length) return false;
             NativeArray<ushort> ids = new(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int i = 0; i < count; i++){
-                VoxelKey key = default;
-                int length = reader.Byte();
-                if (length > FixedString32Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
-                key.Name.Append(reader.Take(length), length);
-                key.Orientation = reader.Byte();
-                key.Layers = reader.Byte();
-                key.InLiquid = reader.Byte();
-                if (!reader.Fine || !names.Ids.TryGetValue(key, out ushort id)) return false;
+                if (!TakeKey(ref reader, out VoxelKey key) || !names.Ids.TryGetValue(key, out ushort id)) return false;
                 ids[i] = id;
             }
 
@@ -157,17 +153,101 @@ namespace Engine.Scripts.World.Saves{
             }
 
             int parts = reader.Byte();
-            bool fine = reader.Fine && made.Data.Length == VoxelsPerChunk;
+            bool fine = reader.Fine && made.Data.Length == VoxelsPerChunk && (parts & ~AllParts) == 0;
             if (fine && (parts & HasBiomes) != 0) fine = TakePlaces(ref reader, names.Biomes, ChunkWidth * ChunkDepth, out made.Biomes);
             if (fine && (parts & HasSurface) != 0) fine = TakePlaces(ref reader, names.Biomes, ChunkWidth * ChunkDepth, out made.SurfaceBiomes);
             if (fine && (parts & HasCaves) != 0) fine = TakePlaces(ref reader, names.CaveBiomeNames, CaveBiomes.Cells, out made.CaveBiomeCells);
-            if (!fine){
+            if (!fine || !reader.AtEnd){
                 made.Dispose();
                 return false;
             }
 
             data = made;
             return true;
+        }
+
+        // ── Look inside without the names of this world ──────────────────────
+
+        /// <summary>Whether the bytes are a whole chunk, whatever its voxels are called; the thread of the save files asks.</summary>
+        /// <param name="newer">They are one with something in it that this version does not know.</param>
+        internal readonly bool IsWhole(out bool newer){
+            newer = false;
+            if (Bytes == null) return false;
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            if (!reader.Fine || count <= 0 || count > Length) return false;
+            for (int i = 0; i < count; i++)
+                if (!TakeKey(ref reader, out VoxelKey _)) return false;
+            int runs = reader.Number(), voxels = 0;
+            if (!reader.Fine || runs <= 0 || runs > Length) return false;
+            for (int n = 0; n < runs; n++){
+                int place = reader.Number(), length = reader.Number();
+                if (!reader.Fine || (uint)place >= (uint)count || length <= 0 || length > VoxelsPerChunk - voxels) return false;
+                voxels += length;
+            }
+
+            int parts = reader.Byte();
+            if (!reader.Fine || voxels != VoxelsPerChunk) return false;
+            newer = (parts & ~AllParts) != 0;
+            if (newer) return false;
+            if ((parts & HasBiomes) != 0 && !SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) return false;
+            if ((parts & HasSurface) != 0 && !SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) return false;
+            if ((parts & HasCaves) != 0 && !SkipPlaces(ref reader, CaveBiomes.Cells)) return false;
+            newer = !reader.AtEnd;
+            return !newer;
+        }
+
+        private static bool SkipPlaces(ref Reader reader, int cells){
+            int count = reader.Byte();
+            for (int i = 0; i < count; i++){
+                int length = reader.Byte();
+                if (length > FixedString64Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
+                reader.Take(length);
+            }
+
+            if (!reader.Has(cells)) return false;
+            byte* places = reader.Take(cells);
+            for (int i = 0; i < cells; i++)
+                if (places[i] >= count) return false;
+            return true;
+        }
+
+        /// <summary>Adds the voxels of a whole chunk that <paramref name="names" /> does not have to <paramref name="into" />.</summary>
+        internal readonly void FindUnknown(in ChunkNames names, List<VoxelKey> into){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key) && !names.Ids.ContainsKey(key)) into.Add(key);
+        }
+
+        /// <summary>Adds all voxels of a whole chunk to <paramref name="into" />; whether one of them is new there.</summary>
+        internal readonly bool AddKeys(HashSet<VoxelKey> into){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            bool any = false;
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key)) any |= into.Add(key);
+            return any;
+        }
+
+        /// <summary>Whether a whole chunk has one of these voxels.</summary>
+        internal readonly bool HasAny(HashSet<VoxelKey> keys){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key) && keys.Contains(key)) return true;
+            return false;
+        }
+
+        private static bool TakeKey(ref Reader reader, out VoxelKey key){
+            key = default;
+            int length = reader.Byte();
+            if (length == 0 || length > FixedString32Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
+            key.Name.Append(reader.Take(length), length);
+            key.Orientation = reader.Byte();
+            key.Layers = reader.Byte();
+            key.InLiquid = reader.Byte();
+            return reader.Fine;
         }
 
         private static bool TakePlaces(ref Reader reader, in NativeArray<FixedString64Bytes> names, int cells, out UnsafeList<byte> into){
@@ -201,6 +281,8 @@ namespace Engine.Scripts.World.Saves{
             private int _at;
 
             internal bool Fine{ get; private set; }
+
+            internal readonly bool AtEnd => _at == _length;
 
             internal Reader(byte* bytes, int length){
                 _bytes = bytes;

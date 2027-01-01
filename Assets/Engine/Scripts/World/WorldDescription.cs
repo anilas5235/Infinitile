@@ -1,3 +1,4 @@
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen;
 using Engine.Scripts.WorldGen.Settings;
 
@@ -17,6 +18,9 @@ namespace Engine.Scripts.World{
         ///     keeps its hash takes it when the world starts, as somebody may change the asset in the Editor while the world runs.
         /// </summary>
         public readonly WorldGenSettings Settings;
+
+        /// <summary>What was built in this world before, on the disk; null for a world that is not saved. Who opened it disposes it.</summary>
+        public SavedChunks Saved{ get; set; }
 
         /// <summary>Why the world that was asked for cannot be built, for the player; null for one that can.</summary>
         public readonly string Refusal;

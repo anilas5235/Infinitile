@@ -188,15 +188,26 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.AreEqual(expected, registry.GetAllEntries().Count);
-            Assert.AreEqual(expected, registry.GetVoxelGenData().VoxelRenderDefs.Length);
-            Assert.AreEqual(expected, registry.GetLightTable().Count);
+            Assert.AreEqual(expected, registry.FirstUnknown);
+            Assert.AreEqual(expected + VoxelRegistry.UnknownIds, registry.GetVoxelGenData().VoxelRenderDefs.Length);
+            Assert.AreEqual(expected + VoxelRegistry.UnknownIds, registry.GetLightTable().Count);
             AssertLookupsRoundTrip(registry);
         }
 
         private static void AssertLookupsRoundTrip(VoxelRegistry registry){
             int count = registry.GetAllEntries().Count;
             VoxelVariantTable table = registry.GetVariantTable();
-            Assert.AreEqual(count, table.Count);
+            Assert.AreEqual(count, registry.FirstUnknown, "every id with a name comes before those kept free");
+            Assert.AreEqual(count + VoxelRegistry.UnknownIds, table.Count);
+            ushort look = table.BaseOf((ushort)count);
+            Assert.AreNotEqual(0, look);
+            for (int id = count; id < table.Count; id++){
+                Assert.IsFalse(registry.TryGetName((ushort)id, out _), "no voxel has an id kept free");
+                Assert.AreEqual(look, table.BaseOf((ushort)id));
+                Assert.AreEqual(id, table.DryOf((ushort)id));
+                Assert.AreEqual(0, table.LayersOf((ushort)id));
+            }
+
             for (ushort id = 0; id < count; id++){
                 ushort baseId = registry.BaseOf(id);
                 byte orientation = registry.OrientationOf(id);

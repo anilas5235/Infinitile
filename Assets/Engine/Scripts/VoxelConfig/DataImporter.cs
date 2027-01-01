@@ -24,7 +24,7 @@ namespace Engine.Scripts.VoxelConfig{
     public class DataImporter : Singleton<DataImporter>{
         public VoxelWorld world;
 
-        private Dictionary<FixedString32Bytes, VoxelDataPackage> _voxelPackages;
+        private List<(FixedString32Bytes prefix, VoxelDataPackage package)> _voxelPackages;
 
         /// <summary>
         ///     Registry containing all registered <see cref="Voxel" /> instances.
@@ -65,9 +65,7 @@ namespace Engine.Scripts.VoxelConfig{
             WorldFailure.Clear();
             WorldStartTimes.Begin();
             try{
-                _voxelPackages = FindPackages();
-                LoadVoxels();
-                LoadBioms();
+                Load(VoxelPackages.All());
                 WorldStartTimes.HasVoxels();
                 SetUpRenderData();
                 SetUpGenerationData();
@@ -95,32 +93,13 @@ namespace Engine.Scripts.VoxelConfig{
             BiomeRegistry.Dispose();
         }
 
-        private Dictionary<FixedString32Bytes, VoxelDataPackage> FindPackages(){
-            Dictionary<FixedString32Bytes, VoxelDataPackage> packages = new();
-
-            VoxelDataPackage[] voxelDataPackages = Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages");
-
-            if (voxelDataPackages == null || voxelDataPackages.Length == 0)
-                throw new InvalidOperationException("No VoxelDataPackage found in Resources/VoxelDataPackages.");
-
-            foreach (VoxelDataPackage package in voxelDataPackages){
-                if (!VoxelNames.TryMake(package.packagePrefix, out FixedString32Bytes prefix)){
-                    VoxelEngineLogger.Error<DataImporter>(
-                        $"VoxelDataPackage prefix '{package.packagePrefix}' exceeds the maximum length of {VoxelNames.MaxBytes} bytes. Package will be ignored.");
-                    continue;
-                }
-
-                if (prefix.IsEmpty){
-                    VoxelEngineLogger.Warn<DataImporter>("VoxelDataPackage prefix is empty. Package will be ignored.");
-                    continue;
-                }
-
-                packages.Add(prefix, package);
-            }
-
-            VoxelEngineLogger.Info<DataImporter>($"Found {packages.Count} valid packages.");
-
-            return packages;
+        /// <summary>Registers the voxels and biomes of these packages, in the order of <see cref="VoxelPackages" /> however they come.</summary>
+        internal void Load(IEnumerable<VoxelDataPackage> found){
+            _voxelPackages = VoxelPackages.InOrder(found);
+            if (_voxelPackages.Count == 0) throw new InvalidOperationException("No usable VoxelDataPackage found in Resources/VoxelDataPackages.");
+            VoxelEngineLogger.Info<DataImporter>($"Found {_voxelPackages.Count} valid packages.");
+            LoadVoxels();
+            LoadBioms();
         }
 
         private void LoadVoxels(){

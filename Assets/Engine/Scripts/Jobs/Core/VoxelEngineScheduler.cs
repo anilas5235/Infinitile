@@ -98,10 +98,10 @@ namespace Engine.Scripts.Jobs.Core{
 
         /// <summary>
         ///     The last focus update has run and all three stages sleep: nothing to load, light or mesh around the focus. A
-        ///     chunk that failed and waits for its next try is still to load.
+        ///     chunk that failed and waits for its next try is still to load, and so is one that is on its way from the disk.
         /// </summary>
         internal bool Idle => !FocusPending && _dataJobHandler.Sleeping && _lightJobHandler.Sleeping &&
-                              _meshJobHandler.Sleeping && !_chunkScheduler.TryWaits;
+                              _meshJobHandler.Sleeping && !_chunkScheduler.TryWaits && !_chunkScheduler.DiskWaits;
 
         /// <summary>The state handlers and job schedulers of the stages, for measurements of the pipeline.</summary>
         internal DataJobStateHandler DataHandler => _dataJobHandler;
@@ -125,6 +125,7 @@ namespace Engine.Scripts.Jobs.Core{
             Budget.BeginFrame(Budget.FollowsCap ? FrameCap.PeriodMs() : 0f);
             LongestFocusItemMs = 0f;
             if (_chunkScheduler.TakeDueTry()) _dataJobHandler.WakeUp();
+            if (_chunkScheduler.TakeArrival()) _dataJobHandler.WakeUp();
             if (FocusPending && !RunFocusParts()){
                 // The budget ran out between two parts: no stage works on queues that are only partly updated
                 LastStage = -1;

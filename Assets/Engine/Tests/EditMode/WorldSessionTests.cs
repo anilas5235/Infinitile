@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Engine.Scripts.Diagnostics;
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen;
 using NUnit.Framework;
+using Unity.Mathematics;
 using Player;
 using Saves;
 using UnityEngine;
@@ -27,6 +30,7 @@ namespace Engine.Tests.EditMode{
 
         [TearDown]
         public void RemoveFolder(){
+            WorldSession.VersionForTests = null;
             if (Directory.Exists(_saves)) Directory.Delete(_saves, true);
         }
 
@@ -232,6 +236,43 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(text, File.ReadAllText(path));
         }
 
+        [TestCase("2.10.0", "2.9.4", true)]
+        [TestCase("2.9.4", "2.10.0", false)]
+        [TestCase("2.1.0", "2.1.0", false)]
+        [TestCase("2.1", "2.1.0", false)]
+        [TestCase("2.1.0.1", "2.1", true)]
+        [TestCase("v3.0.0", "2.99.99", true)]
+        [TestCase("2.2.0-rc1", "2.1.0", true)]
+        [TestCase("2.1.0-rc1", "2.1.0", false)]
+        [TestCase("dev", "2.1.0", false)]
+        [TestCase("9.0.0", "dev", false)]
+        [TestCase("", "2.1.0", false)]
+        [TestCase(null, "2.1.0", false)]
+        [TestCase("99999999999.0", "2.1.0", false)]
+        [TestCase("3..1", "2.1.0", false)]
+        public void AVersionIsComparedNumberByNumber(string version, string than, bool newer){
+            Assert.AreEqual(newer, SaveJson.IsNewer(version, than));
+        }
+
+        /// <summary>The formats are the same, but the newer game may have saved what this one does not know.</summary>
+        [Test]
+        public void AWorldLastSavedByANewerGame_IsRefused_AndStaysAsItIs(){
+            WorldSession.VersionForTests = "2.10.0";
+            WorldSession saved = Saved();
+            string path = Path.Combine(saved.Folder, WorldSession.WorldName), text = File.ReadAllText(path);
+            WorldSession.VersionForTests = "2.9.0";
+            string said = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message;
+            StringAssert.Contains("was last saved by version 2.10.0 of the game, and this is the older version 2.9.0. Play it with version 2.10.0 or a newer one, or move", said);
+            Assert.AreEqual(text, File.ReadAllText(path));
+            foreach (string version in new[]{ "2.10.0", "2.10.1", "3.0.0", "dev" }){
+                WorldSession.VersionForTests = version;
+                WorldSession opened = WorldSession.OpenLastOrCreate(_saves, 1, out bool created);
+                opened.Release();
+                Assert.IsFalse(created);
+                Assert.AreEqual(saved.Folder, opened.Folder, version);
+            }
+        }
+
         [Test]
         public void AWorldOfAnUnknownGenerator_IsRefused(){
             WorldSession session = WorldSession.Create(_saves, "x", 1, "of tomorrow");
@@ -326,6 +367,75 @@ namespace Engine.Tests.EditMode{
             WorldSession read = WorldSession.Open(session.Folder);
             Assert.AreEqual("home 1 2 3", read.Marks);
             Assert.AreEqual(Pose.Feet, read.Player?.Feet);
+        }
+
+        /// <summary>Another drive has the letter now: the files of the world are not begun anew there.</summary>
+        [Test]
+        public void AFolderThatIsGone_IsNotMadeAgain(){
+            string folder = Path.Combine(_saves, "gone");
+            List<(string, string)> files = new(){ (Path.Combine(folder, WorldSession.WorldName), "{}") };
+            Assert.Throws<DirectoryNotFoundException>(() => WorldSession.Write(files, true));
+            Assert.IsFalse(Directory.Exists(folder));
+            WorldSession.Write(files, false);
+            Assert.IsTrue(Directory.Exists(folder));
+        }
+
+        /// <summary>A new file that is not whole never takes the place, whether or not the one before is damaged.</summary>
+        [Test]
+        public void ANewFileThatIsNotWhole_LeavesTheOldOne([Values] bool aside){
+            Directory.CreateDirectory(_saves);
+            string path = Path.Combine(_saves, "file");
+            SafeFile.Write(path, "first");
+            SafeFile.Write(path, "second");
+            byte[] third ={ 51 };
+            Assert.Throws<IOException>(() => SafeFile.Write(path, third, 1, aside, _ => throw new IOException("this error belongs to the test")));
+            Assert.AreEqual(("second", "first"), (File.ReadAllText(path), File.ReadAllText(path + SafeFile.Backup)));
+            Assert.AreEqual(2, Directory.GetFiles(_saves).Length, "nothing else is left");
+            SafeFile.Write(path, third, 1, aside);
+            Assert.AreEqual(("3", aside ? "first" : "second"), (File.ReadAllText(path), File.ReadAllText(path + SafeFile.Backup)));
+        }
+
+        /// <summary>
+        ///     The system's replace is two renames and can break off between them. The damaged file has its other name then, and without
+        ///     it in its place an older copy would count as the last save.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(100)]
+        public void AReplaceThatBreaksInItsMiddle_PutsTheOldFileBack(int breaks){
+            Directory.CreateDirectory(_saves);
+            string path = Path.Combine(_saves, "file");
+            SafeFile.Write(path, "first");
+            SafeFile.Write(path, "second");
+            byte[] third ={ 51 };
+            int broken = 0;
+            SafeFile.Replace = (from, to, old) => {
+                if (broken >= breaks){
+                    SafeFile.ReplaceFile(from, to, old);
+                    return;
+                }
+
+                broken++;
+                File.Move(to, old);
+                throw new IOException("this error belongs to the test");
+            };
+            try{
+                if (breaks > 4){
+                    Assert.Throws<IOException>(() => SafeFile.Write(path, third, 1, true));
+                    Assert.AreEqual("second", File.ReadAllText(path));
+                    Assert.AreEqual(2, Directory.GetFiles(_saves).Length, "nothing else is left");
+                }
+                else{
+                    SafeFile.Write(path, third, 1, true);
+                    Assert.AreEqual("3", File.ReadAllText(path));
+                    Assert.AreEqual("second", File.ReadAllText(Directory.GetFiles(_saves, "*" + SafeFile.Corrupt + "*").Single()));
+                }
+
+                Assert.AreEqual("first", File.ReadAllText(path + SafeFile.Backup));
+                Assert.AreEqual(math.min(breaks, 4), broken);
+            }
+            finally{
+                SafeFile.Replace = SafeFile.ReplaceFile;
+            }
         }
 
         /// <summary>The world's own file is written last: it is the sign that the others are whole.</summary>

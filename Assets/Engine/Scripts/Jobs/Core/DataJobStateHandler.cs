@@ -79,7 +79,7 @@ namespace Engine.Scripts.Jobs.Core{
             while (accepted < count && Queue.Count > 0){
                 int2 pos = Queue.Dequeue();
                 if (!IsChunkStillRelevant(pos, focus)) continue;
-                if (!ShouldScheduleForGenerating(pos)) continue;
+                if (!ShouldScheduleForGenerating(pos) || _chunkScheduler.WaitsForDisk(pos)) continue;
                 Set.Add(pos);
                 accepted++;
             }
@@ -114,9 +114,11 @@ namespace Engine.Scripts.Jobs.Core{
         ///     Determines if a chunk should be scheduled for data generation.
         /// </summary>
         /// <param name="position">The chunk position to check.</param>
-        /// <returns>True if chunk is not loaded, not already queued and may be tried after a failure.</returns>
+        /// <returns>
+        ///     True if the chunk is not loaded, not already queued, may be tried after a failure, and is not on its way from the disk.
+        /// </returns>
         private bool ShouldScheduleForGenerating(int2 position){
-            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position) && _chunkScheduler.MayTry(position);
+            return !ChunkManager.IsChunkLoaded(position) && !Set.Contains(position) && _chunkScheduler.MayTry(position) && _chunkScheduler.MayLoad(position);
         }
 
         /// <summary>

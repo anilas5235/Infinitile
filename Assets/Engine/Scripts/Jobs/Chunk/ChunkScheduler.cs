@@ -362,7 +362,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     _results.Remove(position); // the store owns the chunk data from here on
                     try{
                         if (!_chunkManager.AddChunk(position, data, out Data.Chunk chunk)) continue;
-                        Kept?.Loaded(position);
+                        Kept?.WasLoaded(position);
                         _world.RaiseChunkDataReady(chunk);
                     }
                     catch (Exception e){
@@ -401,6 +401,27 @@ namespace Engine.Scripts.Jobs.Chunk{
         internal bool MayTry(int2 position){
             return _failures.Count == 0 || !_failures.TryGetValue(position, out (int tries, float next) failed) ||
                    (failed.tries < MaxTries && UnityEngine.Time.unscaledTime >= failed.next);
+        }
+
+        /// <summary>Whether the chunk can be made or asked for now; false for one that is on its way from the disk.</summary>
+        internal bool MayLoad(int2 position){
+            return Kept == null || Kept.MayLoad(position);
+        }
+
+        /// <summary>
+        ///     Whether the chunk has to come from the disk before it can be made; then it is asked for. It must not be generated
+        ///     meanwhile: what was built there would be gone.
+        /// </summary>
+        internal bool WaitsForDisk(int2 position){
+            return Kept != null && Kept.WaitsForDisk(position);
+        }
+
+        /// <summary>Chunks are on their way from the disk.</summary>
+        internal bool DiskWaits => Kept is{ DiskWaits: true };
+
+        /// <summary>True once after something came from the disk.</summary>
+        internal bool TakeArrival(){
+            return Kept != null && Kept.TakeArrival();
         }
 
         /// <summary>A chunk that failed waits for its next try.</summary>
@@ -468,7 +489,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
                 _chunkManager.AddChunks(_results);
                 foreach (int2 position in _jobs)
-                    if (_chunkManager.IsChunkLoaded(position)) Kept?.Loaded(position);
+                    if (_chunkManager.IsChunkLoaded(position)) Kept?.WasLoaded(position);
                     else Kept?.EndRead(position); // no result, or evicted again by the rest of the batch
                 _results.Clear(); // the store owns the chunk data from here on
                 _added = true;

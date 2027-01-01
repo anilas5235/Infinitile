@@ -400,6 +400,9 @@
                     <ui:VisualElement name="failed-quit-icon" class="big__well" />
                     <ui:Label text="Quit" class="big__text" />
                 </ui:Button>
+                <ui:Button name="failed-anyway" class="back">
+                    <ui:Label text="Quit anyway" class="back__text" />
+                </ui:Button>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

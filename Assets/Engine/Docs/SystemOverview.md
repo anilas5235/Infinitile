@@ -191,7 +191,7 @@ what the player carries (`Inventory/`: `PlayerInventory` on the player, kept thr
 **Saved worlds** (AD-448, [game spec](../../../Docs/GameSpec.html) §3): `WorldSession.Current` is the world being played, its folder
 and what it knows; null means nothing is read or written, as in tests, measuring runs and Play mode in the Editor. `WorldSaver`, an object of
 the scene, wakes before `DataImporter`, asks for the world, puts the player back and saves. `SafeFile` is the one way to write such a file.
-Blocks are not saved yet.
+What was built is in `SavedChunks` (AD-464…467), which the session opens and the engine reads and writes; `WorldSaver` says when.
 
 ## Core systems and what they do
 

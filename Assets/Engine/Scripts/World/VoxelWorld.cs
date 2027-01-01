@@ -16,6 +16,7 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World.Saves;
+using Engine.Scripts.WorldGen;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
@@ -322,10 +323,13 @@ namespace Engine.Scripts.World{
             WorldDescription description = Describe();
             if (_kept != null && OtherWorld(description)) DropEdits(); // the asset's seed changed before a new draw distance
             Description = description;
+            _kept ??= new KeptChunks(DataImporter.Instance.VoxelRegistry, _startedAs?.Saved);
+            StampChunks();
             ChunkManager = VoxelEngineProvider.Current.ChunkManager();
             ChunkManager.Plants = DataImporter.Instance.VoxelRegistry.Plants;
             ChunkManager.IsLeaves = DataImporter.Instance.VoxelRegistry.IsLeaves;
-            ChunkManager.Kept = _kept ??= new KeptChunks(DataImporter.Instance.VoxelRegistry);
+            ChunkManager.Kept = _kept;
+            _kept.Loaded = ChunkManager;
             ChunkManager.OnChunkChange += RaiseChunkChanged;
             ChunkManager.OnChunkUnloaded += HandleChunkUnloaded;
             ChunkManager.ChunkEdited += RaiseChunkEdited;
@@ -342,6 +346,11 @@ namespace Engine.Scripts.World{
                 Description
             ));
             RememberBiomeNames(Description.Settings);
+        }
+
+        /// <summary>Tells the saved chunks what generates them from now on; the hash takes some milliseconds, so only when it is needed.</summary>
+        private void StampChunks(){
+            if (_kept.HasStore) _kept.SetStamp(ChunkStamp.Of(WorldGenerators.DensityVersion, Description.Settings.SettingsHash()));
         }
 
         /// <summary>
@@ -487,11 +496,20 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The scene ends, and what the world works with goes: waits for the running generation and light jobs, and shows
-        ///     every loaded chunk for the last time (<see cref="ChunkLeaving" />). The world calls it when it is destroyed, and
+        ///     every loaded chunk for the last time (<see cref="ChunkLeaving" />), after <see cref="Ending" />. The world calls it when it is destroyed, and
         ///     the <see cref="DataImporter" /> before it releases the registries; the order of the two is not defined.
         /// </summary>
         internal void PrepareEnd(){
             _scheduler?.WaitForJobs();
+            Action ending = Ending;
+            Ending = null; // once, whoever comes first
+            try{
+                ending?.Invoke();
+            }
+            catch (Exception e){
+                VoxelEngineLogger.Error<VoxelWorld>($"The last save before the world ends failed: {e}");
+            }
+
             ChunkManager?.LeaveAll();
         }
 
@@ -544,6 +562,7 @@ namespace Engine.Scripts.World{
             _kept.WaitsForLoading = true;
 
             Description = description;
+            StampChunks();
             ConstructSchedulers(chunkScheduler);
             RememberBiomeNames(description.Settings);
             Focus = UnsetFocus;
@@ -718,6 +737,7 @@ namespace Engine.Scripts.World{
             _chunkPool = null;
             DisposeChunkManager();
             ChunkManager = null;
+            if (_kept != null) _kept.Loaded = null;
         }
 
         /// <summary>Builds everything that is sized from the draw distance, after <see cref="TearDown" />.</summary>
@@ -891,6 +911,53 @@ namespace Engine.Scripts.World{
         /// </summary>
         public float EditsLostAt => _kept?.LostAt ?? float.NegativeInfinity;
 
+        // ── The saved world ──────────────────────────────────────────────────
+        // The world knows what has to be written and does it; when, the game decides
+
+        /// <summary>The world ends, and everything of it can be saved for the last time; its chunks are still there.</summary>
+        public event Action Ending;
+
+        /// <summary>
+        ///     Begins to write the changed chunks to the disk (<see cref="WorldDescription.Saved" />); <see cref="UpdateSaving" /> carries
+        ///     it on. Nothing in a world that is not saved, or while a save runs.
+        /// </summary>
+        /// <param name="everything">False: only those that left memory.</param>
+        public void SaveEdits(bool everything){
+            _kept?.StartSave(everything);
+        }
+
+        /// <summary>One step of the running save, at most one chunk copied; once a frame, also when the world has failed.</summary>
+        public void UpdateSaving(){
+            _kept?.StepSave();
+        }
+
+        /// <summary>Writes every changed chunk and waits for it. False when that did not work (<see cref="EditsProblem" />); they stay in memory.</summary>
+        public bool SaveEditsNow(){
+            return _kept == null || _kept.SaveNow();
+        }
+
+        /// <summary>Names of voxels the saved world had and this version does not have (<see cref="KeptChunks.MissingVoxels" />).</summary>
+        public IReadOnlyList<string> MissingVoxels => _kept?.MissingVoxels ?? Array.Empty<string>();
+
+        /// <summary>Whether there is something for <see cref="SaveEditsNow" /> to write. Looks at every kept chunk: not for every frame.</summary>
+        public bool HasUnsavedEdits(){
+            return _kept != null && _kept.HasUnsaved();
+        }
+
+        public bool SavingEdits => _kept is{ Saving: true };
+
+        /// <summary>Changed chunks left memory some time ago or take much of it: a save of those is due.</summary>
+        public bool EditsWait => _kept is{ CopiesWait: true };
+
+        /// <summary>Why what was built is not all on the disk since the last save; null when it is.</summary>
+        public string EditsProblem => _kept?.Problem;
+
+        /// <summary>When saved chunks turned out damaged last, in <see cref="Time.unscaledTime" />; negative infinity when that never happened.</summary>
+        public float SavedDamageAt => _kept?.DamagedAt ?? float.NegativeInfinity;
+
+        /// <summary>Whether what was damaged then is gone, or an older state of it is there.</summary>
+        public bool SavedDamageLost => _kept is{ DamageLost: true };
+
         internal Transform FocusTransform => focus;
 
         public VoxelEngineSettings Settings => settings;
@@ -957,6 +1024,7 @@ namespace Engine.Scripts.World{
             _scheduler.ScheduleUpdate(Focus);
             if (_kept.WaitsForLoading && PipelineIdle) _kept.WaitsForLoading = false;
             _kept.Update(); // after the evictions of this frame, so that their packing starts at once
+            if (_kept.TakeNewer()) WorldFailure.Report<VoxelWorld>(new NewerFormatException(RegionFile.Newer));
         }
 
         /// <summary>
