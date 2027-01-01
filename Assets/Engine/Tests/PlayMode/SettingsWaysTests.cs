@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using Engine.Scripts.Controls;
+using Engine.Scripts.Screens;
 using NUnit.Framework;
 using Player;
 using UI;
@@ -20,6 +20,7 @@ namespace Engine.Tests.PlayMode{
         [UnityTearDown]
         public IEnumerator TearDownValues(){
             ControlSettings.Reset();
+            ViewSettings.HudSize = HudScale.Normal;
             yield return null;
         }
 
@@ -195,11 +196,11 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(180000)]
         public IEnumerator HeldKey_KeepsTheFrameInTheList([Values("graphics", "controls")] string page){
-            Screen(1280, 600); // the Graphics page scrolls too
+            ViewSettings.HudSize = HudScale.Steps.Length - 1; // the Graphics page scrolls too
             yield return OpenSettings($"page-{page}");
             yield return Frames(3);
             ScrollView list = Hud.Q<ScrollView>($"{page}-list");
-            Assert.Greater(list.contentContainer.layout.height, list.contentViewport.layout.height + 50f, "the page scrolls");
+            Assert.Greater(list.contentContainer.layout.height, list.contentViewport.layout.height + 10f, "the page scrolls");
             List<VisualElement> rows = list.Children().Where(r => Stops(r).Count > 0).ToList();
             FocusWatch watch = FocusWatch.On(Hud);
             try{

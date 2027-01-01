@@ -170,7 +170,9 @@ namespace Engine.Tests.PlayMode{
             Assert.AreSame(At("page-graphics"), Focused);
             yield return Tap(Keys.rightArrowKey);
             Assert.IsTrue(Root.Q("menu-draw-distance").Contains(Focused), "the first row");
-            yield return Walk(Keys.leftArrowKey, "page-graphics");
+            yield return Tap(Keys.leftArrowKey);
+            if (Focused.ClassListContains("kr__reset")) yield return Tap(Keys.leftArrowKey); // the title shows the draw distance somebody saved here
+            Assert.AreSame(At("page-graphics"), Focused);
             yield return Walk(Keys.downArrowKey, "page-controls");
             Assert.IsTrue(Shown("controls-list"));
             yield return Walk(Keys.upArrowKey, "page-graphics", "settings-back");
