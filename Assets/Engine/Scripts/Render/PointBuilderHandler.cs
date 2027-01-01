@@ -317,7 +317,7 @@ namespace Engine.Scripts.Render{
 
             if (sum == pointCount) return true;
             VoxelEngineLogger.Warn<PointBuilderHandler>(
-                $"The point groups from {firstGroup} on add up to {sum}, not {pointCount}: the points keep their build order");
+                $"The groups of the {(firstGroup == PointGroupLeaf ? "leaf" : "solid")} points add up to {sum}, not {pointCount}: they keep their build order");
             return false;
         }
 

@@ -351,6 +351,7 @@ namespace Engine.Tests.EditMode{
             CopyPointsHandler copier = new(copy, layers[0], layers[1], layers[2], layers[3]);
             try{
                 int pages = 0;
+                Dictionary<int3, int> mixedIn = new(); // pages with both groups, per partition
                 List<ulong> built = new(), copied = new();
                 foreach (int3 partition in Partitions()){
                     Point[] points = Leaves(partition);
@@ -375,7 +376,11 @@ namespace Engine.Tests.EditMode{
                         Assert.IsTrue(points.All(p => math.all(p.Position >= bounds.Min & p.Position <= bounds.Max)), $"page {page} holds another partition's");
                         used++;
                         if (bounds.HoldsOnlyInnerLeaves) marked++;
-                        else if (held >> PointGroupLeafInner != 0u) mixed++;
+                        else if (held >> PointGroupLeafInner != 0u){
+                            mixed++;
+                            int3 partition = (int3)math.floor((bounds.Min + bounds.Max) * 0.5f / PartitionSize);
+                            mixedIn[partition] = mixedIn.GetValueOrDefault(partition) + 1;
+                        }
                     }
 
                     Assert.AreEqual(marked, buffer.Pages.InnerLeafPages);
@@ -386,7 +391,7 @@ namespace Engine.Tests.EditMode{
                 copied.Sort();
                 CollectionAssert.AreEqual(built, copied, "the pages hold the built points, each once");
                 Assert.AreEqual(pages, used, "not a page more");
-                Assert.LessOrEqual(mixed, 8, "one per partition");
+                Assert.IsTrue(mixedIn.Values.All(n => n == 1), "at most one page with both per partition");
                 TestContext.WriteLine($"{used} pages, {inner} with inner faces only, {mixed} with both");
                 Assert.Greater(inner, 30);
             }
@@ -464,7 +469,10 @@ namespace Engine.Tests.EditMode{
                 TestContext.WriteLine($"{folded} left out, {near} near, {atTheLimit} at the limit");
                 Assert.Greater(math.min(folded, near), 1000);
                 Assert.Greater(atTheLimit, 100);
+                // Changed in the middle of a frame: the shaders still have the old limit, so the culling must keep it too
+                DetailLimits.Set(Detail.Leaves, limit + 32f);
                 FarLeaves.Closed = false;
+                Assert.AreEqual(limit, FarLeaves.FoldedBeyond, "the limit of the shaders, not that of the moment");
                 FarLeaves.Apply();
                 Assert.AreEqual(0f, FarLeaves.FoldedBeyond, "open leaves are folded nowhere");
             }

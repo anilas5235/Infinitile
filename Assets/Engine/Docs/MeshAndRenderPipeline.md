@@ -2566,7 +2566,8 @@ leaves those pages out. The picture is the same. Decision DEC-1289.
   pages`) and the tests. `CullingLayerStats.InnerLeafPages` counts the pages that can be left out.
 - **Gain** (2027-01-01, a trial with the same sorting, one player build at draw distance 12 and 1080p, two starts, a view that stands still). The frame got shorter by 0.34 ms in the open sky (of
   2.71), 0.53 over the jungle (of 3.13), 0.10 over the reef (of 2.25), 0.07 in a forest (of 1.63) and not in a cave (0.80).
-- **Tests.** `LeafWindTests`: after the copy every built point is there once and a page holds what its mask says; a page that is left out holds only faces the vertex shader folds,
+- **Cost.** The sorting makes the build of a forest chunk longer, at most 0.20 ms are allowed (DEC-1289): NOT MEASURED YET.
+- **Tests.** `LeafWindTests`: after the copy every built point is there once and a page holds what its mask says; a page that is left out holds only faces for which the vertex shader's `is_far_leaf` is true,
   for 64 and 96 blocks, right at the limit and up to a million blocks from the origin. `GpuCullingTests`: both lists of the running world against the C# twin
-  (`FrustumCulling.LeavesFolded`). `FaceDirectionTests`: the masks, the sums and the count of pages.
+  (`FrustumCulling.LeavesFolded`), and the distances of 24 pictures of the game with and without these pages. `FaceDirectionTests`: the masks, the sums and the count of pages.
   `PointBuildBenchmark.PointBuildAndCopy_Forest_MsPerChunk` times the build of a closed forest with the copy, where the sorting is; `PointBuild_Forest_MsPerChunk` ends before it.

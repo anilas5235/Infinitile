@@ -139,7 +139,7 @@ namespace Engine.Scripts.Render{
         /// <param name="pointCount">The total number of points.</param>
         /// <param name="numPages">The number of pages needed.</param>
         /// <param name="bounds">Bounds of the owning partition, stored per page.</param>
-        /// <param name="faceCounts">Points per face direction, grouped in that order; empty for none.</param>
+        /// <param name="faceCounts">Points per face direction or group of leaves, in that order; empty for none.</param>
         /// <returns>The allocation info for the allocated pages.</returns>
         private AllocInfo AllocPages(int pointCount, int numPages, in PageBounds bounds, ReadOnlySpan<int> faceCounts){
             bool success = false;

@@ -26,7 +26,7 @@ namespace Engine.Tests.Performance{
     [TestFixture]
     internal class PointBuildBenchmark{
         private const int WarmupCount = 3;
-        private const int MeasurementCount = 15;
+        private const int MeasurementCount = 60; // a second and more: a shorter look sees single hitches of the PC
         private const int ChunksPerSample = 4;
 
         internal const string ShaderPath = "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute";
@@ -71,7 +71,8 @@ namespace Engine.Tests.Performance{
 
         /// <summary>
         ///     The same forest with the copy into the render pages behind each build, which sorts the solid points and the leaves.
-        ///     The next build's read-back waits for the copy before it, so its time on the graphics card is in the row.
+        ///     The next build's read-back waits for the copy before it, so its time on the graphics card is in the row, but for
+        ///     what the card does while the processor prepares that build.
         /// </summary>
         [Test]
         [Performance]

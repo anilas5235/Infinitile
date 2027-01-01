@@ -126,7 +126,7 @@ namespace Engine.Scripts.Render{
         /// <param name="planes">Frustum planes of the camera.</param>
         /// <param name="extrusion">Light direction times shadow distance for the shadow list, zero otherwise.</param>
         /// <param name="cullingEnabled">False appends every page with points ("all valid pages visible").</param>
-        /// <param name="cameraPosition">World position of the camera, for <paramref name="maxDistance" />.</param>
+        /// <param name="cameraPosition">World position of the camera, for <paramref name="maxDistance" /> and <paramref name="foldedLeavesBeyond" />.</param>
         /// <param name="maxDistance">
         ///     Pages whose bounds lie farther than this from the camera are skipped; 0 or less = no limit. Only with
         ///     <paramref name="cullingEnabled" />.

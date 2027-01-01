@@ -326,14 +326,11 @@ namespace Engine.Tests.PlayMode{
             VoxelWorldRenderer renderer = Renderer();
             ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
             using GpuCuller culler = new(shader);
-            yield return WaitForPages(renderer, MinPagesForComparison, 90f);
             RenderBufferManager leaves = Layers(renderer)[RenderLayerCutout];
-            float deadline = Time.realtimeSinceStartup + 90f;
-            while (InnerLeafPages(leaves) < 10 && Time.realtimeSinceStartup < deadline) yield return null;
-            Assert.GreaterOrEqual(InnerLeafPages(leaves), 10, "pages with nothing but faces between leaf blocks");
+            yield return WaitForInnerLeafPages(leaves);
 
             Random random = new(Seed + 4);
-            float3 centre = GameCamera().transform.position;
+            float3 centre = MiddleOfAnInnerLeafPage(leaves);
             leaves.RebuildBuffers();
             int leftOut = 0, near = 0;
             for (int pose = 0; pose < RandomPoses; pose++){
@@ -366,10 +363,79 @@ namespace Engine.Tests.PlayMode{
             Debug.Log($"{leftOut} pages of folded faces left out, {near} near ones drawn, over {RandomPoses} poses");
         }
 
+        /// <summary>
+        ///     The same view drawn with and without the pages of folded faces, by the game's own renderer and shaders: nothing may
+        ///     lie nearer or farther, from either side of the limit.
+        /// </summary>
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator FoldedLeafPages_DoNotShow(){
+            VoxelWorldRenderer renderer = Renderer();
+            RenderBufferManager leaves = Layers(renderer)[RenderLayerCutout];
+            yield return WaitForInnerLeafPages(leaves);
+
+            Camera camera = GameCamera();
+            (Vector3 position, Quaternion rotation) before = (camera.transform.position, camera.transform.rotation);
+            float3 crown = MiddleOfAnInnerLeafPage(leaves);
+            using DistancePicture picture = new(640, 360);
+            try{
+                long with = 0, without = 0;
+                for (int view = 0; view < 24; view++){
+                    float3 way = math.mul(quaternion.RotateY(view * 0.9f), new float3(0f, 0.35f, 1f));
+                    float3 eye = crown + math.normalize(way) * (30f + view * 6f); // 30 to 168 blocks away
+                    camera.transform.SetPositionAndRotation(eye, quaternion.LookRotation(crown - eye, math.up()));
+                    FarLeaves.DiagnosticDrawFolded = true;
+                    float[] all = picture.Of(camera);
+                    with += VisiblePages(renderer, leaves, camera);
+                    FarLeaves.DiagnosticDrawFolded = false;
+                    float[] left = picture.Of(camera);
+                    without += VisiblePages(renderer, leaves, camera);
+                    int differ = 0;
+                    for (int i = 0; i < all.Length; i++) if (!all[i].Equals(left[i])) differ++;
+                    Assert.AreEqual(0, differ, $"pixels with another distance, view {view} from {eye}");
+                }
+
+                Assert.Less(without, with, "no page was left out");
+                Debug.Log($"{with} pages of leaves drawn in 24 views, {without} without the folded faces");
+            }
+            finally{
+                FarLeaves.DiagnosticDrawFolded = false;
+                camera.transform.SetPositionAndRotation(before.position, before.rotation);
+            }
+        }
+
+        /// <summary>Pages of a layer in the main list of a camera's last picture.</summary>
+        private static long VisiblePages(VoxelWorldRenderer renderer, RenderBufferManager layer, Camera camera){
+            Assert.IsTrue(Culler(renderer).TryGetState(camera, out CameraCullState state));
+            uint[] args = new uint[CullList.ArgsCount];
+            long pages = 0;
+            foreach (RenderBuffer buffer in layer.Buffers){
+                if (!buffer.ShouldDraw || !state.TryGetLists(buffer, out BufferCullLists lists)) continue;
+                lists.Main.Args.GetData(args);
+                pages += args[CullList.VisibleCountIndex];
+            }
+
+            return pages;
+        }
+
+        private static IEnumerator WaitForInnerLeafPages(RenderBufferManager layer){
+            float deadline = Time.realtimeSinceStartup + 120f;
+            while (InnerLeafPages(layer) < 10 && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.GreaterOrEqual(InnerLeafPages(layer), 10, "pages with nothing but faces between leaf blocks");
+        }
+
         private static int InnerLeafPages(RenderBufferManager layer){
             int pages = 0;
             foreach (RenderBuffer buffer in layer.Buffers) pages += buffer.Pages.InnerLeafPages;
             return pages;
+        }
+
+        private static float3 MiddleOfAnInnerLeafPage(RenderBufferManager layer){
+            foreach (RenderBuffer buffer in layer.Buffers)
+            foreach (PageBounds bounds in buffer.Pages.BoundsPerPage)
+                if (bounds.HoldsOnlyInnerLeaves) return (bounds.Min + bounds.Max) * 0.5f;
+            Assert.Fail("no page with nothing but faces between leaf blocks");
+            return default;
         }
 
         [UnityTest]

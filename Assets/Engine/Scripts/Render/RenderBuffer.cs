@@ -188,7 +188,7 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     True skips the pages of the main list whose face directions all face away from the camera (solid layer;
-        ///     the other layers' pages carry no face mask). The image must not change.
+        ///     no other layer's pages say a direction). The image must not change.
         /// </summary>
         public readonly bool CullBackFaces;
 
