@@ -108,6 +108,18 @@ namespace Engine.Scripts.Utils{
         internal const int FaceDirectionOther = 6;
 
         /// <summary>
+        ///     The groups the points of a partition are sorted by in their render pages: the solid points by face direction (0 to
+        ///     <see cref="FaceDirectionOther" />), the cut-out points (leaves) in this one and <see cref="PointGroupLeafInner" />.
+        /// </summary>
+        internal const int PointGroupLeaf = FaceDirectionCount;
+
+        /// <summary>The faces between two leaf blocks of one partition, which far leaves are drawn without.</summary>
+        internal const int PointGroupLeafInner = 8;
+
+        /// <summary>All point groups (see <see cref="PointGroupLeaf" />).</summary>
+        internal const int PointGroupCount = 9;
+
+        /// <summary>
         ///     Volume fog slots fit in 6 bits of a point; the two bits above them flag alpha cut-out and the top
         ///     layer of a liquid (VoxelCommon.hlsl). The registry hands out slots 1 to this value.
         /// </summary>
@@ -299,9 +311,10 @@ namespace Engine.Scripts.Utils{
         public static readonly int CutoutPointsInNameID = Shader.PropertyToID("_CutoutPointsIn");
         public static readonly int CutoutPointsCopyOutNameID = Shader.PropertyToID("_CutoutPointsCopyOut");
         public static readonly int CutoutPagesNameID = Shader.PropertyToID("_CutoutPages");
-        public static readonly int SolidFaceCountsOutNameID = Shader.PropertyToID("_SolidFaceCountsOut");
-        public static readonly int SolidFaceCursorsNameID = Shader.PropertyToID("_SolidFaceCursors");
+        public static readonly int PointGroupCountsOutNameID = Shader.PropertyToID("_PointGroupCountsOut");
+        public static readonly int PointGroupCursorsNameID = Shader.PropertyToID("_PointGroupCursors");
         public static readonly int SortSolidByFaceNameID = Shader.PropertyToID("_SortSolidByFace");
+        public static readonly int SortLeavesInnerLastNameID = Shader.PropertyToID("_SortLeavesInnerLast");
 
         public static readonly int PageCountsNameID = Shader.PropertyToID("_PageCounts");
         public static readonly int CountsPerPageNameID = Shader.PropertyToID("_CountsPerPage");
@@ -321,6 +334,7 @@ namespace Engine.Scripts.Utils{
         public static readonly int MaxDistanceSqNameID = Shader.PropertyToID("_MaxDistanceSq");
         public static readonly int CullBackFacesNameID = Shader.PropertyToID("_CullBackFaces");
         public static readonly int FacingViewpointNameID = Shader.PropertyToID("_FacingViewpoint");
+        public static readonly int FoldedLeavesSqNameID = Shader.PropertyToID("_FoldedLeavesSq");
         public static readonly int ReachedPartitionsNameID = Shader.PropertyToID("_ReachedPartitions");
         public static readonly int ReachedWindowNameID = Shader.PropertyToID("_ReachedWindow");
     }

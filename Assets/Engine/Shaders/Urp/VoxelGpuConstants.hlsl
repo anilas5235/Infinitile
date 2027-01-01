@@ -77,6 +77,13 @@
 #define FACE_DIRECTION_COUNT 7
 #define FACE_DIRECTION_OTHER 6
 
+// Groups the points of a partition are sorted by in their render pages: the solid points by face direction (0 to 6), the
+// cut-out points (leaves) by whether the face lies between two leaf blocks (get_leaf_inner), those last
+// (PointGroupLeaf, PointGroupLeafInner, PointGroupCount)
+#define POINT_GROUP_LEAF 7
+#define POINT_GROUP_LEAF_INNER 8
+#define POINT_GROUP_COUNT 9
+
 // Cave biome cells of a chunk (WorldGen.Caves.CaveBiomes): blocks along a cell, cells along x and z with the shift from a
 // cell to its chunk, cells upwards, words of a chunk with four cells each, and the cave biomes (Cell, CellsXZ, CellsY, Cells, Count)
 #define CAVE_CELL_SIZE 8

@@ -21,8 +21,8 @@ namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     The GPU visible-page set of <c>PageCulling.compute</c> read back for random camera poses equals the C#
     ///     reference <see cref="FrustumCulling" /> on the live render buffers, with and without skipping the pages that
-    ///     face away from the camera; the draw path keeps the facing test out of the shadow list and away from
-    ///     orthographic cameras; the "all pages visible" fallback, the shadow list, per-camera state life-cycle and
+    ///     face away from the camera or hold only folded faces of far leaves; the draw path keeps both tests out of the shadow
+    ///     list and the facing test away from orthographic cameras; the "all pages visible" fallback, the shadow list, per-camera state life-cycle and
     ///     view, the allocation rule for the draw path and a culling on/off frame-time comparison at a fixed viewpoint.
     /// </summary>
     public class GpuCullingTests{
@@ -145,8 +145,9 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>Runs the kernel for one buffer and reads back the visible page set and the args.</summary>
         private uint CullAndReadBack(GpuCuller culler, RenderBuffer buffer, CullList list, in FrustumPlanes planes,
-            float3 extrusion, bool cullingEnabled, bool cullBackFaces = false, float3 viewpoint = default){
-            culler.Cull(buffer, list, planes, extrusion, cullingEnabled, default, 0f, cullBackFaces, viewpoint);
+            float3 extrusion, bool cullingEnabled, bool cullBackFaces = false, float3 viewpoint = default, float foldedLeavesBeyond = 0f){
+            culler.Cull(buffer, list, planes, extrusion, cullingEnabled, viewpoint, 0f, cullBackFaces, viewpoint,
+                foldedLeavesBeyond: foldedLeavesBeyond);
             return ReadBack(list);
         }
 
@@ -203,19 +204,23 @@ namespace Engine.Tests.PlayMode{
         /// <summary>
         ///     Compares the GPU set with the C# reference for every page of the buffer; returns the number of
         ///     reference-visible pages. Borderline pages are reported but tolerated. With a
-        ///     <paramref name="viewpoint" />, pages that face away from it are not visible either.
+        ///     <paramref name="viewpoint" />, pages that face away from it are not visible either, nor those of leaves that are
+        ///     folded beyond <paramref name="foldedLeavesBeyond" /> from it.
         /// </summary>
         private int CompareWithReference(RenderBuffer buffer, in FrustumPlanes planes, float3 extrusion,
-            string context, float3? viewpoint = null){
+            string context, float3? viewpoint = null, float foldedLeavesBeyond = 0f){
             int referenceVisible = 0;
             for (int page = 0; page < PagesPerBuffer; page++){
                 bool hasPoints = buffer.Pages.CountsPerPage[page] > 0;
                 PageBounds bounds = buffer.Pages.BoundsPerPage[page].Extrude(extrusion);
                 bool facesAway = viewpoint.HasValue && FrustumCulling.FacesAway(bounds, viewpoint.Value);
-                bool expected = hasPoints && FrustumCulling.IsVisible(bounds, planes) && !facesAway;
+                bool folded = viewpoint.HasValue && FrustumCulling.LeavesFolded(bounds, viewpoint.Value, foldedLeavesBeyond);
+                bool expected = hasPoints && FrustumCulling.IsVisible(bounds, planes) && !facesAway && !folded;
                 if (expected) referenceVisible++;
                 bool actual = _gpuVisible.Contains((uint)page);
                 if (expected == actual) continue;
+                // At the limit of the leaves the two may round apart; LeafWindTests looks there, against the vertex shader
+                if (foldedLeavesBeyond > 0f && folded != FrustumCulling.LeavesFolded(bounds, viewpoint!.Value, foldedLeavesBeyond + (folded ? 0.01f : -0.01f))) continue;
 
                 float margin = Margin(bounds, planes);
                 float facing = viewpoint.HasValue ? FacingMargin(bounds, viewpoint.Value) : float.MaxValue;
@@ -311,6 +316,60 @@ namespace Engine.Tests.PlayMode{
             Assert.Greater(maskedPages, 0, "no solid page carries a face mask");
             Assert.Greater(skippedPages, 0, "no pose skipped a page that faces away");
             Debug.Log($"{maskedPages} masked solid pages; {skippedPages} page skips over {RandomPoses} poses per buffer");
+        }
+
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator FoldedLeafPages_MatchTheReference_AndStayInTheShadowList(){
+            // Through the real draw path, shadows on: where the leaves are far, the main list of the cut-out layer must leave
+            // out the pages that hold nothing but faces between leaf blocks, and only those; the shadow list holds them all
+            VoxelWorldRenderer renderer = Renderer();
+            ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
+            using GpuCuller culler = new(shader);
+            yield return WaitForPages(renderer, MinPagesForComparison, 90f);
+            RenderBufferManager leaves = Layers(renderer)[RenderLayerCutout];
+            float deadline = Time.realtimeSinceStartup + 90f;
+            while (InnerLeafPages(leaves) < 10 && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.GreaterOrEqual(InnerLeafPages(leaves), 10, "pages with nothing but faces between leaf blocks");
+
+            Random random = new(Seed + 4);
+            float3 centre = GameCamera().transform.position;
+            leaves.RebuildBuffers();
+            int leftOut = 0, near = 0;
+            for (int pose = 0; pose < RandomPoses; pose++){
+                (float3 position, quaternion rotation) = RandomPose(ref random, centre);
+                FrustumPlanes planes = PlanesFor(position, rotation);
+                float3 extrusion = math.normalize(random.NextFloat3Direction()) * 50f;
+                CameraCullState state = culler.BeginCamera(_camera, pose + 1);
+                leaves.Draw(_camera, culler, state, new CullingParameters(true, true, extrusion));
+                Assert.AreEqual(DetailLimits.Leaves, FarLeaves.FoldedBeyond, "the limit the shaders have");
+
+                foreach (RenderBuffer buffer in leaves.Buffers){
+                    if (!buffer.ShouldDraw || !state.TryGetLists(buffer, out BufferCullLists lists)) continue;
+                    string context = $"{leaves.LayerName}[{buffer.BufferIndex}] pose {pose}";
+                    ReadBack(lists.Main);
+                    CompareWithReference(buffer, planes, float3.zero, context, position, FarLeaves.FoldedBeyond);
+                    for (int page = 0; page < PagesPerBuffer; page++){
+                        PageBounds bounds = buffer.Pages.BoundsPerPage[page];
+                        if (!bounds.HoldsOnlyInnerLeaves || !FrustumCulling.IsVisible(bounds, planes)) continue;
+                        if (_gpuVisible.Contains((uint)page)) near++;
+                        else leftOut++;
+                    }
+
+                    ReadBack(lists.Shadow);
+                    CompareWithReference(buffer, planes, extrusion, context + " shadow");
+                }
+            }
+
+            Assert.Greater(leftOut, 0, "no pose had far leaves in view");
+            Assert.Greater(near, 0, "no pose had near leaves in view");
+            Debug.Log($"{leftOut} pages of folded faces left out, {near} near ones drawn, over {RandomPoses} poses");
+        }
+
+        private static int InnerLeafPages(RenderBufferManager layer){
+            int pages = 0;
+            foreach (RenderBuffer buffer in layer.Buffers) pages += buffer.Pages.InnerLeafPages;
+            return pages;
         }
 
         [UnityTest]

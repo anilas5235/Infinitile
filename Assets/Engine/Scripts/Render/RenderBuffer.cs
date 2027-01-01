@@ -97,7 +97,7 @@ namespace Engine.Scripts.Render{
         /// <param name="numPages">The number of pages to allocate.</param>
         /// <param name="bounds">Bounds of the partition the points belong to.</param>
         /// <param name="allocation">The allocation info if successful, default otherwise.</param>
-        /// <param name="faceCounts">Points per face direction, grouped in that order (solid layer); empty otherwise.</param>
+        /// <param name="faceCounts">Points per face direction or group of leaves, in that order (solid, cut-out layer); empty otherwise.</param>
         /// <returns>True if allocation was successful, false if not enough free pages.</returns>
         public bool TryAllocPages(int pointCount, int numPages, in PageBounds bounds, out AllocInfo allocation,
             ReadOnlySpan<int> faceCounts = default){
@@ -126,7 +126,7 @@ namespace Engine.Scripts.Render{
         ///     Culls this buffer's pages for <paramref name="cam" /> and draws the visible ones with indexed indirect
         ///     rendering through the culler's shared <see cref="GpuCuller.QuadIndices" />. With shadows on, a second
         ///     list of pages whose extruded bounds reach the frustum is drawn as shadow casters only; that list keeps
-        ///     the pages that face away from the camera, the light sees them.
+        ///     the pages that face away from the camera, the light sees them, and every page of leaves.
         /// </summary>
         /// <param name="materials">
         ///     The materials to draw the visible pages with, in order; the first also draws the shadow casters.
@@ -147,7 +147,7 @@ namespace Engine.Scripts.Render{
 
             culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled,
                 eye, maxDistance, parameters.CullBackFaces && state.CanCullBackFaces,
-                state.FacingViewpoint, state.Reached);
+                state.FacingViewpoint, state.Reached, FarLeaves.FoldedBeyond);
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
                 if ((skipMaterials & (1 << i)) == 0)

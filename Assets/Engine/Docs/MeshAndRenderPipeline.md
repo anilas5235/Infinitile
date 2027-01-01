@@ -19,9 +19,10 @@ The world is drawn without meshes, and nothing is built on the CPU for physics (
 3. **Render buffers.** `CopyPoints.compute` copies the points into pages of four global `RenderBuffer`s (solid,
    transparent, foliage, cut-out), each with a point count and a world-space box per page (`RenderBufferManager`,
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
-   a mask of the directions it holds (1.26).
+   a mask of the directions it holds (1.26). The leaves are sorted too, the faces between two leaf blocks last (1.43).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Partitions no view can come to can be left out too (1.35, on as shipped). Each
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26), and a page with
+   nothing but faces between leaf blocks where leaves are far (1.43). Partitions no view can come to can be left out too (1.35, on as shipped). Each
    layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
    shader pulls each point and expands it into its quad, once per corner (1.2, 1.25); it also sways plants and leaves in the wind (1.37, 1.40). From some distance on
    things stand still or are drawn more simply (`DetailLimits`, 1.41). The bounds Unity gets for these draws
@@ -2544,3 +2545,28 @@ Before, a switch could hold the game camera's frustum and make every camera cull
 keys in the Scene view, a check-box and a gizmo, and is gone with all three (DEC-1188). `GpuCuller.BeginCamera` now always takes the camera's
 own planes and viewpoint. `GpuCulling` stays as a check-box and for the measurements. What the culling leaves out is checked by tests, not by eye:
 `GpuCullingTests` against the C# reference, `ViewWalkWorldTests` by drawing alone what the walk leaves out.
+
+# Version 1.43 (Pages for the Faces between Leaf Blocks)
+
+## Description
+
+From 64 blocks on, leaves are drawn closed: the vertex shader folds every face between two leaf blocks of a partition to nothing (1.40). It still worked on
+each of them, four times. In the open sky and over a jungle these were 28 and 37 % of all points that were drawn. Now they lie in pages of their own, and the culling
+leaves those pages out. The picture is the same. Decision DEC-1289.
+
+- **Point groups.** `CopyPoints.compute` sorts the cut-out points as it sorts the solid ones (1.26): first all other faces, then those with the
+  mark of 1.40 (`leaf_group`). The groups have one numbering, 0 to 6 the face directions, 7 and 8 the leaves (`PointGroupLeaf`, `PointGroupLeafInner`), and a
+  page's mask has a bit for each. There is not a page more than before: where the first group ends inside a page, that page holds both and is always drawn.
+- **The counts** come with the build's read-back, as for the directions (`LeafGroupCounts`). Both groups are counted, so the sum is a check: when it is not the number
+  of cut-out points, the partition keeps its order and its pages have no mask, and the log says so.
+- **The culling.** `PageCulling.compute` leaves out a page whose mask is the inner group alone when its partition lies beyond the limit. The vertex shader asks the same function
+  (`is_partition_beyond` in `VoxelDetail.hlsl`), with the limit the shaders have at that moment (`FarLeaves.FoldedBeyond`); the culling's limit is 0.01 % larger (squared),
+  so that rounding can only draw a page too many. Where the two differ the other way, leaves that are near get holes. The shadow list keeps every page.
+- **No setting.** `FarLeaves.Closed` and `detail leaves` go for both. `FarLeaves.DiagnosticDrawFolded` draws the pages all the same, for the render probe (`folded leaf
+  pages`) and the tests. `CullingLayerStats.InnerLeafPages` counts the pages that can be left out.
+- **Gain** (2027-01-01, a trial with the same sorting, one player build at draw distance 12 and 1080p, two starts, a view that stands still). The frame got shorter by 0.34 ms in the open sky (of
+  2.71), 0.53 over the jungle (of 3.13), 0.10 over the reef (of 2.25), 0.07 in a forest (of 1.63) and not in a cave (0.80).
+- **Tests.** `LeafWindTests`: after the copy every built point is there once and a page holds what its mask says; a page that is left out holds only faces the vertex shader folds,
+  for 64 and 96 blocks, right at the limit and up to a million blocks from the origin. `GpuCullingTests`: both lists of the running world against the C# twin
+  (`FrustumCulling.LeavesFolded`). `FaceDirectionTests`: the masks, the sums and the count of pages.
+  `PointBuildBenchmark.PointBuildAndCopy_Forest_MsPerChunk` times the build of a closed forest with the copy, where the sorting is; `PointBuild_Forest_MsPerChunk` ends before it.

@@ -39,13 +39,15 @@ namespace Engine.Scripts.Render{
         private readonly PartitionMetadata[] _metadataUpload = new PartitionMetadata[1];
         private readonly int[] _pointCounts = new int[RenderLayerCount]; // result array reused per handler
         private readonly int[] _solidFaceCounts = new int[FaceDirectionCount]; // result array reused per handler
-        private static readonly uint[] ZeroFaceCounts = new uint[FaceDirectionCount];
+        private readonly int[] _leafGroupCounts = new int[PointGroupCount]; // the same; the solid groups in it stay 0
+        private static readonly uint[] ZeroGroupCounts = new uint[PointGroupCount];
 
         /// <summary>
         ///     The read-back buffer: the <c>RenderLayerCount</c> point counters, then the
-        ///     written solid points per face direction (<see cref="FaceDirections" />).
+        ///     written points per point group: the solid ones per face direction (<see cref="FaceDirections" />), then the
+        ///     two groups of the leaves (<see cref="LeafGroupCounts" />).
         /// </summary>
-        private const int ReadBackCounts = RenderLayerCount + FaceDirectionCount;
+        private const int ReadBackCounts = RenderLayerCount + PointGroupCount;
         private bool _disposed;
         private bool _readBackPending;
         private bool _readBackDone, _readBackFailed;
@@ -183,6 +185,15 @@ namespace Engine.Scripts.Render{
         private bool _solidFacesValid;
 
         /// <summary>
+        ///     The cut-out points (leaves) of the last completed build per point group, the order the copy sorts them in: those
+        ///     between two leaf blocks (<c>PointGroupLeafInner</c>) after all others, the solid groups before them 0; valid until
+        ///     the next build. Empty when they do not add up to the cut-out point count, as <see cref="SolidFaceCounts" />.
+        /// </summary>
+        internal ReadOnlySpan<int> LeafGroupCounts => _leafGroupsValid ? _leafGroupCounts : ReadOnlySpan<int>.Empty;
+
+        private bool _leafGroupsValid;
+
+        /// <summary>
         ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending); the result
         ///     may wait for <see cref="TryCompleteBuild" /> as long as it likes.
         /// </summary>
@@ -223,7 +234,7 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetBuffer(_pointBuilderKernelID, TransparentPointsOutNameID, TransparentPointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, FoliagePointsOutNameID, FoliagePointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, CutoutPointsOutNameID, CutoutPointsOut);
-            _pointBuilder.SetBuffer(_pointBuilderKernelID, SolidFaceCountsOutNameID, _readBackCountBuffer);
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, PointGroupCountsOutNameID, _readBackCountBuffer);
 
             _pointBuilder.SetInt(PartitionIndexNameID, 0);
             _pointBuilder.SetInt(PointCapacityNameID, MaxPointsPerPartition);
@@ -272,7 +283,7 @@ namespace Engine.Scripts.Render{
             if (!_readBackPending) return true;
             bool failed = _readBackDone && _readBackFailed;
             _readBackPending = false;
-            _solidFacesValid = false;
+            _solidFacesValid = _leafGroupsValid = false;
 
             if (_disposed){ // the handler was released while the read-back ran
                 Array.Clear(_pointCounts, 0, _pointCounts.Length);
@@ -285,27 +296,28 @@ namespace Engine.Scripts.Render{
             }
 
             ToPointCounts(_counts, _pointCounts);
-            _solidFacesValid = ToFaceCounts(_counts, _pointCounts[0], _solidFaceCounts);
+            _solidFacesValid = ToGroupCounts(_counts, 0, _pointCounts[RenderLayerSolid], _solidFaceCounts);
+            _leafGroupsValid = ToGroupCounts(_counts, PointGroupLeaf, _pointCounts[RenderLayerCutout], _leafGroupCounts);
             return true;
         }
 
         /// <summary>
-        ///     Reads the solid points per face direction from the read-back (after the point counters) into
-        ///     <paramref name="results" />; false when there are none or they do not add up to
-        ///     <paramref name="solidCount" />, the clamped solid point count.
+        ///     Reads the points per point group of one layer from the read-back (after the point counters) into
+        ///     <paramref name="results" />, from <paramref name="firstGroup" /> to its end; false when there are none or they do
+        ///     not add up to <paramref name="pointCount" />, the layer's clamped point count.
         /// </summary>
-        internal static bool ToFaceCounts(NativeArray<uint> counts, int solidCount, int[] results){
+        internal static bool ToGroupCounts(NativeArray<uint> counts, int firstGroup, int pointCount, int[] results){
             if (counts.Length < RenderLayerCount + results.Length) return false;
             long sum = 0;
-            for (int d = 0; d < results.Length; d++){
-                uint count = counts[RenderLayerCount + d];
-                results[d] = (int)math.min(count, (uint)MaxPointsPerPartition);
+            for (int g = firstGroup; g < results.Length; g++){
+                uint count = counts[RenderLayerCount + g];
+                results[g] = (int)math.min(count, (uint)MaxPointsPerPartition);
                 sum += count;
             }
 
-            if (sum == solidCount) return true;
+            if (sum == pointCount) return true;
             VoxelEngineLogger.Warn<PointBuilderHandler>(
-                $"Solid face counts add up to {sum}, not {solidCount}: the points keep their build order");
+                $"The point groups from {firstGroup} on add up to {sum}, not {pointCount}: the points keep their build order");
             return false;
         }
 
@@ -343,7 +355,7 @@ namespace Engine.Scripts.Render{
             TransparentPointsOut.SetCounterValue(0);
             FoliagePointsOut.SetCounterValue(0);
             CutoutPointsOut.SetCounterValue(0);
-            _readBackCountBuffer.SetData(ZeroFaceCounts, 0, RenderLayerCount, FaceDirectionCount);
+            _readBackCountBuffer.SetData(ZeroGroupCounts, 0, RenderLayerCount, PointGroupCount);
         }
 
         /// <summary>The box <see cref="PrepareBox" /> writes (tests).</summary>

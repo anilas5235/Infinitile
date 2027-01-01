@@ -92,8 +92,8 @@ namespace Engine.Scripts.Render{
         /// <param name="partitionPos">The position of the partition.</param>
         /// <param name="pointCount">The number of points to allocate space for.</param>
         /// <param name="faceCounts">
-        ///     Points per face direction when the copy groups them by direction in that order (the solid layer): the
-        ///     pages get the masks of the directions they hold. Empty: the pages are never skipped for their facing.
+        ///     Points per face direction when the copy groups them by direction in that order (the solid layer), or per point
+        ///     group (leaves): the pages get the masks of those they hold. Empty: the pages are never skipped for what they hold.
         /// </param>
         /// <returns>Allocation information, or default if pointCount is 0.</returns>
         /// <exception cref="ObjectDisposedException">Thrown if this manager has been disposed.</exception>

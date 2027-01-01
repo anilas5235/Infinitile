@@ -86,6 +86,7 @@ namespace Engine.Scripts.Diagnostics{
             internal bool Wind = true;
             internal readonly List<(Detail Part, float Blocks)> Limits = new(); // other than shipped
             internal bool LeavesOpen; // far leaves as near ones, still beyond their limit
+            internal bool FoldedLeavesDrawn; // the pages with nothing but faces that the vertex shader folds
             internal bool Smoke = true;
             internal float RenderScale = 1f;
             internal bool Shot;
@@ -282,6 +283,10 @@ namespace Engine.Scripts.Diagnostics{
                 V("leaf far 64", v => v.Limits.Add((Detail.Leaves, 64f)), true),
                 V("leaf far 96", v => v.Limits.Add((Detail.Leaves, 96f)), true),
                 V("leaf far off, again", v => v.LeavesOpen = true),
+                V("folded leaf pages drawn", v => v.FoldedLeavesDrawn = true),
+                V("folded leaf pages left out"),
+                V("folded leaf pages left out, again"),
+                V("folded leaf pages drawn, again", v => v.FoldedLeavesDrawn = true),
                 V("plants moving to 96", v => v.Limits.Add((Detail.Plants, 96f))),
                 V("plants moving to 128", v => v.Limits.Add((Detail.Plants, 128f)), true),
                 V("plants moving to 128, again", v => v.Limits.Add((Detail.Plants, 128f))),
@@ -531,6 +536,7 @@ namespace Engine.Scripts.Diagnostics{
                 DetailLimits.Reset();
                 foreach ((Detail part, float blocks) in variant.Limits) DetailLimits.Set(part, blocks);
                 FarLeaves.Closed = !variant.LeavesOpen;
+                FarLeaves.DiagnosticDrawFolded = variant.FoldedLeavesDrawn;
                 renderer.DrawSmoke = variant.Smoke;
                 renderer.CollectCullingStats = true;
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
@@ -598,7 +604,11 @@ namespace Engine.Scripts.Diagnostics{
             renderer.CullUnreachable = shippedCull;
             DetailLimits.Reset();
             FarLeaves.Closed = true;
+            FarLeaves.DiagnosticDrawFolded = false;
             if (urp) urp.renderScale = shippedScale;
+            if (renderer.GetCullingStats(stats) && stats.Count == Layers)
+                _text.AppendLine(string.Format(Inv, "  cut-out pages (all partitions): {0:N0}, of these {1:N0} with nothing but faces between leaf blocks",
+                    stats[Cutout].AllocatedPages, stats[Cutout].InnerLeafPages));
             if (!FrameTimingManager.IsFeatureEnabled())
                 _text.AppendLine("  (frame timing stats are off in this build: no GPU or CPU thread times)");
         }

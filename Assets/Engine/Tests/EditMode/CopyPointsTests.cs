@@ -10,8 +10,8 @@ namespace Engine.Tests.EditMode{
     /// <summary>
     ///     GPU round trip of the CopyPoints kernel as <see cref="CopyPointsHandler" /> dispatches it: every page of a
     ///     layer lands on its target page in the render buffer, only its first count points are written, and the
-    ///     rest of the buffer stays untouched. Here the solid points keep their build order (no face counts); the
-    ///     grouping by face direction is checked on built points in <c>PointBuildTests</c>.
+    ///     rest of the buffer stays untouched. Here the solid and the cut-out points keep their build order (no counts); the
+    ///     grouping is checked on built points in <c>PointBuildTests</c> and <c>LeafWindTests</c>.
     /// </summary>
     [Category(TestAreas.Engine)]
     public class CopyPointsTests{
@@ -62,7 +62,7 @@ namespace Engine.Tests.EditMode{
             TestPoint[][] sources = new TestPoint[layerCount][];
             using GraphicsBuffer pageCounts = new(GraphicsBuffer.Target.Structured, layerCount, sizeof(uint));
             // Bound because the kernel declares them; unused with the sort off
-            using GraphicsBuffer cursors = new(GraphicsBuffer.Target.Structured, FaceDirectionCount, sizeof(uint));
+            using GraphicsBuffer cursors = new(GraphicsBuffer.Target.Structured, PointGroupCount, sizeof(uint));
             using GraphicsBuffer quads = new(GraphicsBuffer.Target.Structured, 1,
                 Marshal.SizeOf<Engine.Scripts.VoxelConfig.Data.Mesh.QuadDef>());
             try{
@@ -94,9 +94,10 @@ namespace Engine.Tests.EditMode{
 
                 pageCounts.SetData(counts);
                 shader.SetBuffer(kernel, PageCountsNameID, pageCounts);
-                shader.SetBuffer(kernel, SolidFaceCursorsNameID, cursors);
+                shader.SetBuffer(kernel, PointGroupCursorsNameID, cursors);
                 shader.SetBuffer(kernel, QuadBufferNameID, quads);
                 shader.SetInt(SortSolidByFaceNameID, 0);
+                shader.SetInt(SortLeavesInnerLastNameID, 0);
                 CopyPointsHandler.Dispatch(shader, kernel, maxPageCount);
 
                 for (int layer = 0; layer < layerCount; layer++){

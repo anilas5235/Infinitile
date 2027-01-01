@@ -14,6 +14,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelConstants;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
+using FrustumPlanes = Engine.Scripts.Render.FrustumPlanes;
+using RenderBuffer = Engine.Scripts.Render.RenderBuffer;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -31,6 +33,7 @@ namespace Engine.Tests.EditMode{
         private PointBuilderHandler _handler;
         private Dictionary<int2, IntervalRange> _voxels, _lights;
         private IntervalRange _air, _light;
+        private int[] _counts; // of the last build
 
         [SetUp]
         public void SetUpBuilder(){
@@ -334,6 +337,144 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The copy into the render pages puts the faces between leaf blocks behind all others of their partition: not a point
+        ///     is lost or doubled, a page says truly what it holds, and at most one per partition holds both.
+        /// </summary>
+        [Test]
+        public void TheCopy_PutsInnerFacesInPagesOfTheirOwn_AndKeepsEveryPoint(){
+            Unity.Mathematics.Random random = new(17);
+            Fill(12, _ => random.NextFloat() < 0.7f ? _leaves[random.NextInt(_leaves.Length)] : (ushort)0);
+            ComputeShader copy = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Shaders/Urp/ComputeShaders/CopyPoints.compute");
+            Material material = new(Shader.Find("Hidden/InternalErrorShader")){ name = "LeafWindTests" };
+            RenderBufferManager[] layers = Enumerable.Range(0, RenderLayerCount).Select(_ => new RenderBufferManager(material)).ToArray();
+            CopyPointsHandler copier = new(copy, layers[0], layers[1], layers[2], layers[3]);
+            try{
+                int pages = 0;
+                List<ulong> built = new(), copied = new();
+                foreach (int3 partition in Partitions()){
+                    Point[] points = Leaves(partition);
+                    built.AddRange(points.Select(p => p.Hash));
+                    Assert.AreEqual(points.Count(p => p.Inner), _handler.LeafGroupCounts[PointGroupLeafInner], "counted by the build");
+                    pages += (points.Length + PointsPerPage - 1) / PointsPerPage;
+                    copier.CopyJob(_handler, partition, _counts);
+                }
+
+                int inner = 0, mixed = 0, used = 0;
+                foreach (RenderBuffer buffer in layers[RenderLayerCutout].Buffers){
+                    int marked = 0;
+                    for (int page = 0; page < PagesPerBuffer; page++){
+                        int count = (int)buffer.Pages.CountsPerPage[page];
+                        if (count == 0) continue;
+                        Point[] points = new Point[count];
+                        buffer.PointBuffer.GetData(points, 0, page * PointsPerPage, count);
+                        copied.AddRange(points.Select(p => p.Hash));
+                        PageBounds bounds = buffer.Pages.BoundsPerPage[page];
+                        uint held = points.Aggregate(0u, (mask, p) => mask | 1u << (p.Inner ? PointGroupLeafInner : PointGroupLeaf));
+                        Assert.AreEqual(held, bounds.FaceMask, $"page {page}");
+                        Assert.IsTrue(points.All(p => math.all(p.Position >= bounds.Min & p.Position <= bounds.Max)), $"page {page} holds another partition's");
+                        used++;
+                        if (bounds.HoldsOnlyInnerLeaves) marked++;
+                        else if (held >> PointGroupLeafInner != 0u) mixed++;
+                    }
+
+                    Assert.AreEqual(marked, buffer.Pages.InnerLeafPages);
+                    inner += marked;
+                }
+
+                built.Sort();
+                copied.Sort();
+                CollectionAssert.AreEqual(built, copied, "the pages hold the built points, each once");
+                Assert.AreEqual(pages, used, "not a page more");
+                Assert.LessOrEqual(mixed, 8, "one per partition");
+                TestContext.WriteLine($"{used} pages, {inner} with inner faces only, {mixed} with both");
+                Assert.Greater(inner, 30);
+            }
+            finally{
+                copier.Dispose();
+                foreach (RenderBufferManager layer in layers) layer.Dispose();
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        /// <summary>
+        ///     The page culling and the vertex shader agree on which partitions are far: a page that is left out holds only faces
+        ///     that the shader folds, also right at the limit and far from the origin. A page with any other leaf is never left out.
+        /// </summary>
+        [TestCase(64f)]
+        [TestCase(96f)]
+        public void APage_IsLeftOut_OnlyWhereTheShaderFoldsItsFaces(float limit){
+            FrustumPlanes everything = default;
+            for (int i = 0; i < FrustumPlanes.Count; i++) everything[i] = new float4(0f, 0f, 0f, 1f);
+            using GpuCuller culler = new(AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Shaders/Urp/ComputeShaders/PageCulling.compute"));
+            uint[] args = new uint[CullList.ArgsCount], visible = new uint[PagesPerBuffer];
+            Unity.Mathematics.Random random = new((uint)limit + 1);
+            DetailLimits.Set(Detail.Leaves, limit);
+            try{
+                int folded = 0, near = 0, atTheLimit = 0;
+                foreach (int3 origin in new[]{ new int3(0, 0, 0), new int3(-4000, 0, 31250) }){ // up to a million blocks out
+                    using RenderBuffer buffer = new(0);
+                    using CullList list = new(buffer);
+                    List<LeafPlace> blocks = new();
+                    PageBounds[] pages = new PageBounds[PagesPerBuffer];
+                    for (int i = 0; i < PagesPerBuffer; i++){
+                        int3 partition = origin + new int3(i % 11 - 5, i / 121, i / 11 % 11 - 5);
+                        int[] groups = new int[PointGroupCount];
+                        groups[PointGroupLeaf] = i % 4 == 1 ? 256 : i % 4 == 2 ? 1 : 0;
+                        groups[PointGroupLeafInner] = 256 - groups[PointGroupLeaf];
+                        Assert.IsTrue(buffer.TryAllocPages(256, 1, PageBounds.FromPartition(partition), out AllocInfo info, groups));
+                        Assert.AreEqual(i, info.GetPage(0).PageIndex);
+                        pages[i] = buffer.Pages.BoundsPerPage[i];
+                        blocks.Add(new LeafPlace{ Rest = partition * PartitionSize + random.NextInt3(0, PartitionSize) });
+                        info.Recycle();
+                    }
+
+                    buffer.RebuildBuffers();
+                    for (int round = 0; round < 60; round++){
+                        float3 camera = origin * PartitionSize + random.NextFloat3(new float3(-60f, 40f, -60f), new float3(90f, 200f, 90f));
+                        // Whole blocks: some partitions lie exactly at the limit; then one float further
+                        if (round % 3 != 0) camera = math.round(camera / 32f) * 32f;
+                        if (round % 3 == 2) camera = math.asfloat(math.asint(camera) + 1);
+
+                        float4[] isFar = Probe(blocks, 9.0, camera, "ProbeFar");
+                        Assert.AreEqual(limit, FarLeaves.FoldedBeyond, "what the shaders have");
+                        culler.Cull(buffer, list, everything, float3.zero, true, camera, foldedLeavesBeyond: FarLeaves.FoldedBeyond);
+                        list.Args.GetData(args);
+                        int count = (int)args[CullList.VisibleCountIndex];
+                        list.VisiblePages.GetData(visible, 0, 0, count);
+                        HashSet<uint> drawn = new(visible.Take(count));
+                        for (int i = 0; i < PagesPerBuffer; i++){
+                            float3 low = math.floor(blocks[i].Rest / PartitionSize) * PartitionSize;
+                            float away = math.distance(camera, math.clamp(camera, low, low + PartitionSize));
+                            bool left = !drawn.Contains((uint)i), atLimit = math.abs(away - limit) < 0.01f;
+                            if (left && isFar[i].x < 0.5f) Assert.Fail($"{blocks[i].Rest}, {away} from the camera {camera}: left out, but the shader draws it");
+                            if (left && i % 4 is 1 or 2) Assert.Fail($"page {i} holds other leaves too");
+                            if (!atLimit && left != FrustumCulling.LeavesFolded(pages[i], camera, limit)) Assert.Fail($"{pages[i]}, {away} from the camera: left out {left}");
+                            if (left) folded++;
+                            else if (isFar[i].x < 0.5f) near++;
+                            if (atLimit) atTheLimit++;
+                        }
+
+                        culler.Cull(buffer, list, everything, float3.zero, true, camera);
+                        list.Args.GetData(args);
+                        Assert.AreEqual(PagesPerBuffer, (int)args[CullList.VisibleCountIndex], "without a limit");
+                    }
+                }
+
+                TestContext.WriteLine($"{folded} left out, {near} near, {atTheLimit} at the limit");
+                Assert.Greater(math.min(folded, near), 1000);
+                Assert.Greater(atTheLimit, 100);
+                FarLeaves.Closed = false;
+                FarLeaves.Apply();
+                Assert.AreEqual(0f, FarLeaves.FoldedBeyond, "open leaves are folded nowhere");
+            }
+            finally{
+                DetailLimits.Reset();
+                FarLeaves.Closed = true;
+                FarLeaves.Apply();
+            }
+        }
+
         // ── Edits ────────────────────────────────────────────────────────────
 
         /// <summary>
@@ -435,8 +576,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(request.IsValid);
             _handler.BuildPoints(request, _store);
             AsyncGPUReadback.WaitAllRequests();
-            Assert.IsTrue(_handler.TryCompleteBuild(out int[] counts));
-            Point[] points = new Point[counts[RenderLayerCutout]];
+            Assert.IsTrue(_handler.TryCompleteBuild(out _counts));
+            Point[] points = new Point[_counts[RenderLayerCutout]];
             if (points.Length > 0) _handler.CutoutPointsOut.GetData(points, 0, 0, points.Length);
             return points;
         }
