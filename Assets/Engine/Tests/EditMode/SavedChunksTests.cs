@@ -477,6 +477,38 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
         }
 
+        /// <summary>Many chunks wait for one file that somebody has: one try answers them all, so nothing else waits for long.</summary>
+        [Test]
+        public void AHeldFile_IsTriedOnce_ForAllThatWaitForIt(){
+            Visit();
+            List<int2> chunks = new();
+            for (int i = 0; i < 20; i++) chunks.Add(new int2(i % 5, i / 5));
+            foreach (int2 chunk in chunks.Append(Beyond)) Put(chunk, "std:Torch");
+            Assert.IsTrue(_kept.SaveNow());
+            Visit();
+            _kept.HeldFor = 0.05f;
+            int tries = 0;
+            using ManualResetEventSlim allAsked = new();
+            _store.BeforeRead = path => {
+                allAsked.Wait(5000);
+                if (path != FileOf(Here + new int2(0, 4)) || Interlocked.Increment(ref tries) > 1) return;
+                throw new IOException("somebody has it (this error belongs to the test)", unchecked((int)0x80070020));
+            };
+            foreach (int2 chunk in chunks) Assert.IsTrue(_kept.WaitsForDisk(chunk));
+            Assert.IsTrue(_kept.WaitsForDisk(Beyond));
+            allAsked.Set();
+            Settle(() => !_kept.HasCopy(Beyond), false);
+            Assert.AreEqual(1, Volatile.Read(ref tries), "one for 20 chunks");
+            foreach (int2 chunk in chunks) Assert.IsFalse(_kept.HasCopy(chunk));
+            foreach (int2 chunk in chunks){
+                Settle(() => !_kept.HasCopy(chunk) && !_kept.MayLoad(chunk), false);
+                Assert.IsTrue(Come(chunk));
+                Assert.AreEqual("std:Torch", Name(chunk, 5));
+            }
+
+            Assert.AreEqual(float.NegativeInfinity, _kept.DamagedAt);
+        }
+
         /// <summary>The bytes are as they were written, but they are no chunk: the copy counts, and nobody asks for ever.</summary>
         [Test]
         public void ARecordThatCannotBeUnpacked_ComesFromTheCopy(){

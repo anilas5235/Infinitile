@@ -126,6 +126,11 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>Tests only: runs on the thread before each of its tasks, outside of everything that expects an error.</summary>
         internal Action BeforeTask;
 
+        /// <summary>Tests only: runs on the thread before a record of a file is read, and before one is inflated; may throw as those do.</summary>
+        internal Action<string> BeforeRead;
+
+        internal Action BeforeInflate;
+
         /// <summary>At the start: regions whose copy of the save before is in use, and regions of which nothing is left.</summary>
         internal int OlderRegions{ get; private set; }
 
@@ -270,6 +275,7 @@ namespace Engine.Scripts.World.Saves{
 
         private bool TryReadRecord(ref FileStream file, string path, in RegionFile.Record record){
             try{
+                BeforeRead?.Invoke(path);
                 file ??= OpenFile(path);
                 if (!record.Exists || record.Offset < RegionFile.HeadBytes || (long)record.Offset + record.Length > file.Length) return false;
                 if (_bytes.Length < record.Length) _bytes = new byte[math.max((int)record.Length, _bytes.Length * 2)];
@@ -292,6 +298,7 @@ namespace Engine.Scripts.World.Saves{
             if (record.Unpacked <= ChunkStamp.Bytes || record.Unpacked > RegionFile.MostUnpacked) return false;
             bool whole = false;
             try{
+                BeforeInflate?.Invoke();
                 using DeflateStream inflate = new(new MemoryStream(_bytes, 0, (int)record.Length, false), CompressionMode.Decompress);
                 byte[] head = new byte[ChunkStamp.Bytes];
                 if (Fill(inflate, head, head.Length) < head.Length) return false;
@@ -313,7 +320,7 @@ namespace Engine.Scripts.World.Saves{
             }
             catch (Exception e) when (e is InvalidDataException or IOException){
                 // Mono has the second for bytes that are not deflated, and for too little memory, which says nothing about them
-                if (e.Message.Contains("memory", StringComparison.OrdinalIgnoreCase)) throw;
+                if (e.Message.Contains("memory", StringComparison.OrdinalIgnoreCase)) throw new OutOfMemoryException(e.Message);
                 return false;
             }
             finally{
@@ -525,6 +532,7 @@ namespace Engine.Scripts.World.Saves{
         }
 
         private void Answer(){
+            bool all = false; // the file is to blame, so the other chunks that wait for it need no try of their own
             try{
                 Read(ref _asked);
             }
@@ -534,10 +542,21 @@ namespace Engine.Scripts.World.Saves{
             catch (Exception e){ // never "lost" for an error that says nothing about the file
                 VoxelEngineLogger.Warn<SavedChunks>($"Chunk {_asked.Chunk.x}, {_asked.Chunk.y} cannot be read now, it is tried again: {e.Message}");
                 _asked.State = ReadState.NotNow;
+                all = e is IOException or UnauthorizedAccessException;
             }
 
             lock (_gate){
                 _read.Add(_asked);
+                int2 region = RegionFile.RegionOf(_asked.Chunk);
+                for (int left = all ? _wanted.Count : 0; left > 0; left--){
+                    ReadChunk other = _wanted.Dequeue();
+                    if (RegionFile.RegionOf(other.Chunk).Equals(region)){
+                        other.State = ReadState.NotNow;
+                        _read.Add(other);
+                    }
+                    else _wanted.Enqueue(other);
+                }
+
                 _answering = false;
                 _asked = default;
                 Monitor.PulseAll(_gate);
