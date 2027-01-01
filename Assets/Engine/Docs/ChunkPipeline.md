@@ -360,6 +360,12 @@ chunk the batch read applies the rest first).
   store. So a kept chunk is in memory or has a copy, never both. `Regenerate` and a new draw distance unload everything the same way.
   Beyond `KeptChunks.ShippedMaxBytes` (256 MB) the oldest copies go: first of chunks nobody edited, then edited ones, with an error in the log
   and a line on the HUD (DEC-1350). After a rebuild all loaded chunks are copies at once, so until the world is loaded again it is twice as much.
+- **In a saved world they are on the disk too** (`SavedChunks.cs`, `KeptChunks.Disk.cs`, AD-464…467). `KeptChunks` counts a version per chunk
+  and knows which one the disk has: the same, then the chunk leaves without a copy and is read when it is wanted again. **A chunk the disk has is
+  never generated:** `ChunkScheduler.MayLoad` keeps it out of the data stage while it is on its way, `WaitsForDisk` asks for it, and
+  `TakeArrival` wakes the stage when it is there. `VoxelEngineScheduler.Idle` is false until then. A save copies one chunk per frame
+  (`KeptChunks.StepSave`), a job packs it, and the one thread of `SavedChunks` deflates and writes. Only that thread touches the files and their
+  tables; a `Snapshot` belongs to one thread at a time. Every way of changing a voxel has to raise `ChunkEdited`, or the change is not saved.
 - **Eviction is by plain distance.** `ChunkManager` and `ChunkPool` reclaim the chunk or partition
   farthest from the focus. The view direction only orders work, never eviction.
 - **After a jump the old place goes at once** (DEC-1220). The pool holds more than the draw window, so chunks stay

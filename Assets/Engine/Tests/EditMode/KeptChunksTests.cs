@@ -32,7 +32,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestAreas.Saves)]
     public unsafe class KeptChunksTests{
-        private static readonly string[] Biomes ={ "Ocean", "Desert", "Taiga", "Swamp" };
+        internal static readonly string[] Biomes ={ "Ocean", "Desert", "Taiga", "Swamp" };
         private static readonly int2 Here = new(3, -4), Far = new(40, 40);
 
         private GameObject _host, _otherHost;
@@ -46,7 +46,7 @@ namespace Engine.Tests.EditMode{
         public void LoadVoxels(){
             _registry = Registry(false, out _host);
             _other = Registry(true, out _otherHost);
-            _all = EveryVoxel(1);
+            _all = EveryVoxel(_registry, 1);
         }
 
         [OneTimeTearDown]
@@ -162,7 +162,7 @@ namespace Engine.Tests.EditMode{
             packed.Free();
         }
 
-        private static string Says(VoxelRegistry registry, ushort id){
+        internal static string Says(VoxelRegistry registry, ushort id){
             VoxelVariantTable variants = registry.GetVariantTable();
             Assert.IsTrue(registry.TryGetName(variants.BaseOf(id), out FixedString32Bytes name));
             return $"{name}, turned {variants.OrientationOf(id)}, layers {variants.LayersOf(id)}, in liquid {variants.DryOf(id) != id}";
@@ -383,7 +383,7 @@ namespace Engine.Tests.EditMode{
             _kept.MaxBytes = _kept.Bytes * 3 / 4;
             _kept.Update();
             Assert.IsTrue(_kept.HasCopy(Here));
-            _kept.Loaded(other);
+            _kept.WasLoaded(other);
             _kept.Update();
             Assert.IsTrue(_kept.HasCopy(Here));
             _kept.MaxBytes = _kept.Bytes - 1; // nothing is read any more
@@ -478,7 +478,8 @@ namespace Engine.Tests.EditMode{
 
         // ── Helpers ──────────────────────────────────────────────────────────
 
-        private static VoxelRegistry Registry(bool backwards, out GameObject host){
+        /// <param name="without">Names of voxels that this version of the game does not have.</param>
+        internal static VoxelRegistry Registry(bool backwards, out GameObject host, params string[] without){
             host = new GameObject("KeptChunksTests");
             host.SetActive(false); // Awake must not run: the test loads the voxels itself
             VoxelRegistry registry = host.AddComponent<DataImporter>().VoxelRegistry;
@@ -487,7 +488,7 @@ namespace Engine.Tests.EditMode{
             registry.Initialize(texError, texErrorT, texErrorT);
             List<(string, Voxel)> voxels = new();
             foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages"))
-            foreach (Voxel voxel in package.voxel.Where(v => v))
+            foreach (Voxel voxel in package.voxel.Where(v => v && !without.Contains(v.name)))
                 voxels.Add((package.packagePrefix, voxel));
             if (backwards) voxels.Reverse();
             foreach ((string prefix, Voxel voxel) in voxels) registry.Register(prefix, voxel);
@@ -496,9 +497,9 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Every voxel twice in short runs, long runs of a few and every biome.</summary>
-        private ChunkVoxelData EveryVoxel(uint seed){
+        internal static ChunkVoxelData EveryVoxel(VoxelRegistry registry, uint seed){
             Random random = new(seed);
-            ushort[] ids = _registry.GetAllEntries().Select(e => e.Key).ToArray();
+            ushort[] ids = registry.GetAllEntries().Select(e => e.Key).ToArray();
             ChunkVoxelData data = new(4096);
             for (int round = 0; round < 2; round++)
                 foreach (ushort id in ids)
@@ -521,11 +522,11 @@ namespace Engine.Tests.EditMode{
             using NativeArray<byte> cells = new(CaveBiomes.Cells, Allocator.Temp);
             for (int i = 0; i < cells.Length; i++) UnsafeUtility.WriteArrayElement(cells.GetUnsafePtr(), i, (byte)random.NextInt(CaveBiomes.Names.Length));
             data.SetCaveBiomes(cells);
-            data.CreateLinks(_registry.ViewTable);
+            data.CreateLinks(registry.ViewTable);
             return data;
         }
 
-        private static ChunkVoxelData Copy(in ChunkVoxelData from){
+        internal static ChunkVoxelData Copy(in ChunkVoxelData from){
             ChunkVoxelData copy = new(from.Data.CompressedLength + 16);
             int start = 0;
             for (int n = 0; n < from.Data.CompressedLength; n++){
@@ -584,7 +585,7 @@ namespace Engine.Tests.EditMode{
             UnsafeUtility.WriteArrayElement(sources.GetUnsafePtr(), 0, source);
             new UnpackChunksJob{ Sources = sources, Names = _kept.Names, View = _registry.ViewTable, Results = results }.Schedule(1, 1, ready).Complete();
             Assert.IsTrue(_manager.AddChunk(chunk, results[0], out _));
-            _kept.Loaded(chunk);
+            _kept.WasLoaded(chunk);
         }
 
         /// <summary>Waits for the packing and lets the limit work.</summary>
@@ -597,7 +598,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(_kept.IsPacking);
         }
 
-        private static void AssertSame(in ChunkVoxelData a, in ChunkVoxelData b, bool links = false){
+        internal static void AssertSame(in ChunkVoxelData a, in ChunkVoxelData b, bool links = false){
             Assert.AreEqual(a.Data.CompressedLength, b.Data.CompressedLength, "runs");
             for (int n = 0; n < a.Data.CompressedLength; n++){
                 UnsafeIntervalList<ushort>.Node x = a.Data.NodeAt(n), y = b.Data.NodeAt(n);

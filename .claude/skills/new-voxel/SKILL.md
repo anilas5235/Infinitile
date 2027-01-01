@@ -155,7 +155,8 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
 3. **Registry:** append each voxel's GUID line at the **end of the `voxel:` list** in
    `Standard/Standard.asset`, **before `biomes:`**; the file has two GUID lists.
    - Never reorder, rename or delete existing entries: base ids follow the list order, and saves and tests depend
-     on them.
+     on them. An owner-approved rename needs a line in `Assets/Engine/Resources/voxel-renames.json`
+     (`{ "from": "std:Old", "to": "std:New" }`), or saved worlds show a stand-in block there (DEC-1357).
    - The registry, the texture arrays and the inventory pick the new voxel up from there. The block icons are built
      at runtime, so no atlas or icon files need editing.
 4. **Hold (foliage, crystals, wall pieces, stacked plants):** a voxel that needs a block to hold on to gets a plant

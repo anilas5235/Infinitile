@@ -364,7 +364,7 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.AreEqual(voxels.Length + 1, registry.VoxelMap.Count);
-            Assert.AreEqual(voxels.Length + 1, registry.VoxelRenderDefBuffer.count);
+            Assert.AreEqual(voxels.Length + 1 + VoxelRegistry.UnknownIds, registry.VoxelRenderDefBuffer.count, "with the ids kept free for saved worlds");
             Assert.AreEqual(1, registry.QuadBuffer.count, "one shared quad definition");
             Assert.AreEqual(voxels.Length, registry.QuadTexPairBuffer.count, "one quad/texture pair per voxel");
         }
@@ -480,7 +480,7 @@ namespace Engine.Tests.EditMode{
             VoxelRegistry registry = StandardVoxels(out Voxel[] voxels);
             Type gpuDef = typeof(VoxelRegistry).GetNestedType("GPUVoxelDef", BindingFlags.NonPublic);
             Assert.IsNotNull(gpuDef, "GPUVoxelDef must exist for the struct size guard");
-            Assert.AreEqual(voxels.Length + 1, registry.VoxelRenderDefBuffer.count);
+            Assert.AreEqual(voxels.Length + 1 + VoxelRegistry.UnknownIds, registry.VoxelRenderDefBuffer.count, "with the ids kept free for saved worlds");
         }
 
         #endregion

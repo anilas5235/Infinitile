@@ -6,6 +6,7 @@ using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Settings;
@@ -121,8 +122,8 @@ namespace Engine.Tests.EditMode{
 
             Assert.AreEqual(voxelCount + 1, _importer.VoxelRegistry.BaseCount, "air + every package voxel");
             Assert.AreEqual(_importer.VoxelRegistry.BaseCount, _importer.VoxelRegistry.VoxelMap.Count, "base voxels");
-            Assert.AreEqual(entries.Count, _importer.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs.Length,
-                "base voxels and their turned variants");
+            Assert.AreEqual(entries.Count + VoxelRegistry.UnknownIds, _importer.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs.Length,
+                "base voxels, their turned variants and the ids kept free for saved worlds");
         }
 
         [Test]

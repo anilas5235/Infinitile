@@ -62,6 +62,13 @@ namespace Engine.Scripts.Utils.Collections{
             _internal.Dispose();
         }
 
+        /// <summary>A copy of the list as it is, with no room to grow; the caller disposes it.</summary>
+        internal readonly UnsafeIntervalList<T> Clone(Allocator allocator){
+            UnsafeList<Node> nodes = new(_internal.Length, allocator);
+            nodes.AddRangeNoResize(_internal);
+            return new UnsafeIntervalList<T>{ _internal = nodes, Length = Length };
+        }
+
         /// <summary>
         ///     Finds the node index for a decompressed index via binary search.
         /// </summary>

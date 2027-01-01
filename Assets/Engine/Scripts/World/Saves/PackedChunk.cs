@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Utils.Collections;
@@ -131,14 +132,7 @@ namespace Engine.Scripts.World.Saves{
             if (!reader.Fine || count <= 0 || count > Length) return false;
             NativeArray<ushort> ids = new(count, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int i = 0; i < count; i++){
-                VoxelKey key = default;
-                int length = reader.Byte();
-                if (length > FixedString32Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
-                key.Name.Append(reader.Take(length), length);
-                key.Orientation = reader.Byte();
-                key.Layers = reader.Byte();
-                key.InLiquid = reader.Byte();
-                if (!reader.Fine || !names.Ids.TryGetValue(key, out ushort id)) return false;
+                if (!TakeKey(ref reader, out VoxelKey key) || !names.Ids.TryGetValue(key, out ushort id)) return false;
                 ids[i] = id;
             }
 
@@ -168,6 +162,65 @@ namespace Engine.Scripts.World.Saves{
 
             data = made;
             return true;
+        }
+
+        // ── Look inside without the names of this world ──────────────────────
+
+        /// <summary>Whether the bytes are a whole chunk, whatever its voxels are called; the thread of the save files asks.</summary>
+        internal readonly bool IsWhole(){
+            if (Bytes == null) return false;
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            if (!reader.Fine || count <= 0 || count > Length) return false;
+            for (int i = 0; i < count; i++)
+                if (!TakeKey(ref reader, out VoxelKey _)) return false;
+            int runs = reader.Number(), voxels = 0;
+            if (!reader.Fine || runs <= 0 || runs > Length) return false;
+            for (int n = 0; n < runs; n++){
+                int place = reader.Number(), length = reader.Number();
+                if (!reader.Fine || (uint)place >= (uint)count || length <= 0 || length > VoxelsPerChunk - voxels) return false;
+                voxels += length;
+            }
+
+            int parts = reader.Byte();
+            return reader.Fine && voxels == VoxelsPerChunk &&
+                   ((parts & HasBiomes) == 0 || SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) &&
+                   ((parts & HasSurface) == 0 || SkipPlaces(ref reader, ChunkWidth * ChunkDepth)) &&
+                   ((parts & HasCaves) == 0 || SkipPlaces(ref reader, CaveBiomes.Cells));
+        }
+
+        private static bool SkipPlaces(ref Reader reader, int cells){
+            int count = reader.Byte();
+            for (int i = 0; i < count; i++){
+                int length = reader.Byte();
+                if (length > FixedString64Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
+                reader.Take(length);
+            }
+
+            if (!reader.Has(cells)) return false;
+            byte* places = reader.Take(cells);
+            for (int i = 0; i < cells; i++)
+                if (places[i] >= count) return false;
+            return true;
+        }
+
+        /// <summary>Adds the voxels of a whole chunk that <paramref name="names" /> does not have to <paramref name="into" />.</summary>
+        internal readonly void FindUnknown(in ChunkNames names, List<VoxelKey> into){
+            Reader reader = new(Bytes, Length);
+            int count = reader.Number();
+            for (int i = 0; i < count; i++)
+                if (TakeKey(ref reader, out VoxelKey key) && !names.Ids.ContainsKey(key)) into.Add(key);
+        }
+
+        private static bool TakeKey(ref Reader reader, out VoxelKey key){
+            key = default;
+            int length = reader.Byte();
+            if (length == 0 || length > FixedString32Bytes.UTF8MaxLengthInBytes || !reader.Has(length)) return false;
+            key.Name.Append(reader.Take(length), length);
+            key.Orientation = reader.Byte();
+            key.Layers = reader.Byte();
+            key.InLiquid = reader.Byte();
+            return reader.Fine;
         }
 
         private static bool TakePlaces(ref Reader reader, in NativeArray<FixedString64Bytes> names, int cells, out UnsafeList<byte> into){

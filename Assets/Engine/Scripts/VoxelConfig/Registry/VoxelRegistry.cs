@@ -392,11 +392,31 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             List<(ushort id, ushort baseId, byte layers)> layered = RegisterLayerVariants();
 
             _variantTable.Dispose();
-            _variantTable = new VoxelVariantTable(NameRegistry.Count, BaseCount, Allocator.Domain);
+            FirstUnknown = NameRegistry.Count;
+            _variantTable = new VoxelVariantTable(FirstUnknown + UnknownIds, BaseCount, Allocator.Domain);
             foreach ((ushort id, ushort baseId, byte orientation) in variants)
                 _variantTable.SetVariant(id, baseId, orientation);
             foreach ((ushort id, ushort dry) in inLiquid) _variantTable.SetInLiquid(id, dry);
             foreach ((ushort id, ushort baseId, byte layers) in layered) _variantTable.SetLayers(id, baseId, layers);
+            RegisterUnknown();
+        }
+
+        /// <summary>Ids kept free behind all others for voxels a saved world has and this version does not (<c>ChunkNames.WithUnknown</c>).</summary>
+        internal const int UnknownIds = 256;
+
+        private const string UnknownLook = "std:CottonRed"; // what they look and act like
+
+        /// <summary>The first of the <see cref="UnknownIds" />; they have no name here.</summary>
+        internal int FirstUnknown{ get; private set; }
+
+        private void RegisterUnknown(){
+            ushort look = NameRegistry.TryGetId(UnknownLook, out ushort id) ? id : (ushort)(BaseCount > 1 ? 1 : 0);
+            _voxelRenderDefRegistry.TryGet(look, out Voxel.VoxelDef def);
+            for (int n = FirstUnknown; n < FirstUnknown + UnknownIds; n++){
+                def.Id = (ushort)n;
+                _voxelRenderDefRegistry.Register((ushort)n, def);
+                _variantTable.SetUnknown((ushort)n, look);
+            }
         }
 
         /// <summary>

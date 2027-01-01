@@ -35,7 +35,8 @@ namespace Engine.Scripts.World.Saves{
 
     /// <summary>
     ///     The names of voxels and biomes for the jobs that pack and unpack kept chunks. An own copy, so that a job may still run
-    ///     when the registries go.
+    ///     when the registries go. A voxel this version does not have gets one of the ids the registry keeps free
+    ///     (<see cref="WithUnknown" />), so it is packed under its own name again.
     /// </summary>
     internal struct ChunkNames : IDisposable{
         /// <summary>The place of a column without a biome, or with one this world does not have.</summary>
@@ -50,6 +51,7 @@ namespace Engine.Scripts.World.Saves{
             List<KeyValuePair<ushort, FixedString32Bytes>> entries = registry.GetAllEntries();
             int count = 0;
             foreach (KeyValuePair<ushort, FixedString32Bytes> entry in entries) count = math.max(count, entry.Key + 1);
+            count = math.max(count, registry.FirstUnknown + VoxelRegistry.UnknownIds);
             Voxels = new NativeArray<VoxelKey>(count, Allocator.Persistent);
             Ids = new NativeHashMap<VoxelKey, ushort>(count, Allocator.Persistent);
             VoxelVariantTable variants = registry.GetVariantTable();
@@ -67,6 +69,46 @@ namespace Engine.Scripts.World.Saves{
 
             CaveBiomeNames = Texts(CaveBiomes.Names);
             Biomes = Texts(biomes);
+            AddOldNames();
+        }
+
+        /// <summary>The names voxels had in earlier versions find the voxel as well (<see cref="VoxelRenames" />).</summary>
+        private void AddOldNames(){
+            foreach ((FixedString32Bytes from, FixedString32Bytes to) in VoxelRenames.All)
+                for (int id = 0; id < Voxels.Length; id++){
+                    VoxelKey key = Voxels[id];
+                    if (!key.Name.Equals(to)) continue;
+                    key.Name = from;
+                    Ids.TryAdd(key, (ushort)id); // a voxel that has the old name today keeps it
+                }
+        }
+
+        /// <summary>
+        ///     A copy of its own in which each of <paramref name="keys" /> has a free id, from <paramref name="first" /> on; jobs may
+        ///     go on with the old one. When the free ids are used up the rest share the last, and only its first owner can be packed
+        ///     under the right name.
+        /// </summary>
+        /// <param name="used">How many free ids are taken already; counts on.</param>
+        internal readonly ChunkNames WithUnknown(List<VoxelKey> keys, int first, ref int used, out bool all){
+            ChunkNames next = new(){
+                Voxels = new NativeArray<VoxelKey>(Voxels, Allocator.Persistent), Ids = new NativeHashMap<VoxelKey, ushort>(Ids.Count + keys.Count, Allocator.Persistent),
+                Biomes = new NativeArray<FixedString64Bytes>(Biomes, Allocator.Persistent), CaveBiomeNames = new NativeArray<FixedString64Bytes>(CaveBiomeNames, Allocator.Persistent)
+            };
+            foreach (KVPair<VoxelKey, ushort> pair in Ids) next.Ids.Add(pair.Key, pair.Value);
+            all = true;
+            foreach (VoxelKey key in keys){
+                if (next.Ids.ContainsKey(key)) continue;
+                all &= used < VoxelRegistry.UnknownIds;
+                int id = first + math.min(used, VoxelRegistry.UnknownIds - 1);
+                if (used < VoxelRegistry.UnknownIds){
+                    next.Voxels[id] = key;
+                    used++;
+                }
+
+                next.Ids.Add(key, (ushort)id);
+            }
+
+            return next;
         }
 
         /// <summary>Puts other biomes in the place of the old; no job may read the names.</summary>

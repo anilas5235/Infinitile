@@ -271,6 +271,21 @@ namespace Engine.Scripts.Data{
             Links = default;
         }
 
+        /// <summary>A copy of the voxels and biomes as they are, without the <see cref="Links" />; the caller disposes it.</summary>
+        internal readonly ChunkVoxelData CloneVoxels(){
+            return new ChunkVoxelData{
+                Data = Data.Clone(ChunkLists.Allocator), OccupiedPartitions = OccupiedPartitions,
+                Biomes = Clone(Biomes), SurfaceBiomes = Clone(SurfaceBiomes), CaveBiomeCells = Clone(CaveBiomeCells)
+            };
+        }
+
+        private static UnsafeList<byte> Clone(in UnsafeList<byte> from){
+            if (!from.IsCreated) return default;
+            UnsafeList<byte> copy = new(from.Length, ChunkLists.Allocator);
+            copy.AddRangeNoResize(from);
+            return copy;
+        }
+
         /// <summary>
         ///     Adds a run of identical voxels (during initialization / generation).
         /// </summary>

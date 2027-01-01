@@ -79,6 +79,11 @@ namespace Engine.Scripts.Data{
             if (layers > _layerCount[baseId]) _layerCount[baseId] = layers;
         }
 
+        /// <summary>Records an id that stands for a voxel nobody knows and looks and acts like <paramref name="baseId" />.</summary>
+        public void SetUnknown(ushort id, ushort baseId){
+            _baseOf[id] = baseId;
+        }
+
         /// <summary>The layers of an id of a layered voxel, 1 … its count; 0 for any other id.</summary>
         public readonly int LayersOf(ushort id){
             return id < _layersOf.Length ? _layersOf[id] : 0;

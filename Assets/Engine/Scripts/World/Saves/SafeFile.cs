@@ -5,9 +5,9 @@ using System.Text;
 using System.Threading;
 using UnityEngine;
 
-namespace Saves{
+namespace Engine.Scripts.World.Saves{
     /// <summary>What reading a file gave (<see cref="SafeFile.Read{T}" />).</summary>
-    internal enum ReadResult{
+    public enum ReadResult{
         /// <summary>There is no such file, and no copy of an earlier one.</summary>
         Missing,
 
@@ -21,16 +21,17 @@ namespace Saves{
     }
 
     /// <summary>A file of a newer version of the game: it is whole, but nothing here knows how to read it.</summary>
-    internal sealed class NewerFormatException : Exception{
+    public sealed class NewerFormatException : Exception{
         public NewerFormatException(string message) : base(message){ }
     }
 
     /// <summary>
-    ///     Writes small text files so that a crash, a power cut or a full disk never leaves half a file (DEC-1343): the new text
-    ///     goes into a file beside it, is flushed to the disk, and then takes the file's place in one step; the old version stays
-    ///     as a copy. Uses nothing of Unity's scene, so a background thread may write.
+    ///     Writes files so that a crash, a power cut or a full disk never leaves half a file (DEC-1343): the new content
+    ///     goes into a file beside it, is flushed to the disk, and then takes the file's place; the old version stays
+    ///     as a copy. Taking the place is two renames for the system, so after a power cut only the copy may be there: a file that
+    ///     is missing beside its copy is damaged, not empty. Uses nothing of Unity's scene, so a background thread may write.
     /// </summary>
-    internal static class SafeFile{
+    public static class SafeFile{
         /// <summary>Behind the name: the file being written, and the version before the current one.</summary>
         public const string Temporary = ".tmp", Backup = ".bak";
 
@@ -41,9 +42,17 @@ namespace Saves{
 
         /// <summary>Writes the file, and makes its folder when it is missing. Throws when it did not work; the old file is whole then.</summary>
         public static void Write(string path, string text){
+            byte[] bytes = new UTF8Encoding(false).GetBytes(text);
+            Write(path, bytes, bytes.Length);
+        }
+
+        /// <param name="keepOld">
+        ///     False: the old version does not become the copy, as it is damaged and the copy there is may be a good one.
+        /// </param>
+        public static void Write(string path, byte[] bytes, int length, bool keepOld = true){
             for (int left = Tries;; left--)
                 try{
-                    WriteOnce(path, text);
+                    WriteOnce(path, bytes, length, keepOld);
                     return;
                 }
                 catch (Exception e) when (left > 1 && e is IOException or UnauthorizedAccessException){
@@ -51,17 +60,36 @@ namespace Saves{
                 }
         }
 
-        private static void WriteOnce(string path, string text){
+        private static void WriteOnce(string path, byte[] bytes, int length, bool keepOld){
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temporary = path + Temporary;
-            byte[] bytes = new UTF8Encoding(false).GetBytes(text);
-            using (FileStream file = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None)){
-                file.Write(bytes, 0, bytes.Length);
-                file.Flush(true); // to the disk, not only to the system's cache
-            }
+            try{
+                using (FileStream file = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None)){
+                    file.Write(bytes, 0, length);
+                    file.Flush(true); // to the disk, not only to the system's cache
+                }
 
-            if (File.Exists(path)) File.Replace(temporary, path, path + Backup, true);
-            else File.Move(temporary, path);
+                if (File.Exists(path)) File.Replace(temporary, path, keepOld ? path + Backup : null, true);
+                else File.Move(temporary, path);
+            }
+            catch{
+                // On a full disk every byte counts; but without the file itself the new one is all there is beside the copy
+                if (File.Exists(path)) Delete(temporary);
+                throw;
+            }
+        }
+
+        private static void Delete(string path){
+            try{
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){ }
+        }
+
+        /// <summary>Whether another program has the file; then it is whole, and a later try can work.</summary>
+        public static bool IsHeld(Exception e){
+            const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
+            return e is IOException && (e.HResult & 0xFFFF) is sharing or locked;
         }
 
         /// <summary>
@@ -107,10 +135,29 @@ namespace Saves{
                 }
         }
 
+        private static string AsideOf(string path){
+            return path + Corrupt + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        ///     Keeps a copy of a damaged file under another name, where the file itself is still needed. Throws when it did not work;
+        ///     nothing of the copy is left then.
+        /// </summary>
+        public static void CopyAside(string path){
+            string aside = AsideOf(path);
+            try{
+                File.Copy(path, aside);
+            }
+            catch{
+                Delete(aside);
+                throw;
+            }
+        }
+
         /// <summary>Keeps a damaged file under another name.</summary>
         public static void MoveAside(string path){
             try{
-                File.Move(path, path + Corrupt + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture));
+                File.Move(path, AsideOf(path));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException){
                 Debug.LogWarning($"{Path.GetFileName(path)} could not be moved aside: {e.Message}");

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Engine.Scripts.World;
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen;
 using Player;
 using UnityEngine;
@@ -11,7 +12,7 @@ using UnityEngine;
 namespace Saves{
     /// <summary>
     ///     The saved world that is being played: its folder, what it knows of itself and of the player, and how both get onto
-    ///     the disk. No session means nothing is read or written: tests, measuring runs and Play mode in the Editor have none
+    ///     the disk. What was built is in <see cref="Blocks" />, which the engine reads and writes. No session means nothing is read or written: tests, measuring runs and Play mode in the Editor have none
     ///     unless they ask for one. Set <see cref="Current" /> before the game scene loads; <see cref="WorldSaver" /> does the rest.
     ///     A save that fails keeps everything here, and the next one writes it.
     /// </summary>
@@ -33,6 +34,9 @@ namespace Saves{
 
         /// <summary>The player as last saved or remembered; null in a world nobody has stood in.</summary>
         internal PlayerPose? Player{ get; private set; }
+
+        /// <summary>The chunks on the disk, from <see cref="OpenBlocks" /> to <see cref="Release" />.</summary>
+        internal SavedChunks Blocks{ get; private set; }
 
         private string _marks;          // the console's marks, null for none
         private bool _marksChanged;
@@ -72,8 +76,7 @@ namespace Saves{
         ///     played. A damaged player file only costs the place: the player starts where the world began.
         /// </summary>
         internal static WorldSession Open(string folder){
-            string named = $"\"{Path.GetFileName(folder)}\"";
-            try{
+            return Opening(folder, named => {
                 ReadResult read = SafeFile.Read(Path.Combine(folder, WorldName), WorldFile.Parse, out WorldFile world, out bool damaged);
                 if (world == null)
                     throw new WorldNotOpenedException(read == ReadResult.Missing
@@ -91,11 +94,28 @@ namespace Saves{
                 SafeFile.Read(marks, ParseMarks, out session._marks, out damaged);
                 if (damaged) session._damaged.Add(marks);
                 return session;
+            });
+        }
+
+        /// <summary>
+        ///     Reads which chunks are on the disk. Only for the world that is played, once it is held (<see cref="Hold" />), and before
+        ///     the engine builds it: a chunk nobody knows of would be generated over what was built there. Throws a
+        ///     <see cref="WorldNotOpenedException" /> when they cannot be read.
+        /// </summary>
+        internal void OpenBlocks(){
+            Blocks ??= Opening(Folder, _ => SavedChunks.Open(Folder));
+        }
+
+        /// <summary>Turns the errors of reading a world's files into a sentence for the player.</summary>
+        private static T Opening<T>(string folder, Func<string, T> read){
+            string named = $"\"{Path.GetFileName(folder)}\"";
+            try{
+                return read(named);
             }
             catch (NewerFormatException e){
                 throw new WorldNotOpenedException($"The world in the folder {named} was saved by a newer version of the game.", e){ WayOut = "Play it with that version" };
             }
-            catch (IOException e) when (IsHeld(e)){
+            catch (IOException e) when (SafeFile.IsHeld(e)){
                 throw new WorldNotOpenedException($"The world in the folder {named} is held by another program.", e){ WayOut = "Close that program and start the game again" };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException){
@@ -130,11 +150,25 @@ namespace Saves{
                     written = time;
                 }
 
-            if (refused != null && (last == null || written >= played))
-                throw new WorldNotOpenedException($"{refused.Message} {refused.WayOut}, or move that folder out of \"{Path.GetFullPath(saves)}\" to play another world.", refused);
-            if (last != null) return OpenHeld(last.Folder, last.Name);
+            if (refused != null && (last == null || written >= played)) throw WithWayOut(refused, saves);
+            if (last != null){
+                WorldSession session = OpenHeld(last.Folder, last.Name);
+                try{
+                    session.OpenBlocks();
+                    return session;
+                }
+                catch (WorldNotOpenedException e){
+                    session.Release();
+                    throw WithWayOut(e, saves);
+                }
+            }
+
             created = true;
             return Create(saves, DefaultName, seed);
+        }
+
+        private static WorldNotOpenedException WithWayOut(WorldNotOpenedException refused, string saves){
+            return new WorldNotOpenedException($"{refused.Message} {refused.WayOut}, or move that folder out of \"{Path.GetFullPath(saves)}\" to play another world.", refused);
         }
 
         /// <summary>
@@ -232,16 +266,14 @@ namespace Saves{
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException){
                 file?.Dispose();
-                return !IsHeld(e);
+                return !SafeFile.IsHeld(e);
             }
         }
 
-        private static bool IsHeld(Exception e){
-            const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
-            return (e.HResult & 0xFFFF) is sharing or locked;
-        }
-
+        /// <summary>Lets go of the files; the last save is over.</summary>
         internal void Release(){
+            Blocks?.Dispose();
+            Blocks = null;
             if (_held == null) return;
             _held.Dispose();
             _held = null;
@@ -260,7 +292,7 @@ namespace Saves{
 
         /// <summary>What the engine builds the world from.</summary>
         internal WorldDescription Describe(){
-            return new WorldDescription(World.seed, World.generator.name);
+            return new WorldDescription(World.seed, World.generator.name){ Saved = Blocks };
         }
 
         /// <summary>The world stands: stamps it with the generator that made it, which is the current one.</summary>

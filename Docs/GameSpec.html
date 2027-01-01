@@ -152,13 +152,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">41 items: 32 open, 9 done (GAME-10 world folder and player, GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
+  <span class="chip">41 items: 31 open, 10 done (GAME-10 world folder and player, GAME-11 block edits, GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17, checked against the code 2026-12-31 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.23</b> · 2027-01-01 · PR (saved worlds, edits on the disk) — step 2b of §3.9 is built: region files, a thread that reads and writes them, autosave of the blocks, damaged files and unknown voxels (DEC-1356…1362, AD-464…467); §3.4 to §3.6, §3.10 and GAME-11 follow the code.</li>
   <li><b>v1.22</b> · 2027-01-01 · PR (saved worlds, edits stay in memory) — step 2a of §3.9 is built: edited chunks and those round them survive walking away, <code>Regenerate</code> and a new draw distance (DEC-1348…1351, AD-460…463); §3.2 to §3.6, §3.10 and GAME-11 follow the code.</li>
   <li><b>v1.21</b> · 2026-12-31 · PR (saved worlds, step 1) — GAME-10 is built: world folder, player and time of day, saving on quit and every 5 minutes, the dry start place, the Editor's own folder, marks per world (DEC-1340…1345, AD-448, AD-449, §3.4, §3.5, §3.9, §3.10).</li>
   <li><b>v1.20</b> · 2026-12-31 · PR (start of a world measured) — how long a world takes to start and what one look for a start place costs, and what follows for the menu (§3.9, §3.10, GAME-10, GAME-12).</li>
@@ -618,22 +619,25 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 }</code></pre></div>
 </div>
 <p>Empty slots are <code>""</code> and an endless stack is −1 (<code>BlockStack.Unlimited</code>, GAME-08), because <code>JsonUtility</code> cannot write <code>null</code> there; the inventory holds blocks without a direction. The position is the feet, as chunk number (x, z) plus the rest inside the chunk, so it stays exact far out; animals and other bodies do the same later (Engine spec §16.25).</p>
-<p><strong>As built (GAME-10).</strong> Format 1 has no <code>seedText</code>, <code>preset</code> and <code>mode</code> in <code>world.json</code> and no <code>hotbar</code> and <code>backpack</code> in <code>player.json</code> yet. The item that brings one adds it without a new format number, because a field a file does not have keeps the value of a new object: no text, the default settings, creative, the bags as they are. <code>spawn</code> is empty until a place is picked; <code>timeOfDay</code> below 0 means never played. <code>marks.txt</code> holds the console's marks, one per line: name x y z. <code>session.lock</code> is held open while the world is played; the empty file stays afterwards. Not written yet: <code>icon.png</code>, <code>region/</code>.</p>
+<p><strong>As built (GAME-10).</strong> Format 1 has no <code>seedText</code>, <code>preset</code> and <code>mode</code> in <code>world.json</code> and no <code>hotbar</code> and <code>backpack</code> in <code>player.json</code> yet. The item that brings one adds it without a new format number, because a field a file does not have keeps the value of a new object: no text, the default settings, creative, the bags as they are. <code>spawn</code> is empty until a place is picked; <code>timeOfDay</code> below 0 means never played. <code>marks.txt</code> holds the console's marks, one per line: name x y z. <code>session.lock</code> is held open while the world is played; the empty file stays afterwards. Not written yet: <code>icon.png</code>.</p>
 <h4>Region file <code>.ivr</code> (binary, little endian)</h4>
-<pre><code>Header   "IVRG" | u16 format | u8 regionSide (16) | u8 compression (0 none, 1 deflate) | u16 chunkHeight | i32 rx | i32 rz
-Table    256 × { u32 offset | u32 length | u32 crc32 | u8 kind }   kind 0 = none, 1 = snapshot edited, 2 = snapshot ring
-Records  per chunk, each compressed on its own:
+<pre><code>Head     "IVRG" | u16 format | u32 crc of these 6 bytes                     the same in every later format
+         u8 regionSide (16) | u8 compression (1 deflate) | u16 chunkHeight | i32 rx | i32 rz
+Table    256 × { u32 offset | u32 length | u32 length unpacked | u32 crc32 | u8 kind }   kind 0 = none, 1 = edited, 2 = ring
+         u32 crc of everything after the first 10 bytes
+Records  per chunk, each deflated on its own:
            u16 generatorVersion | u8[8] settingsHash prefix
-           u16 paletteCount; palette: { u8 len, utf8 "package:Name", u8 orientation }
-           u32 runCount;     runs:    { u16 palette index | varint length }</code></pre>
+           varint count; voxels: { u8 len, utf8 "package:Name", u8 orientation, u8 layers, u8 in liquid }
+           varint count; runs:   { varint voxel | varint length }
+           u8 which of these follow: biomes, surface biomes, cave biomes, each as names and one place per cell</code></pre>
 <ul class="tight">
-  <li><strong>Chunk height:</strong> the header stamps the chunk height (512 from WorldGen v2's H1); a record's runs cover 32 · 32 · chunkHeight voxels. A file with another height is not loaded as is (no saves exist before H1, so there is nothing to convert).</li>
-  <li><strong>Size:</strong> a kept chunk is about 22,500 runs, 69 KB raw, 15.5 KB deflated (measured, §3.2). A region with a build area holds 25–110 records, ≈ 0.4–2.5 MB. The cache keeps records compressed, so a save deflates only changed chunks, then writes the whole file (≈ 10–30 ms of IO-thread time for 2 MB).</li>
-  <li><strong>Palette by name + orientation per record:</strong> new, removed and re-ordered voxels or packages don't break a save (ROT-02). A record is rewritten alone, without touching other chunks' palettes. The palette also has to store the number of layers (snow) and whether the voxel stands in liquid, and the record the biomes per column and the cave biome cells, by name; else grass, water and fog get other colours after loading. <i>Built in 2a as the body of a record (AD-461), with one change: the palette index is a varint too, one byte for nearly every run, so a chunk is about 62 KB before Deflate. 2b puts generator version and settings hash in front of it.</i></li>
-  <li><strong>Unknown name</strong> on load (voxel deleted or renamed): a visible placeholder block; the original name is kept, so the next save writes it back unchanged. A <code>voxel-renames.json</code> table (old → new) handles deliberate renames. The registry closes before a world opens, so it reserves a range of placeholder ids, one per unknown name. The same holds for hotbar and backpack: an unknown block empties its slot today, and the next save would lose it.</li>
+  <li><strong>Chunk height:</strong> the header stamps the chunk height (512 from WorldGen v2's H1); a record's runs cover 32 · 32 · chunkHeight voxels. A file with another height counts as damaged (no saves exist before H1, so there is nothing to convert).</li>
+  <li><strong>Size:</strong> a kept chunk is about 22,500 runs, 69 KB raw, 15.5 KB deflated (measured, §3.2). A region with a build area holds 25–110 records, ≈ 0.4–2.5 MB. A save deflates only changed chunks, takes the other records as they are, and writes the whole file (≈ 10–30 ms of IO-thread time for 2 MB).</li>
+  <li><strong>Palette by name + orientation per record:</strong> new, removed and re-ordered voxels or packages don't break a save (ROT-02). A record is rewritten alone, without touching other chunks' palettes. The palette also has to store the number of layers (snow) and whether the voxel stands in liquid, and the record the biomes per column and the cave biome cells, by name; else grass, water and fog get other colours after loading. <i>Built in 2a as the body of a record (AD-461), with one change: the palette index is a varint too, one byte for nearly every run, so a chunk is about 62 KB before Deflate. Generator version and settings hash stand in front of it (AD-466).</i></li>
+  <li><strong>Unknown name</strong> on load (voxel deleted or renamed): a visible placeholder block (<a href="Decisions.html#dec-1357">DEC-1357</a>, AD-467); the original name is kept, so the next save writes it back unchanged. A <code>voxel-renames.json</code> table (old → new) handles deliberate renames. The registry closes before a world opens, so it reserves a range of placeholder ids, one per unknown name. The same holds for hotbar and backpack: an unknown block empties its slot today, and the next save would lose it.</li>
   <li><strong>Write = whole region file:</strong> serialise, write <code>r.X.Z.ivr.tmp</code>, flush to disk, <code>File.Replace(tmp, target, bak)</code>. Regions hold at most a few MB, so a rewrite is cheap and needs no sector allocator.</li>
   <li><strong>Compression:</strong> Deflate through <code>System.IO.Compression</code> (in Unity's .NET Standard 2.1, Mono and IL2CPP, no package).</li>
-  <li><strong>Corruption:</strong> CRC per record. A bad record or unreadable file: the file is moved aside (<code>r.X.Z.ivr.corrupt-&lt;date&gt;</code>), the <code>.bak</code> is tried, else the chunks load as unedited. Never a crash.</li>
+  <li><strong>Corruption:</strong> a CRC per record, one over the table and one over the format, because a damaged table would look like one without chunks, and a single wrong bit like a newer version. A bad file or record: the <code>.bak</code> counts, else the chunks come from the generator (<a href="Decisions.html#dec-1356">DEC-1356</a>). A missing <code>.ivr</code> beside its <code>.bak</code> is damaged, not empty: taking the place is two renames for the system. The damaged file is copied to <code>r.X.Z.ivr.corrupt-&lt;time&gt;</code> before it is written over (<a href="Decisions.html#dec-1361">DEC-1361</a>). Never a crash.</li>
 </ul>
 <h4>Versions and migration</h4>
 <ul class="tight">
@@ -662,14 +666,15 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li><strong>Decode job</strong> (Burst): inflated runs + id table → the chunk's interval list and <code>OccupiedPartitions</code>. Kept chunks skip <code>DensityChunkJob</code> entirely, so the generator's hot loop is not touched.</li>
   <li><strong>Snapshot:</strong> copying a loaded chunk's interval list (180 KB on average) is a memcpy on the main thread; the conversion to runs + palette and Deflate run on the IO thread. It is taken in the one place where a chunk is unloaded, before its data is freed; that covers reuse by the pool, <code>Regenerate</code> and a new draw distance too. Quitting adds one pass over all loaded kept chunks.</li>
   <li><strong>As built in 2a, without the copy:</strong> a chunk that leaves gives its list away instead (DEC-1348), and a worker packs it. A true copy is only needed for the autosave of chunks that stay loaded (2b).</li>
+  <li><strong>As built in 2b, without RegionCache and prefetch:</strong> only the tables of all region files are in memory, 4 KB each, read when the world opens. So from the first frame on it is known which chunks must not be generated, and a wanted chunk is read alone (AD-464). Inflating is done by the thread of the files, the rest by the job of 2a. The gate holds a chunk until its record is there.</li>
 </ul>
 <h4>When to save</h4>
 <ul class="tight">
   <li><strong>Autosave</strong> every 5 min (a setting later): only dirty regions + <code>player.json</code> + <code>world.json</code> (manifest last).</li>
-  <li><strong>A region leaves the cache</strong> while dirty → saved then.</li>
+  <li><strong>Chunks that left memory</strong> are written after 30 s, at once from 64 MB on (<a href="Decisions.html#dec-1358">DEC-1358</a>).</li>
   <li><strong>Quit / "Save and quit to title"</strong> → a synchronous final save (waits for the IO thread).</li>
   <li><code>OnApplicationPause</code> / focus loss on desktop: not needed; a crash loses at most one autosave interval.</li>
-  <li><strong>Dirty tracking:</strong> a dirty bit per kept chunk (set by an edit in it; a ring chunk is dirty once, until its first snapshot) and per region; the player is written with every save.</li>
+  <li><strong>Dirty tracking:</strong> every kept chunk has a version, raised by each edit, and the version the disk has; they differ, so it is written (AD-465). A ring chunk is written once. The player is written with every save.</li>
 </ul>
 <h4>Generator changes (Q4′)</h4>
 <ul class="tight">
@@ -682,7 +687,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h4>Tests, Editor and the goal run (Q10)</h4>
 <ul class="tight">
   <li>No world session → nothing is read or written. That covers tests, the goal run (<code>AutomatedRun.Active</code>) and Editor Play without the menu: a throwaway world with the asset's seed, as today.</li>
-  <li>In all three, KeepSet and RegionCache still work in memory, so edits survive unload, <code>Regenerate</code> and <code>ChangeDrawDistance</code> within the session, and the save path can be tested without disk through an in-memory file layer.</li>
+  <li>In all three, KeepSet and RegionCache still work in memory, so edits survive unload, <code>Regenerate</code> and <code>ChangeDrawDistance</code> within the session, and the save path can be tested. The tests of the save use real files in a folder of their own.</li>
   <li>Editor Play from the MainMenu scene (after P3) uses real worlds like a player build.</li>
 </ul>
 
@@ -792,7 +797,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>0b</td><td>Game code: own assembly, inventory out of the HUD, measuring runs load the game scene by name, a probe for the world start (<strong>built</strong>, DEC-1296…1299)</td><td>—, beside 0a</td></tr>
 <tr><td>1</td><td><strong>Built</strong> (below). GAME-10: world folder, player, start place</td><td>0a</td></tr>
 <tr><td>2a</td><td><strong>Built</strong> (below). GAME-11, in memory: kept chunks survive unload, <code>Regenerate</code> and a new draw distance</td><td>0a, beside 1</td></tr>
-<tr><td>2b</td><td>GAME-11, on disk: region files, IO thread, autosave, damaged files, unknown names</td><td>1, 2a</td></tr>
+<tr><td>2b</td><td><strong>Built</strong> (below). GAME-11, on disk: region files, IO thread, autosave, damaged files, unknown names</td><td>1, 2a</td></tr>
 <tr><td>3</td><td>GAME-12: main menu and world list; mock-ups for the owner earlier</td><td>2b</td></tr>
 <tr><td>4</td><td>GAME-13: inventory per world</td><td>0b, 1</td></tr>
 <tr><td>5a</td><td>GAME-14: backup copies</td><td>2b, 3</td></tr>
@@ -822,7 +827,17 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li><strong>The limit (DEC-1350).</strong> 256 MB, about 4,300 chunks or a square of 2,100 blocks. Beyond it the copies that are oldest go: first those of the ring, which the generator makes again, then edited ones. Then the log has one error and the HUD a line for 10 seconds; only the time counts in which the line can be seen, not an open menu. While the world loads again after <code>Regenerate</code> or a new draw distance, all loaded chunks are copies for a moment, so until then the limit is twice as much.</li>
   <li><strong>Undo (console).</strong> The steps stay as long as the edits do, also after <code>regen</code> and a new draw distance; another seed or generator clears them. What is not loaded when the player types <code>undo</code> stays the newest step, and the console says how many blocks that are: <code>undo</code> again near them takes them back. A big <code>fill</code> that a rebuild stops half-way gets a step for what it wrote, and a stopped <code>undo</code> keeps the rest. Plants that a stopped edit took the hold from stay until <code>undo</code>.</li>
   <li><strong>Cost, measured 2026-12-31</strong> in a focused Editor, keeping switched off and on in the same build (<code>KeptChunksCostReport</code>). The main thread hands over a chunk in 4.6 µs; the whole unload takes 71–79 µs with it and 69–73 µs without. Flights out of a built place of 49 edited chunks and back, at draw distance 6: p95 of the frames 7.22 ms with it and 7.35 ms without, 8 flights each, so no measurable cost. On a worker about 0.2 ms to pack a chunk and 0.4 ms to make it again (read beside other work, not a clean timing), against 7.6 ms to generate one. Not measured: a player build, and a draw distance over 6.</li>
-  <li><strong>For 2b:</strong> generator version and settings hash in front of the body (a chunk made by an older generator keeps the old pair); a true copy for the autosave of loaded chunks; what is dirty; chunks still loaded when the scene ends (<code>ChunkLeaving</code> shows them, <code>KeptChunks</code> does nothing with them yet); the limit counts only what is not on disk; the placeholder for unknown voxels.</li>
+</ul>
+<h4>What 2b built (2027-01-01)</h4>
+<p>What the player builds is on the disk. The code is in <code>World/Saves</code>; <code>WorldSaver</code> in the game decides when.</p>
+<ul class="tight">
+  <li><strong>The store (AD-464).</strong> <code>SavedChunks</code> has the tables of all region files of a world and one thread, which reads, deflates and writes. <code>WorldSession</code> opens it once the world is held, before the engine builds anything, and closes it after the last save. Reading comes before writing. An error belongs to one region or one chunk: the others go on, and what failed is as unsaved as before.</li>
+  <li><strong>What is unsaved (AD-465).</strong> <code>KeptChunks</code> counts a version per chunk. A save takes a snapshot with the version of that moment; when it is on the disk, that version counts as saved, so an edit during a save is in the next one. A chunk the disk has as it is needs no copy when it leaves memory; up to 16 MB of such copies stay, in case the player turns round. The limit of 256 MB counts only what is nowhere else, and a chunk given up by it falls back to what the disk has.</li>
+  <li><strong>The file (AD-466).</strong> §3.4. The whole region is put together in memory, each record that stays is checked first, and the head is read back after the write. A record that turns out bad is taken from the <code>.bak</code>, or from memory when its chunk is there. Regions damaged at the start are made whole at the first save.</li>
+  <li><strong>Voxels this version does not have (AD-467).</strong> The registry keeps 256 ids free behind all others. The first chunk that names an unknown voxel, or a known one with a turn it lost, gives it one of them, and the tables for the jobs are made anew with its real name, so packing writes it back by itself. <code>Resources/voxel-renames.json</code> has old and new names of renamed voxels and is asked first: <strong>who renames a voxel asset adds a line there.</strong></li>
+  <li><strong>Waiting for the disk.</strong> A chunk whose record is on the way is none for the data stage, and the world does not count as loaded. A file somebody else holds is tried every 2 s; its chunks stay away, they are never generated meanwhile.</li>
+  <li><strong>Quitting.</strong> <code>WorldSaver</code> saves all and waits, whether the world or it goes first (<code>VoxelWorld.Ending</code>). <code>world.json</code> is still the last file.</li>
+  <li><strong>Tested</strong> with real files: an edit at every step of a save, files cut short or with a wrong bit at 60 places, a missing file beside its copy, a full disk, a held file, a version without some voxels and back, and in the running game the end in the middle of a save in both orders. <strong>Not tried:</strong> Windows shutting down under the running game, <code>File.Replace</code> on Linux, a disk that is really full. Not timed: a save while the player flies and builds.</li>
 </ul>
 
 <div class="item" id="GAME-10">
@@ -838,12 +853,13 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 </div>
 
 <div class="item" id="GAME-11">
-<h3><span class="id">GAME-11</span>P2 Block edits (D2) <span class="st">IN WORK · in memory built (§3.9, 2a)</span></h3>
+<h3><span class="id">GAME-11</span>P2 Block edits (D2) <span class="st">DONE</span></h3>
 <dl class="f">
 <dt>What</dt><dd>A KeepSet (edited chunks + ring 2), the region file format with snapshot records stamped with generator version and settings hash, an IO thread, a RegionCache with a gate and prefetch, a Burst decode job for kept chunks (it replaces <code>DensityChunkJob</code> for them, so that stays untouched), snapshots on unload, autosave, region eviction and quit, a palette by name and orientation, a placeholder for unknown names, CRC and corrupt-file handling, a format version with one migration fixture, a <code>generatorVersion</code> constant, and a <strong>golden-hash test</strong> (the voxels of a fixed set of chunks per seed, in EditMode and in a development player on Windows and Linux). Size L.</dd>
 <dt>Origin</dt><dd>Persistence concept P2; <q>save game and load game</q> and the delta objection above (owner, 2026-11-17).</dd>
 <dt>Depends on</dt><dd>GAME-10.</dd>
-<dt>Open picks</dt><dd>None left from the concept. Risks: snapshot copy cost on the main thread in save bursts; lifetime of the inflated buffers in the decode job; region size with many builds (about 0.4 MB per lone edit); <code>DeflateStream</code> on the Linux player; a missed <code>generatorVersion</code> bump (the golden hash catches it).</dd>
+<dt>Decisions</dt><dd>DEC-1348…1351, DEC-1356…1362: <a href="Decisions.html#dec-1348">Decisions.html</a>. As built: §3.9, 2a and 2b.</dd>
+<dt>Open</dt><dd>The grey block for unknown voxels (DEC-1357), a hash of shipped chunks by block names and one from a player build, a timing of a save while flying and building. Risks left: snapshot copy cost on the main thread in save bursts; lifetime of the inflated buffers in the decode job; region size with many builds (about 0.4 MB per lone edit); <code>DeflateStream</code> on the Linux player; a missed <code>generatorVersion</code> bump (the golden hash catches it).</dd>
 <dt>Cost</dt><dd>Main thread: a region check per chunk at dispatch (&lt; 1 µs), marking chunk + ring on an edit (&lt; 1 µs), copying one kept chunk's interval list for a save (20–60 µs), sliced by the frame budget (PERF-17). IO thread: read a region 1–5 ms, compress a chunk about 3.5 ms, write a region 10–30 ms. Worker: decode a kept chunk 0.2–0.5 ms (generation is 7.6 ms). Quit waits under 1 s for typical worlds. Pins: <code>DensityChunkJob</code> bench unchanged; goal run p95 and frames over 8.33 ms unchanged on a world with a build area; a PlayMode test that an autosave of 110 changed kept chunks never puts a frame's scheduler time over the budget plus one item. Disk: about 1.7 MB per hour of building; flying writes nothing.</dd>
 <dt>Tests</dt><dd>Edit → save → reload → same voxels in the edited chunk and the ring (with turned variants and a new voxel that shifts ids); a ring chunk is loaded from disk, not generated; edits survive unload and <code>ChangeDrawDistance</code> without a save; a changed settings hash keeps kept chunks and regenerates the rest; truncated or bad-CRC region; an unknown name round-trips; migration fixture; golden hash.</dd>
 </dl>

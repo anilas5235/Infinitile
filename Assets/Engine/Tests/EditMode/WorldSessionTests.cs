@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Engine.Scripts.Diagnostics;
+using Engine.Scripts.World.Saves;
 using Engine.Scripts.WorldGen;
 using NUnit.Framework;
 using Player;
