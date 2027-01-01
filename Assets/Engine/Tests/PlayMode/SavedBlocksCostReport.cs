@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
@@ -23,7 +24,8 @@ namespace Engine.Tests.PlayMode{
     ///     saved world with a built place of 121 chunks that all change before every save. The player flies out and back,
     ///     and edits something ten times a second; in half of the flights one save follows the other, which is far more than the
     ///     game does, in the other half nothing is written. Order without, with, with, without, twice. Prints the frames of both, the
-    ///     main thread's part of a save per frame, and how long quitting waits. A timing run: it needs one focused Editor, and its
+    ///     main thread's part of a save per frame, how long quitting waits, and what the main thread does when as many chunks as may be
+    ///     asked for come from the disk in one frame (<see cref="KeptChunks.MostWants" />), which has no limit per frame. A timing run: it needs one focused Editor, and its
     ///     numbers are higher than a player's.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
@@ -75,6 +77,7 @@ namespace Engine.Tests.PlayMode{
                 Application.targetFrameRate = cap;
             }
 
+            yield return Arrivals(player, start);
             _lines.Add($"{_saves} saves; " + Says("the main thread's part of a save in a frame", _steps, 1000, "µs"));
             _lines.Add(Says($"quitting with {_chunks.Count} changed chunks waits", _waits, 1, "ms"));
             WorldSaver.Instance.QuitAnyway();
@@ -124,6 +127,37 @@ namespace Engine.Tests.PlayMode{
             if (!counts) yield break;
             _waits.Add((Stopwatch.GetTimestamp() - wait) * 1000.0 / Stopwatch.Frequency);
             _lines.Add(Says($"flight, {(saves ? "saving" : "not saving")}", frames, 1, "ms") + $"; {frames.Count(f => f > 8.33)} over 8.33, {frames.Count(f => f > 16.7)} over 16.7");
+        }
+
+        /// <summary>
+        ///     From far away the built place is asked for as the data stage does it, and all answers are there before the next step
+        ///     takes them: the worst that one frame can get.
+        /// </summary>
+        private IEnumerator Arrivals(Transform player, Vector3 start){
+            KeptChunks kept = _world.Kept;
+            long clean = kept.MaxCleanBytes;
+            kept.MaxCleanBytes = 0; // what the disk has as well leaves memory at once
+            player.position = start + new Vector3(ChunkWidth * 60f, 0f, 0f);
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Quiet();
+            List<double> times = new();
+            for (int round = 0; round < 12; round++){
+                int asked = 0;
+                foreach (int2 chunk in _chunks)
+                    if (asked < KeptChunks.MostWants && !_world.ChunkManager.IsChunkLoaded(chunk) && !kept.HasCopy(chunk) && kept.WaitsForDisk(chunk)) asked++;
+                Assert.AreEqual(KeptChunks.MostWants, asked);
+                Thread.Sleep(600);
+                long step = Stopwatch.GetTimestamp();
+                _world.UpdateSaving();
+                double time = (Stopwatch.GetTimestamp() - step) * 1000.0 / Stopwatch.Frequency;
+                Assert.AreEqual(asked, _chunks.Count(chunk => kept.HasCopy(chunk)), "all in one step");
+                if (round >= 2) times.Add(time); // the first ones are slower than any other
+                yield return null;
+                yield return null;
+            }
+
+            kept.MaxCleanBytes = clean;
+            _lines.Add(Says($"{KeptChunks.MostWants} chunks from the disk in one frame", times, 1, "ms"));
         }
 
         private static string Says(string what, List<double> times, double scale, string unit){
