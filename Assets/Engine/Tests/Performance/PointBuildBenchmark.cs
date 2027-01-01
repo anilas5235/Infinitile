@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Engine.Scripts.Render;
+using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -25,7 +26,7 @@ namespace Engine.Tests.Performance{
     [TestFixture]
     internal class PointBuildBenchmark{
         private const int WarmupCount = 3;
-        private const int MeasurementCount = 15;
+        private const int MeasurementCount = 60; // a second and more: a shorter look sees single hitches of the PC
         private const int ChunksPerSample = 4;
 
         internal const string ShaderPath = "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute";
@@ -68,7 +69,30 @@ namespace Engine.Tests.Performance{
             MeasureBuild("PointBuild forest ms/chunk", (x, y, z) => ForestAt(x, y, z, stone, log, leaves), (_, y, _) => (ushort)(y > 110 ? 0xF000 : 0x8000));
         }
 
-        private void MeasureBuild(string row, System.Func<int, int, int, ushort> voxelAt, System.Func<int, int, int, ushort> lightAt){
+        /// <summary>
+        ///     The same forest with the copy into the render pages behind each build, which sorts the solid points and the leaves.
+        ///     The next build's read-back waits for the copy before it, so its time on the graphics card is in the row, but for
+        ///     what the card does while the processor prepares that build.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void PointBuildAndCopy_Forest_MsPerChunk(){
+            ushort stone = _registry.GetIdOrThrow("std:Stone"), log = _registry.GetIdOrThrow("std:LogOak"), leaves = _registry.GetIdOrThrow("std:Leaves");
+            Material material = new(Shader.Find("Hidden/InternalErrorShader")){ name = "PointBuildBenchmark" };
+            RenderBufferManager[] layers = Enumerable.Range(0, VoxelRenderConstants.RenderLayerCount).Select(_ => new RenderBufferManager(material)).ToArray();
+            CopyPointsHandler copier = new(AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Engine/Shaders/Urp/ComputeShaders/CopyPoints.compute"),
+                layers[0], layers[1], layers[2], layers[3]);
+            try{
+                MeasureBuild("PointBuild and copy forest ms/chunk", (x, y, z) => ForestAt(x, y, z, stone, log, leaves), (_, y, _) => (ushort)(y > 110 ? 0xF000 : 0x8000), copier);
+            }
+            finally{
+                copier.Dispose();
+                foreach (RenderBufferManager layer in layers) layer.Dispose();
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        private void MeasureBuild(string row, System.Func<int, int, int, ushort> voxelAt, System.Func<int, int, int, ushort> lightAt, CopyPointsHandler copier = null){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath);
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
             ChunkIntervalStore store = new(64, 32, shader);
@@ -105,6 +129,7 @@ namespace Engine.Tests.Performance{
                             AsyncGPUReadback.WaitAllRequests();
                             Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
                             points += counts.Sum();
+                            copier?.CopyJob(handler, request.Partition, counts);
                         }
 
                     watch.Stop();

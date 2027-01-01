@@ -15,10 +15,14 @@ namespace Engine.Scripts.Render{
         public readonly float3 Max;
 
         /// <summary>
-        ///     Bit d: the page holds quads of face direction d (<see cref="FaceDirections" />); 0 = not known, the
-        ///     culling never skips the page for its facing.
+        ///     Bit d: the page holds quads of face direction d (<see cref="FaceDirections" />) or, above those, leaves of point
+        ///     group d (<see cref="VoxelRenderConstants.PointGroupLeaf" />); 0 = not known, the culling never skips the page for
+        ///     what it holds.
         /// </summary>
         public readonly uint FaceMask;
+
+        /// <summary>The page holds faces between two leaf blocks of its partition and nothing else.</summary>
+        internal bool HoldsOnlyInnerLeaves => FaceMask == 1u << VoxelRenderConstants.PointGroupLeafInner;
 
         public PageBounds(float3 min, float3 max, uint faceMask = 0u){
             Min = min;

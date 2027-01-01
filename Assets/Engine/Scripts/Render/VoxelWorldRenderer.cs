@@ -716,6 +716,7 @@ namespace Engine.Scripts.Render{
                 CullingLayerStats layerStats = new(){ Layer = layer.LayerName, Buffers = buffers.Count };
                 for (int b = 0; b < buffers.Count; b++){
                     layerStats.AllocatedPages += buffers[b].Pages.AllocatedPages;
+                    layerStats.InnerLeafPages += buffers[b].Pages.InnerLeafPages;
                     if (!state.TryGetLists(buffers[b], out BufferCullLists lists)) continue;
                     layerStats.VisiblePages += lists.Main.LastVisibleCount;
                     if (lists.HasShadow) layerStats.ShadowPages += lists.Shadow.LastVisibleCount;

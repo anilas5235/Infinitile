@@ -38,6 +38,9 @@ namespace Engine.Scripts.Render{
         /// <summary>Sum of the point counts of all allocated pages.</summary>
         internal uint TotalValidPoints{ get; private set; }
 
+        /// <summary>Allocated pages with nothing but faces between leaf blocks, which the culling can leave out far away.</summary>
+        internal int InnerLeafPages{ get; private set; }
+
         /// <summary>Point count per page, indexed by page; 0 means the page is free.</summary>
         internal NativeArray<uint> CountsPerPage => _countsPerPage;
 
@@ -60,9 +63,9 @@ namespace Engine.Scripts.Render{
         /// <param name="bounds">Bounds of the partition the pages belong to, stored for every page.</param>
         /// <param name="allocation">The allocation info if successful, an empty allocation otherwise.</param>
         /// <param name="faceCounts">
-        ///     The points per face direction when they are grouped by direction in that order (solid layer): each page
-        ///     then gets the mask of the directions it holds (<see cref="FaceDirections.PageMask" />). Empty: the
-        ///     pages keep the mask of <paramref name="bounds" />.
+        ///     The points per face direction when they are grouped by direction in that order (solid layer), or per point
+        ///     group (leaves): each page then gets the mask of those it holds (<see cref="FaceDirections.PageMask" />). Empty:
+        ///     the pages keep the mask of <paramref name="bounds" />.
         /// </param>
         /// <returns>True if allocation was successful, false if not enough free pages.</returns>
         internal bool TryAllocPages(int pointCount, int numPages, int bufferIndex, in PageBounds bounds,
@@ -81,9 +84,11 @@ namespace Engine.Scripts.Render{
                 int pointsForPage = math.min(PointsPerPage, remainingPoints);
                 allocation.AddPage(new AllocInfo.AllocPage(pageIndex, pointsForPage));
                 SetPageCount(pageIndex, (uint)pointsForPage);
-                _boundsPerPage[pageIndex] = faceCounts.IsEmpty
+                PageBounds pageBounds = faceCounts.IsEmpty
                     ? bounds
                     : bounds.WithFaceMask(FaceDirections.PageMask(faceCounts, i));
+                _boundsPerPage[pageIndex] = pageBounds;
+                if (pageBounds.HoldsOnlyInnerLeaves) InnerLeafPages++;
 
                 remainingPoints -= PointsPerPage;
             }
@@ -105,6 +110,7 @@ namespace Engine.Scripts.Render{
                 if (IsPageFree(index)) continue;
 
                 SetPageCount(index, 0);
+                if (_boundsPerPage[index].HoldsOnlyInnerLeaves) InnerLeafPages--;
                 _boundsPerPage[index] = default;
                 _freePages.Enqueue(index);
             }

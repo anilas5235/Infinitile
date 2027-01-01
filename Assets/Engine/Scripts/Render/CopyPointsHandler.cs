@@ -10,14 +10,15 @@ namespace Engine.Scripts.Render{
     ///     Handles copying of point data from point builders into render buffers using compute shaders.
     ///     Manages point distribution across the solid, transparent, foliage and cut-out buffer managers. The solid
     ///     points are grouped by face direction on the way (<see cref="FaceDirections" />), and their pages get the
-    ///     masks of the directions they hold, so the culling can skip pages that face away from the camera.
+    ///     masks of the directions they hold, so the culling can skip pages that face away from the camera. The cut-out
+    ///     points (leaves) go the same way, the faces between two leaf blocks last, so it can skip those of far leaves.
     /// </summary>
     public class CopyPointsHandler : IDisposable{
         private readonly int _copyKernelID;
         private readonly ComputeShader _copyPoints;
         private readonly GraphicsBuffer _pageCountsBuffer;
-        private readonly GraphicsBuffer _solidFaceCursors; // first slot per face direction, bumped by the copy
-        private readonly uint[] _cursorUpload = new uint[FaceDirectionCount];
+        private readonly GraphicsBuffer _pointGroupCursors; // first slot per point group, bumped by the copy
+        private readonly uint[] _cursorUpload = new uint[PointGroupCount];
 
         // Per render layer (solid, transparent, foliage, cut-out; VoxelRenderConstants.RenderLayerCount)
         private readonly RenderBufferManager[] _managers;
@@ -55,7 +56,7 @@ namespace Engine.Scripts.Render{
             _copyKernelID = copyPoints.FindKernel("CopyPoints");
             _managers = new[]{ solidBufferManager, transparentBufferManager, foliageBufferManager, cutoutBufferManager };
             _pageCountsBuffer = new GraphicsBuffer(Target.Structured, RenderLayerCount, sizeof(uint));
-            _solidFaceCursors = new GraphicsBuffer(Target.Structured, FaceDirectionCount, sizeof(uint));
+            _pointGroupCursors = new GraphicsBuffer(Target.Structured, PointGroupCount, sizeof(uint));
             _pagesBuffers = new GraphicsBuffer[RenderLayerCount];
             for (int l = 0; l < RenderLayerCount; l++)
                 _pagesBuffers[l] = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<uint2>());
@@ -66,7 +67,7 @@ namespace Engine.Scripts.Render{
         /// </summary>
         public void Dispose(){
             _pageCountsBuffer?.Dispose();
-            _solidFaceCursors?.Dispose();
+            _pointGroupCursors?.Dispose();
             if (_pagesBuffers == null) return;
             foreach (GraphicsBuffer buffer in _pagesBuffers) buffer?.Dispose();
         }
@@ -78,12 +79,15 @@ namespace Engine.Scripts.Render{
         /// <param name="partition">The partition coordinates for the data.</param>
         /// <param name="counts">Point counts per render layer: solid, transparent, foliage, cut-out.</param>
         internal void CopyJob(PointBuilderHandler pointBuilderHandler, int3 partition, int[] counts){
-            // Empty when the build's face counts did not add up: the solid points then keep their order, unmasked
-            ReadOnlySpan<int> solidFaces = pointBuilderHandler.SolidFaceCounts;
+            // Empty when the build's counts did not add up: the layer's points then keep their order, unmasked
+            ReadOnlySpan<int> solidFaces = pointBuilderHandler.SolidFaceCounts, leafGroups = pointBuilderHandler.LeafGroupCounts;
             int maxPageCount = 0;
             for (int l = 0; l < RenderLayerCount; l++){
-                _allocs[l] = _managers[l].AllocBufferSpace(partition, counts[l],
-                    l == RenderLayerSolid ? solidFaces : ReadOnlySpan<int>.Empty);
+                _allocs[l] = _managers[l].AllocBufferSpace(partition, counts[l], l switch{
+                    RenderLayerSolid => solidFaces,
+                    RenderLayerCutout => leafGroups,
+                    _ => ReadOnlySpan<int>.Empty
+                });
                 _pageCounts[l] = (uint)_allocs[l].Count;
                 maxPageCount = math.max(maxPageCount, _allocs[l].Count);
             }
@@ -93,21 +97,26 @@ namespace Engine.Scripts.Render{
             for (int l = 0; l < RenderLayerCount; l++) SetLayerBuffers(l, PointsOf(pointBuilderHandler, l), _allocs[l]);
 
             bool sortSolid = !solidFaces.IsEmpty && _allocs[RenderLayerSolid].Count > 0;
-            if (sortSolid){
-                uint start = 0;
-                for (int d = 0; d < FaceDirectionCount; d++){
-                    _cursorUpload[d] = start;
-                    start += (uint)solidFaces[d];
-                }
+            bool sortLeaves = !leafGroups.IsEmpty && _allocs[RenderLayerCutout].Count > 0;
+            if (sortSolid) SetCursors(solidFaces, 0);
+            if (sortLeaves) SetCursors(leafGroups, PointGroupLeaf);
+            if (sortSolid || sortLeaves) _pointGroupCursors.SetData(_cursorUpload);
 
-                _solidFaceCursors.SetData(_cursorUpload);
-            }
-
-            _copyPoints.SetBuffer(_copyKernelID, SolidFaceCursorsNameID, _solidFaceCursors);
+            _copyPoints.SetBuffer(_copyKernelID, PointGroupCursorsNameID, _pointGroupCursors);
             _copyPoints.SetBuffer(_copyKernelID, QuadBufferNameID, pointBuilderHandler.QuadBuffer);
             _copyPoints.SetInt(SortSolidByFaceNameID, sortSolid ? 1 : 0);
+            _copyPoints.SetInt(SortLeavesInnerLastNameID, sortLeaves ? 1 : 0);
 
             Dispatch(_copyPoints, _copyKernelID, maxPageCount);
+        }
+
+        /// <summary>The first slot of each point group of one layer, whose groups begin with <paramref name="first" />.</summary>
+        private void SetCursors(ReadOnlySpan<int> counts, int first){
+            uint start = 0;
+            for (int g = first; g < counts.Length; g++){
+                _cursorUpload[g] = start;
+                start += (uint)counts[g];
+            }
         }
 
         /// <summary>
@@ -140,7 +149,7 @@ namespace Engine.Scripts.Render{
         /// <summary>Bytes of the page and count buffers of the copy pass.</summary>
         internal long GpuBytes{
             get{
-                long bytes = Render.GpuBytes.Of(_pageCountsBuffer) + Render.GpuBytes.Of(_solidFaceCursors);
+                long bytes = Render.GpuBytes.Of(_pageCountsBuffer) + Render.GpuBytes.Of(_pointGroupCursors);
                 foreach (GraphicsBuffer buffer in _pagesBuffers) bytes += Render.GpuBytes.Of(buffer);
                 return bytes;
             }

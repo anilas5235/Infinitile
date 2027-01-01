@@ -56,7 +56,7 @@ namespace Engine.Scripts.Render{
     }
 
     /// <summary>
-    ///     C# reference of the AABB-frustum test and the facing test that <c>PageCulling.compute</c> runs per page;
+    ///     C# reference of the AABB-frustum test, the facing test and the far-leaves test that <c>PageCulling.compute</c> runs per page;
     ///     the tests compare the GPU visible set against it.
     /// </summary>
     public static class FrustumCulling{
@@ -68,14 +68,20 @@ namespace Engine.Scripts.Render{
         public const float BackFaceMargin = 0.0625f;
 
         /// <summary>
+        ///     The squared limit of the far leaves is this much larger than in the vertex shader (<c>FOLDED_LEAVES_MARGIN</c> in
+        ///     <c>PageCulling.compute</c>), so rounding never leaves out a page whose faces are still drawn.
+        /// </summary>
+        public const float FoldedLeavesMargin = 1.0001f;
+
+        /// <summary>
         ///     True when every face direction in the page's <see cref="PageBounds.FaceMask" /> faces away from
         ///     <paramref name="viewpoint" />: each such quad lies on an axis plane inside the AABB, so a viewpoint
-        ///     beyond the AABB on the quads' back side sees all of them from behind. A page with an unknown mask (0) or
-        ///     with quads of no axis direction never faces away.
+        ///     beyond the AABB on the quads' back side sees all of them from behind. A page with an unknown mask (0), with
+        ///     quads of no axis direction or with leaves never faces away.
         /// </summary>
         public static bool FacesAway(in PageBounds bounds, float3 viewpoint){
             uint mask = bounds.FaceMask;
-            if (mask == 0u || (mask & (1u << Utils.VoxelRenderConstants.FaceDirectionOther)) != 0u) return false;
+            if (mask == 0u || mask >> Utils.VoxelRenderConstants.FaceDirectionOther != 0u) return false;
             float3 behindMin = bounds.Min - BackFaceMargin - viewpoint;
             float3 behindMax = viewpoint - bounds.Max - BackFaceMargin;
             bool away = true;
@@ -86,6 +92,18 @@ namespace Engine.Scripts.Render{
             if ((mask & 16u) != 0u) away &= behindMin.z > 0f;
             if ((mask & 32u) != 0u) away &= behindMax.z > 0f;
             return away;
+        }
+
+        /// <summary>
+        ///     True when the page holds nothing but faces between leaf blocks and its whole partition lies farther than
+        ///     <paramref name="limit" /> from <paramref name="camera" />, where the vertex shader folds them all
+        ///     (<see cref="FarLeaves" />). A limit of 0 folds nothing.
+        /// </summary>
+        public static bool LeavesFolded(in PageBounds bounds, float3 camera, float limit){
+            if (!bounds.HoldsOnlyInnerLeaves || limit <= 0f) return false;
+            const float size = Utils.VoxelConstants.PartitionWidth;
+            float3 low = math.floor((bounds.Min + bounds.Max) * 0.5f / size) * size;
+            return math.distancesq(camera, math.clamp(camera, low, low + size)) > limit * limit * FoldedLeavesMargin;
         }
 
         /// <summary>

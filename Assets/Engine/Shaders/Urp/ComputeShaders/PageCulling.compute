@@ -2,11 +2,13 @@
 #pragma kernel WriteArgs
 
 #include "../VoxelGpuConstants.hlsl"
+#include "../Shaders/VoxelDetail.hlsl"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Per camera and RenderBuffer, one thread per page. A page is appended to _VisiblePages when it holds points, its
 // AABB (optionally extruded along the light for the shadow list) touches the camera frustum and, in the main list,
-// not every face direction it holds faces away from the camera and the view can come to its partition. WriteArgs then
+// not every face direction it holds faces away from the camera, the view can come to its partition and the vertex shader
+// would not fold all its faces (far leaves). WriteArgs then
 // turns the appended count (copied into _ArgsBuffer[5] by GraphicsBuffer.CopyCount) into the indexed draw's index
 // count: visiblePages × points per page × INDICES_PER_QUAD. The vertex shader pulls points through the visible page
 // list.
@@ -18,7 +20,8 @@ struct PageBounds
     float3 boundsMin;
     float3 boundsMax;
     // Bit d: the page holds quads of face direction d (face_direction: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z,
-    // FACE_DIRECTION_OTHER any other). 0: not known, the page is never skipped for its facing.
+    // FACE_DIRECTION_OTHER any other) or, above those, of a group of leaves (POINT_GROUP_LEAF, POINT_GROUP_LEAF_INNER).
+    // 0: not known, the page is never skipped for what it holds.
     uint faceMask;
 };
 
@@ -38,6 +41,7 @@ float3 _CameraPosition; // world position of the camera, for the distance limit
 float _MaxDistanceSq; // pages whose AABB lies farther than this (squared) from the camera are skipped; 0 = no limit
 uint _CullBackFaces; // 1: skip pages whose face directions all face away from _FacingViewpoint (main list, Cull Back)
 float3 _FacingViewpoint; // the camera position the facing is judged from
+float _FoldedLeavesSq; // squared distance beyond which the vertex shader folds the faces between leaf blocks; 0 = nowhere
 // Partitions the camera's view can come to (ViewWalk): per chunk column of a square, x * width + z, a bit per partition
 StructuredBuffer<uint> _ReachedPartitions;
 int3 _ReachedWindow; // the square's lowest chunk position and its width in chunks; width 0 = nothing is left out
@@ -45,6 +49,10 @@ int3 _ReachedWindow; // the square's lowest chunk position and its width in chun
 // A page's face is skipped only when the viewpoint lies this far behind its plane, so a face the GPU would still see
 // edge-on through rounding of large world positions is never left out (blocks)
 static const float BACK_FACE_MARGIN = 0.0625f;
+
+// The limit of the far leaves is this much larger here (squared) than in the vertex shader, which may round otherwise: a
+// page is left out a hair later than its faces fold, never earlier
+static const float FOLDED_LEAVES_MARGIN = 1.0001f;
 
 // Positive-vertex test, same as FrustumCulling.IsVisible on the C# side.
 bool intersects_frustum(float3 boundsMin, float3 boundsMax)
@@ -64,11 +72,12 @@ bool intersects_frustum(float3 boundsMin, float3 boundsMax)
 
 // Every quad of face direction +x lies on a plane x = c inside the page's AABB, so a viewpoint left of the AABB's
 // minimum x sees all of them from behind, and Cull Back would drop them after the vertex shader; likewise for the
-// other five axis directions. A page with any quad of another direction, or with an unknown mask, is always drawn.
+// other five axis directions. A page with any quad of another direction, or with an unknown mask, is always drawn, and so
+// are leaves, which one sees from both sides.
 bool faces_away(in PageBounds b, float3 viewpoint)
 {
     uint mask = b.faceMask;
-    if (mask == 0u || (mask & (1u << FACE_DIRECTION_OTHER)) != 0u) return false;
+    if (mask == 0u || mask >> FACE_DIRECTION_OTHER != 0u) return false;
     float3 behindMin = b.boundsMin - BACK_FACE_MARGIN - viewpoint; // > 0: the viewpoint lies below the minimum
     float3 behindMax = viewpoint - b.boundsMax - BACK_FACE_MARGIN; // > 0: the viewpoint lies above the maximum
     bool away = true;
@@ -81,11 +90,23 @@ bool faces_away(in PageBounds b, float3 viewpoint)
     return away;
 }
 
+// A place well inside the page's partition: the middle of its box, which is a little larger than the partition.
+float3 inside_partition(in PageBounds b)
+{
+    return (b.boundsMin + b.boundsMax) * 0.5f;
+}
+
+// The page holds nothing but faces between leaf blocks, and its partition is so far that the vertex shader folds them
+bool folded_leaves(in PageBounds b)
+{
+    return b.faceMask == 1u << POINT_GROUP_LEAF_INNER && _FoldedLeavesSq > 0.0f &&
+        is_partition_beyond(inside_partition(b), _CameraPosition, _FoldedLeavesSq * FOLDED_LEAVES_MARGIN);
+}
+
 // No view from the camera comes to the page's partition. A partition outside the square is not known, so it is drawn.
 bool out_of_reach(in PageBounds b)
 {
-    // the box is a little larger than the partition, its middle lies well inside
-    int3 partition = (int3)floor((b.boundsMin + b.boundsMax) * (0.5f / PARTITION_SIZE));
+    int3 partition = (int3)floor(inside_partition(b) / PARTITION_SIZE);
     int2 column = partition.xz - _ReachedWindow.xy;
     if (any(column < 0) || any(column >= _ReachedWindow.z)) return false;
     if (partition.y < 0 || partition.y >= PARTITIONS_PER_CHUNK) return false;
@@ -114,6 +135,7 @@ void CullPages(uint3 id : SV_DispatchThreadID)
         }
         if (_CullBackFaces != 0 && faces_away(b, _FacingViewpoint)) return;
         if (out_of_reach(b)) return;
+        if (folded_leaves(b)) return;
     }
 
     _VisiblePages.Append(page);

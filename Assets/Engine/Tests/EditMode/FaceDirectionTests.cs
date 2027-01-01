@@ -134,6 +134,36 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0u, FaceDirections.PageMask(counts, 4), "past the points");
         }
 
+        /// <summary>Leaves: the page where the first group ends holds both, and only those behind it nothing but inner faces.</summary>
+        [Test]
+        public void PageAllocator_KnowsThePagesWithNothingButInnerLeaves(){
+            using PageAllocator pages = new(Allocator.Persistent);
+            PageBounds bounds = PageBounds.FromPartition(new int3(1, 2, 3));
+            int[] counts = new int[PointGroupCount];
+            counts[PointGroupLeaf] = 257;
+            counts[PointGroupLeafInner] = 600;
+            Assert.IsTrue(pages.TryAllocPages(857, 4, 0, bounds, out AllocInfo info, counts));
+            uint open = 1u << PointGroupLeaf, inner = 1u << PointGroupLeafInner;
+            uint[] expected ={ open, open | inner, inner, inner };
+            for (int i = 0; i < expected.Length; i++) Assert.AreEqual(expected[i], pages.GetPageBounds(info.GetPage(i).PageIndex).FaceMask, $"page {i}");
+            Assert.AreEqual(2, pages.InnerLeafPages);
+
+            counts[PointGroupLeaf] = 256; // the first group ends with its page
+            counts[PointGroupLeafInner] = 1;
+            Assert.IsTrue(pages.TryAllocPages(257, 2, 0, bounds, out AllocInfo even, counts));
+            Assert.AreEqual(open, pages.GetPageBounds(even.GetPage(0).PageIndex).FaceMask);
+            Assert.AreEqual(inner, pages.GetPageBounds(even.GetPage(1).PageIndex).FaceMask);
+            Assert.AreEqual(3, pages.InnerLeafPages);
+
+            pages.Release(info);
+            pages.Release(info); // twice is once
+            Assert.AreEqual(1, pages.InnerLeafPages);
+            pages.Release(even);
+            Assert.AreEqual(0, pages.InnerLeafPages);
+            info.Recycle();
+            even.Recycle();
+        }
+
         [Test]
         public void PageAllocator_StoresTheFaceMaskPerPage_AndClearsItOnRelease(){
             using PageAllocator pages = new(Allocator.Persistent);
@@ -155,18 +185,28 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void ToFaceCounts_AcceptsOnlyCountsThatAddUpToTheSolidPoints(){
-            NativeArray<uint> readBack = new(RenderLayerCount + FaceDirectionCount, Allocator.Persistent);
+        public void ToGroupCounts_AcceptsOnlyCountsThatAddUpToTheLayersPoints(){
+            NativeArray<uint> readBack = new(RenderLayerCount + PointGroupCount, Allocator.Persistent);
             try{
                 readBack[0] = 30;
                 readBack[RenderLayerCount + 0] = 10;
                 readBack[RenderLayerCount + 3] = 15;
                 readBack[RenderLayerCount + FaceDirectionOther] = 5;
                 int[] faces = new int[FaceDirectionCount];
-                Assert.IsTrue(PointBuilderHandler.ToFaceCounts(readBack, 30, faces));
+                Assert.IsTrue(PointBuilderHandler.ToGroupCounts(readBack, 0, 30, faces));
                 CollectionAssert.AreEqual(new[]{ 10, 0, 0, 15, 0, 0, 5 }, faces);
                 LogAssert.Expect(LogType.Warning, new Regex("add up to 30, not 31"));
-                Assert.IsFalse(PointBuilderHandler.ToFaceCounts(readBack, 31, faces), "a mismatch keeps the build order");
+                Assert.IsFalse(PointBuilderHandler.ToGroupCounts(readBack, 0, 31, faces), "a mismatch keeps the build order");
+
+                // The leaves' groups lie behind, and neither layer counts the other's
+                readBack[RenderLayerCount + PointGroupLeaf] = 7;
+                readBack[RenderLayerCount + PointGroupLeafInner] = 4;
+                int[] leaves = new int[PointGroupCount];
+                Assert.IsTrue(PointBuilderHandler.ToGroupCounts(readBack, 0, 30, faces));
+                Assert.IsTrue(PointBuilderHandler.ToGroupCounts(readBack, PointGroupLeaf, 11, leaves));
+                CollectionAssert.AreEqual(new[]{ 0, 0, 0, 0, 0, 0, 0, 7, 4 }, leaves);
+                LogAssert.Expect(LogType.Warning, new Regex("add up to 11, not 10"));
+                Assert.IsFalse(PointBuilderHandler.ToGroupCounts(readBack, PointGroupLeaf, 10, leaves));
             }
             finally{
                 readBack.Dispose();
@@ -194,15 +234,31 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(FrustumCulling.FacesAway(box.WithFaceMask(0u), new float3(-100f)), "no mask");
             Assert.IsFalse(FrustumCulling.FacesAway(box.WithFaceMask(0b1000001u), new float3(-100f)),
                 "a page with other quads is always drawn");
+            Assert.IsFalse(FrustumCulling.FacesAway(box.WithFaceMask(1u << PointGroupLeaf), new float3(-100f)), "leaves");
+            Assert.IsFalse(FrustumCulling.FacesAway(box.WithFaceMask(1u << PointGroupLeafInner), new float3(-100f)), "inner leaves");
         }
 
         [Test]
-        public void BackFaceMargin_MatchesTheKernel(){
+        public void LeavesFolded_NeedsTheWholePartitionBeyondTheLimit(){
+            PageBounds page = PageBounds.FromPartition(new int3(2, 3, -1)).WithFaceMask(1u << PointGroupLeafInner); // x 64 to 96
+            float3 beside = new(64f, 100f, -16f);
+            Assert.IsFalse(FrustumCulling.LeavesFolded(page, beside - new float3(64f, 0f, 0f), 64f), "at the limit");
+            Assert.IsTrue(FrustumCulling.LeavesFolded(page, beside - new float3(64.1f, 0f, 0f), 64f), "beyond it");
+            Assert.IsFalse(FrustumCulling.LeavesFolded(page, beside - new float3(64.1f, 0f, 0f), 96f), "another limit");
+            Assert.IsFalse(FrustumCulling.LeavesFolded(page, beside - new float3(1000f, 0f, 0f), 0f), "nothing is folded");
+            Assert.IsFalse(FrustumCulling.LeavesFolded(page, new float3(80f, 100f, -16f), 1f), "inside the partition");
+            foreach (uint mask in new[]{ 0u, 1u << PointGroupLeaf, 1u << PointGroupLeaf | 1u << PointGroupLeafInner, 1u })
+                Assert.IsFalse(FrustumCulling.LeavesFolded(page.WithFaceMask(mask), beside - new float3(1000f, 0f, 0f), 64f), $"mask {mask:X}");
+        }
+
+        [Test]
+        public void Margins_MatchTheKernel(){
             string kernel = File.ReadAllText("Assets/Engine/Shaders/Urp/ComputeShaders/PageCulling.compute");
-            Match m = Regex.Match(kernel, @"static const float BACK_FACE_MARGIN = ([\d.]+)f;");
-            Assert.IsTrue(m.Success, "BACK_FACE_MARGIN not found");
-            Assert.AreEqual(FrustumCulling.BackFaceMargin, float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-                1e-7f);
+            foreach ((string name, float value) in new[]{ ("BACK_FACE_MARGIN", FrustumCulling.BackFaceMargin), ("FOLDED_LEAVES_MARGIN", FrustumCulling.FoldedLeavesMargin) }){
+                Match m = Regex.Match(kernel, $@"static const float {name} = ([\d.]+)f;");
+                Assert.IsTrue(m.Success, $"{name} not found");
+                Assert.AreEqual(value, float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), 1e-7f, name);
+            }
         }
 
         #endregion
