@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Engine.Scripts.Data;
 using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.World;
@@ -26,8 +27,9 @@ namespace Engine.Tests.PlayMode{
     ///     game does, in the other half nothing is written. Order without, with, with, without, twice. Prints the frames of both, the
     ///     main thread's part of a save per frame, how long quitting waits and how long the game stands still when the player switches
     ///     to another program (DEC-1363), and what the main thread does when as many chunks as may be
-    ///     asked for come from the disk in one frame (<see cref="KeptChunks.MostWants" />), which has no limit per frame. A timing run: it needs one focused Editor, and its
-    ///     numbers are higher than a player's.
+    ///     asked for come from the disk in one frame (<see cref="KeptChunks.MostWants" />), which has no limit per frame. The other
+    ///     test has saves with a pause between them, as the game has, and says what else happened in the slow frames. A timing run: it
+    ///     needs one focused Editor, and its numbers are higher than a player's.
     /// </summary>
     [Category(PlayModeTestTiers.Report)]
     [Explicit(PlayModeTestTiers.ReportReason)]
@@ -43,29 +45,15 @@ namespace Engine.Tests.PlayMode{
         private VoxelWorld _world;
         private ushort _stone;
         private int _edits, _saves;
+        private string _folder;
+        private Transform _player;
 
         [UnityTest]
         [Timeout(900000)]
         public IEnumerator SavingWhileBuilding_Cost(){
-            string saves = Path.Combine(Path.GetTempPath(), "infinitile-tests-" + Guid.NewGuid().ToString("N"));
-            yield return PlayModeFixtures.LoadGameScene();
-            WorldSession session = WorldSession.Create(saves, "Test", 4242);
-            AsyncOperation load = GameScene.Load();
-            WorldSession.Current = session;
-            while (!load.isDone) yield return null;
-            yield return null;
-            _world = VoxelWorld.Instance;
-            WorldSaver.Instance.enabled = false; // the test says when something is saved
-            yield return Quiet();
-            Assert.IsTrue(DataImporter.Instance.VoxelRegistry.TryGetId("std:Stone", out _stone));
-            for (int x = -Around; x <= Around; x++)
-            for (int z = -Around; z <= Around; z++)
-                _chunks.Add(_world.Focus.Pos.xz + new int2(x, z));
-            _lines.Add($"draw distance {_world.DrawDistance}, Burst {BurstCompiler.Options.EnableBurstCompilation}, its safety checks {BurstCompiler.Options.EnableBurstSafetyChecks}");
-
-            Transform player = _world.FocusTransform.root;
+            yield return Begin();
+            Transform player = _player;
             Vector3 start = player.position;
-            foreach (MonoBehaviour behaviour in player.GetComponentsInChildren<MonoBehaviour>()) behaviour.enabled = false; // they would hold the player or let it fall
             int vSync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
@@ -82,14 +70,175 @@ namespace Engine.Tests.PlayMode{
             yield return Arrivals(player, start);
             _lines.Add($"{_saves} saves; " + Says("the main thread's part of a save in a frame", _steps, 1000, "µs"));
             _lines.Add(Says($"quitting with {_chunks.Count} changed chunks waits", _waits, 1, "ms"));
-            WorldSaver.Instance.QuitAnyway();
-            load = GameScene.Load();
+            yield return End();
+        }
+
+        private IEnumerator Begin(){
+            _lines.Clear();
+            _chunks.Clear();
+            _steps.Clear();
+            _waits.Clear();
+            _edits = _saves = 0;
+            _folder = Path.Combine(Path.GetTempPath(), "infinitile-tests-" + Guid.NewGuid().ToString("N"));
+            yield return PlayModeFixtures.LoadGameScene();
+            WorldSession session = WorldSession.Create(_folder, "Test", 4242);
+            AsyncOperation load = GameScene.Load();
+            WorldSession.Current = session;
             while (!load.isDone) yield return null;
-            Directory.Delete(saves, true);
+            yield return null;
+            _world = VoxelWorld.Instance;
+            WorldSaver.Instance.enabled = false; // the test says when something is saved
+            yield return Quiet();
+            Assert.IsTrue(DataImporter.Instance.VoxelRegistry.TryGetId("std:Stone", out _stone));
+            for (int x = -Around; x <= Around; x++)
+            for (int z = -Around; z <= Around; z++)
+                _chunks.Add(_world.Focus.Pos.xz + new int2(x, z));
+            _lines.Add($"draw distance {_world.DrawDistance}, Burst {BurstCompiler.Options.EnableBurstCompilation}, its safety checks {BurstCompiler.Options.EnableBurstSafetyChecks}");
+
+            _player = _world.FocusTransform.root;
+            foreach (MonoBehaviour behaviour in _player.GetComponentsInChildren<MonoBehaviour>()) behaviour.enabled = false; // they would hold the player or let it fall
+        }
+
+        private IEnumerator End(){
+            WorldSaver.Instance.QuitAnyway();
+            AsyncOperation load = GameScene.Load();
+            while (!load.isDone) yield return null;
+            Directory.Delete(_folder, true);
             foreach (string line in _lines){
                 Debug.Log("SavedBlocksCostReport " + line);
                 TestContext.WriteLine(line);
             }
+        }
+
+        private const float TripSeconds = 28f, SaveEvery = 3.5f, Pause = 2f, SlowFrame = 14f;
+        private const int Few = 12;
+
+        private struct Frame{
+            internal double At, Ms, Step, SinceWrite; // how long ago the thread began a file, in ms
+            internal int Collections, Written, Arrived;
+            internal bool Saving;
+        }
+
+        private sealed class Trip{
+            internal int Changed; // before each save; 0: nothing is saved
+            internal readonly List<Frame> Frames = new(12000);
+            internal readonly List<(double From, double To)> Saves = new();
+        }
+
+        /// <summary>
+        ///     One save, then a pause: flights without saves (0), with all chunks changed before each save, and with <see cref="Few" />.
+        ///     Each kind is as often early as late. The frames while a save runs are compared with those at the same moments of the
+        ///     flights without one.
+        /// </summary>
+        [UnityTest]
+        [Timeout(900000)]
+        public IEnumerator SavingNowAndThen_Cost(){
+            yield return Begin();
+            Vector3 start = _player.position;
+            int all = _chunks.Count, arrived = 0, written = 0;
+            long wrote = 0;
+            void Arrived(Chunk _) => arrived++;
+            _world.ChunkDataReady += Arrived;
+            WorldSession.Current.Blocks.BeforeWrite = _ => {
+                Interlocked.Increment(ref written);
+                Interlocked.Exchange(ref wrote, Stopwatch.GetTimestamp());
+            };
+            int vSync = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            List<Trip> trips = new();
+            try{
+                yield return Fly(new Trip(), TripSeconds / 2f); // does not count
+                foreach (int changed in new[]{ 0, all, Few, 0, 0, Few, all, 0 }){
+                    Trip trip = new(){ Changed = changed };
+                    trips.Add(trip);
+                    yield return Fly(trip, TripSeconds);
+                }
+            }
+            finally{
+                QualitySettings.vSyncCount = vSync;
+                Application.targetFrameRate = cap;
+                _world.ChunkDataReady -= Arrived;
+            }
+
+            List<Trip> without = trips.Where(trip => trip.Changed == 0).ToList();
+            foreach (Trip trip in trips) _lines.Add(Frames($"flight, {Name(trip.Changed)}", trip.Frames));
+            foreach (int changed in new[]{ all, Few }){
+                List<Trip> with = trips.Where(trip => trip.Changed == changed).ToList();
+                List<(double From, double To)> saves = with.SelectMany(trip => trip.Saves).ToList();
+                _lines.Add(Says($"a save, {Name(changed)}, takes", saves.Select(save => save.To - save.From).ToList(), 1000, "ms"));
+                _lines.Add(Frames($"while a save runs, {Name(changed)}", with.SelectMany(trip => trip.Frames.Where(frame => frame.Saving))));
+                _lines.Add(Frames($"the same moments without one, {without.Count} times", saves.SelectMany(save => without.SelectMany(trip => trip.Frames.Where(frame => frame.At >= save.From && frame.At <= save.To)))));
+            }
+
+            _lines.Add(Says("the main thread's part of a save in a frame", trips.SelectMany(trip => trip.Frames.Where(frame => frame.Saving)).Select(frame => frame.Step).ToList(), 1000, "µs"));
+            List<Frame> every = trips.SelectMany(trip => trip.Frames).ToList();
+            _lines.Add($"in all flights: {every.Sum(frame => frame.Written)} files begun, {every.Sum(frame => frame.Collections)} collections, {every.Sum(frame => frame.Arrived)} chunks arrived");
+            foreach (Trip trip in trips)
+            foreach (Frame frame in trip.Frames.Where(frame => frame.Ms > SlowFrame))
+                _lines.Add(FormattableString.Invariant($"slow frame, {Name(trip.Changed)}, at {frame.At:F2} s: {frame.Ms:F2} ms, {(frame.Saving ? "a save runs" : "no save runs")}, its part {frame.Step:F2} ms, {frame.Written} files begun, the last {frame.SinceWrite:F0} ms ago, {frame.Collections} collections, {frame.Arrived} chunks arrived"));
+            yield return End();
+
+            IEnumerator Fly(Trip trip, float length){
+                foreach (int2 chunk in _chunks) Edit(chunk);
+                yield return Quiet();
+                Assert.IsTrue(_world.SaveEditsNow(), _world.EditsProblem);
+                yield return Quiet();
+                double began = Time.realtimeSinceStartupAsDouble, nextEdit = 0, nextSave = 0.5, from = -1;
+                int edited = 0;
+                for (double time = 0; time < length; time = Time.realtimeSinceStartupAsDouble - began){
+                    float leg = TripSeconds / 4f, way = leg - math.abs((float)time % (2f * leg) - leg); // out and back, twice
+                    _player.position = start + new Vector3(ChunkWidth * ChunksPerSecond * way, 0f, 0f);
+                    if (time >= nextEdit){
+                        nextEdit += 0.1;
+                        int2 chunk = _chunks[edited++ % Few];
+                        if (_world.ChunkManager.IsChunkLoaded(chunk)) Edit(chunk);
+                    }
+
+                    Frame frame = new(){ At = time };
+                    int collections = GC.CollectionCount(0), arrivedBefore = arrived, writtenBefore = Volatile.Read(ref written);
+                    long step = Stopwatch.GetTimestamp();
+                    if (time >= nextSave && from < 0){
+                        // Counted as changed without an edit: that many meshes at once would hide the save
+                        foreach (int2 chunk in _chunks.Take(trip.Changed == Few ? Few : all))
+                            if (_world.ChunkManager.IsChunkLoaded(chunk) || _world.Kept.HasCopy(chunk)) _world.Kept.Edited(chunk);
+                        if (trip.Changed > 0){
+                            _world.SaveEdits(true);
+                            from = time;
+                        }
+
+                        nextSave += SaveEvery;
+                    }
+
+                    frame.Saving = from >= 0;
+                    _world.UpdateSaving(); // in every flight, as the game does it
+                    frame.Step = (Stopwatch.GetTimestamp() - step) * 1000.0 / Stopwatch.Frequency;
+                    yield return null;
+                    frame.Ms = Time.unscaledDeltaTime * 1000.0;
+                    frame.Collections = GC.CollectionCount(0) - collections;
+                    frame.Arrived = arrived - arrivedBefore;
+                    frame.Written = Volatile.Read(ref written) - writtenBefore;
+                    frame.SinceWrite = (Stopwatch.GetTimestamp() - Interlocked.Read(ref wrote)) * 1000.0 / Stopwatch.Frequency;
+                    trip.Frames.Add(frame);
+                    if (from < 0 || _world.SavingEdits) continue;
+                    double to = Time.realtimeSinceStartupAsDouble - began;
+                    trip.Saves.Add((from, to));
+                    nextSave = math.max(nextSave, to + Pause);
+                    from = -1;
+                }
+
+                _player.position = start;
+                yield return Quiet();
+            }
+        }
+
+        private static string Name(int changed){
+            return changed == 0 ? "not saving" : $"{changed} changed chunks a save";
+        }
+
+        private static string Frames(string what, IEnumerable<Frame> frames){
+            List<double> times = frames.Select(frame => frame.Ms).ToList();
+            return times.Count == 0 ? what + ": no frame" : Says(what, times, 1, "ms") + $"; {times.Count(f => f > 8.33)} over 8.33, {times.Count(f => f > 16.7)} over 16.7";
         }
 
         private IEnumerator Flight(Transform player, Vector3 start, bool saves, bool counts = true){
