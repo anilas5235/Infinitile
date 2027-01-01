@@ -2564,9 +2564,11 @@ leaves those pages out. The picture is the same. Decision DEC-1289.
   so that rounding can only draw a page too many. Where the two differ the other way, leaves that are near get holes. The shadow list keeps every page.
 - **No setting.** `FarLeaves.Closed` and `detail leaves` go for both. `FarLeaves.DiagnosticDrawFolded` draws the pages all the same, for the render probe (`folded leaf
   pages`) and the tests. `CullingLayerStats.InnerLeafPages` counts the pages that can be left out.
-- **Gain** (2027-01-01, a trial with the same sorting, one player build at draw distance 12 and 1080p, two starts, a view that stands still). The frame got shorter by 0.34 ms in the open sky (of
-  2.71), 0.53 over the jungle (of 3.13), 0.10 over the reef (of 2.25), 0.07 in a forest (of 1.63) and not in a cave (0.80).
-- **Cost.** The sorting makes the build of a forest chunk longer, at most 0.20 ms are allowed (DEC-1289): NOT MEASURED YET.
+- **Gain** (2027-01-01, one player build at draw distance 12 and 1080p, two starts, a view that stands still; these pages drawn against left out). The frame got shorter by 0.61 ms in the
+  open sky (of 2.98) and by 1.07 over the jungle (of 3.83). An earlier trial build had shown 0.34 and 0.53, and 0.10 over
+  the reef, 0.07 in a forest and nothing in a cave, which were not timed again.
+- **Cost:** none that can be measured. The build of a closed forest chunk with the copy took 5.72 ms, before 5.77; without the copy 5.53, before 5.50 (twelve starts of the
+  Editor in turns; at most 0.20 more were allowed).
 - **Tests.** `LeafWindTests`: after the copy every built point is there once and a page holds what its mask says; a page that is left out holds only faces for which the vertex shader's `is_far_leaf` is true,
   for 64 and 96 blocks, right at the limit and up to a million blocks from the origin. `GpuCullingTests`: both lists of the running world against the C# twin
   (`FrustumCulling.LeavesFolded`), and the distances of 24 pictures of the game with and without these pages. `FaceDirectionTests`: the masks, the sums and the count of pages.
