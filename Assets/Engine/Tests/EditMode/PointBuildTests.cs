@@ -504,10 +504,12 @@ namespace Engine.Tests.EditMode{
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
-            // The in-liquid variants are one block of ids after the turned ones; only the height variants follow them.
+            // The in-liquid variants are one block of ids after the turned ones; only the height variants follow them, then the ids
+            // kept free for voxels of saved worlds.
             int firstInLiquid = inLiquid.Min(), endInLiquid = firstInLiquid + inLiquid.Length;
             Assert.AreEqual(endInLiquid - 1, inLiquid.Max(), "the in-liquid variants are consecutive ids");
-            for (ushort id = (ushort)endInLiquid; id < defs.Length; id++)
+            Assert.AreEqual(registry.FirstUnknown + VoxelRegistry.UnknownIds, defs.Length);
+            for (ushort id = (ushort)endInLiquid; id < registry.FirstUnknown; id++)
                 Assert.Greater(registry.LayersOf(id), 1, $"id {id} after the in-liquid variants is a height variant");
             for (ushort id = 1; id < defs.Length; id++){
                 ushort dry = registry.DryOf(id);
