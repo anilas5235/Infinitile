@@ -4,6 +4,7 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Screens;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Saves;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static System.FormattableString;
@@ -198,6 +199,7 @@ namespace UI{
             if (_choiceCancelled == Time.frameCount) return;
             if (_openChoice != null) CloseChoices();
             else if (GameScreen.Switcher.Asking) LeaveScreen();
+            else if (QuitAsked) KeepPlaying();
             else if (_menuOpen && _overviewOpen) CloseOverview();
             else if (_menuOpen && _settingsPageOpen) OpenMainPage();
             else SetMenu(!_menuOpen);
@@ -420,10 +422,10 @@ namespace UI{
             RefreshResets();
         }
 
-        /// <summary>Leaves Play mode in the Editor; quits the player otherwise.</summary>
+        /// <summary>Leaves Play mode in the Editor, once the world is saved; quits the player otherwise, which asks the saver itself.</summary>
         private static void Quit(){
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
+            if (!WorldSaver.Instance || WorldSaver.Instance.MayQuit()) UnityEditor.EditorApplication.isPlaying = false;
 #else
             Application.Quit();
 #endif

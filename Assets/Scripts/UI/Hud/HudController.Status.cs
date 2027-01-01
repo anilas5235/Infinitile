@@ -21,12 +21,14 @@ namespace UI{
             _failedQuit.clicked += Quit;
             AddGlyph("failed-quit-icon", GlyphKind.Exit, ExitRed);
             _waiting = Root.Q<Label>("waiting");
+            BindSaving();
             Show(_failedPage, false);
             Show(_waiting, false);
         }
 
         private void UnbindStatus(){
             if (_failedQuit != null) _failedQuit.clicked -= Quit;
+            UnbindSaving();
         }
 
         /// <summary>Shows the page when there is no world. True then: nothing else of the HUD works without one.</summary>
@@ -38,6 +40,7 @@ namespace UI{
             if (_invOpen) SetInventory(false);
             Root.Q<Label>("failed-reason").text = WorldFailure.Reason;
             Show(_waiting, false);
+            Show(_unsaved, false);
             Show(_failedPage, true);
             SetCursorFree(true);
             _failedQuit.Focus();

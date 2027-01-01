@@ -812,6 +812,20 @@ namespace Engine.Scripts.World{
             return WorldLocator.TryLocate(_chunkScheduler.Graph, _chunkScheduler.WorldGen, _biomeNames, target, from, count, into, out error);
         }
 
+        /// <summary>
+        ///     The dry place a new world of this seed starts at (<see cref="StartPlace" />): the middle of a block's top, where the
+        ///     feet go, and the most open way to look from there in degrees. It takes some hundredths of a second. False while the world is not running, and in a world without such a place.
+        /// </summary>
+        public bool TryFindStart(out Vector3 feet, out float yaw){
+            feet = default;
+            yaw = 0f;
+            if (_isShuttingDown || _chunkScheduler == null || !_chunkScheduler.WorldGen.Layout.HasBoxes) return false;
+            StartPlace.Found found = StartPlace.Find(_chunkScheduler.StartSource(DataImporter.Instance.VoxelRegistry));
+            feet = new Vector3(found.Feet.x + 0.5f, found.Feet.y, found.Feet.z + 0.5f);
+            yaw = found.Yaw;
+            return found.Good;
+        }
+
         /// <summary>Loaded chunks and job queue lengths; zero while the world is not running.</summary>
         public WorldStats Stats{
             get{
@@ -869,6 +883,7 @@ namespace Engine.Scripts.World{
             VoxelEngineProvider.Initialize(new VoxelEngineProvider(), provider => provider.Settings = settings);
 
             _startedAs = RequestedWorld;
+            if (_startedAs?.Refusal is{ } refusal) throw new InvalidOperationException(refusal);
             int requested = AutomatedRun.Active ? 0 : RequestedDrawDistance;
             int wanted = requested >= MinDrawDistance && requested <= MaxDrawDistance ? requested : settings.Chunk.DrawDistance;
             int distance = LargestDrawDistance(wanted);
