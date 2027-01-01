@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Engine.Scripts.Data;
 using Engine.Scripts.Render;
@@ -115,7 +116,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
             RegisterAir();
 
-            RegisterTexture(errorTexSolid, MeshLayer.Solid);
+            _errorTexture = RegisterTexture(errorTexSolid, MeshLayer.Solid);
             RegisterTexture(errorTexTransparent, MeshLayer.Transparent);
             RegisterTexture(errorTexFoliage, MeshLayer.Foliage);
         }
@@ -404,18 +405,35 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>Ids kept free behind all others for voxels a saved world has and this version does not (<c>ChunkNames.WithUnknown</c>).</summary>
         internal const int UnknownIds = 256;
 
-        private const string UnknownLook = "std:CottonRed"; // what they look and act like
+        private const string UnknownActs = "std:CottonRed"; // what they are when broken or picked
+
+        private const string UnknownShape = @"{""elements"": [{""from"": [0, 0, 0], ""to"": [16, 16, 16], ""faces"": {
+            ""up"": {""cullface"": ""up""}, ""down"": {""cullface"": ""down""}, ""south"": {""cullface"": ""south""},
+            ""north"": {""cullface"": ""north""}, ""west"": {""cullface"": ""west""}, ""east"": {""cullface"": ""east""}}}]}";
+
+        private ushort _errorTexture; // in the solid array
 
         /// <summary>The first of the <see cref="UnknownIds" />; they have no name here.</summary>
         internal int FirstUnknown{ get; private set; }
 
+        /// <summary>They are full solid blocks with the error texture, and have no asset.</summary>
         private void RegisterUnknown(){
-            ushort look = NameRegistry.TryGetId(UnknownLook, out ushort id) ? id : (ushort)(BaseCount > 1 ? 1 : 0);
-            _voxelRenderDefRegistry.TryGet(look, out Voxel.VoxelDef def);
+            ushort acts = NameRegistry.TryGetId(UnknownActs, out ushort id) ? id : (ushort)(BaseCount > 1 ? 1 : 0);
+            List<BakedQuad> quads = VoxelModel.Parse(UnknownShape, "unknown voxel").Bake(new List<string>());
+            uint2 Face(QuadDrawCondition condition){
+                return AddPairs(quads.Where(baked => baked.Condition == condition).Select(baked => (baked.Quad, _errorTexture)).ToList(), false);
+            }
+
+            Voxel.VoxelDef def = new(){
+                MeshLayer = MeshLayer.Solid, Collision = true, LightAttenuation = VoxelLightLimits.MaxLevel, SkyFallRate = 1, SurfaceAlpha = 255,
+                HidesNeighbourFaces = true, FloorHeight = 16, Always = Face(QuadDrawCondition.Always), Right = Face(QuadDrawCondition.Right),
+                Left = Face(QuadDrawCondition.Left), Up = Face(QuadDrawCondition.Up), Down = Face(QuadDrawCondition.Down),
+                Front = Face(QuadDrawCondition.Forward), Back = Face(QuadDrawCondition.Backward)
+            };
             for (int n = FirstUnknown; n < FirstUnknown + UnknownIds; n++){
                 def.Id = (ushort)n;
                 _voxelRenderDefRegistry.Register((ushort)n, def);
-                _variantTable.SetUnknown((ushort)n, look);
+                _variantTable.SetUnknown((ushort)n, acts);
             }
         }
 

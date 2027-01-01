@@ -365,7 +365,7 @@ namespace Engine.Tests.EditMode{
 
             Assert.AreEqual(voxels.Length + 1, registry.VoxelMap.Count);
             Assert.AreEqual(voxels.Length + 1 + VoxelRegistry.UnknownIds, registry.VoxelRenderDefBuffer.count, "with the ids kept free for saved worlds");
-            Assert.AreEqual(1, registry.QuadBuffer.count, "one shared quad definition");
+            Assert.AreEqual(6, registry.QuadBuffer.count, "the shared quad is one of the six of the block for unknown voxels");
             Assert.AreEqual(voxels.Length, registry.QuadTexPairBuffer.count, "one quad/texture pair per voxel");
         }
 
