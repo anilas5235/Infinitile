@@ -106,6 +106,7 @@ namespace UI{
             HandleInput();
             UpdateMouse();
             _settings.Tick();
+            if (_menuOpen) _focus.Tick();
             UpdateSaving();
             UpdateConsole();
             _console?.Tick(); // a big voxel edit runs on over several frames

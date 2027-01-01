@@ -63,6 +63,7 @@ namespace UI{
             _delete.clicked += AskDelete;
             _new.clicked += AskNew;
             _worldsBack.clicked += OpenTitle;
+            _worldsPage.RegisterCallback<NavigationMoveEvent>(WalkWorlds, TrickleDown.TrickleDown);
         }
 
         private void UnbindWorlds(){
@@ -123,7 +124,7 @@ namespace UI{
             Go(Page.Worlds);
             ReadWorlds();
             RefreshList();
-            _wantsFocus = FirstOf(Page.Worlds);
+            _focus.Want(FirstOf(Page.Worlds));
             if (!_ages) _checkFrame = Time.frameCount + 2;
         }
 
@@ -136,8 +137,7 @@ namespace UI{
         }
 
         private void RefreshList(){
-            VisualElement focused = _root.focusController?.focusedElement as VisualElement;
-            bool onRow = _rows.Exists(r => r.Row == focused || r.Row == _wantsFocus);
+            bool onRow = _rows.Exists(r => r.Row == _focus.Current || r.Row == _focus.Wanted);
             _rows.Clear();
             _list.Clear();
             bool any = HasWorlds;
@@ -153,7 +153,22 @@ namespace UI{
             }
 
             RefreshPane();
-            if (onRow) _wantsFocus = FirstOf(Page.Worlds);
+            if (onRow) _focus.Want(FirstOf(Page.Worlds));
+        }
+
+        /// <summary>
+        ///     Up and down go through the worlds, and above the first are New world and, left of it, Back. Right leads from a world
+        ///     to what can be done with it, and there up and down go through that; left leads back to the same world.
+        /// </summary>
+        private void WalkWorlds(NavigationMoveEvent evt){
+            VisualElement at = _focus.Current, to;
+            int down = MenuFocus.Vertical(evt), side = MenuFocus.Sideways(evt);
+            List<VisualElement> head = MenuFocus.Stops(_worldsBack, _new), pane = MenuFocus.Stops(_play, _rename, _delete);
+            if (pane.Contains(at)) to = side < 0 ? PickedRow() : MenuFocus.Next(pane, at, down);
+            else if (head.Contains(at)) to = down > 0 ? PickedRow() : MenuFocus.Next(head, at, side);
+            else if (side > 0) to = pane.Count > 0 ? pane[0] : null;
+            else to = MenuFocus.Next(_rows.ConvertAll<VisualElement>(r => r.Row), at, down) ?? (down < 0 ? _new : null);
+            MenuFocus.Go(evt, to);
         }
 
         private Button Row(WorldEntry world){
@@ -184,7 +199,7 @@ namespace UI{
             });
             row.RegisterCallback<NavigationSubmitEvent>(_ => {
                 Pick(world.Folder);
-                if (_play.enabledSelf) _wantsFocus = _play; // and never to Delete
+                if (_play.enabledSelf) _focus.Want(_play); // and never to Delete
             });
             return row;
         }
@@ -194,10 +209,7 @@ namespace UI{
         private void Pick(string folder){
             if (_picked == folder) return;
             _picked = folder;
-            foreach ((WorldEntry world, Button row) in _rows){
-                row.EnableInClassList("world--on", world.Folder == folder);
-                if (world.Folder == folder) _list.ScrollTo(row);
-            }
+            foreach ((WorldEntry world, Button row) in _rows) row.EnableInClassList("world--on", world.Folder == folder);
 
             RefreshPane();
         }

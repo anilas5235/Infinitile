@@ -31,6 +31,11 @@
     top: 17%;
 }
 
+/* the names of the worlds stand on them */
+.title .big {
+    width: 500px;
+}
+
 .title .logo {
     margin-bottom: 44px;
 }
@@ -474,19 +479,6 @@
 .line .unity-text-element--inner-input-field-component.unity-text-field__placeholder,
 .line .unity-base-text-field__input--placeholder {
     color: rgb(120, 130, 148);
-}
-
-/* ── The keyboard's and the gamepad's focus ──────────────────────────── */
-
-.focus-ring {
-    position: absolute;
-    border-width: 3px;
-    border-color: rgb(244, 241, 234);
-    border-radius: 16px;
-}
-
-.focus-ring--dark {
-    border-color: rgb(28, 36, 50);
 }
 
 /* ── While a world is opened ─────────────────────────────────────────── */

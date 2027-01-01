@@ -68,6 +68,7 @@ namespace UI{
             _boardSize = Vector2.zero;
             Show(_menuSettings, false);
             Show(_overviewPage, true);
+            _host.Focus.Want(_overviewBack);
             _overviewPage.schedule.Execute(DrawIfNew);
         }
 
@@ -76,6 +77,7 @@ namespace UI{
             HideOverview();
             Show(_menuSettings, true);
             _controlsList.schedule.Execute(() => _controlsList.scrollOffset = _listOffset);
+            _host.Focus.Want(_controlsOverview);
         }
 
         private void HideOverview(){

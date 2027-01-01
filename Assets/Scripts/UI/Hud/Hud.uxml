@@ -189,7 +189,7 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- Esc menu: a main page (Continue, Settings, Quit) and the settings -->
+        <!-- Esc menu: a main page (Continue, Settings, Menu) and the settings -->
         <ui:VisualElement name="menu" class="menu lil" picking-mode="Ignore">
             <ui:VisualElement name="menu-dim" class="menu__dim" picking-mode="Ignore" />
 
@@ -209,7 +209,7 @@
                 </ui:Button>
                 <ui:Button name="menu-leave" class="big big--dark">
                     <ui:VisualElement name="menu-leave-icon" class="big__well" />
-                    <ui:Label text="Save and go to main menu" class="big__text" />
+                    <ui:Label text="Menu" class="big__text" />
                 </ui:Button>
             </ui:VisualElement>
 

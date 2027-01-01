@@ -131,9 +131,8 @@ namespace Engine.Tests.PlayMode{
             Choose("menu-window-mode", "Exclusive");
             _window.Delay = 60;
             Press(Apply);
-            yield return Tap(Keys.escapeKey);
-            yield return Tap(Keys.escapeKey);
-            Assert.IsFalse(Shown("graphics-list"));
+            for (int i = 0; i < 3; i++) yield return Tap(Keys.escapeKey); // out of the page, the settings and the menu
+            Assert.IsFalse(Shown("menu"));
             Assert.IsFalse(Shown("screen-ask"));
             if (open == "console") yield return Tap(Keys.tKey);
             Assert.IsTrue(GameScreen.Switcher.Busy, "still on its way");

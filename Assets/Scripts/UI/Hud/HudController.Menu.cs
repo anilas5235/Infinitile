@@ -24,6 +24,7 @@ namespace UI{
         private VisualElement _menu, _menuMain;
         private Button _menuContinue, _menuSettingsButton, _menuLeave;
         private SettingsPages _settings;
+        private MenuFocus _focus;
         private bool _menuOpen;
 
         private void BindMenu(){
@@ -42,6 +43,7 @@ namespace UI{
             AddGlyph(Root, "menu-settings-icon", GlyphKind.Gear, Paper);
             AddGlyph(Root, "menu-leave-icon", GlyphKind.Exit, ExitRed);
 
+            _focus = new MenuFocus(_menu, null, Home);
             _settings = new SettingsPages(_menu, Root, GetComponent<UIDocument>().panelSettings, this);
             GameScreen.Settled += CatchMouse;
 
@@ -51,12 +53,14 @@ namespace UI{
             _menuContinue.clicked += CloseMenu;
             _menuSettingsButton.clicked += OpenSettingsPage;
             _menuLeave.clicked += LeaveToMenu;
+            _menuMain.RegisterCallback<NavigationMoveEvent>(MenuFocus.WalkLine, TrickleDown.TrickleDown);
             _menu.style.display = DisplayStyle.None;
         }
 
         private void UnbindMenu(){
             if (_menu == null) return;
             if (_menuOpen) SetMenu(false);
+            _menuMain.UnregisterCallback<NavigationMoveEvent>(MenuFocus.WalkLine, TrickleDown.TrickleDown);
             _settings.Dispose();
             GameScreen.Settled -= CatchMouse;
             _menuContinue.clicked -= CloseMenu;
@@ -81,9 +85,13 @@ namespace UI{
             _menu.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
             SetPlayerInput(!open);
             UpdateLayers();
-            if (open) OpenMainPage();
-            else _menu.Blur();
+            if (open) OpenMainPage(_menuContinue);
+            else _focus.Release();
         }
+
+        /// <summary>Where the focus goes when nothing has it; the question about a failed save looks after itself.</summary>
+        private VisualElement Home() => QuitAsked ? null : _settings.IsOpen ? _settings.Home : _menuContinue;
+
 
         /// <summary>The menu key: closes an open list, else back from the overview or the settings, else open or close the menu.</summary>
         private void MenuBack(){
@@ -93,6 +101,7 @@ namespace UI{
         }
 
         bool ISettingsHost.Shown => _menuOpen;
+        MenuFocus ISettingsHost.Focus => _focus;
 
         /// <summary>The menu was closed before the new picture came: the question stands over it.</summary>
         void ISettingsHost.ShowForQuestion(){
@@ -102,7 +111,7 @@ namespace UI{
         }
 
         void ISettingsHost.SettingsClosed(){
-            OpenMainPage();
+            OpenMainPage(_menuSettingsButton);
         }
 
         /// <summary>The keys that stand outside the menu: on the hotbar.</summary>
@@ -114,11 +123,12 @@ namespace UI{
             SetMenu(false);
         }
 
-        private void OpenMainPage(){
+        private void OpenMainPage(Button start){
             _settings.Close();
             Root.Q<Label>("menu-world").text = WorldSession.Current?.Name ?? "";
             Show(_menuMain, true);
             Show(_menuVersion, true);
+            _focus.Want(start);
         }
 
         private void OpenSettingsPage(){

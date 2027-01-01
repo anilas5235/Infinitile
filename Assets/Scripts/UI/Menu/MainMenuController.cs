@@ -27,8 +27,6 @@ namespace UI{
         [Tooltip("The picture while a world is being opened.")]
         [SerializeField] private VisualTreeAsset openingPage;
 
-        private const int LongestFocus = 10; // frames: something that is gone by then does not get the focus
-
         private enum Page{
             Title,
             Worlds,
@@ -40,10 +38,8 @@ namespace UI{
         private Label _version, _continueName, _brokenName, _brokenWhy;
         private Button _continue, _broken, _worlds, _titleNew, _settingsButton, _quit;
         private SettingsPages _settings;
-        private FocusRing _ring;
+        private MenuFocus _focus;
         private InputAction _menuAction;
-        private Button _wantsFocus; // takes the focus once it is drawn: before that nothing can have it
-        private int _focusTries;
         private Page _page;
 
         private void OnEnable(){
@@ -73,9 +69,10 @@ namespace UI{
             AddGlyph(_root, "title-settings-icon", GlyphKind.Gear, Paper);
             AddGlyph(_root, "title-quit-icon", GlyphKind.Exit, ExitRed);
 
+            _focus = new MenuFocus(_root, _title, Home);
             _settings = new SettingsPages(_root, _root, _document.panelSettings, this);
             _root.Query<Button>().ForEach(button => PlainButton(button));
-            _ring = new FocusRing(_root, _root.Q("title"));
+            _title.RegisterCallback<NavigationMoveEvent>(MenuFocus.WalkLine, TrickleDown.TrickleDown);
             _continue.clicked += PlayLast;
             _broken.clicked += ShowLast;
             _worlds.clicked += OpenWorlds;
@@ -115,8 +112,7 @@ namespace UI{
             TakeWorlds();
             if (!WorldOpening.Covers) HandleKeys();
             _settings.Tick();
-            GiveFocus();
-            _ring.Tick();
+            _focus.Tick();
         }
 
         private void OnApplicationFocus(bool focused){
@@ -139,12 +135,11 @@ namespace UI{
             else if (!_settings.Back() && _page == Page.Worlds) OpenTitle();
         }
 
-        private void GiveFocus(){
-            if (_wantsFocus == null || GameScreen.Switcher.Asking) return;
-            _wantsFocus.Focus();
-            if (_root.focusController?.focusedElement != _wantsFocus && ++_focusTries < LongestFocus) return;
-            _wantsFocus = null;
-            _focusTries = 0;
+        /// <summary>Where the focus goes when nothing has it. A window to type in is left alone, and so is the question about the picture.</summary>
+        private VisualElement Home(){
+            if (Typing || GameScreen.Switcher.Asking) return null;
+            if (_window != null) return _window == _deleteWindow ? _deleteCancel : _checkPlay;
+            return _settings.IsOpen ? _settings.Home : FirstOf(_page);
         }
 
         /// <summary>Where the keyboard and the gamepad start on the open page; null while nothing is known of the worlds.</summary>
@@ -166,7 +161,7 @@ namespace UI{
         private void OpenTitle(){
             Go(Page.Title);
             RefreshTitle();
-            _wantsFocus = FirstOf(Page.Title);
+            _focus.Want(FirstOf(Page.Title));
         }
 
         private void OpenSettings(){
@@ -175,13 +170,14 @@ namespace UI{
         }
 
         bool ISettingsHost.Shown => true;
+        MenuFocus ISettingsHost.Focus => _focus;
 
         /// <summary>The menu is always there, and the question lies over every page of it.</summary>
         void ISettingsHost.ShowForQuestion(){ }
 
         void ISettingsHost.SettingsClosed(){
             OpenTitle();
-            _wantsFocus = _settingsButton;
+            _focus.Want(_settingsButton);
         }
 
         /// <summary>No key stands on the title.</summary>

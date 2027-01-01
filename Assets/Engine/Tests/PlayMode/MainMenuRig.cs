@@ -166,6 +166,14 @@ namespace Engine.Tests.PlayMode{
             yield return Frames(2);
         }
 
+        /// <summary>The key stays down until this is so; then it is let go of.</summary>
+        protected IEnumerator Held(KeyControl key, Func<bool> done){
+            _keys.Hold(key);
+            yield return Until(done, $"{key.name} does not lead there");
+            _keys.Hold();
+            yield return Frames(2);
+        }
+
         protected static IEnumerator Frames(int count){
             for (int i = 0; i < count; i++) yield return null;
         }

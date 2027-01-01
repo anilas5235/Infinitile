@@ -23,6 +23,9 @@ namespace UI{
 
         /// <summary>Keys may have other names, or other actions.</summary>
         void KeysRenamed();
+
+        /// <summary>What the keyboard and the gamepad are on in the menu.</summary>
+        MenuFocus Focus{ get; }
     }
 
     /// <summary>
@@ -82,6 +85,7 @@ namespace UI{
                 () => PickAntiAliasing(GameSettings.DefaultAntiAliasing));
             BindScreen();
             BindControls();
+            BindWays();
 
             _settingsBack.clicked += GoBack;
             _menuApply.clicked += ApplyMenuDrawDistance;
@@ -93,6 +97,7 @@ namespace UI{
             UnbindChoices();
             UnbindScreen();
             UnbindControls();
+            UnbindWays();
             _settingsBack.clicked -= GoBack;
             _menuApply.clicked -= ApplyMenuDrawDistance;
             _menuVSync.clicked -= ToggleVSync;
@@ -107,7 +112,9 @@ namespace UI{
         internal void Open(){
             IsOpen = true;
             Show(_menuSettings, true);
+            ForgetWays();
             OpenGraphics();
+            _host.Focus.Want(_pageGraphics);
         }
 
         internal void Close(){
@@ -135,11 +142,14 @@ namespace UI{
             return true;
         }
 
-        /// <summary>The menu key, second part: back from the overview, or out of the settings. False when they are not open.</summary>
+        /// <summary>
+        ///     The menu key, second part: back from the overview, with keys from inside a page to the line of pages, or out of
+        ///     the settings. False when they are not open.
+        /// </summary>
         internal bool Back(){
             if (_overviewOpen) CloseOverview();
-            else if (IsOpen) GoBack();
-            else return false;
+            else if (!IsOpen) return false;
+            else if (!_host.Focus.Keys || !LeavePage()) GoBack();
             return true;
         }
 

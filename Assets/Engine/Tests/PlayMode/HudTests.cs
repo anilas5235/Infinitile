@@ -154,7 +154,8 @@ namespace Engine.Tests.PlayMode{
                 yield return PressVideoTiles(textureRow, aaRow);
                 yield return SettingsCardFitsNarrowScreens(hud.Q("menu-settings-page"), menu);
 
-                // the menu key goes back to the main page first
+                // the menu key goes back to the line of pages first, then to the main page
+                document.gameObject.SendMessage("MenuBack");
                 document.gameObject.SendMessage("MenuBack");
                 yield return null;
                 Assert.AreEqual(DisplayStyle.Flex, hud.Q("menu-main").resolvedStyle.display, "back on the main page");

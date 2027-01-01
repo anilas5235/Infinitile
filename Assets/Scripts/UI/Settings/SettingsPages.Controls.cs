@@ -70,8 +70,6 @@ namespace UI{
             _pageControls.clicked += OpenControls;
             _controlsReset.clicked += ResetControls;
             _controlsOverview.clicked += OpenOverview;
-            _controlsList.RegisterCallback<NavigationMoveEvent>(FollowFocus);
-            _graphicsList.RegisterCallback<NavigationMoveEvent>(FollowFocus);
             // While a key is picked, nothing pressed reaches the menu
             foreach (Action<VisualElement> hold in new Action<VisualElement>[]{ Hold<KeyDownEvent>, Hold<KeyUpEvent>,
                          Hold<NavigationSubmitEvent>, Hold<NavigationCancelEvent>, Hold<NavigationMoveEvent> }) hold(_menu);
@@ -86,8 +84,6 @@ namespace UI{
             _pageControls.clicked -= OpenControls;
             _controlsReset.clicked -= ResetControls;
             _controlsOverview.clicked -= OpenOverview;
-            _controlsList.UnregisterCallback<NavigationMoveEvent>(FollowFocus);
-            _graphicsList.UnregisterCallback<NavigationMoveEvent>(FollowFocus);
             foreach (Action<VisualElement> free in new Action<VisualElement>[]{ Free<KeyDownEvent>, Free<KeyUpEvent>,
                          Free<NavigationSubmitEvent>, Free<NavigationCancelEvent>, Free<NavigationMoveEvent> }) free(_menu);
             UnbindOverview();
@@ -378,13 +374,6 @@ namespace UI{
             _sneakToggle.EnableInClassList("t--on", ControlSettings.SwitchSneak);
         }
 
-        private void FollowFocus(NavigationMoveEvent evt){
-            ScrollView list = (ScrollView)evt.currentTarget;
-            list.schedule.Execute(() => {
-                if (list.focusController?.focusedElement is VisualElement focused && list.Contains(focused)) list.ScrollTo(focused);
-            });
-        }
-
         // ── Changing keys ────────────────────────────────────────────────────
 
         private void StartPicking(KeyView view, int slot){
@@ -494,6 +483,7 @@ namespace UI{
             KeyBindings.Table.ResetAll();
             ControlSettings.Reset();
             KeysChanged();
+            _host.Focus.Want(_controlsOverview); // the button is off now
         }
 
         /// <summary>The player has another keyboard or keyboard layout: the keys may have other names.</summary>

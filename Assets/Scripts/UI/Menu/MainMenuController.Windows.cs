@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Saves;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using static UI.MenuParts;
 
@@ -94,11 +95,11 @@ namespace UI{
 
         private void OpenWindow(VisualElement window, TextField type, Button focus = null){
             CloseWindow();
-            _before = _root.focusController?.focusedElement as VisualElement;
+            _before = _focus.Current;
             _window = window;
             _done = false;
             _typeHere = type;
-            _wantsFocus = focus;
+            _focus.Want(focus);
             Show(window, true);
             if (type != null) type.schedule.Execute(TypeHere);
         }
@@ -115,7 +116,7 @@ namespace UI{
             Show(_window, false);
             _window = null;
             _typeHere = null;
-            _wantsFocus = _before is Button{ panel: not null } button ? button : FirstOf(_page);
+            _focus.Want(_before is Button{ panel: not null } button ? button : FirstOf(_page));
         }
 
         /// <summary>The ways through the window are one round; in a line of text left and right move the caret.</summary>
@@ -126,7 +127,8 @@ namespace UI{
             VisualElement focused = focus?.focusedElement as VisualElement;
             int at = stops.FindIndex(e => e == focused || (focused != null && e.Contains(focused)));
             bool sideways = evt.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Right;
-            if (!(sideways && at >= 0 && stops[at] is TextField) && stops.Count > 0){
+            bool writes = at >= 0 && stops[at] is TextField && (sideways || LetterHeld);
+            if (!writes && stops.Count > 0){
                 int step = evt.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Up or NavigationMoveEvent.Direction.Previous ? -1 : 1;
                 stops[at < 0 ? 0 : (at + step + stops.Count) % stops.Count].Focus();
             }
@@ -134,6 +136,9 @@ namespace UI{
             evt.StopImmediatePropagation();
             focus?.IgnoreEvent(evt);
         }
+
+        /// <summary>Unity takes W, A, S and D for arrows as well; in a line of text they are letters.</summary>
+        private static bool LetterHeld => Keyboard.current is{ } keys && (keys.wKey.isPressed || keys.aKey.isPressed || keys.sKey.isPressed || keys.dKey.isPressed);
 
         private static void Say(Label problem, string why){
             problem.text = why ?? "";
@@ -201,7 +206,7 @@ namespace UI{
             _entries.RemoveAt(at);
             _picked = _entries.Count > 0 ? _entries[Mathf.Min(at, _entries.Count - 1)].Folder : null;
             RefreshList();
-            _wantsFocus = FirstOf(Page.Worlds);
+            _focus.Want(FirstOf(Page.Worlds));
         }
 
         /// <summary>Changes the picked world and reads the list again. False when it did not work: the window says why.</summary>

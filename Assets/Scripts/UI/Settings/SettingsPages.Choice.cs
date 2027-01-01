@@ -172,9 +172,7 @@ namespace UI{
             };
             int at = _choiceList.contentContainer.IndexOf(focus?.focusedElement as VisualElement) + step;
             if (step != 0 && at >= 0 && at < _choiceList.contentContainer.childCount){
-                VisualElement entry = _choiceList.contentContainer[at];
-                entry.Focus();
-                _choiceList.ScrollTo(entry);
+                _choiceList.contentContainer[at].Focus();
             }
 
             evt.StopImmediatePropagation();
