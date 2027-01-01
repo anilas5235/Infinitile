@@ -201,9 +201,22 @@ namespace Engine.Scripts.Commands{
             if (RunningEdit is{ FollowsPlants: true }) Tick(double.PositiveInfinity);
         }
 
-        /// <summary>Drops the running edit without finishing it, e.g. when the world is built again.</summary>
+        /// <summary>
+        ///     Ends the running edit where it is, when the world was built again and its edits stayed: undo takes back what it
+        ///     changed, and the older undo steps stay too.
+        /// </summary>
         public void StopEdit(){
+            VoxelEditTask task = RunningEdit;
+            if (task == null) return;
             RunningEdit = null;
+            string text = task.Stop();
+            if (!task.FollowsPlants) Print(text); // else its result is printed already
+        }
+
+        /// <summary>Drops the running edit and the undo steps: the world lost its edits, so they belong to nothing any more.</summary>
+        public void ForgetEdits(){
+            RunningEdit = null;
+            Undo.Clear();
         }
 
         // ── Running ──────────────────────────────────────────────────────────

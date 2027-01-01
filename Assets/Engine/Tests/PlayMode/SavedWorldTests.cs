@@ -104,6 +104,16 @@ namespace Engine.Tests.PlayMode{
             Assert.IsFalse(Shown(hud, "quit-ask"));
             yield return PlayerFree();
 
+            // Edits lost at the same time have a line of their own, and both can be read
+            VoxelWorld.Instance.Kept.LostAt = Time.unscaledTime;
+            yield return WaitFor(() => Shown(hud, "waiting"), "no line about the lost edits");
+            yield return null;
+            Rect lost = hud.Q("waiting").worldBound, unsaved = hud.Q("unsaved").worldBound;
+            Assert.IsTrue(Shown(hud, "unsaved"));
+            Assert.Greater(unsaved.height, 20f);
+            Assert.Greater(lost.height, 20f);
+            Assert.Less(unsaved.yMax, lost.yMin, "one line over the other");
+
             LogAssert.Expect(LogType.Error, new Regex("could not be saved"));
             Object.FindFirstObjectByType<HudController>().Visible = false; // as for pictures
             Assert.IsFalse(WorldSaver.Instance.MayQuit());

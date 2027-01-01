@@ -7,7 +7,8 @@ namespace Engine.Scripts.Commands{
     /// <summary>
     ///     The voxel edits of commands that <c>undo</c> takes back, newest last: each step keeps, as column runs, the
     ///     voxels the cells held before. At most <see cref="MaxSteps" /> steps and <see cref="MaxRuns" /> runs in all
-    ///     are kept (the newest step always); a world built again clears them.
+    ///     are kept (the newest step always). They outlive a world that is built again with its edits
+    ///     (<see cref="CommandConsole.ForgetEdits" /> clears them when the edits go).
     /// </summary>
     public sealed class VoxelUndo{
         /// <summary>Steps kept; older ones are dropped.</summary>
@@ -579,7 +580,10 @@ namespace Engine.Scripts.Commands{
         }
     }
 
-    /// <summary>undo: takes back the newest voxel edit of setvoxel, fill, replace or clone.</summary>
+    /// <summary>
+    ///     undo: takes back the newest voxel edit of setvoxel, fill, replace or clone. What of it is not loaded stays the newest
+    ///     step, as edits stay when the player walks away: undo again near them takes them back.
+    /// </summary>
     public sealed class UndoCommand : ConsoleCommand{
         public UndoCommand() : base("undo", "Takes back the last setvoxel, fill, replace or clone.", null){ }
 
@@ -593,22 +597,60 @@ namespace Engine.Scripts.Commands{
                 return CommandResult.Fail("Nothing to undo.");
             long cells = 0;
             foreach (VoxelRun run in before) cells += run.Height;
-            VoxelEditTask task = new(context, "undo", Backwards(before), cells, before.Count, false, t => {
-                // the rest hold their old voxel already, e.g. a block mined by hand since, or a chunk built anew
-                int same = t.Writes - t.Missed - t.Set;
+            StepBack back = new(world, before);
+            VoxelEditTask task = new(context, "undo", back.Runs(), cells, before.Count, false, t => {
+                // the rest hold their old voxel already, e.g. a block mined by hand since
+                int same = t.Writes - t.Set;
                 string text = $"Undid {label} ({VoxelEdits.Blocks(t.Set)}";
-                if (t.Missed > 0) text += $"; {t.Missed} not loaded, left as they are";
                 if (same > 0) text += $"; {same} already as before";
+                if (back.LeftCells > 0) return $"{text}). Not loaded: {VoxelEdits.Blocks(back.LeftCells)}; undo again near them takes them back.";
                 return text + (undo.Count == 0 ? "; nothing more to undo)." : $"; {undo.Count} more).");
-            });
+            }, ended: () => undo.Record(label, back.Left()));
             return VoxelEdits.Run(context, task, $"Undoing {label} ({VoxelEdits.Blocks((int)cells)})");
         }
 
-        /// <summary>The runs in the reverse order of the edit, each a step of its own for the progress.</summary>
-        private static IEnumerable<VoxelRun?> Backwards(IReadOnlyList<VoxelRun> before){
-            for (int i = before.Count - 1; i >= 0; i--){
-                yield return before[i];
-                yield return null;
+        /// <summary>A step on its way back, and what is left of it: runs that were not loaded, or not reached when it was stopped.</summary>
+        private sealed class StepBack{
+            private readonly ICommandWorld _world;
+            private readonly IReadOnlyList<VoxelRun> _before;
+            private readonly List<VoxelRun> _missed = new(); // in the order they were tried: the newest first
+            private readonly HashSet<int2> _missedChunks = new();
+            private int _next;
+
+            internal StepBack(ICommandWorld world, IReadOnlyList<VoxelRun> before){
+                _world = world;
+                _before = before;
+                _next = before.Count - 1;
+            }
+
+            /// <summary>Blocks that were not loaded.</summary>
+            internal int LeftCells{ get; private set; }
+
+            /// <summary>
+            ///     The runs in the reverse order of the edit, each a step of its own for the progress. A chunk that was missed once
+            ///     is left out to the end: a cell can be in the step twice, and its oldest voxel has to be written last.
+            /// </summary>
+            internal IEnumerable<VoxelRun?> Runs(){
+                while (_next >= 0){
+                    VoxelRun run = _before[_next--];
+                    int2 chunk = VoxelUtils.GetChunkCoords(run.Bottom);
+                    if (_missedChunks.Contains(chunk) || !_world.IsLoaded(run.Bottom)){
+                        _missedChunks.Add(chunk);
+                        _missed.Add(run);
+                        LeftCells += run.Height;
+                    }
+                    else yield return run;
+
+                    yield return null;
+                }
+            }
+
+            /// <summary>What was not taken back, in the order of the edit.</summary>
+            internal IReadOnlyList<VoxelRun> Left(){
+                List<VoxelRun> left = new(_next + 1 + _missed.Count);
+                for (int i = 0; i <= _next; i++) left.Add(_before[i]);
+                for (int i = _missed.Count - 1; i >= 0; i--) left.Add(_missed[i]);
+                return left;
             }
         }
     }

@@ -43,8 +43,8 @@ collision shapes, the voxel queries and edits, and the player's own scripts. Not
 The same holds for the area `UI`, about 15 s: the key table, the key names and the Controls page in the running game, for
 changes to the menus, the controls, the input asset, the game scene and the interface's font. So do `Inventory` (what the
 player carries, about 5 s) and `WorldStart` (the way into the game scene and the start probe, about half a minute).
-And for the area `Saves`, about 45 s: edits, chunks that leave memory and the world's description, for changes to `ChunkManager`,
-`VoxelWorld`, `WorldDescription` and `VoxelEngineProvider`.
+And for the area `Saves`, about 100 s: edits, chunks that leave memory and come back, and the world's description, for changes to `ChunkManager`,
+`VoxelWorld`, `World/Saves`, `WorldDescription` and `VoxelEngineProvider`.
 
 Files that only decide **when** work runs, never what comes out (batch sizes, frame budget, loading queues), count as
 rendering. The map names them one by one with the reason; a new one joins only when that is true of every line in it.

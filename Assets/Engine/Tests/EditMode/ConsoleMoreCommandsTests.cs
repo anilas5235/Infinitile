@@ -474,9 +474,60 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("tp 1 70 1"), "other commands run");
 
             Assert.IsTrue(console.Submit("regen"), LastLine(console));
-            Assert.IsNull(console.RunningEdit, "a world built again drops the edit");
-            Assert.AreEqual(0, console.Undo.Count);
+            Assert.IsNull(console.RunningEdit, "a world built again ends the edit");
             Assert.IsTrue(console.Submit("fill 0 10 0 1 10 1 std:sand"), LastLine(console));
+        }
+
+        [Test]
+        public void BigEdit_StoppedByARebuild_CanBeUndone([Values("regen", "draw 12")] string rebuild){
+            CommandConsole console = NewConsole();
+            console.Submit("setvoxel 40 20 0 std:stone");
+            console.Submit("fill chunk std:air");
+            Assert.IsTrue(console.Submit(rebuild), LastLine(console));
+            Assert.AreEqual("The fill was stopped at 0 %; it had changed nothing yet.", Output(console)[0]);
+            Assert.AreEqual(1, console.Undo.Count);
+
+            console.Submit("draw 8; fill chunk std:air");
+            console.Tick(0);
+            int taken = Stone();
+            Assert.Greater(taken, 0);
+            Assert.Less(taken, 5120, "half written");
+            Assert.IsTrue(console.Submit(rebuild), LastLine(console));
+            Assert.AreEqual("The fill was stopped at 1 %; undo takes back what it changed.", Output(console)[0]);
+            Assert.AreEqual(2, console.Undo.Count);
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            Assert.AreEqual($"Undid fill ({taken} blocks; 1 more).", LastLine(console));
+            Assert.AreEqual(0, Stone());
+
+            // Blocks of the chunk's stone that are gone
+            int Stone(){
+                int gone = 0;
+                for (int x = 0; x < 32; x++)
+                for (int y = 0; y < 5; y++)
+                for (int z = -32; z < 0; z++)
+                    if (_world.Get(new Vector3Int(x, y, z)) != 1) gone++;
+                return gone;
+            }
+        }
+
+        [Test]
+        public void BigUndo_StoppedByARebuild_GoesOnWithTheNext([Values(0, 1)] int ticks){
+            CommandConsole console = NewConsole();
+            console.Submit("fill 0 0 0 63 9 63 std:sand");
+            RunEdit(console);
+            console.Submit("undo");
+            for (int i = 0; i < ticks; i++) console.Tick(0);
+            Assert.IsNotNull(console.RunningEdit);
+            Assert.IsTrue(console.Submit("regen"), LastLine(console));
+            Assert.AreEqual("The undo was stopped at 0 %; undo again takes back the rest.", Output(console)[0]);
+            Assert.AreEqual(1, console.Undo.Count);
+            console.Submit("undo");
+            RunEdit(console);
+            StringAssert.EndsWith("; nothing more to undo).", LastLine(console));
+            for (int x = 0; x < 64; x++)
+            for (int y = 0; y < 10; y++)
+            for (int z = 0; z < 64; z++)
+                if (_world.Get(new Vector3Int(x, y, z)) != (y < 5 ? 1 : 0)) Assert.Fail($"{x} {y} {z} was not taken back");
         }
 
         [Test]
@@ -505,10 +556,56 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("undo"), LastLine(console));
             StringAssert.StartsWith("Undoing fill (40960 blocks) over the next frames", LastLine(console));
             RunEdit(console);
-            Assert.AreEqual("Undid fill (20480 blocks; 20480 not loaded, left as they are; nothing more to undo).", LastLine(console));
+            Assert.AreEqual("Undid fill (20480 blocks). Not loaded: 20480 blocks; undo again near them takes them back.", LastLine(console));
             Assert.AreEqual(1, _world.Get(new Vector3Int(40, 2, 0)), "stone again");
             Assert.AreEqual(0, _world.Get(new Vector3Int(40, 7, 0)), "air again");
             Assert.AreEqual(2, _world.Get(new Vector3Int(10, 7, 0)), "the unloaded part keeps the sand");
+            Assert.AreEqual(1, console.Undo.Count, "and stays the newest step");
+        }
+
+        [Test]
+        public void Undo_FarAway_LeavesTheStep_AndTakesItBackNearby([Values("fill 0 0 0 63 9 63", "fill 0 0 0 3 9 3")] string fill){
+            CommandConsole console = NewConsole();
+            console.Submit("setvoxel 0 20 0 std:stone");
+            console.Submit(fill + " std:sand");
+            RunEdit(console);
+            _world.LoadedFromX = 320;
+            for (int i = 0; i < 2; i++){
+                console.Submit("undo");
+                RunEdit(console);
+                StringAssert.StartsWith("Undid fill (0 blocks). Not loaded: ", LastLine(console));
+                Assert.AreEqual(2, console.Undo.Count);
+            }
+
+            _world.LoadedFromX = 0;
+            console.Submit("undo");
+            RunEdit(console);
+            StringAssert.EndsWith(" blocks; 1 more).", LastLine(console));
+            for (int x = 0; x < 64; x++)
+            for (int y = 0; y < 10; y++)
+            for (int z = 0; z < 64; z++)
+                if (_world.Get(new Vector3Int(x, y, z)) != (y < 5 ? 1 : 0)) Assert.Fail($"{x} {y} {z} was not taken back");
+            console.Submit("undo");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(0, 20, 0)), "the step before it");
+        }
+
+        [Test]
+        public void Undo_AChunkThatLoadsOnTheWay_KeepsTheOrderOfItsCells(){
+            CommandConsole console = NewConsole();
+            Vector3Int twice = new(0, 10, 0); // written by the fill, then by the plants after it: it held stone first
+            List<VoxelRun> before = new(){ new VoxelRun(twice, 1, 1) };
+            for (int i = 0; i < 100; i++) before.Add(new VoxelRun(new Vector3Int(32 + i % 32, 50, i / 32), 400, 0));
+            before.Add(new VoxelRun(twice, 1, 2));
+            console.Undo.Record("fill", before);
+            _world.LoadedFromX = 32;
+            console.Submit("undo");
+            console.Tick(0);
+            _world.LoadedFromX = 0;
+            RunEdit(console);
+            Assert.AreEqual(0, _world.Get(twice), "left for the next undo as a whole");
+            Assert.AreEqual(1, console.Undo.Count);
+            console.Submit("undo");
+            Assert.AreEqual(1, _world.Get(twice));
         }
 
         [Test]
@@ -565,10 +662,10 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Undo_SaysWhatWasNotLoaded(){
             CommandConsole console = NewConsole();
-            console.Submit("fill 0 0 0 1 1 1 std:sand");
-            _world.LoadedFromX = 1;
+            console.Submit("fill 31 0 0 32 1 1 std:sand");
+            _world.LoadedFromX = 32;
             Assert.IsTrue(console.Submit("undo"), LastLine(console));
-            Assert.AreEqual("Undid fill (4 blocks; 4 not loaded, left as they are; nothing more to undo).", LastLine(console));
+            Assert.AreEqual("Undid fill (4 blocks). Not loaded: 4 blocks; undo again near them takes them back.", LastLine(console));
         }
 
         // ── locate with a count ──────────────────────────────────────────────
@@ -594,14 +691,14 @@ namespace Engine.Tests.EditMode{
         // ── regen, draw ──────────────────────────────────────────────────────
 
         [Test]
-        public void Regen_RebuildsClearsUndoAndHoldsThePlayer(){
+        public void Regen_RebuildsKeepsUndoAndHoldsThePlayer(){
             CommandConsole console = NewConsole();
             console.Submit("setvoxel 0 20 0 std:stone");
             _player.Teleports = 0;
             Assert.IsTrue(console.Submit("regen"), LastLine(console));
             Assert.AreEqual("Building the world again from the generator.", LastLine(console));
             Assert.AreEqual(1, _world.Regenerated);
-            Assert.AreEqual(0, console.Undo.Count);
+            Assert.AreEqual(1, console.Undo.Count, "the edits stay, so undo still works on them");
             Assert.AreEqual(1, _player.Teleports, "a teleport on the spot holds a walking player");
             Assert.AreEqual(Start, _player.Position);
 
@@ -619,7 +716,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("draw 12"), LastLine(console));
             Assert.AreEqual("Draw distance 12 chunks.", LastLine(console));
             Assert.AreEqual(12, _world.DrawDistance);
-            Assert.AreEqual(0, console.Undo.Count);
+            Assert.AreEqual(1, console.Undo.Count);
             Assert.IsTrue(console.Submit("draw 12"), LastLine(console));
             Assert.AreEqual("Draw distance is 12 chunks already.", LastLine(console));
             Assert.IsFalse(console.Submit("draw 40"));
@@ -634,12 +731,14 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(console.Submit("draw 17"));
             Assert.AreEqual("The graphics card cannot hold draw distance 17.", LastLine(console));
             Assert.AreEqual(12, _world.DrawDistance);
-            Assert.AreEqual(1, console.Undo.Count, "the world is still there, and so are its undo steps");
+            Assert.AreEqual(2, console.Undo.Count);
 
             _world.RebuildFails = true;
             Assert.IsFalse(console.Submit("draw 10"));
             Assert.AreEqual("Draw distance 10 did not work. It is 12 again.", LastLine(console));
-            Assert.AreEqual(0, console.Undo.Count, "the world was built again");
+            Assert.AreEqual(2, console.Undo.Count, "the world was built again, with its edits");
+            console.ForgetEdits();
+            Assert.AreEqual(0, console.Undo.Count);
 
             console.World = new BareWorld();
             Assert.IsFalse(console.Submit("draw"));

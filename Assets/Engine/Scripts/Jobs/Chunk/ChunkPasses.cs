@@ -42,7 +42,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     Spare nodes on top of the generated runs, so the first edits of a chunk do not grow its list.
         /// </summary>
-        private const int EditSlack = 16;
+        internal const int EditSlack = 16;
 
         /// <summary>
         ///     Initial node capacity of the Temp run list; it grows for chunks with more runs.

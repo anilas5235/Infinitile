@@ -203,7 +203,8 @@ Most systems listen to these events instead of polling the world directly.
 It is generated from its own `WorldDescription` (seed, name of the generator, settings; AD-447), not straight from the settings
 asset: `VoxelWorld.Description` says what the running world is, `VoxelWorld.RequestedWorld` asks for another one before the scene
 loads. `VoxelEngineProvider.ChunkDataScheduler` picks the generator by its name. For saving worlds it raises `ChunkEdited` and
-`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)); nothing listens to them yet. `TryFindStart` gives the dry place a new
+`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)). `KeptChunks` keeps the edited chunks and those round them while the
+world lives, also through `Regenerate` and a new draw distance; they are not on disk yet. `TryFindStart` gives the dry place a new
 world starts at (`StartPlace`, AD-449): cheap looks into the noise graph, then one chunk generated on the spot and searched.
 
 ### `VoxelEngineScheduler`
