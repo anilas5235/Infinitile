@@ -79,7 +79,9 @@ namespace Engine.Tests.EditMode{
         // (27 of 14 quads, 16 of 30: 772 points more, three tiles)
         // Partition 3 re-recorded: the needle litter lies on grey soil, a bottom texture of its own that shifts the texture ids
         // after it (same point counts)
-        [TestCase(3, 12167, 1254, 1716, 13725614951173396004UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: a slab's top shows its tile as a block does, and the two planks have tiles of their own (same point counts; with the
+        // old top and the old tiles the old hash came back)
+        [TestCase(3, 12167, 1254, 1716, 4027801934972135390UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -887,10 +889,11 @@ namespace Engine.Tests.EditMode{
         ///     The points of <see cref="PathSample" /> are the ones recorded before the inner quads skipped the smooth light
         ///     and those without a neighbour step the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
-        ///     voxels added to the package do not change it.
+        ///     voxels added to the package do not change it. Re-recorded when a slab's top turned its tile to lie as a block's does (with the old
+        ///     top both were the old ones).
         /// </summary>
-        [TestCase(1, 8273094456208951180UL)]
-        [TestCase(2, 15950925442223865141UL)]
+        [TestCase(1, 2541417022925728268UL)]
+        [TestCase(2, 10494538996572890997UL)]
         public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
             VoxelRegistry registry = _importer.VoxelRegistry;
             RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);
