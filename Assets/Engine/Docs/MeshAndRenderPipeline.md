@@ -2328,8 +2328,10 @@ same gap when the partition beside it came first.
   consumed. While too few slots are free, or an older build of one of them still runs, nothing else starts, so the group cannot starve.
 - **End.** Their results are copied in the frame in which the last read-back is there. One result is not dropped because
   a newer build of its partition waits already, as it is for a single build: the others need it.
-- **A read-back that is done has to be looked at at once.** Unity gives a finished request up after a frame, and from then on it says it has
-  failed. `PointBuilderHandler.IsReadBackDone` therefore keeps the answer the first time, so the counts can wait for the group.
+- **A read-back is never asked whether it is done.** Unity gives a finished request up after a frame, and from then on it says it has
+  failed (`hasError`), although the numbers are there (seen in the Editor after a switch of windows, for all builds under way).
+  So `PointBuilderHandler` takes the answer in the request's callback, which comes in the frame it is done, whoever asks or not
+  (`ReadBackTests`). The counts can wait for the group then. One delegate per handler, so a build allocates nothing.
 - **Nothing waits for ever.** A build waits only for builds that run, never for one that is still to be started. One whose read-back
   fails counts as ended: the others are drawn, and it is built again at once. One whose partition is released leaves its group.
 - **Edits that overlap.** A second edit at the same partitions waits until the first group is drawn and starts in that frame. The results
