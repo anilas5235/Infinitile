@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Engine.Scripts.Utils.Logger;
+using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
 using Unity.Collections;
 using UnityEngine;
+using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
 namespace Engine.Scripts.World.Saves{
     /// <summary>
@@ -115,6 +118,21 @@ namespace Engine.Scripts.World.Saves{
                 _failedAt = Environment.TickCount;
                 VoxelEngineLogger.Warn<WorldVoxels>($"{FileName} could not be written, the chunks are written all the same: {e.Message}");
             }
+        }
+
+        /// <summary>
+        ///     The names that no voxel package has, and that <see cref="VoxelRenames" /> leads to none either, in order. Works without a
+        ///     world. A turn or a height that a voxel no longer has is not seen here; that takes the registry.
+        /// </summary>
+        internal string[] MissingFromPackages(){
+            HashSet<string> known = new(){ "std:air" };
+            foreach ((FixedString32Bytes prefix, VoxelDataPackage package) in VoxelPackages.Find())
+                foreach (VoxelAsset voxel in package.voxel)
+                    if (voxel) known.Add($"{prefix}:{voxel.name}");
+            foreach ((FixedString32Bytes from, FixedString32Bytes to) in VoxelRenames.All)
+                if (known.Contains(to.ToString())) known.Add(from.ToString());
+            lock (_keys)
+                return _keys.Select(key => key.Name.ToString()).Where(name => !known.Contains(name)).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray();
         }
 
         /// <summary>The names of the voxels that <paramref name="names" /> does not have, or not with a turn or height they had, in order.</summary>

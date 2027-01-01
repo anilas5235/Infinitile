@@ -37,6 +37,9 @@ namespace Saves{
         public Versions gameVersion;
         public int seed;
 
+        /// <summary>The seed as the player typed it; empty for a random one and in worlds of before.</summary>
+        public string seedText = "";
+
         /// <summary>What made the world the last time it was played: land nobody changed follows the current generator.</summary>
         public GeneratorStamp generator;
 
