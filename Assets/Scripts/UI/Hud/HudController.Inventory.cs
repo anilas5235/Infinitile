@@ -9,6 +9,7 @@ using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -81,8 +82,8 @@ namespace UI{
             _fill = Root.Q<Button>("inv-fill");
             foreach (Button button in new[]{ _close, _sort, _fill }) PlainButton(button);
 
-            AddGlyph("inv-close-icon", GlyphKind.Close, Paper);
-            AddGlyph("inv-search-icon", GlyphKind.Search, Accent);
+            AddGlyph(Root, "inv-close-icon", GlyphKind.Close, Paper);
+            AddGlyph(Root, "inv-search-icon", GlyphKind.Search, Accent);
             _asideIcon = new BlockIcon{ style ={ flexGrow = 1 } };
             VisualElement asideWell = Root.Q("inv-aside-icon");
             asideWell.Clear();
@@ -482,7 +483,7 @@ namespace UI{
         }
 
         private void HandleInventoryInput(){
-            if (Pressed(_confirm) && !AltHeld && _tab == TabAll) PutFirstMatch();
+            if (Pressed(_confirm) && !SettingsPages.AltHeld && _tab == TabAll) PutFirstMatch();
             HotbarKeyInInventory(PressedSlot());
             HandlePad();
             if (_invOpen && _focusSearchFrame >= 0 && Time.frameCount >= _focusSearchFrame){

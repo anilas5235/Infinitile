@@ -1,6 +1,7 @@
 using Engine.Scripts.Screens;
 using Saves;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -18,7 +19,7 @@ namespace UI{
             _quitAsk = Root.Q("quit-ask");
             _quitAgain = PlainButton(Root.Q<Button>("quit-again"));
             _quitAnyway = PlainButton(Root.Q<Button>("quit-anyway"));
-            AddGlyph("quit-again-icon", GlyphKind.Reset, ApplyInk);
+            AddGlyph(Root, "quit-again-icon", GlyphKind.Reset, ApplyInk);
             _quitAgain.clicked += QuitAgain;
             _quitAnyway.clicked += QuitAnyway;
             _quitAsk.RegisterCallback<NavigationMoveEvent>(StayInQuitQuestion, TrickleDown.TrickleDown);

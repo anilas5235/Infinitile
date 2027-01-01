@@ -6,6 +6,7 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 using Cursor = UnityEngine.Cursor;
 
 namespace UI{
@@ -42,6 +43,7 @@ namespace UI{
             _inventory, _menuAction, _togglePanels;
 
         private bool _cursorFree;
+        private int _catchMouse; // frames until the mouse is caught again
         private VisualElement _crosshair, _debugLeft, _debugRight, _hotbarArea;
         private LookController _look;
         private PlayerControllerManager _movement;
@@ -65,7 +67,8 @@ namespace UI{
             _debugLeft = Root.Q("debug-left");
             _debugRight = Root.Q("debug-right");
             _hotbarArea = Root.Q("hotbar-area");
-            ApplyDisplayFont();
+            UseFont(Root, displayFont);
+            if (displayFont) Root.Q("hotbar").style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(displayFont));
 
             // Unity's own graphics allocations (textures, meshes, buffers, render targets); in the Editor this
             // includes the Editor's windows. Only the Editor and development players have this counter.
@@ -75,10 +78,7 @@ namespace UI{
             BindInventory();
             BindMenu();
             BindConsole();
-            GameSettings.ApplyFrameCapAtStart();
-            GameSettings.ApplyAntiAliasingAtStart();
-            GameSettings.ApplyWindAtStart();
-            ViewSettings.ApplyAtStart();
+            GameSettings.ApplyAtStart();
             SetDebugPanels(showDebugPanels);
         }
 
@@ -94,6 +94,10 @@ namespace UI{
             if (VoxelWorldRenderer.Instance) VoxelWorldRenderer.Instance.CollectCullingStats = false;
         }
 
+        private void OnApplicationFocus(bool focused){
+            if (!focused) _settings?.LostFocus();
+        }
+
         private void Update(){
             if (Root == null || ShowFailure()) return;
             _frameTimeSum += Time.unscaledDeltaTime;
@@ -101,9 +105,8 @@ namespace UI{
 
             HandleInput();
             UpdateMouse();
-            UpdateQuestion();
+            _settings.Tick();
             UpdateSaving();
-            UpdateChoices();
             UpdateConsole();
             _console?.Tick(); // a big voxel edit runs on over several frames
 
@@ -116,7 +119,7 @@ namespace UI{
             }
 
             RefreshWaiting();
-            if (_menuOpen) RefreshStoreEstimate();
+            if (_menuOpen) _settings.RefreshStoreEstimate();
             _frameTimeSum = 0f;
             _frames = 0;
         }
@@ -133,7 +136,6 @@ namespace UI{
             _hotbarPrevious = map?.FindAction("HotbarPrevious");
             _hotbarNext = map?.FindAction("HotbarNext");
             _consoleAction = map?.FindAction("Console");
-            _fullScreen = map?.FindAction("FullScreen");
             BindInventoryInput(map);
         }
 
@@ -144,13 +146,13 @@ namespace UI{
         private int _closedFrame = -1;
 
         private void HandleInput(){
-            if (UpdatePicking()){
+            if (_settings.Picking()){
                 _slashTyped = false;
                 return;
             }
 
             HudInput.Typing = _consoleOpen || _invOpen;
-            HandleFullScreenKey();
+            _settings.HandleFullScreenKey();
             if (HudInput.PressedOutsideText(_togglePanels)) SetDebugPanels(!showDebugPanels);
             if (_consoleOpen){
                 // every other key types into the line
@@ -215,22 +217,6 @@ namespace UI{
         }
 
         /// <summary>
-        ///     A HUD button without Unity's button look (the block styles itself, hover and press included); the shared
-        ///     <c>hud-btn</c> class centres its text, which Unity's <c>unity-button</c> class did before. It stays
-        ///     focusable, so the menu can be walked with keys and the gamepad; the inventory's buttons turn that off (the
-        ///     inventory has its own pad cursor).
-        /// </summary>
-        private static T PlainButton<T>(T button) where T : Button{
-            button.RemoveFromClassList(Button.ussClassName);
-            button.AddToClassList("hud-btn");
-            return button;
-        }
-
-        private static void Show(VisualElement element, bool show){
-            if (element != null) element.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-        }
-
-        /// <summary>
         ///     Unlocks the cursor and stops looking and editing while the inventory, the console or the menu is open.
         /// </summary>
         private void SetCursorFree(bool free){
@@ -260,15 +246,18 @@ namespace UI{
         }
 
         /// <summary>
-        ///     The display font on the menu and the hotbar; their children inherit it. Its glyphs cover Latin text,
-        ///     digits and common punctuation, but no arrows.
+        ///     The system may let go of the mouse, or hold it inside the old window, when the window changes: let go and catch
+        ///     it again a frame later.
         /// </summary>
-        private void ApplyDisplayFont(){
-            KeyNames.Font = displayFont; // before any key gets its name
-            if (!displayFont) return;
-            StyleFontDefinition font = new(FontDefinition.FromFont(displayFont));
-            Root.Query(className: "lil").ForEach(element => element.style.unityFontDefinition = font);
-            Root.Q("hotbar").style.unityFontDefinition = font;
+        private void CatchMouse(){
+            _catchMouse = 2;
+        }
+
+        private void UpdateMouse(){
+            if (_catchMouse == 0 || _cursorFree) return;
+            _catchMouse--;
+            Cursor.lockState = _catchMouse > 0 ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = false;
         }
     }
 }

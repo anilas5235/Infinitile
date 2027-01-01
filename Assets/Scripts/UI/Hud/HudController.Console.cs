@@ -7,6 +7,7 @@ using Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>

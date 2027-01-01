@@ -12,6 +12,7 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static System.FormattableString;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -329,7 +330,7 @@ namespace UI{
             }
         }
 
-        private static float Mb(long bytes){
+        internal static float Mb(long bytes){
             return bytes / (1024f * 1024f);
         }
 

@@ -710,7 +710,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>The largest draw distance up to <paramref name="wanted" /> that the graphics card can hold.</summary>
-        internal static int LargestDrawDistance(int wanted){
+        public static int LargestDrawDistance(int wanted){
             int distance = wanted;
             while (distance > MinDrawDistance && !CanDrawAt(distance)) distance--;
             return distance;

@@ -3,6 +3,7 @@ using Player;
 using Saves;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -33,7 +34,7 @@ namespace UI{
             _failedQuit.clicked += Quit;
             _failedAnyway = PlainButton(Root.Q<Button>("failed-anyway"));
             _failedAnyway.clicked += QuitAnyway;
-            AddGlyph("failed-quit-icon", GlyphKind.Exit, ExitRed);
+            AddGlyph(Root, "failed-quit-icon", GlyphKind.Exit, ExitRed);
             _waiting = Root.Q<Label>("waiting");
             BindSaving();
             Show(_failedPage, false);

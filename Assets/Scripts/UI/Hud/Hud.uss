@@ -865,6 +865,17 @@
     display: none;
 }
 
+/* The settings with their windows: as large as the menu, and the card in the middle of it */
+.settings {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
 .menu__dim {
     position: absolute;
     left: 0;

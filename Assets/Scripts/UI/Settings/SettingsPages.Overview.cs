@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -9,7 +10,7 @@ namespace UI{
     ///     only. It shows the player's own keys, and each key's name from the player's keyboard layout. Keys the picture does
     ///     not have (number pad and the like) stand in a line below it. Back leads to the Controls page where it was left.
     /// </summary>
-    public partial class HudController{
+    internal sealed partial class SettingsPages{
         // The picture is laid out in key widths: the main block is 15 wide, the arrows end at 18.45
         private const float BoardWidth = 18.45f, BoardHeight = 6.15f, NavColumn = 15.45f, KeyGap = 5f, FullKey = 79f;
 
@@ -43,14 +44,14 @@ namespace UI{
         private bool _overviewOpen;
 
         private void BindOverview(){
-            _overviewPage = Root.Q("menu-overview-page");
-            _overviewBoard = Root.Q("overview-board");
-            _overviewLegend = Root.Q("overview-legend");
-            _overviewMouse = Root.Q("overview-mouse");
-            _overviewOther = Root.Q("overview-other");
-            _overviewOtherKeys = Root.Q("overview-other-keys");
-            _overviewBack = Root.Q<Button>("overview-back");
-            AddGlyph("overview-back-icon", GlyphKind.Back, Paper);
+            _overviewPage = _root.Q("menu-overview-page");
+            _overviewBoard = _root.Q("overview-board");
+            _overviewLegend = _root.Q("overview-legend");
+            _overviewMouse = _root.Q("overview-mouse");
+            _overviewOther = _root.Q("overview-other");
+            _overviewOtherKeys = _root.Q("overview-other-keys");
+            _overviewBack = _root.Q<Button>("overview-back");
+            AddGlyph(_root, "overview-back-icon", GlyphKind.Back, Paper);
             _overviewBack.clicked += CloseOverview;
             _overviewPage.RegisterCallback<GeometryChangedEvent>(OnOverviewResized);
         }
@@ -96,7 +97,7 @@ namespace UI{
 
         private void DrawOverview(){
             float unit = _boardSize.x / BoardWidth;
-            float beside = BesideBoard - (Root.ClassListContains(LargeClass) ? LargeCloser : 0f);
+            float beside = BesideBoard - (_root.ClassListContains(LargeClass) ? LargeCloser : 0f);
             float height = Mathf.Clamp((_boardSize.y - beside) / BoardHeight, 48f, unit);
             float font = Mathf.Clamp(Mathf.Min(unit, height) / FullKey, 0.8f, 1f);
             _keyUse.Clear();

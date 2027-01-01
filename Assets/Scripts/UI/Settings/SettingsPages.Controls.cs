@@ -6,15 +6,16 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
     ///     The Controls page of the settings: every action with its two keys and the gamepad button, built from
     ///     <see cref="KeyBindings" />, the look settings, and hold or toggle. A click on a key waits for the new one (Esc
     ///     cancels). A key another action has swaps with it; both rows are marked until the next change. The page beside it,
-    ///     the drawn keyboard, is in HudController.Overview.cs.
+    ///     the drawn keyboard, is in SettingsPages.Overview.cs.
     /// </summary>
-    public partial class HudController{
+    internal sealed partial class SettingsPages{
         /// <summary>A row of the list.</summary>
         private sealed class KeyView{
             public KeyEntry Entry;
@@ -24,7 +25,7 @@ namespace UI{
             public Label Other;
         }
 
-        private enum Picking{
+        private enum PickStep{
             No,
 
             /// <summary>What was pressed to get here (the click, Enter) has to be let go of first.</summary>
@@ -44,27 +45,27 @@ namespace UI{
         private Label _sensitivityValue;
         private VisualElement _startFlyingCap;
 
-        private Picking _picking;
+        private PickStep _picking;
         private KeyView _pickView;
         private int _pickSlot;
         private KeyRow _swapA, _swapB;
         private string _swapKeyA, _swapKeyB;
 
         private void BindControls(){
-            _controlsPanel = Root.Q("controls-panel");
-            _controlsList = Root.Q<ScrollView>("controls-list");
-            _graphicsList = Root.Q<ScrollView>("graphics-list");
-            _keyCatcher = Root.Q("key-catcher");
-            _pageGraphics = Root.Q<Button>("page-graphics");
-            _pageControls = Root.Q<Button>("page-controls");
-            _controlsReset = Root.Q<Button>("controls-reset");
-            _controlsOverview = Root.Q<Button>("controls-overview");
-            AddGlyph("controls-reset-icon", GlyphKind.Reset, Paper);
-            AddGlyph("controls-overview-icon", GlyphKind.Keyboard, Paper);
+            _controlsPanel = _root.Q("controls-panel");
+            _controlsList = _root.Q<ScrollView>("controls-list");
+            _graphicsList = _root.Q<ScrollView>("graphics-list");
+            _keyCatcher = _root.Q("key-catcher");
+            _pageGraphics = _root.Q<Button>("page-graphics");
+            _pageControls = _root.Q<Button>("page-controls");
+            _controlsReset = _root.Q<Button>("controls-reset");
+            _controlsOverview = _root.Q<Button>("controls-overview");
+            AddGlyph(_root, "controls-reset-icon", GlyphKind.Reset, Paper);
+            AddGlyph(_root, "controls-overview-icon", GlyphKind.Keyboard, Paper);
 
             _keyViews.Clear();
             _controlsList.Clear();
-            _picking = Picking.No;
+            _picking = PickStep.No;
             _pageGraphics.clicked += OpenGraphics;
             _pageControls.clicked += OpenControls;
             _controlsReset.clicked += ResetControls;
@@ -102,7 +103,7 @@ namespace UI{
 
         private void SwallowWhilePicking<T>(T evt) where T : EventBase<T>, new(){
             // Alt and Enter switches full screen and presses no button
-            if (_picking == Picking.No && !(evt is NavigationSubmitEvent && AltHeld)) return;
+            if (_picking == PickStep.No && !(evt is NavigationSubmitEvent && AltHeld)) return;
             evt.StopImmediatePropagation();
             _menu.focusController?.IgnoreEvent(evt);
         }
@@ -123,7 +124,7 @@ namespace UI{
         }
 
         private void ShowSettingsPage(bool controls){
-            Show(Root.Q("graphics-page"), !controls);
+            Show(_root.Q("graphics-page"), !controls);
             Show(_controlsPanel, controls);
             Show(_controlsReset, controls);
             Show(_controlsOverview, controls);
@@ -180,8 +181,6 @@ namespace UI{
             if (group == KeyGroup.Windows) FillCap(AddFixedRow("Menu, back", PadOf("Menu")), KeyNames.Key("escape"), CapGrey);
         }
 
-        private static readonly Color CapGrey = new Color32(150, 160, 178, 255);
-
         private static string PadOf(params string[] actions){
             List<string> names = new();
             foreach (string name in actions)
@@ -189,19 +188,6 @@ namespace UI{
                     foreach (InputBinding binding in action.bindings)
                         if (binding.path.StartsWith("<Gamepad>", StringComparison.Ordinal)) names.Add(KeyNames.OfPad(binding.path));
             return string.Join(", ", names);
-        }
-
-        private static Label Text(string text, string classes){
-            Label label = new(text){ pickingMode = PickingMode.Ignore };
-            foreach (string name in classes.Split(' ')) label.AddToClassList(name);
-            return label;
-        }
-
-        private static VisualElement Box(string classes, VisualElement parent){
-            VisualElement box = new(){ pickingMode = PickingMode.Ignore };
-            foreach (string name in classes.Split(' ')) box.AddToClassList(name);
-            parent.Add(box);
-            return box;
         }
 
         private VisualElement Section(string title){
@@ -325,12 +311,10 @@ namespace UI{
             return;
 
             Button Choice(string text, bool value){
-                Button tile = Tile(text, () => {
+                return SmallTile(text, () => {
                     set(value);
                     RefreshLookAndHold();
                 });
-                tile.AddToClassList("t--small");
-                return tile;
             }
         }
 
@@ -342,7 +326,7 @@ namespace UI{
                 bool swapped = row == _swapA || row == _swapB;
                 for (int slot = 0; slot < view.Caps.Length; slot++){
                     Button cap = view.Caps[slot];
-                    bool picked = _picking != Picking.No && view == _pickView && slot == _pickSlot;
+                    bool picked = _picking != PickStep.No && view == _pickView && slot == _pickSlot;
                     if (picked){
                         cap.Clear();
                         cap.Add(Text(". . .", "key__text"));
@@ -356,14 +340,14 @@ namespace UI{
                                                                 (row[slot] == _swapKeyA || row[slot] == _swapKeyB));
                 }
 
-                view.Element.EnableInClassList("kr--pick", _picking != Picking.No && view == _pickView);
+                view.Element.EnableInClassList("kr--pick", _picking != PickStep.No && view == _pickView);
                 view.Element.EnableInClassList("kr--swapped", swapped);
                 view.Reset.EnableInClassList("kr__reset--on", row.Changed);
                 Show(view.Swap, swapped);
                 if (swapped) view.Other.text = LabelOf(row == _swapA ? _swapB : _swapA);
             }
 
-            _controlsList.EnableInClassList("list--picking", _picking != Picking.No);
+            _controlsList.EnableInClassList("list--picking", _picking != PickStep.No);
             if (_startFlyingCap != null){
                 _startFlyingCap.Clear();
                 if (KeyBindings.Jump.Row.HasKey){
@@ -404,8 +388,8 @@ namespace UI{
         // ── Changing keys ────────────────────────────────────────────────────
 
         private void StartPicking(KeyView view, int slot){
-            if (_picking != Picking.No) return;
-            _picking = Picking.Arming;
+            if (_picking != PickStep.No) return;
+            _picking = PickStep.Arming;
             _pickView = view;
             _pickSlot = slot;
             _swapA = _swapB = null;
@@ -416,29 +400,29 @@ namespace UI{
         }
 
         private void StopPicking(){
-            if (_picking == Picking.No) return;
-            _picking = Picking.No;
+            if (_picking == PickStep.No) return;
+            _picking = PickStep.No;
             _pickView = null;
             HudInput.Map();
             Show(_keyCatcher, false);
             RefreshControls();
         }
 
-        /// <summary>A key pressed in another window is not meant for the page.</summary>
-        private void OnApplicationFocus(bool focused){
-            if (!focused && _picking != Picking.No) _picking = Picking.Releasing;
+        /// <summary>The player went to another window: a key pressed there is not meant for the page.</summary>
+        internal void LostFocus(){
+            if (_picking != PickStep.No) _picking = PickStep.Releasing;
         }
 
-        /// <summary>Waits for the new key; true while it does, and the keys do nothing else.</summary>
-        private bool UpdatePicking(){
+        /// <summary>Once a frame: waits for the new key of an action. True while it does, and the keys do nothing else.</summary>
+        internal bool Picking(){
             switch (_picking){
-                case Picking.No: return false;
-                case Picking.Arming:
-                    if (!AnyDown()) _picking = Picking.Waiting;
+                case PickStep.No: return false;
+                case PickStep.Arming:
+                    if (!AnyDown()) _picking = PickStep.Waiting;
                     return true;
-                case Picking.Waiting:
+                case PickStep.Waiting:
                     if (CancelPressed()){
-                        _picking = Picking.Releasing;
+                        _picking = PickStep.Releasing;
                         return true;
                     }
 
@@ -449,7 +433,7 @@ namespace UI{
                     _swapB = KeyBindings.Table.Assign(row, _pickSlot, key);
                     _swapA = _swapB == null ? null : row;
                     CommitKeys();
-                    _picking = Picking.Releasing;
+                    _picking = PickStep.Releasing;
                     return true;
                 default:
                     if (!AnyDown()) StopPicking();
@@ -532,10 +516,9 @@ namespace UI{
             ShowKeyNames();
         }
 
-        /// <summary>The keys that stand outside the menu: on the hotbar.</summary>
         private void ShowKeyNames(){
             KeyNames.Refresh();
-            RefreshSlotKeys();
+            _host.KeysRenamed();
         }
     }
 }
