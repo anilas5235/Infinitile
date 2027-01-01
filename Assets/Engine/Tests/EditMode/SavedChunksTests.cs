@@ -862,10 +862,11 @@ namespace Engine.Tests.EditMode{
             Visit(_few);
             CollectionAssert.AreEqual(new[]{ "std:" + Gone }, _kept.MissingVoxels);
 
-            // The list only grows: a version without the voxel writes its chunk, and the voxel is still named
+            // The list only grows: the last one in the world is replaced, and the voxel is still named
             Assert.IsTrue(Come(Here));
-            Put(Here, 8, "std:Dirt");
+            Put(Here, 5, "std:Basalt");
             Assert.IsTrue(_kept.SaveNow(), _kept.Problem);
+            StringAssert.Contains("std:Basalt", File.ReadAllText(ListPath), "it was written anew");
             Visit(_few);
             CollectionAssert.AreEqual(new[]{ "std:" + Gone }, _kept.MissingVoxels);
             Visit();

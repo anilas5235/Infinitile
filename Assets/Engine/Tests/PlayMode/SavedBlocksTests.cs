@@ -168,6 +168,21 @@ namespace Engine.Tests.PlayMode{
             CollectionAssert.AreEqual(first, File.ReadAllBytes(file), "a moment later");
             Assert.IsTrue(World.HasUnsavedEdits());
 
+            // A save that failed does not count: the next time is not too soon, also right after one that worked
+            WorldSaver.Instance.AwayPause = 0f;
+            LogAssert.ignoreFailingMessages = true;
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) WorldSaver.Instance.SendMessage("OnApplicationFocus", false);
+            LogAssert.ignoreFailingMessages = false;
+            Assert.IsNotNull(WorldSaver.Instance.Problem);
+            WorldSaver.Instance.SendMessage("OnApplicationPause", true);
+            Assert.IsTrue(World.HasUnsavedEdits(), "the same moment is no second try");
+            yield return null;
+            SwitchAway();
+            Assert.IsNull(WorldSaver.Instance.Problem);
+            WorldSaver.Instance.AwayPause = 3600f;
+            Assert.IsTrue(World.ChunkManager.SetVoxel(Id("Granite"), cell));
+            SwitchAway();
+            Assert.IsTrue(World.HasUnsavedEdits(), "too soon after one that worked");
             WorldSaver.Instance.AwayPause = 0f;
             SwitchAway();
             byte[] second = File.ReadAllBytes(file);
@@ -188,6 +203,7 @@ namespace Engine.Tests.PlayMode{
             LogAssert.ignoreFailingMessages = false;
             Assert.IsNotNull(WorldSaver.Instance.Problem);
             Assert.IsTrue(World.HasUnsavedEdits(), "it stays in memory");
+            yield return null;
             SwitchAway();
             Assert.IsNull(WorldSaver.Instance.Problem);
             Assert.IsFalse(World.HasUnsavedEdits());

@@ -83,9 +83,12 @@ namespace Engine.Scripts.World.Saves{
             return content.voxels == null ? throw new FormatException("the voxels are missing") : content;
         }
 
-        /// <summary>Takes the voxels of a whole chunk in.</summary>
+        /// <summary>Takes the voxels of a whole chunk in. Never throws.</summary>
         internal void Add(in PackedChunk chunk){
-            lock (_keys) _changed |= chunk.AddKeys(_keys);
+            try{
+                lock (_keys) _changed |= chunk.AddKeys(_keys);
+            }
+            catch (OutOfMemoryException){ } // a name less; the chunk goes its way
         }
 
         /// <summary>

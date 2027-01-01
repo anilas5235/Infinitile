@@ -217,7 +217,7 @@ namespace Engine.Scripts.World.Saves{
         private void Learn(int2 chunk){
             _oldNames.Add(_names); // jobs may still read it
             _names = _names.WithUnknown(_unknownKeys, _firstUnknown, ref _unknown, _shared);
-            VoxelEngineLogger.Warn<KeptChunks>($"Chunk {chunk.x}, {chunk.y} has {_unknownKeys.Count} voxels this version does not have, {_unknownKeys[0].Name} for one; they look like another voxel and keep their name");
+            VoxelEngineLogger.Warn<KeptChunks>($"Chunk {chunk.x}, {chunk.y} has {_unknownKeys.Count} voxels this version does not have, {_unknownKeys[0].Name} for one; they show the error texture and keep their name");
         }
 
         private void TryHeldAgain(){

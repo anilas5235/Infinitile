@@ -680,7 +680,7 @@ Autosave ──► snapshot changed kept chunks (1 per frame, DEC-1359; at quit 
   <li><strong>Autosave</strong> every 5 min (a setting later): only dirty regions + <code>player.json</code> + <code>world.json</code> (manifest last).</li>
   <li><strong>Chunks that left memory</strong> are written after 30 s, at once from 64 MB on (<a href="Decisions.html#dec-1358">DEC-1358</a>).</li>
   <li><strong>Quit / "Save and quit to title"</strong> → a synchronous final save (waits for the IO thread).</li>
-  <li><strong>Switching to another program</strong> (<a href="Decisions.html#dec-1363">DEC-1363</a>): once, when something has changed and the last time is 10 s ago. The game stands still in the background, so the blocks are written at once, with the rest of a save that runs; <code>player.json</code> and <code>world.json</code> follow on their own thread. A disk that fails then is said when the player is back.</li>
+  <li><strong>Switching to another program</strong> (<a href="Decisions.html#dec-1363">DEC-1363</a>): once, when something has changed and the last time is 10 s ago or failed. The game stands still in the background, so the blocks are written at once, with the rest of a save that runs; <code>player.json</code> and <code>world.json</code> follow on their own thread. A disk that fails then is said when the player is back.</li>
   <li><strong>Dirty tracking:</strong> every kept chunk has a version, raised by each edit, and the version the disk has; they differ, so it is written (AD-465). A ring chunk is written once. The player is written with every save.</li>
 </ul>
 <h4>Generator changes (Q4′)</h4>
