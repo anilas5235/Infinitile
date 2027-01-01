@@ -151,6 +151,75 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1, Directory.GetDirectories(_saves).Length);
         }
 
+        public enum Unreadable{ Damaged, Newer, Held }
+
+        private static readonly DateTime Noon = new(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>A world as it would lie there had it been played last at that time.</summary>
+        private WorldSession SavedAt(string name, DateTime time, string text = null){
+            WorldSession session = Saved(name);
+            string path = Path.Combine(session.Folder, WorldSession.WorldName);
+            File.WriteAllText(path, text ?? Regex.Replace(File.ReadAllText(path), "\"lastPlayed\": \"[^\"]*\"", $"\"lastPlayed\": \"{SaveJson.Time(time)}\""));
+            foreach (string file in Directory.GetFiles(session.Folder)) File.SetLastWriteTimeUtc(file, time);
+            return session;
+        }
+
+        /// <summary>
+        ///     A world that cannot be read stops the start when it may be the one played last, and only then: an old broken folder
+        ///     does not. The time of its files stands for the time it cannot tell.
+        /// </summary>
+        [Test]
+        public void AnUnreadableWorld_StopsTheStart_OnlyWhenItMayBeTheLastOne([Values] Unreadable kind, [Values(-1, 0, 1)] int minutesNewer){
+            WorldSession good = SavedAt("Good", Noon);
+            WorldSession bad = SavedAt("Bad", Noon.AddMinutes(minutesNewer), kind switch{
+                Unreadable.Damaged => "{",
+                Unreadable.Newer => "{ \"format\": 2 }",
+                _ => null
+            });
+            string path = Path.Combine(bad.Folder, WorldSession.WorldName), before = File.ReadAllText(path);
+            FileStream other = kind == Unreadable.Held ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            try{
+                if (minutesNewer < 0){
+                    WorldSession opened = WorldSession.OpenLastOrCreate(_saves, 1, out bool created);
+                    opened.Release();
+                    Assert.AreEqual(good.Folder, opened.Folder);
+                    Assert.IsFalse(created);
+                }
+                else{
+                    string said = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message;
+                    StringAssert.Contains($"\"{Path.GetFileName(bad.Folder)}\"", said);
+                    StringAssert.Contains($"move that folder out of \"{_saves}\"", said);
+                    StringAssert.Contains(kind switch{
+                        Unreadable.Damaged => "is damaged and cannot be read. Start the game again",
+                        Unreadable.Newer => "was saved by a newer version of the game. Play it with that version",
+                        _ => "is held by another program. Close that program"
+                    }, said);
+                    Assert.IsTrue(good.Hold(), "the other world was not taken");
+                    good.Release();
+                }
+            }
+            finally{
+                other?.Dispose();
+            }
+
+            Assert.AreEqual(before, File.ReadAllText(path));
+            Assert.AreEqual(Noon.AddMinutes(minutesNewer), File.GetLastWriteTimeUtc(path), "its files stay as they are");
+        }
+
+        /// <summary>Following the sentence works: each folder moved away leads on, to the next one or to the world that can be read.</summary>
+        [Test]
+        public void OfTwoUnreadableWorldsTheNewerIsNamed_AndMovedAwayTheyLeadOn(){
+            WorldSession good = SavedAt("Good", Noon);
+            foreach (WorldSession bad in new[]{ SavedAt("A", Noon.AddHours(2), "{"), SavedAt("B", Noon.AddHours(1), "{") }){
+                StringAssert.Contains(Path.GetFileName(bad.Folder), Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message);
+                Directory.Delete(bad.Folder, true); // stands for moving it out
+            }
+
+            WorldSession opened = WorldSession.OpenLastOrCreate(_saves, 1, out _);
+            opened.Release();
+            Assert.AreEqual(good.Folder, opened.Folder);
+        }
+
         [TestCase(WorldSession.WorldName)]
         [TestCase(WorldSession.PlayerName)]
         public void AFileOfANewerGame_IsRefused_AndStaysAsItIs(string file){
@@ -167,7 +236,9 @@ namespace Engine.Tests.EditMode{
         public void AWorldOfAnUnknownGenerator_IsRefused(){
             WorldSession session = WorldSession.Create(_saves, "x", 1, "of tomorrow");
             Assert.IsTrue(session.Save());
-            StringAssert.Contains("of tomorrow", Assert.Throws<WorldNotOpenedException>(() => WorldSession.Open(session.Folder)).Message);
+            string said = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message;
+            StringAssert.Contains("of tomorrow", said);
+            StringAssert.Contains($"\"{Path.GetFileName(session.Folder)}\"", said);
         }
 
         [TestCase("{ \"format\": 1, \"chunk\": [1], \"position\": [1,2,3] }")]

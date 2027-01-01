@@ -80,7 +80,7 @@ namespace Saves{
                         ? $"There is no world in the folder {named}."
                         : $"The world in the folder {named} is damaged and cannot be read.");
                 if (world.generator.name != WorldGenerators.Density)
-                    throw new WorldNotOpenedException($"The world \"{world.name}\" needs the generator \"{world.generator.name}\", which this version of the game does not have.");
+                    throw new WorldNotOpenedException($"The world in the folder {named} needs the generator \"{world.generator.name}\", which this version of the game does not have."){ WayOut = "Play it with the version that made it" };
                 WorldSession session = new(folder, world);
                 if (damaged) session._damaged.Add(Path.Combine(folder, WorldName));
                 string playerPath = Path.Combine(folder, PlayerName), marks = Path.Combine(folder, MarksName);
@@ -93,7 +93,10 @@ namespace Saves{
                 return session;
             }
             catch (NewerFormatException e){
-                throw new WorldNotOpenedException(e.Message, e);
+                throw new WorldNotOpenedException($"The world in the folder {named} was saved by a newer version of the game.", e){ WayOut = "Play it with that version" };
+            }
+            catch (IOException e) when (IsHeld(e)){
+                throw new WorldNotOpenedException($"The world in the folder {named} is held by another program.", e){ WayOut = "Close that program and start the game again" };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException){
                 throw new WorldNotOpenedException($"The world in the folder {named} could not be read: {e.Message}", e);
@@ -102,14 +105,14 @@ namespace Saves{
 
         /// <summary>
         ///     The world played last of those under <paramref name="saves" />; without any, a new <see cref="DefaultName" /> with
-        ///     <paramref name="seed" />. Worlds that cannot be read are passed over, unless there is no other: then this throws, as a
-        ///     new world in their place would look as if they were lost. The world is held (<see cref="Hold" />) before it is read
-        ///     for good; throws too when another game has it.
+        ///     <paramref name="seed" />. Throws when a world that cannot be read may be the one played last (DEC-1346), or when there
+        ///     is no other: another world in its place would look as if it were lost. An older one is passed over. The world is held
+        ///     (<see cref="Hold" />) before it is read for good; throws too when another game has it.
         /// </summary>
         internal static WorldSession OpenLastOrCreate(string saves, int seed, out bool created){
             created = false;
             WorldSession last = null;
-            DateTime played = default;
+            DateTime played = default, written = default; // of the readable one played last, of the newest unreadable one
             WorldNotOpenedException refused = null;
             foreach (string folder in Folders(saves))
                 try{
@@ -121,13 +124,36 @@ namespace Saves{
                 }
                 catch (WorldNotOpenedException e){
                     Debug.LogWarning(e.Message);
-                    refused ??= e;
+                    DateTime time = LastWritten(folder);
+                    if (refused != null && time <= written) continue;
+                    refused = e;
+                    written = time;
                 }
 
+            if (refused != null && (last == null || written >= played))
+                throw new WorldNotOpenedException($"{refused.Message} {refused.WayOut}, or move that folder out of \"{Path.GetFullPath(saves)}\" to play another world.", refused);
             if (last != null) return OpenHeld(last.Folder, last.Name);
-            if (refused != null) throw refused;
             created = true;
             return Create(saves, DefaultName, seed);
+        }
+
+        /// <summary>
+        ///     When a world that cannot be read was played last, as far as its files tell: every save writes the player and then
+        ///     the world's own file. Files whose time cannot be asked for count as new.
+        /// </summary>
+        private static DateTime LastWritten(string folder){
+            DateTime last = DateTime.MinValue;
+            try{
+                foreach (string name in new[]{ WorldName, WorldName + SafeFile.Backup, PlayerName }){
+                    DateTime time = File.GetLastWriteTimeUtc(Path.Combine(folder, name)); // a file that is not there gives the year 1601
+                    if (time > last) last = time;
+                }
+
+                return last;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException){
+                return DateTime.MaxValue;
+            }
         }
 
         /// <summary>Another game may have saved the world since it was picked, so it is read once nobody else can write it.</summary>
@@ -206,9 +232,13 @@ namespace Saves{
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException){
                 file?.Dispose();
-                const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
-                return (e.HResult & 0xFFFF) is not (sharing or locked);
+                return !IsHeld(e);
             }
+        }
+
+        private static bool IsHeld(Exception e){
+            const int sharing = 32, locked = 33; // the system's numbers for "somebody else has it"
+            return (e.HResult & 0xFFFF) is sharing or locked;
         }
 
         internal void Release(){
@@ -354,5 +384,8 @@ namespace Saves{
     /// <summary>A saved world that cannot be played, with a sentence for the player.</summary>
     public sealed class WorldNotOpenedException : Exception{
         public WorldNotOpenedException(string message, Exception inner = null) : base(message, inner){ }
+
+        /// <summary>What the player can do to play this world after all, without the full stop.</summary>
+        internal string WayOut{ get; set; } = "Start the game again to try once more";
     }
 }

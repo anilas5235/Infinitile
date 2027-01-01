@@ -128,13 +128,22 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(300000)]
         public IEnumerator ARefusedWorld_IsSaidOnThePage(){
-            VoxelWorld.RequestedWorld = WorldDescription.NotOpened("This world was saved by a newer version of the game.");
+            WorldSession saved = WorldSession.Create(_saves, "A world with a rather long name", 7);
+            Assert.IsTrue(saved.Save(), saved.Problem);
+            File.WriteAllText(Path.Combine(saved.Folder, WorldSession.WorldName), "{ \"format\": 2 }");
+            string said = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message;
+            VoxelWorld.RequestedWorld = WorldDescription.NotOpened(said);
             LogAssert.Expect(LogType.Error, new Regex("The world could not be built: "));
             yield return LoadScene(null);
             VoxelWorld.RequestedWorld = null;
-            Assert.AreEqual("This world was saved by a newer version of the game.", WorldFailure.Reason);
+            Assert.AreEqual(said, WorldFailure.Reason);
             yield return null;
-            Assert.IsTrue(Shown(Object.FindFirstObjectByType<HudController>().Root, "failed"));
+            yield return null;
+            VisualElement hud = Object.FindFirstObjectByType<HudController>().Root;
+            Assert.IsTrue(Shown(hud, "failed"));
+            Label reason = hud.Q<Label>("failed-reason");
+            Assert.AreEqual(said, reason.text);
+            Assert.That(reason.layout.height, Is.GreaterThan(20f).And.LessThan(reason.resolvedStyle.maxHeight.value - 1f), "the whole sentence fits");
         }
 
         [UnityTest]
