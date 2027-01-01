@@ -30,6 +30,7 @@ namespace Engine.Tests.EditMode{
 
         [TearDown]
         public void RemoveFolder(){
+            WorldSession.VersionForTests = null;
             if (Directory.Exists(_saves)) Directory.Delete(_saves, true);
         }
 
@@ -233,6 +234,43 @@ namespace Engine.Tests.EditMode{
             WorldNotOpenedException refused = Assert.Throws<WorldNotOpenedException>(() => WorldSession.Open(saved.Folder));
             StringAssert.Contains("newer version", refused.Message);
             Assert.AreEqual(text, File.ReadAllText(path));
+        }
+
+        [TestCase("2.10.0", "2.9.4", true)]
+        [TestCase("2.9.4", "2.10.0", false)]
+        [TestCase("2.1.0", "2.1.0", false)]
+        [TestCase("2.1", "2.1.0", false)]
+        [TestCase("2.1.0.1", "2.1", true)]
+        [TestCase("v3.0.0", "2.99.99", true)]
+        [TestCase("2.2.0-rc1", "2.1.0", true)]
+        [TestCase("2.1.0-rc1", "2.1.0", false)]
+        [TestCase("dev", "2.1.0", false)]
+        [TestCase("9.0.0", "dev", false)]
+        [TestCase("", "2.1.0", false)]
+        [TestCase(null, "2.1.0", false)]
+        [TestCase("99999999999.0", "2.1.0", false)]
+        [TestCase("3..1", "2.1.0", false)]
+        public void AVersionIsComparedNumberByNumber(string version, string than, bool newer){
+            Assert.AreEqual(newer, SaveJson.IsNewer(version, than));
+        }
+
+        /// <summary>The formats are the same, but the newer game may have saved what this one does not know.</summary>
+        [Test]
+        public void AWorldLastSavedByANewerGame_IsRefused_AndStaysAsItIs(){
+            WorldSession.VersionForTests = "2.10.0";
+            WorldSession saved = Saved();
+            string path = Path.Combine(saved.Folder, WorldSession.WorldName), text = File.ReadAllText(path);
+            WorldSession.VersionForTests = "2.9.0";
+            string said = Assert.Throws<WorldNotOpenedException>(() => WorldSession.OpenLastOrCreate(_saves, 1, out _)).Message;
+            StringAssert.Contains("was last saved by version 2.10.0 of the game, and this is the older version 2.9.0. Play it with version 2.10.0 or a newer one, or move", said);
+            Assert.AreEqual(text, File.ReadAllText(path));
+            foreach (string version in new[]{ "2.10.0", "2.10.1", "3.0.0", "dev" }){
+                WorldSession.VersionForTests = version;
+                WorldSession opened = WorldSession.OpenLastOrCreate(_saves, 1, out bool created);
+                opened.Release();
+                Assert.IsFalse(created);
+                Assert.AreEqual(saved.Folder, opened.Folder, version);
+            }
         }
 
         [Test]

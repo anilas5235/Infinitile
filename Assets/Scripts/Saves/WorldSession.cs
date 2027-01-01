@@ -25,6 +25,12 @@ namespace Saves{
         /// <summary>The world to play or being played; null for one that nothing remembers.</summary>
         public static WorldSession Current{ get; set; }
 
+        /// <summary>The version of the running game.</summary>
+        private static string Version => VersionForTests ?? Application.version;
+
+        /// <summary>Tests only: another version than the running one; null again at the end.</summary>
+        internal static string VersionForTests{ private get; set; }
+
         public string Folder{ get; }
 
         public string Name => World.name;
@@ -65,7 +71,7 @@ namespace Saves{
                 name = name,
                 id = id,
                 created = SaveJson.Time(DateTime.UtcNow),
-                gameVersion = new WorldFile.Versions{ created = Application.version },
+                gameVersion = new WorldFile.Versions{ created = Version },
                 seed = seed,
                 generator = new WorldFile.GeneratorStamp{ name = generator }
             });
@@ -84,6 +90,9 @@ namespace Saves{
                         : $"The world in the folder {named} is damaged and cannot be read.");
                 if (world.generator.name != WorldGenerators.Density)
                     throw new WorldNotOpenedException($"The world in the folder {named} needs the generator \"{world.generator.name}\", which this version of the game does not have."){ WayOut = "Play it with the version that made it" };
+                string saved = world.gameVersion.lastSaved;
+                if (SaveJson.IsNewer(saved, Version))
+                    throw new WorldNotOpenedException($"The world in the folder {named} was last saved by version {saved} of the game, and this is the older version {Version}."){ WayOut = $"Play it with version {saved} or a newer one" };
                 WorldSession session = new(folder, world);
                 if (damaged) session._damaged.Add(Path.Combine(folder, WorldName));
                 string playerPath = Path.Combine(folder, PlayerName), marks = Path.Combine(folder, MarksName);
@@ -397,7 +406,7 @@ namespace Saves{
             _damaged.Clear();
             World.format = WorldFile.Format;
             World.lastPlayed = SaveJson.Time(DateTime.UtcNow);
-            World.gameVersion.lastSaved = Application.version;
+            World.gameVersion.lastSaved = Version;
             List<(string, string)> files = new();
             if (_settings != null) files.Add((Path.Combine(Folder, SettingsName), _settings));
             _settingsWritten = _settings;

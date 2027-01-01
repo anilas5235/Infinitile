@@ -142,6 +142,26 @@ namespace Saves{
             if (found > known) throw new NewerFormatException("This world was saved by a newer version of the game.");
         }
 
+        /// <summary>
+        ///     Whether one version of the game, like 2.10.0, is newer than another, number by number. False when one of them is no
+        ///     version, as "dev" in the Editor; what stands behind the numbers does not count.
+        /// </summary>
+        public static bool IsNewer(string version, string than){
+            int[] one = Numbers(version), two = Numbers(than);
+            if (one == null || two == null) return false;
+            for (int i = 0; i < Math.Max(one.Length, two.Length); i++){
+                int a = i < one.Length ? one[i] : 0, b = i < two.Length ? two[i] : 0;
+                if (a != b) return a > b;
+            }
+
+            return false;
+        }
+
+        private static int[] Numbers(string version){
+            Match match = Regex.Match(version ?? "", @"^v?([0-9]{1,9}(?:\.[0-9]{1,9}){0,3})(?:[-+ ].*)?$");
+            return match.Success ? Array.ConvertAll(match.Groups[1].Value.Split('.'), int.Parse) : null;
+        }
+
         public static bool IsNumber(float value){
             return !float.IsNaN(value) && !float.IsInfinity(value);
         }
