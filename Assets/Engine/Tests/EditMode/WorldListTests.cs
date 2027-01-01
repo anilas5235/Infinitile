@@ -96,7 +96,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(WorldState.Newer, entry.State);
             Assert.AreEqual("From tomorrow", entry.Name);
             Assert.AreEqual(Noon, entry.LastPlayed, "its own time, not that of its files");
-            Assert.AreEqual("This world was saved by version 3.4.0 of the game. This is the older version 2.1.0.", entry.Sentence);
+            Assert.AreEqual("This world needs version 3.4.0 of the game or a newer one. You have 2.1.0.", entry.Sentence);
         }
 
         [Test]

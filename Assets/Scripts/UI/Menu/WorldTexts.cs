@@ -27,7 +27,7 @@ namespace UI{
                 WorldState.InUse => "Already open",
                 WorldState.Newer => world.NeedsVersion == null ? "Newer version" : $"Needs version {world.NeedsVersion}",
                 WorldState.Damaged => "Damaged",
-                WorldState.OtherGenerator => "Other version",
+                WorldState.OtherGenerator => "Not supported",
                 _ => "Cannot be read"
             };
         }

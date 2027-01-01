@@ -88,6 +88,9 @@ namespace Engine.Tests.PlayMode{
             Assert.IsFalse(At("world-play").enabledSelf);
             Assert.IsTrue(Shown("world-why") && Shown("world-delete"));
             Assert.IsFalse(Shown("world-rename"));
+            Press(Row(Path.GetFileName(broken.Folder)));
+            yield return Frames(3);
+            Assert.AreNotSame(At("world-delete"), Root.focusController.focusedElement, "Enter on a world never leads to Delete");
         }
 
         [UnityTest]
@@ -183,6 +186,7 @@ namespace Engine.Tests.PlayMode{
             yield return Frames(3);
             Assert.IsTrue(Shown("ask-check"));
             Assert.AreEqual("1 kind of block is missing", Words("check-title"));
+            StringAssert.Contains("does not have it.", Words("check-missing"));
             Assert.AreEqual("Marble stairs", Root.Q("check-list").Q<Label>().text);
             Assert.IsTrue(Shown("check-changed"));
             Assert.IsNull(WorldSession.Current);

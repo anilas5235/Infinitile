@@ -75,7 +75,7 @@ namespace UI{
 
             _settings = new SettingsPages(_root, _root, _document.panelSettings, this);
             _root.Query<Button>().ForEach(button => PlainButton(button));
-            _ring = new FocusRing(_root);
+            _ring = new FocusRing(_root, _root.Q("title"));
             _continue.clicked += PlayLast;
             _broken.clicked += ShowLast;
             _worlds.clicked += OpenWorlds;

@@ -184,8 +184,7 @@ namespace UI{
             });
             row.RegisterCallback<NavigationSubmitEvent>(_ => {
                 Pick(world.Folder);
-                if (_play.enabledSelf) _wantsFocus = _play;
-                else if (world.State != WorldState.InUse) _wantsFocus = _delete;
+                if (_play.enabledSelf) _wantsFocus = _play; // and never to Delete
             });
             return row;
         }
@@ -225,7 +224,7 @@ namespace UI{
             _play.EnableInClassList("big--accent", playable);
             _play.EnableInClassList("big--off", !playable);
             AddGlyph(_root, "world-play-icon", GlyphKind.Play, playable ? Ink : OffGrey);
-            Show(_rename, playable);
+            _rename.visible = playable; // Delete stays where it is and as small as it is
             Show(_actions, world.State != WorldState.InUse);
         }
 

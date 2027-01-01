@@ -20,6 +20,14 @@ namespace Engine.Tests.PlayMode{
         public IEnumerator EveryScreen(){
             LogAssert.ignoreFailingMessages = true;
             yield return Save("title-empty");
+            Change(Saved("Desert town", DateTime.UtcNow.AddDays(1), 1), "\"lastSaved\": \"[^\"]*\"", "\"lastSaved\": \"99.0.0\"");
+            WorldSession.VersionForTests = "2.1.0";
+            yield return Reload();
+            yield return Save("title-broken");
+            yield return OpenWorlds();
+            foreach (string folder in Directory.GetDirectories(Saves)) Directory.Delete(folder, true);
+            Menu.SendMessage("OnApplicationFocus", true);
+            yield return Save("worlds-empty"); // as after the last world was deleted
             Worlds();
             yield return Reload();
             foreach ((string name, int width, int height) in new[]{ ("hd", 1920, 1080), ("uhd", 3840, 2160), ("4-3", 1600, 1200), ("small", 1280, 720) }){
@@ -38,6 +46,15 @@ namespace Engine.Tests.PlayMode{
 
         private IEnumerator Screens(bool all){
             yield return Save("title");
+            if (all){
+                using (NavigationMoveEvent down = NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Down)){
+                    down.target = At("title-continue");
+                    At("title-continue").SendEvent(down);
+                }
+
+                yield return Save("title-keys");
+            }
+
             yield return OpenWorlds();
             yield return Frames(4);
             yield return Save("worlds");
@@ -49,7 +66,7 @@ namespace Engine.Tests.PlayMode{
             }
 
             if (!all) yield break;
-            foreach (string world in new[]{ "Desert town", "Test flight" }){
+            foreach (string world in new[]{ "Desert town", "Test flight", "Snow castle" }){
                 Row(world).Focus();
                 yield return Save("worlds-" + world.Replace(' ', '-').ToLowerInvariant());
             }
@@ -91,7 +108,7 @@ namespace Engine.Tests.PlayMode{
             WorldSession coral = Saved("Coral bay", now.AddDays(-1), 77, 3 * 3600 + 2400);
             File.WriteAllText(Path.Combine(coral.Folder, "voxels.json"), "{ \"format\": 1, \"voxels\": [ { \"name\": \"std:MarbleStairs\" }, { \"name\": \"std:RedLantern\" }, { \"name\": \"std:OakFence\" } ] }");
             Change(coral, "\"settingsHash\": \"[^\"]*\"", "\"settingsHash\": \"another\"");
-            Saved("Snow castle", now.AddDays(-4), 902114, 8 * 3600 + 720);
+            Change(Saved("Snow castle", now.AddDays(-4), 902114, 8 * 3600 + 720), "\"seedText\": \"\"", "\"seedText\": \"the quick brown fox jumps over the lazy dog and runs away at last\"");
             WorldSession desert = Saved("Desert town", now.AddDays(-5), 88231, 5 * 3600 + 1800);
             Change(desert, "\"lastSaved\": \"[^\"]*\"", "\"lastSaved\": \"2.3.0\"");
             Change(desert, "\"format\": 1", "\"format\": 2");
@@ -105,6 +122,7 @@ namespace Engine.Tests.PlayMode{
 
         private IEnumerator Save(string name, int after = 4){
             RenderTexture from = Picture;
+            if (after > 2) yield return new WaitForSecondsRealtime(0.3f); // a pressed button comes up again
             yield return Frames(after - 1);
             RenderTexture.active = from; // the panel draws over what is there, as over the world on the screen
             GL.Clear(true, true, new Color(0.45f, 0.6f, 0.75f));

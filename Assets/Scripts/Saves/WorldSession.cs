@@ -227,7 +227,7 @@ namespace Saves{
         }
 
         internal static string InUse(string name){
-            return $"The world \"{name}\" is already open in another running game.";
+            return $"The world \"{name}\" is already open in another window of the game.";
         }
 
         internal static string CannotWrite(string folder){

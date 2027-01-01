@@ -132,7 +132,7 @@ namespace Engine.Tests.PlayMode{
             VisualElement at = Root.Q(name);
             Assert.IsNotNull(at, name);
             for (; at != null; at = at.parent)
-                if (at.resolvedStyle.display == DisplayStyle.None) return false;
+                if (at.resolvedStyle.display == DisplayStyle.None || at.resolvedStyle.visibility == Visibility.Hidden) return false;
             return true;
         }
 

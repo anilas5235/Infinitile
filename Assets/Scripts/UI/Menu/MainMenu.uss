@@ -54,7 +54,7 @@
     margin: 0;
     padding: 0;
     font-size: 16px;
-    color: rgba(24, 32, 44, 0.7);
+    color: rgb(52, 66, 80);
 }
 
 .big__texts {
@@ -69,7 +69,6 @@
     padding: 0;
     margin: 0;
     font-size: 18px;
-    opacity: 0.78;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -83,7 +82,8 @@
 .big--off:hover {
     background-color: rgb(44, 50, 65);
     border-bottom-color: rgb(29, 33, 44);
-    color: rgb(120, 130, 148);
+    color: rgb(140, 150, 168);
+    opacity: 1; /* the colours say it already */
 }
 
 /* Nothing dark is behind the cards here */
@@ -107,6 +107,7 @@
     flex-shrink: 1;
     flex-direction: row;
     min-height: 0;
+    margin-top: 10px;
 }
 
 .worlds__well {
@@ -197,6 +198,7 @@
     flex-direction: row;
     flex-shrink: 0;
     align-items: center;
+    min-height: 31px;
     margin-left: 14px;
     padding: 3px 10px 4px 10px;
     border-radius: 7px;
@@ -280,8 +282,8 @@
     padding: 0;
     margin: 0 0 0 16px;
     font-size: 18px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    -unity-text-align: upper-right;
 }
 
 .pane__why {
@@ -318,7 +320,7 @@
 }
 
 .pane__action--dark {
-    background-color: rgb(62, 70, 91);
+    background-color: rgb(44, 50, 66);
 }
 
 .pane__icon {
@@ -407,6 +409,11 @@
     margin-top: 24px;
 }
 
+.ask .apply__icon {
+    width: 34px;
+    height: 34px;
+}
+
 .ask__row--apart {
     justify-content: space-between;
 }
@@ -476,6 +483,10 @@
     border-width: 3px;
     border-color: rgb(244, 241, 234);
     border-radius: 16px;
+}
+
+.focus-ring--dark {
+    border-color: rgb(28, 36, 50);
 }
 
 /* ── While a world is opened ─────────────────────────────────────────── */

@@ -232,6 +232,9 @@ namespace UI{
                 1 => "1 kind of block is missing",
                 _ => $"{missing} kinds of block are missing"
             };
+            _checkMissing.text = missing == 1
+                ? "This version of the game does not have it. Pink blocks stand in its place, and turn back once the game has it again."
+                : "This version of the game does not have them. Pink blocks stand in their place, and turn back once the game has them again.";
             Show(_checkMissing, missing > 0);
             Show(_checkList, missing > 0);
             _checkList.Clear();

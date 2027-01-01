@@ -49,12 +49,12 @@ namespace Saves{
         /// <summary>The state as a sentence for the player; null for a world that can be played.</summary>
         public string Sentence => State switch{
             WorldState.Ready => null,
-            WorldState.InUse => "This world is open in another running game.",
+            WorldState.InUse => "This world is already open in another window of the game.",
             WorldState.Newer => NeedsVersion == null
                 ? "This world was saved by a newer version of the game."
-                : $"This world was saved by version {NeedsVersion} of the game. This is the older version {WorldSession.Version}.",
+                : $"This world needs version {NeedsVersion} of the game or a newer one. You have {WorldSession.Version}.",
             WorldState.Damaged => "The files of this world are damaged and cannot be read.",
-            WorldState.OtherGenerator => "This world needs a generator that this version of the game does not have.",
+            WorldState.OtherGenerator => "This world was made by a version of the game that builds its land in another way.",
             _ => "The files of this world cannot be read now."
         };
     }

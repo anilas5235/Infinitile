@@ -3,17 +3,19 @@ using UnityEngine.UIElements;
 
 namespace UI{
     /// <summary>
-    ///     A white frame round what has the focus, for the keyboard and the gamepad. It lies over the page, so nothing moves
-    ///     when it comes. The mouse takes it away.
+    ///     A frame round what has the focus, for the keyboard and the gamepad: white on the dark cards, dark on the light
+    ///     background. It lies over the page, so nothing moves when it comes. The mouse takes it away.
     /// </summary>
     internal sealed class FocusRing : VisualElement{
         private const float Gap = 5f;
 
-        private readonly VisualElement _root;
+        private readonly VisualElement _root, _light;
         private bool _keys; // the last thing that moved the focus was no mouse
 
-        internal FocusRing(VisualElement root){
+        /// <param name="light">The page without a card behind it.</param>
+        internal FocusRing(VisualElement root, VisualElement light){
             _root = root;
+            _light = light;
             name = "focus-ring";
             pickingMode = PickingMode.Ignore;
             AddToClassList("focus-ring");
@@ -29,6 +31,7 @@ namespace UI{
             bool show = at != null && at != _root && at.worldBound.width > 0f;
             if (show != (style.display == DisplayStyle.Flex)) style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
+            EnableInClassList("focus-ring--dark", _light.Contains(at));
             Rect box = _root.WorldToLocal(at.worldBound);
             style.left = box.xMin - Gap;
             style.top = box.yMin - Gap;
