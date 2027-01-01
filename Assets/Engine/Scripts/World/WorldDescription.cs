@@ -18,10 +18,26 @@ namespace Engine.Scripts.World{
         /// </summary>
         public readonly WorldGenSettings Settings;
 
+        /// <summary>Why the world that was asked for cannot be built, for the player; null for one that can.</summary>
+        public readonly string Refusal;
+
         public WorldDescription(int seed, string generator = WorldGenerators.Density, WorldGenSettings settings = null){
             Seed = seed;
             Generator = generator;
             Settings = settings;
+        }
+
+        private WorldDescription(string refusal){
+            Generator = WorldGenerators.Density;
+            Refusal = refusal;
+        }
+
+        /// <summary>
+        ///     Stands for a world that could not be opened: the start fails with this sentence (<see cref="WorldFailure" />), where
+        ///     another world in its place would look as if the player's own were lost.
+        /// </summary>
+        public static WorldDescription NotOpened(string why){
+            return new WorldDescription(why);
         }
     }
 }

@@ -365,12 +365,31 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <!-- Over the whole menu when the game was to end and the world could not be saved -->
+            <ui:VisualElement name="quit-ask" class="ask">
+                <ui:VisualElement class="ask__box">
+                    <ui:Label text="The world could not be saved" class="ask__title" />
+                    <ui:VisualElement class="ask__buttons">
+                        <ui:Button name="quit-again" class="apply">
+                            <ui:VisualElement name="quit-again-icon" class="apply__icon" />
+                            <ui:Label text="Try again" class="apply__text" />
+                        </ui:Button>
+                        <ui:Button name="quit-anyway" class="back ask__back">
+                            <ui:Label text="Quit anyway" class="back__text" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
             <!-- Over the whole menu while a key is picked, so a click picks the button and presses nothing -->
             <ui:VisualElement name="key-catcher" class="key-catcher" />
         </ui:VisualElement>
 
         <!-- The player waits longer than usual for the ground -->
         <ui:Label name="waiting" class="waiting lil" picking-mode="Ignore" />
+
+        <!-- The last save did not work -->
+        <ui:Label name="unsaved" text="The world could not be saved" class="waiting unsaved lil" picking-mode="Ignore" />
 
         <!-- Over everything: there is no world -->
         <ui:VisualElement name="failed" class="failed lil">

@@ -185,8 +185,13 @@ The priority queue of the job state handlers (`JobStateHandler`).
 ### Game code outside the engine
 `Assets/Scripts` (assembly `Game.Runtime`, DEC-1296): the player (`Player/`: controllers, `PlayerManager`, `VoxelEditor`),
 what the player carries (`Inventory/`: `PlayerInventory` on the player, kept through an `IInventoryStorage`, today
-`PlayerPrefs`, DEC-1297), the UI Toolkit HUD with the menu, the block list and the console (`UI/`), and the start probe
-(`Measuring/`). It uses the engine's public API only; the test assemblies see the internals of both.
+`PlayerPrefs`, DEC-1297), the UI Toolkit HUD with the menu, the block list and the console (`UI/`), the saved worlds
+(`Saves/`, below), and the start probe (`Measuring/`). It uses the engine's public API only; the test assemblies see the internals of both.
+
+**Saved worlds** (AD-448, [game spec](../../../Docs/GameSpec.html) §3): `WorldSession.Current` is the world being played, its folder
+and what it knows; null means nothing is read or written, as in tests, measuring runs and Play mode in the Editor. `WorldSaver`, an object of
+the scene, wakes before `DataImporter`, asks for the world, puts the player back and saves. `SafeFile` is the one way to write such a file.
+Blocks are not saved yet.
 
 ## Core systems and what they do
 
@@ -198,8 +203,9 @@ Most systems listen to these events instead of polling the world directly.
 It is generated from its own `WorldDescription` (seed, name of the generator, settings; AD-447), not straight from the settings
 asset: `VoxelWorld.Description` says what the running world is, `VoxelWorld.RequestedWorld` asks for another one before the scene
 loads. `VoxelEngineProvider.ChunkDataScheduler` picks the generator by its name. For saving worlds it raises `ChunkEdited` and
-`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)). `KeptChunks` keeps the edited chunks and
-those round them while the world lives, also through `Regenerate` and a new draw distance; nothing is on disk yet.
+`ChunkLeaving` (AD-446, [chunk pipeline](./ChunkPipeline.md)). `KeptChunks` keeps the edited chunks and those round them while the
+world lives, also through `Regenerate` and a new draw distance; they are not on disk yet. `TryFindStart` gives the dry place a new
+world starts at (`StartPlace`, AD-449): cheap looks into the noise graph, then one chunk generated on the spot and searched.
 
 ### `VoxelEngineScheduler`
 Coordinates the major job pipelines as three stages:
