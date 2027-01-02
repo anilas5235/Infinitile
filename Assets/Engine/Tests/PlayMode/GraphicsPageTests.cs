@@ -370,6 +370,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         private static bool Curve(out float offset){
+            if (!VolumeManager.instance.isInitialized) Camera.main!.Render(); // without a window nothing may have been drawn yet
             VolumeStack stack = VolumeManager.instance.CreateStack();
             VolumeManager.instance.Update(stack, null, ~0);
             LiftGammaGain curve = stack.GetComponent<LiftGammaGain>();
