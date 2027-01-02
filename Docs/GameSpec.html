@@ -159,6 +159,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.24</b> · 2027-01-01 · PR (Unity 6.7 planned) — §1: a trial of Unity 6.7 LTS after release 2.1, before the far view.</li>
   <li><b>v1.23</b> · 2027-01-01 · PR (saved worlds, edits on the disk) — step 2b of §3.9 is built: region files, a thread that reads and writes them, autosave of the blocks, damaged files and unknown voxels, a list of the voxels of a world, and no world of a newer version is opened (DEC-1352…1363, AD-464…468); GAME-16 is new; §3.4 to §3.6, §3.10 and GAME-11 follow the code.</li>
   <li><b>v1.22</b> · 2027-01-01 · PR (saved worlds, edits stay in memory) — step 2a of §3.9 is built: edited chunks and those round them survive walking away, <code>Regenerate</code> and a new draw distance (DEC-1348…1351, AD-460…463); §3.2 to §3.6, §3.10 and GAME-11 follow the code.</li>
   <li><b>v1.21</b> · 2026-12-31 · PR (saved worlds, step 1) — GAME-10 is built: world folder, player and time of day, saving on quit and every 5 minutes, the dry start place, the Editor's own folder, marks per world (DEC-1340…1345, AD-448, AD-449, §3.4, §3.5, §3.9, §3.10).</li>
@@ -263,6 +264,7 @@ td > a:only-child{white-space:nowrap}
 </table>
 <p class="small">Modding comes first (section M). Two more clusters: <strong>survival</strong> (GAME-01, 02, 03, 07, 08, 31, partly 06) and <strong>saving</strong> (GAME-10…14, which GAME-05 and GAME-06 need to keep their state). Survival needs a concept session with design picks before any code; saving had its own (§3).</p>
 <p class="small"><strong>After release 2.0</strong> (owner, 2026-12-28): saved worlds are planned for release 2.1 (GAME-10…14); a far view of the land beyond the draw distance comes later (WorldGen v2 spec, <a href="WorldGenV2/plan.html#s16">§16</a>, V8 “distant terrain”). DEC-1220 and DEC-1228 already leave work to the saved worlds.</p>
+<p class="small"><strong>After release 2.1</strong> (owner, 2027-01-01): a trial of Unity 6.7 LTS on a branch of its own, before the far view is built. 6.3 LTS is kept up until December 2027, so nothing presses. To do: <code>GetInstanceID</code> gives an <code>EntityId</code> of 8 bytes from 6.5 on and is stored as an <code>int</code> in a few places (<code>VoxelDataPackage</code>, the preview window); then all tests, one comparison of the costs with 6000.3.28f1, a player build for Windows and Linux. If it is slower or unsteady the game stays on 6.3. Unity 7 waits until it is out and has settled.</p>
 
 <!-- ============================================================ -->
 <h2 id="sM">M · Modding (high priority)</h2>
