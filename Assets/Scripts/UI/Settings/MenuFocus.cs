@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Engine.Scripts.Screens;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UIElements;
 
 namespace UI{
@@ -11,6 +13,8 @@ namespace UI{
     ///     lies over the page, so nothing moves when it comes, and the mouse takes it away. In a list that scrolls, the list
     ///     follows in the same frame, and what is outside of the list is cut off.
     ///     Where a key leads to is not left to Unity, which goes by the position on the screen: every page says it itself.
+    ///     A short line that is seen as a whole goes round (<see cref="Round" />), a list that scrolls has two ends. What stands
+    ///     beside something else is reached with the key for that side.
     /// </summary>
     internal sealed class MenuFocus : VisualElement{
         private const float Gap = 5f;
@@ -157,10 +161,35 @@ namespace UI{
             return stops;
         }
 
-        /// <summary>The next one up or down the line; at its ends, and for what is not in it, null.</summary>
+        /// <summary>The next one along the line; at its ends, for what is not in it, and for a key of the other direction, null.</summary>
         internal static VisualElement Next(List<VisualElement> line, VisualElement from, int step){
             int at = line.IndexOf(from), to = at + step;
-            return at < 0 || to < 0 || to >= line.Count ? null : line[to];
+            return step == 0 || at < 0 || to < 0 || to >= line.Count ? null : line[to];
+        }
+
+        /// <summary>
+        ///     Like <see cref="Next" />, and past an end it goes on at the other one. Not for a key that is held: that stops at
+        ///     the end, and only pressed again it goes round.
+        /// </summary>
+        internal static VisualElement Round(NavigationMoveEvent evt, List<VisualElement> line, VisualElement from, int step){
+            if (Next(line, from, step) is{ } next) return next;
+            return step != 0 && line.Contains(from) && IsNew(evt) ? line[step > 0 ? 0 : line.Count - 1] : null;
+        }
+
+        /// <summary>
+        ///     The key went down in this frame; else it is held, and Unity repeats it. The keys are those of Unity's own action
+        ///     for the ways in a menu, which takes a stick for four keys too. Tab is none of them and always counts as new.
+        /// </summary>
+        private static bool IsNew(NavigationMoveEvent evt){
+            if (evt.direction is NavigationMoveEvent.Direction.Next or NavigationMoveEvent.Direction.Previous) return true;
+            if (Keyboard.current is{ } keys && (Down(keys.upArrowKey, keys.downArrowKey, keys.leftArrowKey, keys.rightArrowKey) || Down(keys.wKey, keys.sKey, keys.aKey, keys.dKey))) return true;
+            if (Gamepad.current is{ } pad && (Down(pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right) || Pushed(pad.leftStick) || Pushed(pad.rightStick))) return true;
+            return Joystick.current is{ } joystick && Pushed(joystick.stick);
+
+            static bool Down(ButtonControl up, ButtonControl down, ButtonControl left, ButtonControl right) =>
+                up.wasPressedThisFrame || down.wasPressedThisFrame || left.wasPressedThisFrame || right.wasPressedThisFrame;
+
+            static bool Pushed(StickControl stick) => Down(stick.up, stick.down, stick.left, stick.right);
         }
 
         /// <summary>-1 for up, 1 for down, else 0. The Tab key goes the same way.</summary>
@@ -185,11 +214,19 @@ namespace UI{
             focus?.IgnoreEvent(evt);
         }
 
-        /// <summary>A page that is one line of buttons: up and down go through them, left and right do nothing.</summary>
+        /// <summary>A page that is one line of buttons: up and down go round them, left and right do nothing.</summary>
         internal static void WalkLine(NavigationMoveEvent evt){
             VisualElement page = (VisualElement)evt.currentTarget;
-            List<VisualElement> line = page.Query<Button>().ToList().ConvertAll<VisualElement>(button => button).FindAll(CanHave);
-            Go(evt, Next(line, page.focusController?.focusedElement as VisualElement, Vertical(evt)));
+            Go(evt, Round(evt, Buttons(page), page.focusController?.focusedElement as VisualElement, Vertical(evt)));
         }
+
+        /// <summary>A question with its buttons side by side: every key goes round them, and none leads out.</summary>
+        internal static void WalkQuestion(NavigationMoveEvent evt){
+            VisualElement window = (VisualElement)evt.currentTarget, at = window.focusController?.focusedElement as VisualElement;
+            List<VisualElement> line = Buttons(window);
+            Go(evt, line.Contains(at) ? Round(evt, line, at, Vertical(evt) + Sideways(evt)) : line.Count > 0 ? line[0] : null);
+        }
+
+        private static List<VisualElement> Buttons(VisualElement page) => page.Query<Button>().ToList().ConvertAll<VisualElement>(button => button).FindAll(CanHave);
     }
 }

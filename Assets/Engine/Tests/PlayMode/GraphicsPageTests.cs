@@ -108,6 +108,12 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(Hd, _window.Size);
                 yield return Frames(3);
                 Assert.AreSame(Hud.Q("screen-back"), Hud.focusController.focusedElement, "whoever sees nothing and presses a key goes back");
+                foreach (KeyControl key in new[]{ Keys.leftArrowKey, Keys.rightArrowKey, Keys.upArrowKey, Keys.downArrowKey })
+                    foreach (string at in new[]{ "screen-keep", "screen-back" }){
+                        yield return Tap(key);
+                        Assert.AreSame(Hud.Q(at), Hud.focusController.focusedElement, key.name);
+                    }
+
                 StringAssert.IsMatch(@"^Go back \(1[45]\)$", Hud.Q<Label>("screen-back-text").text);
                 Assert.IsEmpty(_saved);
 

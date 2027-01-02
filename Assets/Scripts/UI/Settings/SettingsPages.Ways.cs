@@ -4,8 +4,8 @@ using static UI.MenuFocus;
 
 namespace UI{
     /// <summary>
-    ///     The ways of the keyboard and the gamepad through the settings. On the left is one line: Back and the pages; going to a
-    ///     page shows it. Right or Enter leads into the page, to where it was left. There up and down go row by row, left and
+    ///     The ways of the keyboard and the gamepad through the settings. On the left is one line that goes round: Back and the pages;
+    ///     going to a page shows it. Right or Enter leads into the page, to where it was left. There up and down go row by row, left and
     ///     right change the value of a slider, and go through the keys or the choices of any other row. Left of the first of
     ///     them is the line of pages again, and the menu key leads there from everywhere. The first row of the Controls page is
     ///     the two buttons above it. A reset arrow is the first in its row, and no way up or down ends on it; beside a slider,
@@ -47,7 +47,7 @@ namespace UI{
             }
 
             if (Sideways(evt) > 0 && at != _settingsBack) EnterPage();
-            VisualElement to = Next(pages, at, Vertical(evt));
+            VisualElement to = Round(evt, pages, at, Vertical(evt));
             if (to != null && to != _settingsBack && to != PageButton) ShowPage(to);
             Go(evt, to);
         }

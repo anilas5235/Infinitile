@@ -77,7 +77,7 @@ namespace UI{
             _screenApply.clicked += ApplyScreen;
             _askKeep.clicked += KeepScreen;
             _askBack.clicked += LeaveScreen;
-            _ask.RegisterCallback<NavigationMoveEvent>(StayInQuestion, TrickleDown.TrickleDown);
+            _ask.RegisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
             GameScreen.Changed += OnScreenChanged;
 
             _shippedScale = _panelSettings.scale;
@@ -90,7 +90,7 @@ namespace UI{
             _screenApply.clicked -= ApplyScreen;
             _askKeep.clicked -= KeepScreen;
             _askBack.clicked -= LeaveScreen;
-            _ask.UnregisterCallback<NavigationMoveEvent>(StayInQuestion, TrickleDown.TrickleDown);
+            _ask.UnregisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
             GameScreen.Changed -= OnScreenChanged;
             ViewSettings.HudSizeChanged -= ApplyHudSize;
             _root.UnregisterCallback<GeometryChangedEvent>(OnHudResized);
@@ -271,14 +271,6 @@ namespace UI{
 
         private void KeepScreen() => GameScreen.Switcher.Keep();
         private void LeaveScreen() => GameScreen.Switcher.GoBack();
-
-        /// <summary>The two buttons are all there is while the question stands.</summary>
-        private void StayInQuestion(NavigationMoveEvent evt){
-            bool onKeep = _ask.focusController?.focusedElement == _askKeep;
-            (onKeep ? _askBack : _askKeep).Focus();
-            evt.StopImmediatePropagation();
-            _ask.focusController?.IgnoreEvent(evt);
-        }
 
         // ── The key for full screen ──────────────────────────────────────────
 

@@ -119,22 +119,16 @@ namespace UI{
             _focus.Want(_before is Button{ panel: not null } button ? button : FirstOf(_page));
         }
 
-        /// <summary>The ways through the window are one round; in a line of text left and right move the caret.</summary>
+        /// <summary>The ways through the window go round, with all four keys; in a line of text left and right move the caret.</summary>
         private void WalkWindow(NavigationMoveEvent evt){
             if (_window == null) return;
             FocusController focus = _root.focusController;
-            List<VisualElement> stops = _window.Query<VisualElement>().Where(e => e is Button or TextField && e.enabledInHierarchy && e.resolvedStyle.display != DisplayStyle.None).ToList();
+            List<VisualElement> stops = _window.Query<VisualElement>().Where(e => e is Button or TextField).ToList().FindAll(MenuFocus.CanHave);
             VisualElement focused = focus?.focusedElement as VisualElement;
             int at = stops.FindIndex(e => e == focused || (focused != null && e.Contains(focused)));
-            bool sideways = evt.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Right;
-            bool writes = at >= 0 && stops[at] is TextField && (sideways || LetterHeld);
-            if (!writes && stops.Count > 0){
-                int step = evt.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Up or NavigationMoveEvent.Direction.Previous ? -1 : 1;
-                stops[at < 0 ? 0 : (at + step + stops.Count) % stops.Count].Focus();
-            }
-
-            evt.StopImmediatePropagation();
-            focus?.IgnoreEvent(evt);
+            int down = MenuFocus.Vertical(evt), side = MenuFocus.Sideways(evt);
+            bool writes = at >= 0 && stops[at] is TextField && (side != 0 || LetterHeld);
+            MenuFocus.Go(evt, writes || stops.Count == 0 ? null : at < 0 ? stops[0] : MenuFocus.Round(evt, stops, stops[at], down + side));
         }
 
         /// <summary>Unity takes W, A, S and D for arrows as well; in a line of text they are letters.</summary>

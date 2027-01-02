@@ -29,8 +29,8 @@ namespace Engine.Tests.PlayMode{
             yield return Tap(Keys.escapeKey);
             Assert.AreEqual("menu-continue", Focused?.name, "the first button has the focus");
             Assert.AreEqual("Menu", Hud.Q("menu-leave").Q<Label>().text);
-            yield return Walk(Keys.upArrowKey, "menu-continue");
-            yield return Walk(Keys.downArrowKey, "menu-settings", "menu-leave", "menu-leave");
+            yield return Walk(Keys.upArrowKey, "menu-leave");
+            yield return Walk(Keys.downArrowKey, "menu-continue", "menu-settings", "menu-leave");
             yield return Walk(Keys.leftArrowKey, "menu-leave");
             yield return Walk(Keys.upArrowKey, "menu-settings");
             yield return Tap(Keys.enterKey);
@@ -68,9 +68,10 @@ namespace Engine.Tests.PlayMode{
             yield return Tap(Keys.escapeKey);
             Assert.AreEqual("page-graphics", Focused?.name, "the menu key leads to the pages first");
             yield return Walk(Keys.leftArrowKey, "page-graphics");
-            yield return Walk(Keys.upArrowKey, "settings-back", "settings-back");
+            yield return Walk(Keys.upArrowKey, "settings-back", "page-controls");
+            yield return Walk(Keys.downArrowKey, "settings-back");
             yield return Walk(Keys.rightArrowKey, "settings-back");
-            yield return Walk(Keys.downArrowKey, "page-graphics", "page-controls", "page-controls");
+            yield return Walk(Keys.downArrowKey, "page-graphics", "page-controls");
             Assert.IsTrue(Shown("controls-list") && !Shown("graphics-list"));
             yield return Tap(Keys.rightArrowKey);
             yield return Frames(2);

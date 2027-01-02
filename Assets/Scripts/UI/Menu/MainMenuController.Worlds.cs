@@ -158,13 +158,16 @@ namespace UI{
 
         /// <summary>
         ///     Up and down go through the worlds, and above the first are New world and, left of it, Back. Right leads from a world
-        ///     to what can be done with it, and there up and down go through that; left leads back to the same world.
+        ///     to what can be done with it, and there up and down go round all of that. Rename and Delete stand side by side, so
+        ///     right and left go between them too; left of them and of Play is the same world again.
         /// </summary>
         private void WalkWorlds(NavigationMoveEvent evt){
             VisualElement at = _focus.Current, to;
             int down = MenuFocus.Vertical(evt), side = MenuFocus.Sideways(evt);
             List<VisualElement> head = MenuFocus.Stops(_worldsBack, _new), pane = MenuFocus.Stops(_play, _rename, _delete);
-            if (pane.Contains(at)) to = side < 0 ? PickedRow() : MenuFocus.Next(pane, at, down);
+            if (pane.Contains(at)){
+                to = MenuFocus.Next(MenuFocus.Stops(_rename, _delete), at, side) ?? (side < 0 ? PickedRow() : MenuFocus.Round(evt, pane, at, down));
+            }
             else if (head.Contains(at)) to = down > 0 ? PickedRow() : MenuFocus.Next(head, at, side);
             else if (side > 0) to = pane.Count > 0 ? pane[0] : null;
             else to = MenuFocus.Next(_rows.ConvertAll<VisualElement>(r => r.Row), at, down) ?? (down < 0 ? _new : null);

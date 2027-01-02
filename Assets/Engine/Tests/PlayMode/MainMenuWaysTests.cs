@@ -5,7 +5,9 @@ using System.Linq;
 using NUnit.Framework;
 using Saves;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -19,14 +21,112 @@ namespace Engine.Tests.PlayMode{
         private const int Many = 24;
 
         [UnityTest]
-        public IEnumerator Title_IsOneLine(){
+        public IEnumerator Title_IsOneLine_ThatGoesRound(){
             Saved("World", Noon);
             yield return Reload();
-            yield return Walk(Keys.upArrowKey, "title-continue");
-            yield return Walk(Keys.downArrowKey, "title-worlds", "title-settings", "title-quit", "title-quit");
+            Assert.AreSame(At("title-continue"), Focused);
+            yield return Walk(Keys.downArrowKey, "title-worlds", "title-settings", "title-quit", "title-continue");
+            yield return Walk(Keys.upArrowKey, "title-quit");
             yield return Walk(Keys.rightArrowKey, "title-quit");
             yield return Walk(Keys.leftArrowKey, "title-quit");
             yield return Walk(Keys.upArrowKey, "title-settings", "title-worlds", "title-continue");
+            yield return HeldStops(Keys.downArrowKey, "title-quit");
+            yield return Walk(Keys.downArrowKey, "title-continue");
+            yield return Walk(Keys.upArrowKey, "title-quit");
+            yield return HeldStops(Keys.upArrowKey, "title-continue");
+            yield return Walk(Keys.upArrowKey, "title-quit");
+        }
+
+        /// <summary>A stick is pushed slowly, over several frames, and only from about half the way on it counts as a key.</summary>
+        [UnityTest]
+        public IEnumerator Title_GoesRoundWithAStick_AndStopsWhileItIsHeld(){
+            Saved("World", Noon);
+            yield return Reload();
+            Gamepad pad = InputSystem.AddDevice<Gamepad>();
+            try{
+                yield return Tilt(pad, -0.3f, 2);
+                Assert.AreSame(At("title-continue"), Focused);
+                yield return Tilt(pad, -1f, 2);
+                Assert.AreSame(At("title-worlds"), Focused);
+                yield return Tilt(pad, 0f, 2);
+                float until = Time.realtimeSinceStartup + 1.5f;
+                while (Time.realtimeSinceStartup < until) yield return Tilt(pad, -0.9f, 1);
+                Assert.AreSame(At("title-quit"), Focused, "held");
+                yield return Tilt(pad, 0f, 2);
+                yield return Tilt(pad, -0.3f, 2);
+                yield return Tilt(pad, -0.8f, 2);
+                Assert.AreSame(At("title-continue"), Focused, "pushed again");
+                yield return Tilt(pad, 0f, 2);
+                yield return Tilt(pad, 0.3f, 2);
+                yield return Tilt(pad, 0.8f, 2);
+                Assert.AreSame(At("title-quit"), Focused);
+            }
+            finally{
+                InputSystem.RemoveDevice(pad);
+            }
+        }
+
+        private static IEnumerator Tilt(Gamepad pad, float up, int frames){
+            InputSystem.QueueStateEvent(pad, new GamepadState{ leftStick = new Vector2(0f, up) });
+            yield return Frames(frames);
+        }
+
+        /// <summary>Whoever sees a button beside another one presses the key for that side.</summary>
+        [UnityTest]
+        public IEnumerator ButtonsSideBySide_AreReachedFromEachOther(){
+            Saved("World", Noon);
+            yield return Reload();
+            yield return OpenWorlds();
+            yield return CheckSides("worlds", "worlds-back", "worlds-new", "world-play", "world-rename", "world-delete");
+            foreach ((string button, string window) in new[]{ ("worlds-new", "ask-new"), ("world-rename", "ask-rename"), ("world-delete", "ask-delete") }){
+                Press(button);
+                yield return Frames(3);
+                yield return CheckSides(window, Root.Q(window).Query<Button>().ToList().Select(b => b.name).ToArray());
+                yield return Tap(Keys.escapeKey);
+            }
+        }
+
+        private IEnumerator CheckSides(string where, params string[] names){
+            int pairs = 0;
+            foreach (string left in names){
+                Rect from = At(left).worldBound;
+                string right = names.Where(n => At(n).worldBound is var b && b.xMin >= from.xMax && b.yMin < from.yMax && b.yMax > from.yMin).OrderBy(n => At(n).worldBound.xMin).FirstOrDefault();
+                if (right == null) continue;
+                pairs++;
+                At(left).Focus();
+                yield return Walk(Keys.rightArrowKey, right);
+                yield return Walk(Keys.leftArrowKey, left);
+            }
+
+            Assert.Greater(pairs, 0, $"{where}: there are buttons side by side");
+        }
+
+        /// <summary>The Delete window alone with keys: it starts on Cancel, and the world goes only with the other button.</summary>
+        [UnityTest]
+        public IEnumerator AWorld_IsDeletedWithKeysAlone([Values("right", "down")] string way){
+            Saved("First", Noon);
+            Saved("Second", Noon.AddDays(-1));
+            yield return Reload();
+            yield return Walk(Keys.downArrowKey, "title-worlds");
+            yield return Tap(Keys.enterKey);
+            yield return ListRead();
+            yield return Walk(Keys.rightArrowKey, "world-play");
+            yield return Walk(Keys.downArrowKey, "world-rename");
+            yield return Walk(way == "right" ? Keys.rightArrowKey : Keys.downArrowKey, "world-delete");
+            yield return Tap(Keys.enterKey);
+            yield return Frames(3);
+            Assert.AreSame(At("delete-cancel"), Focused);
+            yield return Tap(Keys.enterKey);
+            yield return Frames(3);
+            Assert.AreSame(At("world-delete"), Focused, "Enter twice deletes nothing");
+            yield return Tap(Keys.enterKey);
+            yield return Frames(3);
+            yield return Walk(Keys.leftArrowKey, "delete-do");
+            yield return Tap(Keys.enterKey);
+            yield return ListRead();
+            Assert.AreEqual(1, Directory.GetDirectories(Saves).Count(folder => File.Exists(Path.Combine(folder, WorldSession.WorldName))));
+            Assert.AreEqual("Second", PickedName);
+            Assert.AreSame(Row("Second"), Focused);
         }
 
         [UnityTest]
@@ -41,8 +141,11 @@ namespace Engine.Tests.PlayMode{
             yield return Tap(Keys.downArrowKey);
             Assert.AreSame(Row("World 2"), Focused);
             yield return Walk(Keys.rightArrowKey, "world-play", "world-play");
-            yield return Walk(Keys.upArrowKey, "world-play");
-            yield return Walk(Keys.downArrowKey, "world-rename", "world-delete", "world-delete");
+            yield return Walk(Keys.downArrowKey, "world-rename", "world-delete", "world-play");
+            yield return Walk(Keys.upArrowKey, "world-delete", "world-rename");
+            yield return HeldStops(Keys.downArrowKey, "world-delete");
+            yield return Walk(Keys.rightArrowKey, "world-delete");
+            yield return Walk(Keys.leftArrowKey, "world-rename");
             yield return Tap(Keys.leftArrowKey);
             Assert.AreSame(Row("World 2"), Focused, "back to the same world");
             Assert.AreEqual("World 2", PickedName);
@@ -54,6 +157,7 @@ namespace Engine.Tests.PlayMode{
             yield return Walk(Keys.upArrowKey, "worlds-new", "worlds-new");
             yield return Tap(Keys.downArrowKey);
             Assert.AreSame(Row("World 0"), Focused, "from New world into the list, not to Play");
+            yield return Walk(Keys.upArrowKey, "worlds-new");
             yield return Walk(Keys.upArrowKey, "worlds-new");
             yield return Walk(Keys.rightArrowKey, "worlds-new");
             yield return Walk(Keys.leftArrowKey, "worlds-back", "worlds-back");
@@ -139,7 +243,12 @@ namespace Engine.Tests.PlayMode{
                         seen.Add(Focused);
                     }
 
-                Assert.IsTrue(Root.Q(window).Query<Button>().ToList().All(seen.Contains), $"{window}: every button is reached");
+                List<Button> buttons = Root.Q(window).Query<Button>().ToList();
+                Assert.IsTrue(buttons.All(seen.Contains), $"{window}: every button is reached");
+                buttons[0].Focus();
+                yield return HeldStops(Keys.downArrowKey, buttons[^1].name);
+                yield return Tap(Keys.downArrowKey);
+                Assert.AreNotSame(buttons[^1], Focused, $"{window}: round with the key pressed again");
                 yield return Tap(Keys.escapeKey);
                 Assert.AreSame(At(button), Focused);
             }
@@ -177,6 +286,9 @@ namespace Engine.Tests.PlayMode{
             Assert.IsTrue(Shown("controls-list"));
             yield return Walk(Keys.upArrowKey, "page-graphics", "settings-back");
             Assert.IsTrue(Shown("graphics-list"), "Back shows no other page");
+            yield return Walk(Keys.upArrowKey, "page-controls");
+            Assert.IsTrue(Shown("controls-list"), "round, and the page is shown");
+            yield return Walk(Keys.downArrowKey, "settings-back");
             yield return Tap(Keys.enterKey);
             yield return Frames(3);
             Assert.AreSame(At("title-settings"), Focused, "back where it came from");
@@ -185,6 +297,17 @@ namespace Engine.Tests.PlayMode{
         // ── Keys ─────────────────────────────────────────────────────────────
 
         private VisualElement Focused => Root.focusController.focusedElement as VisualElement;
+
+        /// <summary>The key is down for a good second, which is longer than any of the short lines: it ends there, and does not go round.</summary>
+        private IEnumerator HeldStops(KeyControl key, string end){
+            Hold(key);
+            float until = Time.realtimeSinceStartup + 1.5f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            string at = Focused?.name;
+            Hold();
+            yield return Frames(2);
+            Assert.AreEqual(end, at, $"{key.name} is held");
+        }
 
         /// <summary>Presses the key once for each name, and that is what then has the focus.</summary>
         private IEnumerator Walk(KeyControl key, params string[] names){

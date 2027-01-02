@@ -23,7 +23,7 @@ namespace UI{
             AddGlyph(Root, "quit-again-icon", GlyphKind.Reset, ApplyInk);
             _quitAgain.clicked += QuitAgain;
             _quitAnyway.clicked += QuitAnyway;
-            _quitAsk.RegisterCallback<NavigationMoveEvent>(StayInQuitQuestion, TrickleDown.TrickleDown);
+            _quitAsk.RegisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
             Show(_unsaved, false);
             Show(_quitAsk, false);
         }
@@ -32,7 +32,7 @@ namespace UI{
             if (_quitAsk == null) return;
             _quitAgain.clicked -= QuitAgain;
             _quitAnyway.clicked -= QuitAnyway;
-            _quitAsk.UnregisterCallback<NavigationMoveEvent>(StayInQuitQuestion, TrickleDown.TrickleDown);
+            _quitAsk.UnregisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
         }
 
         private bool QuitAsked => _quitAsk.style.display == DisplayStyle.Flex;
@@ -82,13 +82,6 @@ namespace UI{
         private void KeepPlaying(){
             _leaving = false;
             WorldSaver.Instance.KeepPlaying();
-        }
-
-        /// <summary>The two buttons are all there is while the question stands.</summary>
-        private void StayInQuitQuestion(NavigationMoveEvent evt){
-            (_quitAsk.focusController?.focusedElement == _quitAgain ? _quitAnyway : _quitAgain).Focus();
-            evt.StopImmediatePropagation();
-            _quitAsk.focusController?.IgnoreEvent(evt);
         }
     }
 }
