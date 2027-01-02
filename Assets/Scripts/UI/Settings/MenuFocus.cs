@@ -83,7 +83,7 @@ namespace UI{
             _ring.EnableInClassList("focus-ring--dark", _light != null && _light.Contains(at));
             Rect box = _root.WorldToLocal(at.worldBound);
             Place(this, area);
-            Place(_ring, new Rect(box.position - area.position, box.size));
+            Place(_ring, new Rect(box.position - area.position + new Vector2(Gap, Gap), box.size)); // the area itself begins a gap further out
         }
 
         private void Give(){
