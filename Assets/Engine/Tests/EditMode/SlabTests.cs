@@ -132,7 +132,15 @@ namespace Engine.Tests.EditMode{
             // From the block behind it: the cell in front of the clicked face holds the half
             Set(start, "Stone");
             _manager.SetVoxel(Turned("StoneSlab", O.UpsideDown), start + East);
+            Assert.AreEqual(Turned("StoneSlab", O.UpsideDown), Put("StoneSlab", start, East, 0.1f, start + East, true), "a held button leaves it");
             Assert.AreEqual(Id("Stone"), Put("StoneSlab", start, East, 0.1f, start + East));
+
+            // Out of a gap half a block high: the slab above it shows its closed side
+            _manager.SetVoxel(Id("PlanksOakSlab"), start);
+            foreach ((byte turn, string left) in new[]{ ((byte)0, "StoneSlab"), (O.UpsideDown, "Stone") }){
+                _manager.SetVoxel(Turned("StoneSlab", turn), start + Up);
+                Assert.AreEqual(Id(left), _registry.BaseOf(Put("StoneSlab", start, Up, 0f, start + Up)), $"from below, {turn}");
+            }
         }
 
         [Test]

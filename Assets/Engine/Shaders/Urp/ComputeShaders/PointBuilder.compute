@@ -317,25 +317,13 @@ uint pack_light(uint4 levels)
     return (levels.x & 0xF) << 12 | (levels.y & 0xF) << 8 | (levels.z & 0xF) << 4 | (levels.w & 0xF);
 }
 
-// Light for quads inside the voxel (always-render shapes such as foliage): the voxel's own light, or for an opaque
-// voxel the brightest of its six neighbours per channel.
-uint inner_light(int3 in_chunk_pos, uint own_cell)
-{
-    if (!is_opaque(own_cell)) return cell_light(own_cell);
-    uint4 brightest = 0;
-    for (uint dir = 0; dir < 6; dir++)
-    {
-        uint cell = get_voxel_safe(in_chunk_pos + get_direction_offset(dir));
-        if (!is_opaque(cell)) brightest = max(brightest, unpack_light(cell_light(cell)));
-    }
-    return pack_light(brightest);
-}
-
 // Light at one face corner: per channel the rounded average over the front voxel, the two side voxels and the
 // diagonal voxel touching the corner, skipping opaque ones. The diagonal is also skipped when both sides are
-// opaque (it is hidden behind them). With every voxel skipped (a wall behind a slab that lies on the ground: the slab's
-// cell is opaque and holds no light) the corner takes the brighter of the front voxel's own light and the light around
-// it, or the part of the face above the slab fades into black.
+// opaque (it is hidden behind them). With every voxel skipped the front voxel's light is used, for a side face the
+// brighter of it and the light one cell higher, over the front voxel (and beside that, towards the corner): a wall behind
+// a slab that lies on the ground, whose cell is opaque and holds no light, would fade into black above the slab. Only
+// if that cell is open, so nothing shines through; it lies inside the box, as the front voxel of a side face is level
+// with the partition.
 uint corner_light(int3 front, uint front_cell, int3 side_a, int3 side_b)
 {
     uint cell_a = get_voxel_safe(front + side_a);
@@ -353,7 +341,18 @@ uint corner_light(int3 front, uint front_cell, int3 side_a, int3 side_b)
     if (open_d) { sum += unpack_light(cell_light(cell_d)); n++; }
 
     [branch]
-    if (n == 0) return pack_light(max(unpack_light(cell_light(front_cell)), unpack_light(inner_light(front, front_cell))));
+    if (n == 0)
+    {
+        int3 side = side_a + side_b;
+        uint above = get_voxel_safe(front + int3(0, 1, 0));
+        if (side.y == 0 || is_opaque(above)) return cell_light(front_cell);
+        sum = unpack_light(cell_light(above));
+        n = 1;
+        uint beside = get_voxel_safe(front + int3(side.x, 1, side.z));
+        if (!is_opaque(beside)) { sum += unpack_light(cell_light(beside)); n++; }
+        return pack_light(max(unpack_light(cell_light(front_cell)), (sum + n / 2) / n));
+    }
+
     return pack_light((sum + n / 2) / n);
 }
 
@@ -366,6 +365,20 @@ uint4 face_corner_light(int3 front, int3 up, int3 right)
         corner_light(front, front_cell, up, right),
         corner_light(front, front_cell, -up, right),
         corner_light(front, front_cell, -up, -right));
+}
+
+// Light for quads inside the voxel (always-render shapes such as foliage): the voxel's own light, or for an opaque
+// voxel the brightest of its six neighbours per channel.
+uint inner_light(int3 in_chunk_pos, uint own_cell)
+{
+    if (!is_opaque(own_cell)) return cell_light(own_cell);
+    uint4 brightest = 0;
+    for (uint dir = 0; dir < 6; dir++)
+    {
+        uint cell = get_voxel_safe(in_chunk_pos + get_direction_offset(dir));
+        if (!is_opaque(cell)) brightest = max(brightest, unpack_light(cell_light(cell)));
+    }
+    return pack_light(brightest);
 }
 
 // Largest shift of a RandomOffset voxel, in blocks: sideways along x and along z, and down for

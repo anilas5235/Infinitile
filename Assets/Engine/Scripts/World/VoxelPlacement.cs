@@ -67,10 +67,7 @@ namespace Engine.Scripts.World{
         ///     both are halves of one slab; 0 otherwise.
         /// </summary>
         public static ushort Stacked(VoxelRegistry registry, ushort id, ushort current){
-            if (registry.BaseOf(id) == registry.BaseOf(current)){
-                ushort doubled = registry.DoubledOf(current);
-                if (doubled != 0) return doubled;
-            }
+            if (Doubles(registry, id, current)) return registry.DoubledOf(current);
 
             int add = registry.LayersOf(id), have = registry.LayersOf(current);
             if (add == 0 || have == 0 || registry.BaseOf(id) != registry.BaseOf(current)) return 0;
@@ -97,6 +94,19 @@ namespace Engine.Scripts.World{
         public static bool Closes(VoxelRegistry registry, ushort placed, ushort clicked, int3 normal){
             return IsSlab(registry, clicked) && Stacked(registry, placed, clicked) != 0 &&
                    normal.Equals(VoxelOrientation.SlabOpen(registry.OrientationOf(clicked)));
+        }
+
+        /// <summary>
+        ///     Whether a click on the block beside the half <paramref name="current" /> may make it a full block: the click comes along
+        ///     <paramref name="normal" /> into the half's cell, and not through the side the half closes.
+        /// </summary>
+        public static bool ClosesFromBeside(VoxelRegistry registry, ushort current, int3 normal){
+            return !normal.Equals(VoxelOrientation.SlabOpen(registry.OrientationOf(current)));
+        }
+
+        /// <summary>Whether <paramref name="placed" /> and the half <paramref name="current" /> make a full block (<see cref="Voxel.doubled" />).</summary>
+        public static bool Doubles(VoxelRegistry registry, ushort placed, ushort current){
+            return registry.BaseOf(placed) == registry.BaseOf(current) && registry.DoubledOf(current) != 0;
         }
 
         private static bool IsSlab(VoxelRegistry registry, ushort id){

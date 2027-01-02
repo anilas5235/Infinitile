@@ -234,7 +234,7 @@ namespace UI{
             return normal.z > 0f ? "+z" : "-z";
         }
 
-        /// <summary>The way a turned voxel faces: its axis, or where its front points, and the upper half.</summary>
+        /// <summary>The way a turned voxel faces: its axis, where its front points or a slab is open, and the upper half.</summary>
         private static string OrientationText(VoxelFacing facing, byte orientation){
             int index = orientation & VoxelOrientation.FacingMask;
             string text = facing switch{
@@ -250,6 +250,13 @@ namespace UI{
                     VoxelOrientation.FrontPosY => "front up",
                     VoxelOrientation.FrontNegY => "front down",
                     _ => "front +z"
+                },
+                VoxelFacing.Slab => index switch{
+                    VoxelOrientation.SlabPosX => "upright, open +x",
+                    VoxelOrientation.SlabNegZ => "upright, open -z",
+                    VoxelOrientation.SlabNegX => "upright, open -x",
+                    VoxelOrientation.SlabPosZ => "upright, open +z",
+                    _ => "lies"
                 },
                 _ => "-"
             };

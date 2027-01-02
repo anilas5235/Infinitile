@@ -120,6 +120,9 @@ namespace Engine.Scripts.World{
             ushort id = VoxelPlacement.Resolve(_registry, entry, normal, point, look, clicked);
             placed = VoxelPlacement.PlaceCell(_registry, id, clicked, clickedCell, normal);
             if (!Read(placed, out ushort current) || !VoxelPlacement.CanReplace(_registry, id, current)) return false;
+            // The same for a half beside the clicked block, which also keeps its closed side
+            if (!placed.Equals(clickedCell) && VoxelPlacement.Doubles(_registry, id, current) &&
+                (!mayGrow || !VoxelPlacement.ClosesFromBeside(_registry, current, normal))) return false;
             if (_plants.SupportOf(id) != VoxelSupport.None && !Hold(entry, placed, id, normal, look, out id)) return false;
             return Put(placed, id, current);
         }

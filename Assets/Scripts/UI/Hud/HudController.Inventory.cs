@@ -385,6 +385,7 @@ namespace UI{
                 VoxelFacing.Axis => "turns on 3 axes",
                 VoxelFacing.Horizontal => "turns 4 ways",
                 VoxelFacing.Full => "turns 6 ways",
+                VoxelFacing.Slab => "stands at 4 sides",
                 _ => ""
             };
             if (voxel.topBottom) turns = turns.Length == 0 ? "top or bottom" : $"{turns}, top or bottom";

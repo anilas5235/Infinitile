@@ -97,8 +97,9 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs. The
 - **Tone against the neighbours, by number.** Measure the mean brightness against the blocks around it. Gravel read
   too dark at 127 next to cobblestone 149 and stone 157. Fix G2 moved its mean 60 % toward the Kenney stone mean and
   kept the detail.
-- **Planks:** Kenney's lying boards (`wood_red`) in the wood's colour (`planks()`). Turned down: long calm boards with few joints ("too plain, does not look
-  organic"). A tile drawn from nothing but straight lines is too plain for the owner; start from Kenney's own shapes.
+- **Planks:** four lying boards close together, strong seams, one pale joint per block, long flat marks (`planks()`, DEC-1383). Turned
+  down: Kenney's `wood_red` in nine colours ("looks too much like bricks": joints as strong as the seams, rows shifted by half), fine grain
+  with pointed marks (finer than the other tiles), boards of nothing but straight lines ("too plain, does not look organic").
 - **Ice** looks turned down, do not retry: a glass frame, sand, snow grain or stone as the base, squares without streaks, strong streaks,
   royal blue for blue ice, grey packed ice. **Till:** angular stones, blue-grey, small dots of stone. **Loess:** lime nodules, deeper ochre.
 - **Ores** are the Kenney ore shapes cut out and laid on the new rock (`ore_on`). Check visibility as the luminance

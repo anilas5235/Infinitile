@@ -99,5 +99,14 @@ namespace Engine.Tests.EditMode{
             ushort result = PointLightPacking.CornerLight(front, true, 1, true, 2, true, 3, true);
             Assert.AreEqual(front, result);
         }
+
+        [Test]
+        public void CornerAverage_BehindALowVoxel_TakesTheLightOverIt(){
+            ushort lit = VoxelLight.Pack(15, 4, 0, 0), dim = VoxelLight.Pack(12, 0, 0, 0), glow = VoxelLight.PackRgb(0, 9, 0);
+            Assert.AreEqual(VoxelLight.Pack(14, 2, 0, 0), PointLightPacking.CornerLight(0, true, 0, true, 0, true, 0, true, lit, false, dim, false));
+            Assert.AreEqual(lit, PointLightPacking.CornerLight(0, true, 0, true, 0, true, 0, true, lit, false, dim, true), "a closed voxel beside it is skipped");
+            Assert.AreEqual(0, PointLightPacking.CornerLight(0, true, 0, true, 0, true, 0, true, lit, true, dim, false), "closed above: nothing shines through");
+            Assert.AreEqual(VoxelLight.Pack(15, 4, 9, 0), PointLightPacking.CornerLight(glow, true, 0, true, 0, true, 0, true, lit, false, 0, true), "its own glow stays");
+        }
     }
 }

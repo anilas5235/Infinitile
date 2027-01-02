@@ -62,11 +62,13 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Light at one face corner: per channel the rounded average over the front, the two side and the diagonal
-        ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); the front voxel's light when
-        ///     every voxel is skipped (the shader then also looks at the light around the front voxel).
+        ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); when every voxel is
+        ///     skipped the front voxel's light, for a side face the brighter of it and the average of the open voxels one cell higher:
+        ///     over the front and, if that one is open, beside it. As <c>corner_light</c> in PointBuilder.compute.
         /// </summary>
         internal static ushort CornerLight(ushort front, bool frontOpaque, ushort sideA, bool sideAOpaque,
-            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque){
+            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque, ushort above = 0, bool aboveOpaque = true,
+            ushort besideAbove = 0, bool besideAboveOpaque = true){
             bool openD = (!sideAOpaque || !sideBOpaque) && !diagonalOpaque;
             uint4 sum = 0;
             uint n = 0;
@@ -75,8 +77,16 @@ namespace Engine.Scripts.Render{
             if (!sideBOpaque){ sum += Unpack(sideB); n++; }
             if (openD){ sum += Unpack(diagonal); n++; }
 
-            if (n == 0) return front;
-            uint4 avg = (sum + n / 2) / n;
+            uint4 least = 0;
+            if (n == 0){
+                if (aboveOpaque) return front;
+                least = Unpack(front);
+                sum = Unpack(above);
+                n = 1;
+                if (!besideAboveOpaque){ sum += Unpack(besideAbove); n++; }
+            }
+
+            uint4 avg = math.max(least, (sum + n / 2) / n);
             return VoxelLight.Pack((int)avg.x, (int)avg.y, (int)avg.z, (int)avg.w);
         }
 
