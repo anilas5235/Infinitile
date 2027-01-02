@@ -193,6 +193,13 @@ and what it knows; null means nothing is read or written, as in tests, measuring
 the scene, wakes before `DataImporter`, asks for the world, puts the player back and saves. `SafeFile` is the one way to write such a file.
 What was built is in `SavedChunks` (AD-464…467), which the session opens and the engine reads and writes; `WorldSaver` says when.
 
+**Main menu** (`UI/Menu/`, GAME-12): the game starts in the scene `MainMenu`, which has no world (AD-473); `MenuScene.Load` leads back to it
+from a world. `WorldList` reads every world on another thread and writes nothing, `WorldFolders` makes, renames and deletes them
+(AD-471). `WorldOpener` holds and reads a world while the menu is still there, and only then the game scene takes it over, so what is wrong
+with a world is said in the menu (AD-472); `WorldOpening` is the picture in between. The settings (`UI/Settings/SettingsPages`) are
+a part of their own that the HUD and the main menu both show (AD-470). `MenuFocus` has the focus of both: its frame, scrolling after
+it, and the rules where a key leads to.
+
 ## Core systems and what they do
 
 ### `VoxelWorld`
