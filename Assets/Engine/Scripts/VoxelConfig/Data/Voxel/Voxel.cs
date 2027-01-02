@@ -193,6 +193,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Adds an upper (upside-down) orientation to every facing, like a slab in the upper half")]
         public bool topBottom;
 
+        /// <summary>What two halves of a slab in one cell become (planks for their slab); empty: a cell takes one half only.</summary>
+        [Tooltip("The full block two halves of this slab make in one cell; empty for none")]
+        public Voxel doubled;
+
         /// <summary>
         ///     The heights the voxel comes in, stacked like snow: 1 = one height only. The asset is authored as
         ///     one layer; the registry adds a height variant for each of 2 … this many layers (<c>std:SnowLayer#2</c> …),

@@ -522,7 +522,11 @@ only unpacked and interpolated, so day and night never re-propagate anything.
   the two side neighbours and the diagonal, with rounding.
   - It skips opaque voxels (attenuation 15), and the diagonal too when both sides are opaque, so light never leaks
     through a closed corner.
-  - If every voxel is opaque, the corner gets the front voxel's light.
+  - If every voxel is opaque, the corner gets the brighter, per channel, of the front voxel's own light and the light on the side
+    the front voxel leaves open (`VoxelDef.OpenSides`, from `VoxelRegistry.OpenSides`: over a slab, beside an upright one, over and
+    in front of stairs), averaged over the cell there and the one beside it towards the corner, if that cell is open (DEC-1382).
+    These are walls and floors beside slabs and stairs: their cells are opaque and hold no light, and the part of the wall above a
+    slab faded into black.
   - Inner and foliage quads use the voxel's own light; for an opaque voxel, the per-channel max of its six
     neighbours.
   - Above the world counts as air with sky 15.
@@ -706,8 +710,9 @@ placement]
 
 ### Description
 
-A voxel asset can turn: `facing` is None, Axis (3 orientations, like a log), Horizontal (4 fronts) or Full (6
-fronts), and `topBottom` adds an upper half (a slab). Each turned orientation is a voxel id of its own, so the chunk
+A voxel asset can turn: `facing` is None, Axis (3 orientations, like a log), Horizontal (4 fronts), Full (6
+fronts) or Slab (lying, or upright at one of the 4 sides), and `topBottom` adds an upper half (to a slab only the one
+that lies, so it has 6 orientations). Each turned orientation is a voxel id of its own, so the chunk
 data, the interval lists, the light and the point builder stay one `ushort` per voxel and need no extra bits.
 
 - **Ids.** `RegisterVariants` runs after all base voxels are registered and appends the variants: base order, then
@@ -718,7 +723,7 @@ data, the interval lists, the light and the point builder stay one `ushort` per 
 - **Names.** A variant's name is its base name plus a suffix (for example `std:LogOak#x`, `#-z`, `#u` for an upper half);
   if that does not fit into 32 bytes or is taken, it falls back to `#<base>.<orientation>` and logs a warning.
 - **Orientation byte.** Bits 0–2 are the facing index (axis Y 0, X 1, Z 2; fronts +Z 0, +X 1, −Z 2, −X 3, +Y 4,
-  −Y 5), bit 3 is the upper half (`VoxelOrientation`). `Rotation` gives the integer rotation of the authored shape:
+  −Y 5; a slab lies 0, open to +X 1, −Z 2, −X 3, +Z 4), bit 3 is the upper half (`VoxelOrientation`). `Rotation` gives the integer rotation of the authored shape:
   the upper half is 180° about Z, applied before the facing.
 - **Geometry.** A variant copies its base's `VoxelDef` (mesh layer, collision, light, glow, surface alpha, fog) and
   gets the base quads turned about the voxel centre: `QuadRegistry.RegisterRotated` adds each (quad, rotation) pair
@@ -1380,7 +1385,7 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | Model | Boxes | Used by |
 |---|---|---|
 | `Cube` | one full box, six culled faces | every block |
-| `Half` | lower half, top always drawn, five culled faces | StoneSlab (SnowLayerHalf until 1.18) |
+| `Half` | lower half, top always drawn, five culled faces; its top lies as a block's since the planks, before it showed the tile turned | every slab |
 | `Layer` | 2/16 high, top always drawn | SnowLayer (stretched for its heights, Version 1.18) |
 | `Torch` | a 2/16 stick 10/16 high, four sides and the top (UV 7…9, 8…10) | torch |
 | `Flat` | one plane 1/16 in front of the back face, facing south | vines, wall moss, lichen |
@@ -1560,8 +1565,8 @@ heights of 2/16 each.
   slab, 5 to 7 layers beside a one-layer snow, never a lower layer. A graded weight (a 32-byte point with a u8 per
   corner) was built and dropped: the dark band it was meant for came from the uv blend below.
 - **Corner AO and light blend by the face position** (DEC-688). The fragment shaders blended the four corner AO
-  levels and the smooth corner light over the tile uv. A model face that turns or mirrors its texture (the layer and
-  slab tops, `"uv": [16, 0, 0, 16], "rotation": 90`) then put the corner values on the wrong corners, a dark diagonal
+  levels and the smooth corner light over the tile uv. A model face that turns or mirrors its texture (the layer
+  top, then also the slab's, `"uv": [16, 0, 0, 16], "rotation": 90`) then put the corner values on the wrong corners, a dark diagonal
   half on every block. `fetch_vertex_data` now gives `faceUv`, the corner's place along `quad.right` and `quad.up`
   (0 to 1 across the block), and Solid, Cutout and Transparent blend AO and light over it. Cube faces render as
   before; the point format stays 28 bytes.

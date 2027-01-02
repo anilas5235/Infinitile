@@ -615,7 +615,7 @@ MonoBehaviour:
   - std:Stone
   - std:Sand
   - std:LogOak
-  - std:Planks
+  - std:PlanksOak
   - std:Leaves
   - std:Glass
   - std:Water

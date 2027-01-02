@@ -35,8 +35,9 @@ MonoBehaviour:
     fogDensity: 0.01
     depthDarkening: 0
   model: {fileID: 4900000, guid: 8ebda3cfe4d7a854fa6c77a5fe0fef65, type: 3}
-  facing: 0
+  facing: 4
   topBottom: 1
+  doubled: {fileID: 11400000, guid: 74e2906473de424ea373a67e7931de76, type: 2}
   top: {fileID: 0}
   bottom: {fileID: 0}
   front: {fileID: 0}

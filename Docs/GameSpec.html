@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.22 · 2027-01-01</div>
+  <div class="ver">v1.26 · 2027-01-01</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -152,13 +152,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">42 items: 32 open, 10 done (GAME-10 world folder and player, GAME-11 block edits, GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
+  <span class="chip">50 items: 40 open, 10 done (GAME-10 world folder and player, GAME-11 block edits, GAME-15 start screen, GAME-30 crumbs, GAME-34 wind, GAME-37 sky, GAME-38 vent smoke, GAME-41 version, GAME-42 Controls page, GAME-45 display settings)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17, checked against the code 2026-12-31 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.26</b> · 2027-01-01 · PR (wood for building) — §4.1: the blocks for building and decorating in eight packages (GAME-22…28, GAME-46, DEC-1372…1381); GAME-22 is in work; the picks for GAME-20 and GAME-21.</li>
   <li><b>v1.24</b> · 2027-01-01 · PR (Unity 6.7 planned) — §1: a trial of Unity 6.7 LTS after release 2.1, before the far view.</li>
   <li><b>v1.23</b> · 2027-01-01 · PR (saved worlds, edits on the disk) — step 2b of §3.9 is built: region files, a thread that reads and writes them, autosave of the blocks, damaged files and unknown voxels, a list of the voxels of a world, and no world of a newer version is opened (DEC-1352…1363, AD-464…468); GAME-16 is new; §3.4 to §3.6, §3.10 and GAME-11 follow the code.</li>
   <li><b>v1.22</b> · 2027-01-01 · PR (saved worlds, edits stay in memory) — step 2a of §3.9 is built: edited chunks and those round them survive walking away, <code>Regenerate</code> and a new draw distance (DEC-1348…1351, AD-460…463); §3.2 to §3.6, §3.10 and GAME-11 follow the code.</li>
@@ -241,6 +242,13 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-16">GAME-16</a></td><td>Repair a world with missing voxels</td><td>Persistence</td><td>normal</td><td><span class="nw">GAME-12</span>, <span class="nw">GAME-14</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-20">GAME-20</a></td><td>Wall torch</td><td>Content</td><td>normal</td><td><span class="nw">ROT-02</span>, <span class="nw">GAME-07</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-21">GAME-21</a></td><td>More light blocks (lamps, lanterns)</td><td>Content</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-22">GAME-22</a></td><td>Wood for building</td><td>Content</td><td>normal</td><td>—</td><td>in work</td></tr>
+<tr><td><a href="#GAME-23">GAME-23</a></td><td>Stone for building</td><td>Content</td><td>normal</td><td><span class="nw">GAME-22</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-24">GAME-24</a></td><td>Twelve colours</td><td>Content</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-25">GAME-25</a></td><td>Blocks that join their neighbours</td><td>Content</td><td>normal</td><td><span class="nw">GAME-23</span>, <span class="nw">GAME-24</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-26">GAME-26</a></td><td>Roofs</td><td>Content</td><td>normal</td><td><span class="nw">GAME-25</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-27">GAME-27</a></td><td>Doors, hatches, gates and ladders</td><td>Content</td><td>normal</td><td><span class="nw">GAME-25</span></td><td>later</td></tr>
+<tr><td><a href="#GAME-28">GAME-28</a></td><td>Own patterns beyond Minecraft</td><td>Content</td><td>normal</td><td><span class="nw">GAME-25</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-30">GAME-30</a></td><td>Block break particles</td><td>Feel</td><td>normal</td><td>—</td><td>done</td></tr>
 <tr><td><a href="#GAME-31">GAME-31</a></td><td>Breaking animation with crack stages</td><td>Feel</td><td>normal</td><td><span class="nw">GAME-01</span>, <span class="nw">GAME-02</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-32">GAME-32</a></td><td>Block placement preview</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
@@ -257,6 +265,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-43">GAME-43</a></td><td>Obsolete <code>MeshWriteData.uvRegion</code> (CS0618)</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-44">GAME-44</a></td><td>Inventory tabs: saved hotbars, found nearby</td><td>UI</td><td>normal</td><td><span class="nw">GAME-13</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-45">GAME-45</a></td><td>Display settings</td><td>UI</td><td>normal</td><td>—</td><td>done</td></tr>
+<tr><td><a href="#GAME-46">GAME-46</a></td><td>Inventory for many building blocks</td><td>UI</td><td>normal</td><td><span class="nw">GAME-22</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-50">GAME-50</a></td><td>Audio system and sound effects</td><td>Audio</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-51">GAME-51</a></td><td>Main menu music</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-12</span>, <span class="nw">GAME-50</span></td><td>later</td></tr>
 <tr><td><a href="#GAME-52">GAME-52</a></td><td>Sound settings page</td><td>Audio</td><td>normal</td><td><span class="nw">GAME-50</span></td><td>later</td></tr>
@@ -956,13 +965,20 @@ Autosave ──► snapshot changed kept chunks (1 per frame, DEC-1359; at quit 
 <h2 id="s4">4 · Content</h2>
 <p>The torch (<code>std:Torch</code>, DEC-114) is the one voxel of the Light category today: a data-only shape <code>Shapes/Torch</code>, Foliage layer, no collider, light emission (14, 10, 5).</p>
 
+<h3 id="s4-1">4.1 Blocks for building and decorating</h3>
+<p>The owner missed blocks to build with (2027-01-01: <q>Es fehlen eine menge Voxel zum bauen und dekorieren</q>). The plan is eight packages for release 2.1, each a session and a PR of its own, every look drawn and picked before it is built (DEC-1372…1381). An entry is a slot of the inventory; turned, upright, open and joined forms are none.</p>
+<table><tr><th></th><th>Package</th><th>Entries</th><th>New tiles</th><th>New code</th></tr><tr><td>1</td><td>Wood (GAME-22)</td><td>25</td><td>9</td><td>upright slabs, two slabs make a block</td></tr><tr><td>2</td><td>Stone (GAME-23)</td><td>56</td><td>19</td><td>none</td></tr><tr><td>3</td><td>Colours (GAME-24)</td><td>45</td><td>33</td><td>none</td></tr><tr><td>4</td><td>What joins (GAME-25)</td><td>42</td><td>2</td><td>large: forms that follow the neighbours</td></tr><tr><td>5</td><td>Roofs (GAME-26)</td><td>19</td><td>9</td><td>none; needs the corner stairs of 4</td></tr><tr><td>6</td><td>Light (GAME-20, GAME-21)</td><td>5</td><td>6</td><td>small: torch on a wall, hanging lantern</td></tr><tr><td>7</td><td>Doors and ladders (GAME-27)</td><td>28</td><td>28</td><td>large: opening and climbing</td></tr><tr><td>8</td><td>Own patterns (GAME-28)</td><td>14</td><td>18</td><td>small for the mosaic; the thin walls need 4</td></tr><tr><td></td><td>Together</td><td>234</td><td>124</td><td></td></tr></table>
+<p><strong>Order:</strong> as listed; 4 before 5 and before the thin walls of 8, while 6 and 7 hang on nothing. <strong>Names</strong> go kind, material, shape: <code>PlanksBirchStairs</code>, <code>BrickMarble</code>, <code>SmoothMarbleSlab</code>, <code>CottonPink</code>, <code>CarpetPink</code>, <code>GlassPink</code>, <code>PlasterPink</code>, <code>FenceOak</code>, <code>DoorOak</code>. At most 21 characters where a voxel turns (29 bytes with <code>std:</code> and the suffix), so red sandstone is <code>SandRed</code> in them (<code>SmoothSandRedStairs</code>). Saved worlds hold the names.</p>
+<p><strong>Limits</strong> (worked out, not measured): about 300 of 2,048 layers of the solid texture array, about 3,600 of 65,536 voxel ids, about 5 MB. To watch: how long the inventory takes to draw about 475 icons when it is first opened, and what many fences in one chunk cost.</p>
+<p><strong>Left out:</strong> furniture (later), slanted roofs, copper, half-timber, painted planks (the plaster has the colours), slabs and stairs of plaster and cloth, peeled logs, wooden and brick slabs that hold water.</p>
+
 <div class="item" id="GAME-20">
 <h3><span class="id">GAME-20</span>Wall torch <span class="st">LATER</span></h3>
 <dl class="f">
 <dt>What</dt><dd>A torch mounted on a block side, tilted against the wall, one orientation per side. Probably the rotated-voxel orientations (Engine spec §18, ROT-02: each orientation its own variant id) plus a tilted torch shape. Clicking a side face places the wall torch, the top face the standing torch.</dd>
 <dt>Origin</dt><dd><q>add to TODO torch on wall</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>ROT-02 (variant ids); GAME-07 (held by the block behind it).</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>Tilted stick (needs slanted quads, a shape the data-only shapes may not cover yet) or a straight stick on the wall (no new shape code).</li><li>Placement rules: which face was clicked; what the bottom face does (refuse).</li><li>One inventory item for both kinds (recommended) or two.</li></ul></dd>
+<dt>Open picks</dt><dd>It is another way to place the torch there is, no new voxel and no new entry (owner, 2027-01-01).<ul class="tight"><li>Tilted stick (needs slanted quads, a shape the data-only shapes may not cover yet) or a straight stick on the wall (no new shape code).</li><li>Placement rules: which face was clicked; what the bottom face does (refuse).</li></ul></dd>
 <dt>Cost</dt><dd>Four more registry ids (PERF-11: report registry and quad buffer growth). No per-frame cost.</dd>
 </dl>
 </div>
@@ -973,8 +989,80 @@ Autosave ──► snapshot changed kept chunks (1 per frame, DEC-1359; at quit 
 <dt>What</dt><dd>More voxels in the Light category beside the torch: e.g. a lamp (full cube, glowing tile) and a lantern (small shape, standing or hanging). Tiles in the existing texture style, drawn by <code>Docs/Tools/make_tiles.py</code>; reuse existing shapes where possible.</dd>
 <dt>Origin</dt><dd><q>add to TODO list: more light blocks like lamps and lanterns</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>— (a hanging lantern needs GAME-07 for support).</dd>
-<dt>Open picks</dt><dd><ul class="tight"><li>Which blocks, and their light colours (the light is coloured per channel; e.g. a cold white lamp beside the warm torch).</li><li>Shapes: reuse, or a new data-only shape for the lantern.</li><li>Collider: a lamp is solid, a lantern not.</li></ul></dd>
+<dt>Open picks</dt><dd>Picked (owner, 2027-01-01; §4.1): a lantern that stands or hangs, a chain, and lamp blocks of paper, of glass in a metal frame and of crystal; 5 entries, 6 tiles.<ul class="tight"><li>Their light colours (the light is coloured per channel; e.g. a cold white lamp beside the warm torch).</li><li>Shapes: reuse, or a new data-only shape for the lantern.</li><li>Collider: a lamp is solid, a lantern not.</li></ul></dd>
 <dt>Cost</dt><dd>Placing an emitter runs the light job for the edit; many emitters close together raise the light job time on workers (the emitter-dense case of Engine spec §16.2, 9 ms per chunk). Worth a benchmark row if lamps are meant to be placed in grids.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-22">
+<h3><span class="id">GAME-22</span>Wood for building <span class="st">IN WORK</span></h3>
+<dl class="f">
+<dt>What</dt><dd>Planks, slab and stairs of oak, birch, spruce, pine, acacia, cherry, jungle, palm and bog oak: 25 entries, 9 tiles (DEC-1372, DEC-1373, DEC-1383). A slab lies below or above, or stands at one of the four sides (DEC-1374, DEC-1375), and two halves of one slab make the block (DEC-1376); both also hold for the slabs of stone and of the hot springs (DEC-1377).</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>—</dd>
+<dt>Cost</dt><dd>No cost per frame beyond the blocks themselves.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-23">
+<h3><span class="id">GAME-23</span>Stone for building <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>Eight stones: stone, granite, marble, basalt, limestone, sandstone, red sandstone, deep slate. <table><tr><th>What</th><th>Shapes</th><th>Tiles</th><th>Entries</th></tr><tr><td>Bricks</td><td>block</td><td>7 (stone has <code>BrickGrey</code>)</td><td>7</td></tr><tr><td>Polished</td><td>block</td><td>8</td><td>8</td></tr><tr><td>Chiselled: stone, marble, both sandstones</td><td>block</td><td>4</td><td>4</td></tr><tr><td>Bricks and polished</td><td>slab, stairs</td><td>the same</td><td>32</td></tr><tr><td><code>BrickRed</code> and <code>Cobblestone</code>: slab and stairs; stone: stairs</td><td></td><td>there</td><td>5</td></tr></table></dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>GAME-22 (upright slabs).</dd>
+<dt>Open picks</dt><dd>The look of bricks, polished and chiselled stone.</dd>
+<dt>Cost</dt><dd>56 entries, 19 tiles.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-24">
+<h3><span class="id">GAME-24</span>Twelve colours <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>White, light grey, dark grey, black, red, orange, yellow, light green, dark green, blue, violet, pink, always in this order. <table><tr><th>What</th><th>Form</th><th>Tiles</th><th>Entries</th></tr><tr><td>Cloth</td><td>block</td><td>9 (three are there)</td><td>9</td></tr><tr><td>Carpet</td><td>flat, 1/16 high</td><td>those of the cloth</td><td>12</td></tr><tr><td>Coloured glass</td><td>transparent block</td><td>12</td><td>12</td></tr><tr><td>Plaster</td><td>block</td><td>12</td><td>12</td></tr></table><code>CottonRed</code>, <code>CottonGreen</code> and <code>CottonBlue</code> are the red, dark green and blue of the row, and the others are matched to them. <code>CottonTan</code> is none of the twelve and stays as undyed cloth.</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>—</dd>
+<dt>Cost</dt><dd>45 entries, 33 tiles. Coloured glass is drawn in the transparent pass: look at the overdraw of a glass house.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-25">
+<h3><span class="id">GAME-25</span>Blocks that join their neighbours <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd><table><tr><th>What</th><th>Tiles</th><th>Entries</th></tr><tr><td>Fence in nine woods</td><td>those of the planks</td><td>9</td></tr><tr><td>Wall: eight bricks, <code>BrickRed</code>, cobblestone</td><td>there</td><td>10</td></tr><tr><td>Pane: clear and twelve colours</td><td>there, and one edge</td><td>13</td></tr><tr><td>Iron bars</td><td>1</td><td>1</td></tr><tr><td>Posts and beams in nine woods, half as thick as a log, with bark (DEC-1378)</td><td>none</td><td>9</td></tr><tr><td>Corner stairs, set by themselves</td><td>none</td><td>0</td></tr></table></dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>GAME-23 and GAME-24 for walls and coloured panes.</dd>
+<dt>Open picks</dt><dd>Whether the forms are ids of their own or worked out when the chunk is built.</dd>
+<dt>Cost</dt><dd>42 entries. The four sides of a fence, wall or pane are 16 forms and fit the orientation byte as it is; the six sides of a beam are 64, and corner stairs need more slots too. A change at one block changes its neighbours, also over a chunk border.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-26">
+<h3><span class="id">GAME-26</span>Roofs <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd><table><tr><th>What</th><th>Shapes</th><th>Tiles</th><th>Entries</th></tr><tr><td>Clay shingles, red, brown, dark grey</td><td>block, slab, stairs</td><td>3</td><td>9</td></tr><tr><td>Wooden shingles, light and dark</td><td>block, slab, stairs</td><td>2</td><td>6</td></tr><tr><td>Thatch</td><td>block, slab, stairs</td><td>2</td><td>3</td></tr><tr><td>Straw bale</td><td>block, lying or standing</td><td>2</td><td>1</td></tr></table>No slanted surfaces and no copper (owner).</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>The corner stairs of GAME-25.</dd>
+<dt>Cost</dt><dd>19 entries, 9 tiles.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-27">
+<h3><span class="id">GAME-27</span>Doors, hatches, gates and ladders <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd><table><tr><th>What</th><th>Tiles</th><th>Entries</th></tr><tr><td>Door in nine woods, two blocks high</td><td>18</td><td>9</td></tr><tr><td>Hatch in nine woods</td><td>9</td><td>9</td></tr><tr><td>Garden gate in nine woods</td><td>those of the planks</td><td>9</td></tr><tr><td>Ladder</td><td>1</td><td>1</td></tr></table>Nothing in the game can be used or climbed today; without that code they are only decoration.</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>GAME-25 for the gate between fences.</dd>
+<dt>Cost</dt><dd>28 entries, 28 tiles; open and shut are forms of one entry.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-28">
+<h3><span class="id">GAME-28</span>Own patterns beyond Minecraft <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd><table><tr><th>What</th><th>Tiles</th><th>Entries</th></tr><tr><td>Patterns over 2 × 2 blocks: mosaic rosette and large floor tile. One entry each; the game takes the quarter that fits the cell</td><td>8</td><td>2</td></tr><tr><td>Brick bonds: herringbone and rubble, in three stones each, full blocks only</td><td>6</td><td>6</td></tr><tr><td>Wicker of bamboo and willow, full and thin; paper wall; wooden lattice</td><td>4</td><td>6</td></tr></table>From the sketches the owner picked these (DEC-1379): the mosaic a little simpler, the rubble drawn again so that its repeat does not show.</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>GAME-25 for the thin walls.</dd>
+<dt>Cost</dt><dd>14 entries, 18 tiles.</dd>
 </dl>
 </div>
 
@@ -1160,6 +1248,16 @@ Autosave ──► snapshot changed kept chunks (1 per frame, DEC-1359; at quit 
 <dt>Size of the HUD (AD-444)</dt><dd>The scale of the panel settings. The large step is limited to what leaves 1500 x 864 units, the room the inventory needs, so on a very wide screen it is smaller than 125 %.</dd>
 <dt>Cost</dt><dd>No pass and no work per frame beyond a look at the window's place and size twice a second. A wider field of view shows more chunks; that is not measured yet.</dd>
 <dt>Not tried</dt><dd>Linux: exclusive full screen is not offered there, and nobody has tested the rest.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-46">
+<h3><span class="id">GAME-46</span>Inventory for many building blocks <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>A tab “Build” with a row per material and a column per shape (block, slab, stairs, fence, beam, door, hatch, gate; for stone also wall, polished and chiselled), and a table of the twelve colours with a row each for cloth, carpet, glass, pane and plaster. In “All blocks” a second row of buttons for the shape (DEC-1380).</dd>
+<dt>Origin</dt><dd>§4.1.</dd>
+<dt>Depends on</dt><dd>GAME-22 and the packages after it.</dd>
+<dt>Cost</dt><dd>A session of its own. Watch the first opening with about 475 icons.</dd>
 </dl>
 </div>
 

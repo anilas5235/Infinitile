@@ -4,7 +4,7 @@
     {
       "from": [0, 0, 0], "to": [16, 8, 16],
       "faces": {
-        "up": {"uv": [16, 0, 0, 16], "rotation": 90},
+        "up": {},
         "down": {"cullface": "down"},
         "south": {"cullface": "south"},
         "north": {"cullface": "north"},

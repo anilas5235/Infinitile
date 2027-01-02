@@ -2292,6 +2292,36 @@ tiles['dirt_red_litter_tint'] = tiles['dirt_red_grass_tint'].copy()
 tiles['dirt_grey_litter'] = soil(tiles['dirt_litter'], *SOILS['grey'], _grass_band).convert('RGBA')
 # Moss on the red soil: the first picture of dirt_moss again, with its fringe, on red earth.
 tiles['dirt_red_moss'] = soil(recolour(load('dirt_grass'), GREEN, 74, .66, .66), *SOILS['red'], _grass_band).convert('RGBA')
+# Planks of the nine woods, in the colour of each log's rings: four boards that lie close together, a dark seam under each,
+# one pale joint and one long flat shape per board, as crooked as Kenney's. What made the boards look like bricks, and must
+# not come back: joints as strong as the seams, gaps all round a board, rows shifted by half (Kenney's wood_red, recoloured,
+# was built and turned down for it).
+PLANKS = {'oak': (187, 130, 66), 'birch': (232, 221, 192), 'spruce': (112, 74, 46), 'pine': (229, 194, 124),
+          'acacia': (206, 104, 66), 'cherry': (222, 152, 152), 'jungle': (154, 84, 62), 'palm': (190, 158, 122),
+          'bog_oak': (69, 69, 74)}
+
+
+def planks(col):
+    """Four lying boards in the colour col."""
+    n, s, seam = 128, 8, 5
+    im = Image.new('F', (n * s, n * s)); d = ImageDraw.Draw(im)
+
+    def shape(pts, f):
+        for o in (-n, 0, n): d.polygon([((x + o) * s, y * s) for x, y in pts], fill=f)
+
+    for r, tone_ in enumerate((1.0, .975, 1.015, .985)): d.rectangle((0, 32 * r * s, n * s, 32 * (r + 1) * s), fill=tone_)
+    for r, x, y, w, h, f in ((0, -22, 8, 86, 9, 1.04), (1, 4, 10, 74, 8, .96), (2, 46, 7, 92, 9, 1.04), (3, 40, 10, 82, 8, .96)):
+        y += 32 * r; lean = 1.2 if r % 2 else -1.2
+        shape([(x, y), (x + w, y + lean), (x + w - 1, y + h + lean), (x + .8, y + h)], f)
+    shape([(92, 32), (96, 32), (95.4, 64), (92.6, 64)], .92)
+    for r, mid in enumerate((58, 76, 46, 88)):  # the seam, a little higher at mid; level at the tile's edges
+        y = 32 * (r + 1); shape([(0, y - seam), (mid, y - seam - 1.8), (n, y - seam), (n, y), (0, y)], .825)
+    px = list(im.resize((n, n), Image.BOX).get_flattened_data()); mean = sum(px) / len(px)
+    o = Image.new('RGB', (n, n)); o.putdata([tuple(max(0, min(255, round(c * f / mean))) for c in col) for f in px])
+    return o.convert('RGBA')
+
+
+for n, col in PLANKS.items(): tiles[f'planks_{n}'] = planks(col)
 # Coarse dirt in the soils: the pebbles of coarse_dirt in tones for each soil, a little lighter than the dark and the red
 # one (much lighter ones stand in columns on a large area), darker than the grey one (light ones melt into it).
 for n, pebbles in {'dark': [(122, 108, 96, 255), (84, 68, 57, 255), (134, 120, 106, 255)],

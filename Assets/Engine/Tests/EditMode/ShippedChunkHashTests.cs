@@ -105,8 +105,11 @@ namespace Engine.Tests.EditMode{
         ///     Then for fewer mushrooms in Forest, BirchForest, AutumnForest and Taiga (DEC-1280): with their old densities every pin held, and block by
         ///     block only mushrooms differ. The old pins: 0x4B22CBAF97A7A3DE, volcano 0x45C969EB253D61EF, highlights 0x91B6C7AC0A4E9E1C,
         ///     crystals 0x082DF766A430786A, cave rivers 0x9F02B578347B695C, tubes 0x5E89B3AF534D77BC; the others kept theirs.
+        ///     Then for the ids of the planks, slabs and stairs of nine woods (with the 25 new ones left out of the fixture ids every voxel pin was the old
+        ///     one: 0x8CE77E921D15BE4F, grove 0xED134BB6E286D2AE, volcano 0x71041D198BE7AAFD, vents 0xB5AB3CE40686AADC, highlights 0x1F00BC6E89631683,
+        ///     crystals 0x30F3CA6CCB9254A2, cave rivers 0x8FF84778622F0073, sea caves 0x6D38F0D21F1F5DC4, tubes 0x9E6063AAE128BE39).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x8CE77E921D15BE4FUL;
+        private const ulong ExpectedVoxels = 0xDD82CC6D212CF24BUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -133,7 +136,7 @@ namespace Engine.Tests.EditMode{
         ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
         ///     the cave decor for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0xED134BB6E286D2AEUL;
+        private const ulong ExpectedGroveVoxels = 0x9DE46DACABB5BF19UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -151,7 +154,7 @@ namespace Engine.Tests.EditMode{
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
         ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals and the geode clusters.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x71041D198BE7AAFDUL;
+        private const ulong ExpectedVolcanoVoxels = 0xBD8C167284BDA2D2UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
@@ -161,7 +164,7 @@ namespace Engine.Tests.EditMode{
         ///     old pin 0xD9490C55D59BEC67), and again where those plants ask for the form in water before the turned one: only the worm's id moved,
         ///     and for the geodes at the borders like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0xB5AB3CE40686AADCUL;
+        private const ulong ExpectedVentVoxels = 0x825533D60BF4A222UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -171,19 +174,19 @@ namespace Engine.Tests.EditMode{
         ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water,
         ///     then for the one leaf above a moss strand in chunk (81, 77) that is no hole any more (AD-106; old pin 0xBA1A6B7B47B4ED53).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x1F00BC6E89631683UL;
+        private const ulong ExpectedHighlightVoxels = 0xB565D9FBF4E34F6AUL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water. Then for the Jungle pond in chunk (21, -78), which has mud alone (DEC-1226).</remarks>
-        private const ulong ExpectedCrystalVoxels = 0x30F3CA6CCB9254A2UL, ExpectedCaveRiverVoxels = 0x8FF84778622F0073UL;
+        private const ulong ExpectedCrystalVoxels = 0xDB1A39F2C8759ECDUL, ExpectedCaveRiverVoxels = 0x514DD0E62149CBC7UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
         /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id;
         /// then for the geodes at the borders like <see cref="ExpectedVoxels" />.</remarks>
-        private const ulong ExpectedSeaCaveVoxels = 0x6D38F0D21F1F5DC4UL;
+        private const ulong ExpectedSeaCaveVoxels = 0x9FF3923D8C559317UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Tubes" />: no other fixture chunk lies on a dressed lava tube.</summary>
-        private const ulong ExpectedTubeVoxels = 0x9E6063AAE128BE39UL;
+        private const ulong ExpectedTubeVoxels = 0x032B58982A5C2660UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

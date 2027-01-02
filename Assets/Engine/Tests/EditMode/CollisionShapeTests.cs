@@ -188,13 +188,17 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         [Category(TestTiers.Smoke)]
-        public void Slabs_BothHalves(){
+        public void Slabs_EveryHalf(){
             int slabs = 0;
             for (ushort id = 1; id < _registry.BaseCount; id++){
-                if (!_registry.TryGet(id, out Voxel voxel) || !voxel.topBottom || voxel.HasBodyBox || !voxel.collision || voxel.facing != VoxelFacing.None) continue;
+                if (!_registry.TryGet(id, out Voxel voxel) || !voxel.topBottom || voxel.HasBodyBox || !voxel.collision || voxel.facing != VoxelFacing.Slab) continue;
                 slabs++;
                 AreBoxes(voxel.name, id, Of(0, 0, 0, 16, 8, 16));
                 AreBoxes(voxel.name + " above", _registry.VariantOf(id, VoxelOrientation.UpsideDown), Of(0, 8, 0, 16, 16, 16));
+                AreBoxes(voxel.name + " open to +x", _registry.VariantOf(id, VoxelOrientation.SlabPosX), Of(0, 0, 0, 8, 16, 16));
+                AreBoxes(voxel.name + " open to -x", _registry.VariantOf(id, VoxelOrientation.SlabNegX), Of(8, 0, 0, 16, 16, 16));
+                AreBoxes(voxel.name + " open to +z", _registry.VariantOf(id, VoxelOrientation.SlabPosZ), Of(0, 0, 0, 16, 16, 8));
+                AreBoxes(voxel.name + " open to -z", _registry.VariantOf(id, VoxelOrientation.SlabNegZ), Of(0, 0, 8, 16, 16, 16));
             }
 
             Assert.Greater(slabs, 0);

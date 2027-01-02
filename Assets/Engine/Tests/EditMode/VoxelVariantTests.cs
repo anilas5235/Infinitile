@@ -86,7 +86,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>Every orientation byte a voxel has, base first, in variant order.</summary>
         private static IEnumerable<byte> Orientations(Voxel voxel){
             int count = VoxelOrientation.Count(voxel.facing, voxel.topBottom);
-            for (int index = 0; index < count; index++) yield return VoxelOrientation.AtIndex(voxel.topBottom, index);
+            for (int index = 0; index < count; index++) yield return VoxelOrientation.AtIndex(voxel.facing, voxel.topBottom, index);
         }
 
         /// <summary>Quads and texture ids of one face range of a render definition.</summary>
@@ -121,7 +121,7 @@ namespace Engine.Tests.EditMode{
             "Stone", "Dirt", "Grass", "Water", "GrassF", "CottonBlue", "CottonGreen", "CottonRed", "CottonTan",
             "DirtGravel", "BrickGrey", "BrickRed", "Cactus", "Glass", "GrassFDead", "GrassFDry", "GreystoneRubyOre",
             "Ice", "Lava", "Leaves", "LeavesOrange", "LogBirch", "LogOak", "MushroomBrown", "MushroomRed",
-            "MushroomTan", "Oven", "Planks", "PlanksRed", "Rock", "RockMossy", "Sand", "SandGrey", "SandRed",
+            "MushroomTan", "Oven", "PlanksOak", "PlanksAcacia", "Rock", "RockMossy", "Sand", "SandGrey", "SandRed",
             "SandStoneRed", "SandStoneRedEmeraldOre", "StoneCoalOre", "StoneDiamondOre", "StoneGoldOre",
             "Gravel", "StoneGrey", "StoneIronBrownOre", "StoneCopperOre", "StoneSilverOre", "WheatStage1",
             "WheatStage2", "WheatStage3", "WheatStage4", "Workbench", "Flowers", "Snow", "StoneSlab",
@@ -170,12 +170,14 @@ namespace Engine.Tests.EditMode{
             int expected = 1 + voxels.Length;
             Assert.AreEqual(expected, registry.BaseCount, "air + one base per voxel");
 
-            int[] facings = { 1, 3, 4, 6 };
+            int[] facings = { 1, 3, 4, 6, 5 };
             int next = registry.BaseCount;
             foreach (Voxel voxel in voxels){
                 ushort baseId = Id(registry, voxel);
                 Assert.Less(baseId, registry.BaseCount);
-                int count = facings[(int)voxel.facing] * (voxel.topBottom ? 2 : 1);
+                int count = voxel.facing == VoxelFacing.Slab && voxel.topBottom
+                    ? 6 // only the lying half has an upper one
+                    : facings[(int)voxel.facing] * (voxel.topBottom ? 2 : 1);
                 Assert.AreEqual(count, VoxelOrientation.Count(voxel.facing, voxel.topBottom), voxel.name);
 
                 List<byte> orientations = Orientations(voxel).ToList();

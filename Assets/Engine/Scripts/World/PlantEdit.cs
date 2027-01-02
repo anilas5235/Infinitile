@@ -115,9 +115,14 @@ namespace Engine.Scripts.World{
                 if (_plants.HoldsTogether(entry) && !mayGrow) return false;
             }
 
-            ushort id = VoxelPlacement.Resolve(_registry, entry, normal, point, look);
+            // A held button sets slab beside slab and never closes the ones it has just set
+            if (!mayGrow && VoxelPlacement.Closes(_registry, entry, clicked, normal)) return false;
+            ushort id = VoxelPlacement.Resolve(_registry, entry, normal, point, look, clicked);
             placed = VoxelPlacement.PlaceCell(_registry, id, clicked, clickedCell, normal);
             if (!Read(placed, out ushort current) || !VoxelPlacement.CanReplace(_registry, id, current)) return false;
+            // The same for a half beside the clicked block, which also keeps its closed side
+            if (!placed.Equals(clickedCell) && VoxelPlacement.Doubles(_registry, id, current) &&
+                (!mayGrow || !VoxelPlacement.ClosesFromBeside(_registry, current, normal))) return false;
             if (_plants.SupportOf(id) != VoxelSupport.None && !Hold(entry, placed, id, normal, look, out id)) return false;
             return Put(placed, id, current);
         }
@@ -279,7 +284,7 @@ namespace Engine.Scripts.World{
             float best = float.MinValue;
             int count = VoxelOrientation.Count(voxel.facing, voxel.topBottom);
             for (int i = 0; i < count; i++){
-                byte orientation = VoxelOrientation.AtIndex(voxel.topBottom, i);
+                byte orientation = VoxelOrientation.AtIndex(voxel.facing, voxel.topBottom, i);
                 // A wall plant keeps the half that was clicked; it is the same plant on the same wall
                 if (wall && (orientation & VoxelOrientation.UpsideDown) != (turn & VoxelOrientation.UpsideDown)) continue;
                 ushort id = _registry.VariantOf(baseId, orientation);

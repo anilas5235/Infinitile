@@ -64,6 +64,7 @@ namespace Engine.Editor.VoxelConfig{
             if (voxelDef.inLiquid) EditorGUILayout.PropertyField(serializedObject.FindProperty("inLiquidModel"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("facing"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("topBottom"));
+            if (voxelDef.facing == VoxelFacing.Slab) EditorGUILayout.PropertyField(serializedObject.FindProperty("doubled"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("textureMode"));
             switch (voxelDef.TextureMode){
                 case Voxel.VoxelTexMode.AllSame:

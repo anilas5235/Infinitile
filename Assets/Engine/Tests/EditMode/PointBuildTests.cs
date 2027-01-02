@@ -79,7 +79,9 @@ namespace Engine.Tests.EditMode{
         // (27 of 14 quads, 16 of 30: 772 points more, three tiles)
         // Partition 3 re-recorded: the needle litter lies on grey soil, a bottom texture of its own that shifts the texture ids
         // after it (same point counts)
-        [TestCase(3, 12167, 1254, 1716, 13725614951173396004UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: a slab's top shows its tile as a block does, and the two planks have tiles of their own (same point counts; with the
+        // old top and the old tiles the old hash came back)
+        [TestCase(3, 12167, 1254, 1716, 4027801934972135390UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -613,8 +615,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(116, buffer.stride, "GPUVoxelDef stride");
-            const int words = 29, baseIdWord = 25;
+            Assert.AreEqual(120, buffer.stride, "GPUVoxelDef stride");
+            const int words = 30, baseIdWord = 25;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");
@@ -857,6 +859,72 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A wall (a full block, or an upright slab) behind slabs that lie on the ground: at the wall's foot every cell of the corner
+        ///     is opaque and holds no light. The corner takes the light over the slab, or the wall fades into black above it; the same in the
+        ///     middle of a partition, behind its side border and under its top one.
+        /// </summary>
+        [Test]
+        public void BuildPoints_WallBehindSlabs_IsLitDownToTheSlab([Values("std:Stone", "std:PlanksOakSlab")] string wall, [Values(0, 1, 2)] int place){
+            int x = place == 1 ? -11 : 0, y = place == 2 ? 20 : 0;
+            Assert.AreEqual(0xFFFFu, FootLight(wall, x, y, 0x0F00, 0));
+        }
+
+        /// <summary>A dark room with slabs on its floor stays dark at the foot of its walls, whatever light is behind the slabs' cells.</summary>
+        [Test]
+        public void BuildPoints_WallBehindSlabs_TakesNoLightFromBehindThem([Values("std:Stone", "std:PlanksOakSlab")] string wall){
+            Assert.AreEqual(0u, FootLight(wall, 0, 0, 0, 0x0F00));
+        }
+
+        /// <summary>
+        ///     Slabs stand upright against a wall in a corner of a room: the floor beside them and the other wall take the light of the
+        ///     room, on the side the slabs leave open, and none through the wall they stand at.
+        /// </summary>
+        [Test]
+        public void BuildPoints_BesideUprightSlabs_TheLightComesFromTheirOpenSide([Values(0x0F00, 0)] int room){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort slab = registry.VariantOf(registry.GetIdOrThrow("std:PlanksOakSlab"), VoxelOrientation.SlabPosX), stone = registry.GetIdOrThrow("std:Stone");
+            List<(int, int, int, ushort)> blocks = new(), lights = new();
+            for (int z = -1; z <= 2; z++)
+            for (int y = 0; y <= 3; y++){
+                // Floor, wall with slabs at it, the other wall at z = -1, and full light behind and under all of it
+                lights.Add((-2, y, z, 0x0F00));
+                lights.Add((0, -1, z, 0x0F00));
+                blocks.Add((-1, y, z, stone));
+                blocks.Add((0, y, z, y == 0 || z == -1 ? stone : slab));
+                lights.Add((1, y, z, (ushort)room));
+            }
+
+            lights = lights.Distinct().ToList();
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid, lights.ToArray(), blocks.ToArray());
+            float wallX = points.Min(p => p.X) + 1f, backZ = points.Min(p => p.Z), floorY = points.Min(p => p.Y);
+            uint expected = room == 0 ? 0u : 0xFFFFu;
+            RawPoint floor = points.Single(p => p.X == wallX && p.Y == floorY && p.Z == backZ + 2f && registry.QuadArray[p.D & 0xFFFF].normal.y > 0.5f);
+            RawPoint back = points.Single(p => p.X == wallX && p.Y == floorY + 1f && p.Z == backZ && registry.QuadArray[p.D & 0xFFFF].normal.z > 0.5f);
+            Assert.AreEqual((expected, expected), (floor.E >> 16, back.E >> 16), "floor and back wall");
+        }
+
+        /// <summary>
+        ///     The red corner light of a wall's west face behind a row of slabs on stone; <paramref name="over" />: the light in the cells
+        ///     over the slabs, <paramref name="behind" />: in those west of them.
+        /// </summary>
+        private uint FootLight(string wallName, int x, int y, ushort over, ushort behind){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort slab = registry.GetIdOrThrow("std:PlanksOakSlab"), stone = registry.GetIdOrThrow("std:Stone"), wall = registry.GetIdOrThrow(wallName);
+            List<(int, int, int, ushort)> blocks = new(), lights = new();
+            for (int z = -1; z <= 1; z++){
+                blocks.Add((x, y, z, stone));
+                blocks.Add((x, y + 1, z, slab));
+                lights.Add((x, y + 2, z, over));
+                lights.Add((x - 1, y + 1, z, behind));
+            }
+
+            blocks.Add((x + 1, y + 1, 0, wall == slab ? registry.VariantOf(slab, VoxelOrientation.SlabNegX) : wall));
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid, lights.ToArray(), blocks.ToArray());
+            float wallX = points.Max(p => p.X);
+            return points.Single(p => p.X == wallX && registry.QuadArray[p.D & 0xFFFF].normal.x < -0.5f).E >> 16;
+        }
+
+        /// <summary>
         ///     The voxels whose quads take different ways through <c>add_quads</c>, crowded among stone and water in cells
         ///     of random light: tilted quads (loose stones, crystal clusters), axis-parallel inner quads (tube worm, sponge),
         ///     self-lit ones without occlusion (gypsum), inset tops (slabs, stairs, snow layers), an inset underside (upper slabs),
@@ -887,10 +955,11 @@ namespace Engine.Tests.EditMode{
         ///     The points of <see cref="PathSample" /> are the ones recorded before the inner quads skipped the smooth light
         ///     and those without a neighbour step the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
-        ///     voxels added to the package do not change it.
+        ///     voxels added to the package do not change it. Re-recorded when a slab's top turned its tile to lie as a block's does (with the old
+        ///     top both were the old ones), and when a face corner behind opaque slabs took the light on their open side (DEC-1382).
         /// </summary>
-        [TestCase(1, 8273094456208951180UL)]
-        [TestCase(2, 15950925442223865141UL)]
+        [TestCase(1, 5894307387447352259UL)]
+        [TestCase(2, 7177516715657000099UL)]
         public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
             VoxelRegistry registry = _importer.VoxelRegistry;
             RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);
@@ -1046,7 +1115,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The sorted points of every render layer (0 solid, 1 transparent, 2 foliage, 3 cut-out) of partition 3 of
-        ///     an air world holding only <paramref name="blocks" />, with the light of the given cells set.
+        ///     an air world holding only <paramref name="blocks" /> (also in the chunks beside it), with the light of the given cells set.
         /// </summary>
         private static RawPoint[][] BuildRenderLayers(VoxelRegistry registry, (int x, int y, int z, ushort light)[] lights,
             params (int x, int y, int z, ushort id)[] blocks){
@@ -1058,15 +1127,16 @@ namespace Engine.Tests.EditMode{
             int3 origin = new(10, partitionY * PartitionHeight + 10, 10);
             ushort[] air = new ushort[VoxelsPerChunk];
             ushort[] light = Enumerable.Repeat((ushort)0xF000, VoxelsPerChunk).ToArray();
-            ushort[] main = new ushort[VoxelsPerChunk];
-            foreach ((int x, int y, int z, ushort id) in blocks)
-                main[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = id;
-            ushort[] mainLight = light;
-            if (lights.Length > 0){
-                mainLight = (ushort[])light.Clone();
-                foreach ((int x, int y, int z, ushort value) in lights)
-                    mainLight[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = value;
+            Dictionary<int2, ushort[]> blocksOf = new(), lightOf = new();
+            void Set(Dictionary<int2, ushort[]> chunks, ushort[] empty, int x, int y, int z, ushort value){
+                int2 at = new(origin.x + x, origin.z + z), chunk = (int2)math.floor((float2)at / new float2(ChunkWidth, ChunkDepth));
+                at -= chunk * new int2(ChunkWidth, ChunkDepth);
+                if (!chunks.TryGetValue(chunk, out ushort[] values)) chunks[chunk] = values = (ushort[])empty.Clone();
+                values[(at.x * ChunkDepth + at.y) * ChunkHeight + origin.y + y] = value;
             }
+
+            foreach ((int x, int y, int z, ushort id) in blocks) Set(blocksOf, air, x, y, z, id);
+            foreach ((int x, int y, int z, ushort value) in lights) Set(lightOf, light, x, y, z, value);
 
             ChunkIntervalStore store = new(64, 32, shader);
             PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
@@ -1078,8 +1148,8 @@ namespace Engine.Tests.EditMode{
                 for (int dz = -1; dz <= 1; dz++){
                     int2 chunk = mainChunk + new int2(dx, dz);
                     IntervalRange voxels = default, lightRange = default;
-                    Upload(store, ref voxels, dx == 0 && dz == 0 ? main : air);
-                    Upload(store, ref lightRange, dx == 0 && dz == 0 ? mainLight : light);
+                    Upload(store, ref voxels, blocksOf.GetValueOrDefault(new int2(dx, dz), air));
+                    Upload(store, ref lightRange, lightOf.GetValueOrDefault(new int2(dx, dz), light));
                     voxelLists[chunk] = voxels;
                     lightLists[chunk] = lightRange;
                 }

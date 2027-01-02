@@ -62,11 +62,13 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Light at one face corner: per channel the rounded average over the front, the two side and the diagonal
-        ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); the front voxel's light when
-        ///     every voxel is skipped.
+        ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); when every voxel is
+        ///     skipped the front voxel's light or, if brighter, the average of the open voxels on the side the front voxel leaves open:
+        ///     the one there and, if that one is open, the one beside it towards the corner. As <c>corner_light</c> in PointBuilder.compute.
         /// </summary>
         internal static ushort CornerLight(ushort front, bool frontOpaque, ushort sideA, bool sideAOpaque,
-            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque){
+            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque, ushort beyond = 0, bool beyondOpaque = true,
+            ushort beside = 0, bool besideOpaque = true){
             bool openD = (!sideAOpaque || !sideBOpaque) && !diagonalOpaque;
             uint4 sum = 0;
             uint n = 0;
@@ -75,8 +77,16 @@ namespace Engine.Scripts.Render{
             if (!sideBOpaque){ sum += Unpack(sideB); n++; }
             if (openD){ sum += Unpack(diagonal); n++; }
 
-            if (n == 0) return front;
-            uint4 avg = (sum + n / 2) / n;
+            uint4 least = 0;
+            if (n == 0){
+                if (beyondOpaque) return front;
+                least = Unpack(front);
+                sum = Unpack(beyond);
+                n = 1;
+                if (!besideOpaque){ sum += Unpack(beside); n++; }
+            }
+
+            uint4 avg = math.max(least, (sum + n / 2) / n);
             return VoxelLight.Pack((int)avg.x, (int)avg.y, (int)avg.z, (int)avg.w);
         }
 

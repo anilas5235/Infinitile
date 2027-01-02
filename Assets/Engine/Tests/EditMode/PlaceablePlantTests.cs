@@ -48,7 +48,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The blocks clicked on: what each is to a plant, written out by hand.</summary>
         private static readonly (string name, VoxelHolder kind)[] Blocks = {
             ("Grass", Soil), ("Dirt", Soil), ("Sand", Sand), ("Stone", Rock), ("Gravel", Rock), ("Ice", Rock), ("Snow", Rock), ("CoralBlockBlue", Rock),
-            ("LogOak", Wood), ("Planks", Wood), ("Leaves", Leaves), ("BrickRed", Built), ("Glass", Built),
+            ("LogOak", Wood), ("PlanksOak", Wood), ("Leaves", Leaves), ("BrickRed", Built), ("Glass", Built),
             ("StoneSlab", None), ("SinterStairs", None), ("SnowLayer", None), ("Cactus", None), ("MossCarpet", None), ("LilyPad", None)
         };
 

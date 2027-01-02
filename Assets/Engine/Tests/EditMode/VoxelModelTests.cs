@@ -126,7 +126,8 @@ namespace Engine.Tests.EditMode{
             ["Half"] = new[]{
                 Old(QuadDrawCondition.Right, P(1f, 0f, 0f), P(1f, 0.5f, 0f), P(1f, 0f, 1f), P(1f, 0.5f, 1f), U(0f, 0f), U(0f, 0.5f), U(1f, 0f), U(1f, 0.5f)),
                 Old(QuadDrawCondition.Left, P(0f, 0f, 0f), P(0f, 0f, 1f), P(0f, 0.5f, 0f), P(0f, 0.5f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.5f), U(0f, 0.5f)),
-                Old(QuadDrawCondition.Always, P(0f, 0.5f, 0f), P(0f, 0.5f, 1f), P(1f, 0.5f, 0f), P(1f, 0.5f, 1f), U(0f, 0f), U(1f, 0f), U(0f, 1f), U(1f, 1f)),
+                // Not as the old shape had it: its top showed the tile turned, so boards ran across those of the block beside it
+                Old(QuadDrawCondition.Always, P(0f, 0.5f, 0f), P(0f, 0.5f, 1f), P(1f, 0.5f, 0f), P(1f, 0.5f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
                 Old(QuadDrawCondition.Down, P(0f, 0f, 0f), P(1f, 0f, 0f), P(0f, 0f, 1f), P(1f, 0f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
                 Old(QuadDrawCondition.Forward, P(0f, 0f, 1f), P(1f, 0f, 1f), P(0f, 0.5f, 1f), P(1f, 0.5f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.5f), U(0f, 0.5f)),
                 Old(QuadDrawCondition.Backward, P(0f, 0f, 0f), P(0f, 0.5f, 0f), P(1f, 0f, 0f), P(1f, 0.5f, 0f), U(0f, 0f), U(0f, 0.5f), U(1f, 0f), U(1f, 0.5f))
@@ -1203,7 +1204,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(registry.TryGetTextureIndex(stems, MeshLayer.Foliage, out ushort stemsId));
             ushort plantId = registry.GetIdOrThrow("std:Plant");
             int count = 0;
-            foreach (byte orientation in Enumerable.Range(0, VoxelOrientation.Count(plant.facing, false)).Select(i => VoxelOrientation.AtIndex(false, i))){
+            foreach (byte orientation in Enumerable.Range(0, VoxelOrientation.Count(plant.facing, false)).Select(i => VoxelOrientation.AtIndex(plant.facing, false, i))){
                 ushort dry = registry.VariantOf(plantId, orientation), wet = registry.InLiquidOf(dry);
                 Voxel.VoxelDef dryDef = registry.GetVoxelGenData().GetRenderDef(dry), wetDef = registry.GetVoxelGenData().GetRenderDef(wet);
                 Assert.AreEqual(2u, dryDef.Always.y, $"dry, orientation {orientation}");

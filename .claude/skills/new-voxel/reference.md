@@ -11,7 +11,7 @@ The YAML stores the enums as numbers.
 | `textureMode` | 0 AllSame (`all`), 1 TopBottomSides (`top`, `bottom`, `side`), 2 SixSidesUnique | rocks 0; logs, sandstone-like and fossil-on-side blocks 1. A model face with `"texture": "#slot"` takes that slot instead |
 | `meshLayer` | 0 Solid, 1 Transparent, 2 Foliage | leaves are Transparent with `alphaCutout: 1`; plants are Foliage |
 | `category` | 1 Terrain, 2 Stone, 3 Wood, 4 Plants, 5 Liquids, 6 Light, 7 Building (0 None fails a test) | rocks, ores, fossils, petrified wood: 2; clays/soils: 1 |
-| `facing` | 0 None, 1 Axis (log-like), 2 Horizontal, 3 Full | the asset is authored axis Y, front +Z |
+| `facing` | 0 None, 1 Axis (log-like), 2 Horizontal, 3 Full, 4 Slab | the asset is authored axis Y, front +Z. A slab: model `Half`, `facing: 4`, `topBottom: 1`, `doubled` = its full block. Stairs: model `Stairs`, `facing: 2`, `topBottom: 1` |
 | `topBottom` | 0 / 1 | adds an upper (upside-down) orientation like a slab. **Not** a top/bottom texture flag; textures follow `textureMode` |
 | `collision` | 1 | 0 for walk-through blocks (every Foliage voxel) |
 | `alwaysRenderAllFaces` | 0 | 1 only for a few special shapes (MushroomBrown) |

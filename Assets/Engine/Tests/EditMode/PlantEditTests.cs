@@ -187,7 +187,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("FlowersRed", "Dirt", "BrickRed")]
         [TestCase("DeadBush", "Sand", "Stone")]
         [TestCase("MushroomRed", "LogOak", "BrickRed")]
-        [TestCase("Reeds", "Sand", "Planks")]
+        [TestCase("Reeds", "Sand", "PlanksOak")]
         [TestCase("Torch", "BrickRed", "StoneSlab")]
         [TestCase("Rock", "Ice", "Leaves")]
         public void AStandingPlant_NeedsItsGround(string plant, string good, string bad){
@@ -393,7 +393,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [TestCase("Stone", false)]
-        [TestCase("Planks", false)]
+        [TestCase("PlanksOak", false)]
         [TestCase("Leaves", false)]
         [TestCase("Dirt", true)]
         [TestCase("Sand", true)]
