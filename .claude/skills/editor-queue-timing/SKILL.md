@@ -126,6 +126,9 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
 - **By hand, one Editor start is not enough:** the same code can be 0.4 ms slower for a whole start. Time each variant in at least
   two starts, master also in the middle, and fix the limit for "faster" before the first run. When master's own runs differ by more
   than about 10 %, the round proves nothing, "no measurable cost" neither: run a second one.
+- **One start a day proves no jump in the point build rows** (`PointBuild_*`): a daily run read +20 % and a hidden trial +26 %, nine starts showed no
+  difference (7.51, 7.50, 7.46 ms, 2027-01-01). Confirm a jump with at least three starts per version before you look for a cause. "Shipped" and
+  "Forest" take 60 samples since PR #354, before it 15, and the values rise within a run: do not compare them with older ones.
 - **Prove that Burst runs the swapped code:** `WorkCounters_PerChunkClass` gives other instruction counts for each side. The file hash alone does not show it.
 - A timing script of your own watches the focus during the run and stops when it is lost, and prints its table before it closes the
   Editor, so that an odd row can be repeated.
