@@ -5,6 +5,7 @@ using Engine.Scripts.Render;
 using Engine.Scripts.Shots;
 using Engine.Scripts.Utils;
 using NUnit.Framework;
+using UI;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -18,15 +19,12 @@ namespace Engine.Tests.PlayMode{
     /// </summary>
     [Category(PlayModeTestTiers.Wind)]
     public class PlantWindWorldTests : PlayerEdgeCaseRig{
-        private const string Key = "settings.wind";
-
         /// <summary>
         ///     A bed of plants from above: with the wind switched on in the menu two pictures a moment apart differ, switched off
-        ///     they are the same to the last pixel. The player's own choice is put back.
+        ///     they are the same to the last pixel.
         /// </summary>
         [UnityTest]
         public IEnumerator Switch_StopsAndStartsThePlants(){
-            int? saved = PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetInt(Key) : null;
             UIDocument document = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None).First(d => d.rootVisualElement?.Q("hud") != null);
             MonoBehaviour hud = (MonoBehaviour)document.GetComponent("HudController");
             Button Switch() => document.rootVisualElement.Q<Button>("menu-wind");
@@ -57,7 +55,7 @@ namespace Engine.Tests.PlayMode{
                 yield return null;
                 Assert.IsFalse(VoxelWind.On);
                 Assert.IsFalse(Switch().ClassListContains("switch--on"));
-                Assert.AreEqual(0, PlayerPrefs.GetInt(Key, 1), "saved for the next start");
+                Assert.IsFalse(GameSettings.Wind, "saved for the next start");
                 yield return pictures.Difference(Camera, d => still = d);
                 Assert.AreEqual(0, still, "switched off nothing moves");
 
@@ -65,15 +63,13 @@ namespace Engine.Tests.PlayMode{
                 yield return null;
                 Assert.IsTrue(VoxelWind.On);
                 Assert.IsTrue(Switch().ClassListContains("switch--on"));
-                Assert.AreEqual(1, PlayerPrefs.GetInt(Key, 0));
+                Assert.IsTrue(GameSettings.Wind);
                 TestContext.WriteLine($"changed pixels: {moving} on, {still} off");
             }
             finally{
                 hud.SendMessage("SetMenu", false);
                 VoxelWind.On = true;
-                if (saved is{ } value) PlayerPrefs.SetInt(Key, value);
-                else PlayerPrefs.DeleteKey(Key);
-                PlayerPrefs.Save();
+                GameSettings.ForgetPicks();
             }
 
             AllRight();

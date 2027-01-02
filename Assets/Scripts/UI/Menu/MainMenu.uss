@@ -1,0 +1,527 @@
+/* The title and the saved worlds, on top of Hud.uss, which has the blocks, the cards and the settings. Laid out for
+   1920 x 1080 like it. */
+
+.main-menu {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    /* for the cards, which have no place of their own */
+    align-items: center;
+    justify-content: center;
+    color: rgb(244, 241, 234);
+    font-size: 14px;
+}
+
+.backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgb(190, 222, 226);
+}
+
+/* ── Title ───────────────────────────────────────────────────────────── */
+
+.title {
+    position: absolute;
+    left: 180px;
+    top: 17%;
+}
+
+/* the names of the worlds stand on them */
+.title .big {
+    width: 500px;
+}
+
+.title .logo {
+    margin-bottom: 44px;
+}
+
+.title .logo__tile {
+    width: 92px;
+    height: 92px;
+    margin-right: 8px;
+    border-radius: 12px;
+    border-bottom-width: 9px;
+}
+
+.title .logo__letter {
+    font-size: 62px;
+}
+
+.title__version {
+    position: absolute;
+    left: 24px;
+    bottom: 18px;
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    color: rgb(52, 66, 80);
+}
+
+.big__texts {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    margin-right: 14px;
+    -unity-text-align: middle-left;
+}
+
+.big__sub {
+    padding: 0;
+    margin: 0;
+    font-size: 18px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.big__texts .big__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.big--off,
+.big--off:hover {
+    background-color: rgb(44, 50, 65);
+    border-bottom-color: rgb(29, 33, 44);
+    color: rgb(140, 150, 168);
+    opacity: 1; /* the colours say it already */
+}
+
+/* Nothing dark is behind the cards here */
+.main-menu .card {
+    background-color: rgb(22, 26, 36);
+}
+
+/* ── The saved worlds ────────────────────────────────────────────────── */
+
+.worlds {
+    height: 76%;
+    max-height: 800px;
+}
+
+.worlds__new {
+    margin-right: 0;
+}
+
+.worlds__body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: row;
+    min-height: 0;
+    margin-top: 10px;
+}
+
+.worlds__well {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    padding: 14px;
+    border-width: 2px;
+    border-color: rgb(47, 54, 71);
+    border-radius: 14px;
+    background-color: rgb(31, 36, 48);
+}
+
+.worlds__list {
+    flex-grow: 1;
+}
+
+.worlds__gone {
+    flex-shrink: 0;
+    padding: 0;
+    margin: 0 0 12px 4px;
+    font-size: 20px;
+    white-space: normal;
+    color: rgb(255, 190, 176);
+}
+
+.worlds__nothing {
+    margin: auto;
+    padding: 0;
+    font-size: 24px;
+    color: rgb(154, 164, 178);
+}
+
+.world {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    height: 92px;
+    margin: 0 0 10px 0;
+    padding: 0 18px 0 16px;
+    border-width: 3px;
+    border-bottom-width: 6px;
+    border-color: rgb(42, 48, 64);
+    border-bottom-color: rgb(26, 30, 40);
+    border-radius: 12px;
+    background-color: rgb(42, 48, 64);
+    color: rgb(244, 241, 234);
+}
+
+.world:hover {
+    border-color: rgb(50, 57, 75);
+    border-bottom-color: rgb(26, 30, 40);
+    background-color: rgb(50, 57, 75);
+}
+
+.world--on,
+.world--on:hover {
+    border-color: rgb(242, 179, 61);
+    border-bottom-color: rgb(185, 127, 22);
+    background-color: rgb(54, 61, 80);
+}
+
+.world--bad {
+    color: rgb(165, 173, 188);
+}
+
+.world__block {
+    width: 58px;
+    height: 66px;
+    margin-right: 20px;
+    flex-shrink: 0;
+}
+
+.world__texts {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    -unity-text-align: middle-left;
+}
+
+.world__name {
+    padding: 0;
+    margin: 0;
+    font-size: 27px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.world__when {
+    padding: 0;
+    margin: 3px 0 0 0;
+    font-size: 17px;
+    color: rgb(154, 164, 178);
+}
+
+.state {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    min-height: 31px;
+    margin-left: 14px;
+    padding: 3px 10px 4px 10px;
+    border-radius: 7px;
+    background-color: rgba(0, 0, 0, 0.3);
+    color: rgb(200, 207, 217);
+}
+
+.state--used {
+    background-color: rgb(66, 53, 34);
+    color: rgb(242, 179, 61);
+}
+
+.state--bad {
+    background-color: rgb(74, 42, 42);
+    color: rgb(255, 150, 134);
+}
+
+.state__icon {
+    width: 24px;
+    height: 24px;
+    margin-right: 3px;
+}
+
+.state__text {
+    padding: 0;
+    margin: 0;
+    font-size: 16px;
+}
+
+.pane {
+    flex-shrink: 0;
+    width: 410px;
+    margin-left: 24px;
+    padding: 22px;
+    border-width: 2px;
+    border-bottom-width: 7px;
+    border-color: rgb(44, 51, 67);
+    border-bottom-color: rgb(18, 21, 29);
+    border-radius: 14px;
+    background-color: rgb(27, 32, 43);
+}
+
+.pane__picture {
+    flex-shrink: 1;
+    height: 190px;
+    min-height: 90px;
+    margin-bottom: 16px;
+    padding: 18px;
+    border-radius: 10px;
+    background-color: rgb(18, 21, 29);
+}
+
+.pane__block {
+    flex-grow: 1;
+}
+
+.pane__name {
+    padding: 0;
+    margin: 0 0 14px 0;
+    font-size: 32px;
+    white-space: normal;
+    flex-shrink: 0;
+}
+
+.fact {
+    flex-direction: row;
+    flex-shrink: 0;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.fact__what {
+    padding: 0;
+    margin: 0;
+    font-size: 18px;
+    color: rgb(150, 160, 178);
+}
+
+.fact__value {
+    flex-shrink: 1;
+    padding: 0;
+    margin: 0 0 0 16px;
+    font-size: 18px;
+    white-space: normal;
+    -unity-text-align: upper-right;
+}
+
+.pane__why {
+    flex-shrink: 0;
+    padding: 0;
+    margin: 0 0 12px 0;
+    font-size: 20px;
+    white-space: normal;
+    color: rgb(255, 190, 176);
+}
+
+.pane__play {
+    flex-shrink: 0;
+    width: auto;
+    margin-bottom: 12px;
+}
+
+.pane__actions {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+
+.pane__action {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 50px;
+    padding: 0 10px;
+    justify-content: center;
+    border-bottom-color: rgb(16, 19, 27);
+}
+
+.pane__action--space {
+    margin-right: 12px;
+}
+
+.pane__action--dark {
+    background-color: rgb(44, 50, 66);
+}
+
+.pane__icon {
+    width: 32px;
+    height: 32px;
+    margin-right: 6px;
+}
+
+.pane__text {
+    padding: 0;
+    margin: 0;
+    font-size: 20px;
+}
+
+/* ── The small windows ───────────────────────────────────────────────── */
+
+.ask__box--wide {
+    width: 720px;
+    max-width: 92%;
+}
+
+.ask__title--left {
+    margin-bottom: 14px;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+.ask__title--beside {
+    flex-shrink: 1;
+    margin-bottom: 0;
+}
+
+.ask__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.ask__icon {
+    width: 56px;
+    height: 56px;
+    margin: -8px 10px -8px -8px;
+    flex-shrink: 0;
+}
+
+.ask__text {
+    padding: 0;
+    margin: 0 0 12px 0;
+    font-size: 20px;
+    white-space: normal;
+    color: rgb(190, 197, 208);
+}
+
+.ask__problem {
+    padding: 0;
+    margin: 14px 0 0 0;
+    font-size: 20px;
+    white-space: normal;
+    color: rgb(255, 190, 176);
+}
+
+.ask__label {
+    padding: 0;
+    margin: 16px 0 8px 0;
+    font-size: 15px;
+    letter-spacing: 2px;
+    color: rgb(242, 179, 61);
+}
+
+.ask__list {
+    padding: 12px 18px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background-color: rgb(18, 21, 29);
+}
+
+.ask__entry {
+    padding: 0;
+    margin: 2px 0;
+    font-size: 20px;
+}
+
+.ask__row {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 24px;
+}
+
+.ask .apply__icon {
+    width: 34px;
+    height: 34px;
+}
+
+.ask__row--apart {
+    justify-content: space-between;
+}
+
+.ask__button {
+    min-width: 150px;
+    margin: 0 0 0 14px;
+    padding: 0 22px 0 22px;
+    justify-content: center;
+}
+
+.ask__row--apart .ask__button {
+    margin-left: 0;
+}
+
+.ask__button--accent {
+    background-color: rgb(242, 179, 61);
+    border-bottom-color: rgb(185, 127, 22);
+    color: rgb(42, 26, 0);
+}
+
+.ask__button--accent:hover {
+    background-color: rgb(247, 192, 84);
+}
+
+.ask__button--red {
+    background-color: rgb(206, 86, 72);
+    border-bottom-color: rgb(130, 46, 38);
+    color: rgb(255, 240, 234);
+}
+
+.ask__button--red:hover {
+    background-color: rgb(218, 101, 87);
+}
+
+.line {
+    height: 56px;
+    margin: 0;
+    font-size: 24px;
+}
+
+.line > .unity-text-field__input {
+    padding: 0 16px;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0.28);
+    border-radius: 10px;
+    background-color: rgb(18, 21, 29);
+    color: rgb(244, 241, 234);
+    -unity-text-align: middle-left;
+    --unity-cursor-color: rgb(244, 241, 234);
+    --unity-selection-color: rgba(242, 179, 61, 0.4);
+}
+
+.line:focus > .unity-text-field__input {
+    border-color: rgb(242, 179, 61);
+}
+
+.line .unity-text-element--inner-input-field-component.unity-text-field__placeholder,
+.line .unity-base-text-field__input--placeholder {
+    color: rgb(120, 130, 148);
+}
+
+/* ── While a world is opened ─────────────────────────────────────────── */
+
+.opening {
+    align-items: center;
+    justify-content: center;
+    color: rgb(28, 36, 50);
+}
+
+.opening__icon {
+    width: 166px;
+    height: 190px;
+}
+
+.opening__name {
+    padding: 0;
+    margin: 30px 0 0 0;
+    font-size: 52px;
+}
+
+.opening__what {
+    padding: 0;
+    margin: 10px 0 0 0;
+    font-size: 24px;
+}
+
+/* ── The large HUD has less room ─────────────────────────────────────── */
+
+.hud--large .title {
+    left: 90px;
+    top: 10%;
+}
+
+.hud--large .worlds {
+    height: 90%;
+}

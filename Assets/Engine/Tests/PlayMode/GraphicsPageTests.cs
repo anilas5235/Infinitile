@@ -108,6 +108,12 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(Hd, _window.Size);
                 yield return Frames(3);
                 Assert.AreSame(Hud.Q("screen-back"), Hud.focusController.focusedElement, "whoever sees nothing and presses a key goes back");
+                foreach (KeyControl key in new[]{ Keys.leftArrowKey, Keys.rightArrowKey, Keys.upArrowKey, Keys.downArrowKey })
+                    foreach (string at in new[]{ "screen-keep", "screen-back" }){
+                        yield return Tap(key);
+                        Assert.AreSame(Hud.Q(at), Hud.focusController.focusedElement, key.name);
+                    }
+
                 StringAssert.IsMatch(@"^Go back \(1[45]\)$", Hud.Q<Label>("screen-back-text").text);
                 Assert.IsEmpty(_saved);
 
@@ -131,9 +137,8 @@ namespace Engine.Tests.PlayMode{
             Choose("menu-window-mode", "Exclusive");
             _window.Delay = 60;
             Press(Apply);
-            yield return Tap(Keys.escapeKey);
-            yield return Tap(Keys.escapeKey);
-            Assert.IsFalse(Shown("graphics-list"));
+            for (int i = 0; i < 3; i++) yield return Tap(Keys.escapeKey); // out of the page, the settings and the menu
+            Assert.IsFalse(Shown("menu"));
             Assert.IsFalse(Shown("screen-ask"));
             if (open == "console") yield return Tap(Keys.tKey);
             Assert.IsTrue(GameScreen.Switcher.Busy, "still on its way");
@@ -371,6 +376,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         private static bool Curve(out float offset){
+            if (!VolumeManager.instance.isInitialized) Camera.main!.Render(); // without a window nothing may have been drawn yet
             VolumeStack stack = VolumeManager.instance.CreateStack();
             VolumeManager.instance.Update(stack, null, ~0);
             LiftGammaGain curve = stack.GetComponent<LiftGammaGain>();
@@ -408,6 +414,8 @@ namespace Engine.Tests.PlayMode{
                     HudController.SendMessage("SetMenu", true);
                     yield return Frames(3);
                     Inside(faults, at, "main page", "menu-main", "menu-version");
+                    foreach (VisualElement text in Hud.Q("menu-main").Query(className: "big__text").ToList())
+                        if (text.worldBound.xMax > text.parent.worldBound.xMax - 4f) faults.Add($"{at}: \"{((Label)text).text}\" leaves its button");
                     yield return OpenPage();
                     yield return Frames(2);
                     Inside(faults, at, "settings", "menu-settings-page");
@@ -688,6 +696,7 @@ namespace Engine.Tests.PlayMode{
             int frameRate = Application.targetFrameRate, vSync = QualitySettings.vSyncCount;
             VoxelTextureFilterMode? textures = DataImporter.RequestedTextureFilterMode;
             foreach (string key in ResetKeys) PlayerPrefs.DeleteKey(key);
+            UI.GameSettings.ForgetPicks();
             try{
                 while (test.MoveNext()) yield return test.Current;
             }
@@ -696,6 +705,7 @@ namespace Engine.Tests.PlayMode{
                     if (players[i] is{ } value) PlayerPrefs.SetInt(ResetKeys[i], value);
                     else PlayerPrefs.DeleteKey(ResetKeys[i]);
                 PlayerPrefs.Save();
+                UI.GameSettings.ForgetPicks();
                 Application.targetFrameRate = frameRate;
                 QualitySettings.vSyncCount = vSync;
                 DataImporter.Instance.ChangeTextureFilterMode(VoxelWorld.Instance.Settings.Renderer.textureFilter.mode);

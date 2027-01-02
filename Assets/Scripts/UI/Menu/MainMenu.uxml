@@ -1,0 +1,172 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Template name="Settings" src="../Settings/Settings.uxml" />
+    <Style src="../Hud/Hud.uss" />
+    <Style src="MainMenu.uss" />
+
+    <ui:VisualElement name="main-menu" class="main-menu lil">
+        <!-- What is behind everything. Nothing else knows what is in it. -->
+        <ui:VisualElement name="backdrop" class="backdrop" picking-mode="Ignore" />
+
+        <!-- The title: what fits the worlds that are there is shown, see MainMenuController.RefreshTitle -->
+        <ui:VisualElement name="title" class="title" picking-mode="Ignore">
+            <ui:VisualElement name="title-logo" class="logo" picking-mode="Ignore" />
+            <ui:Button name="title-continue" class="big big--accent">
+                <ui:VisualElement name="title-continue-icon" class="big__well" />
+                <ui:VisualElement class="big__texts">
+                    <ui:Label text="Continue" class="big__text" />
+                    <ui:Label name="title-continue-name" class="big__sub" />
+                </ui:VisualElement>
+            </ui:Button>
+            <ui:Button name="title-broken" class="big big--dark">
+                <ui:VisualElement name="title-broken-icon" class="big__well" />
+                <ui:VisualElement class="big__texts">
+                    <ui:Label name="title-broken-name" class="big__text" />
+                    <ui:Label name="title-broken-why" class="big__sub" />
+                </ui:VisualElement>
+            </ui:Button>
+            <ui:Button name="title-worlds" class="big big--blue">
+                <ui:VisualElement name="title-worlds-icon" class="big__well" />
+                <ui:Label text="Worlds" class="big__text" />
+            </ui:Button>
+            <ui:Button name="title-new" class="big big--accent">
+                <ui:VisualElement name="title-new-icon" class="big__well" />
+                <ui:Label text="New world" class="big__text" />
+            </ui:Button>
+            <ui:Button name="title-settings" class="big big--blue">
+                <ui:VisualElement name="title-settings-icon" class="big__well" />
+                <ui:Label text="Settings" class="big__text" />
+            </ui:Button>
+            <ui:Button name="title-quit" class="big big--dark">
+                <ui:VisualElement name="title-quit-icon" class="big__well" />
+                <ui:Label text="Quit" class="big__text" />
+            </ui:Button>
+        </ui:VisualElement>
+        <ui:Label name="title-version" class="title__version" picking-mode="Ignore" />
+
+        <!-- The saved worlds: the list, and what is known of the picked one -->
+        <ui:VisualElement name="worlds" class="card worlds">
+            <ui:VisualElement class="card__head">
+                <ui:Button name="worlds-back" class="back">
+                    <ui:VisualElement name="worlds-back-icon" class="back__well" />
+                    <ui:Label text="Back" class="back__text" />
+                </ui:Button>
+                <ui:Label text="Worlds" class="card__title" />
+                <ui:VisualElement class="card__space" />
+                <ui:Button name="worlds-new" class="apply worlds__new">
+                    <ui:VisualElement name="worlds-new-icon" class="apply__icon" />
+                    <ui:Label text="New world" class="back__text" />
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement class="worlds__body">
+                <ui:VisualElement class="worlds__well">
+                    <ui:Label name="worlds-gone" class="worlds__gone" />
+                    <ui:ScrollView name="worlds-list" class="worlds__list hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
+                    <ui:Label name="worlds-nothing" text="There is no world yet" class="worlds__nothing" />
+                </ui:VisualElement>
+                <ui:VisualElement name="worlds-pane" class="pane">
+                    <ui:VisualElement name="world-block" class="pane__picture" />
+                    <ui:Label name="world-name" class="pane__name" />
+                    <ui:VisualElement name="world-facts" />
+                    <ui:VisualElement class="card__space" />
+                    <ui:Label name="world-why" class="pane__why" />
+                    <ui:Button name="world-play" class="big pane__play">
+                        <ui:VisualElement name="world-play-icon" class="big__well" />
+                        <ui:Label text="Play" class="big__text" />
+                    </ui:Button>
+                    <ui:VisualElement name="world-actions" class="pane__actions">
+                        <ui:Button name="world-rename" class="back pane__action pane__action--space">
+                            <ui:VisualElement name="world-rename-icon" class="pane__icon" />
+                            <ui:Label text="Rename" class="pane__text" />
+                        </ui:Button>
+                        <ui:Button name="world-delete" class="back pane__action pane__action--dark">
+                            <ui:VisualElement name="world-delete-icon" class="pane__icon" />
+                            <ui:Label text="Delete" class="pane__text" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- The same settings as in the Esc menu -->
+        <ui:Instance template="Settings" name="settings" class="settings" picking-mode="Ignore" />
+
+        <!-- The small windows, one at a time -->
+        <ui:VisualElement name="ask-new" class="ask">
+            <ui:VisualElement class="ask__box ask__box--wide">
+                <ui:Label text="New world" class="ask__title ask__title--left" />
+                <ui:Label text="NAME" class="ask__label" />
+                <ui:TextField name="new-name" class="line" />
+                <ui:Label text="SEED" class="ask__label" />
+                <ui:TextField name="new-seed" class="line" />
+                <ui:Label name="new-problem" class="ask__problem" />
+                <ui:VisualElement class="ask__row">
+                    <ui:Button name="new-cancel" class="back ask__button">
+                        <ui:Label text="Cancel" class="back__text" />
+                    </ui:Button>
+                    <ui:Button name="new-create" class="apply ask__button">
+                        <ui:VisualElement name="new-create-icon" class="apply__icon" />
+                        <ui:Label text="Create" class="back__text" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="ask-rename" class="ask">
+            <ui:VisualElement class="ask__box ask__box--wide">
+                <ui:Label text="Rename world" class="ask__title ask__title--left" />
+                <ui:Label text="NAME" class="ask__label" />
+                <ui:TextField name="rename-name" class="line" />
+                <ui:Label name="rename-problem" class="ask__problem" />
+                <ui:VisualElement class="ask__row">
+                    <ui:Button name="rename-cancel" class="back ask__button">
+                        <ui:Label text="Cancel" class="back__text" />
+                    </ui:Button>
+                    <ui:Button name="rename-do" class="apply ask__button">
+                        <ui:VisualElement name="rename-do-icon" class="apply__icon" />
+                        <ui:Label text="Rename" class="back__text" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Deleting is on the left, away from where the other windows have their button -->
+        <ui:VisualElement name="ask-delete" class="ask">
+            <ui:VisualElement class="ask__box ask__box--wide">
+                <ui:Label name="delete-title" class="ask__title ask__title--left" />
+                <ui:Label name="delete-text" class="ask__text" />
+                <ui:Label name="delete-problem" class="ask__problem" />
+                <ui:VisualElement class="ask__row ask__row--apart">
+                    <ui:Button name="delete-do" class="apply ask__button ask__button--red">
+                        <ui:VisualElement name="delete-do-icon" class="apply__icon" />
+                        <ui:Label text="Delete world" class="back__text" />
+                    </ui:Button>
+                    <ui:Button name="delete-cancel" class="back ask__button">
+                        <ui:Label text="Cancel" class="back__text" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- What the player should know before a world is opened -->
+        <ui:VisualElement name="ask-check" class="ask">
+            <ui:VisualElement class="ask__box ask__box--wide">
+                <ui:VisualElement class="ask__head">
+                    <ui:VisualElement name="check-icon" class="ask__icon" />
+                    <ui:Label name="check-title" class="ask__title ask__title--left ask__title--beside" />
+                </ui:VisualElement>
+                <ui:Label name="check-missing" class="ask__text" />
+                <ui:VisualElement name="check-list" class="ask__list" />
+                <ui:Label name="check-changed" class="ask__text" />
+                <ui:VisualElement class="ask__row">
+                    <ui:Button name="check-back" class="back ask__button">
+                        <ui:Label text="Cancel" class="back__text" />
+                    </ui:Button>
+                    <ui:Button name="check-play" class="apply ask__button ask__button--accent">
+                        <ui:VisualElement name="check-play-icon" class="apply__icon" />
+                        <ui:Label name="check-play-text" class="back__text" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

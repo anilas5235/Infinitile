@@ -14,9 +14,12 @@ namespace Saves{
         /// <summary>The start option.</summary>
         internal const string Option = "-saves";
 
+        /// <summary>A folder in place of every other, for a test of the menu.</summary>
+        internal static string ForTests{ private get; set; }
+
         /// <summary>The folder with the worlds of this run; null when nothing is to be read or written.</summary>
         internal static string Find(){
-            return Pick(Named(Environment.GetCommandLineArgs()), AutomatedRun.Active, Own);
+            return ForTests ?? Pick(Named(Environment.GetCommandLineArgs()), AutomatedRun.Active, Own);
         }
 
         /// <param name="named">The folder of the command line, null for none.</param>

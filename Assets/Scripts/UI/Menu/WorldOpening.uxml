@@ -1,0 +1,11 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="../Hud/Hud.uss" />
+    <Style src="MainMenu.uss" />
+
+    <!-- While a world is opened. Nothing on it moves: the frame stands for seconds. -->
+    <ui:VisualElement name="opening" class="opening backdrop lil">
+        <ui:VisualElement name="opening-block" />
+        <ui:Label name="opening-name" class="opening__name" />
+        <ui:Label name="opening-what" class="opening__what" />
+    </ui:VisualElement>
+</ui:UXML>

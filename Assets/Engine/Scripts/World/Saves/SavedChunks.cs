@@ -144,6 +144,14 @@ namespace Engine.Scripts.World.Saves{
         /// <summary>The voxels this world ever had on the disk; after the start the thread's.</summary>
         internal WorldVoxels Voxels{ get; }
 
+        /// <summary>
+        ///     Full names of the voxels this world had and this version of the game does not have, in order, to ask the player before
+        ///     the world is built. Only before the engine has it. <see cref="VoxelWorld.MissingVoxels" /> knows more once it runs.
+        /// </summary>
+        public string[] FindMissingVoxels(){
+            return Voxels.MissingFromPackages();
+        }
+
         private SavedChunks(string worldFolder){
             _folder = Path.Combine(worldFolder, FolderName);
             Voxels = new WorldVoxels(worldFolder);

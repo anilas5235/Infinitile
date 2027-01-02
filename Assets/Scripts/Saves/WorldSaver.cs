@@ -53,6 +53,9 @@ namespace Saves{
         /// <summary>The game was to end, but the world could not be saved: somebody has to say what now.</summary>
         public bool QuitRefused{ get; private set; }
 
+        /// <summary>The way out asked for last led to the main menu, not out of the game.</summary>
+        public bool ToMenu{ get; private set; }
+
         private void Awake(){
             Instance = this;
             WorldSession.Current ??= OpenDefault();
@@ -248,7 +251,13 @@ namespace Saves{
         ///     Saves before the game ends. False, and <see cref="QuitRefused" />, when that did not work and nobody has said
         ///     <see cref="QuitAnyway" />.
         /// </summary>
-        public bool MayQuit(){
+        public bool MayQuit() => MayGo(false);
+
+        /// <summary>The same before the player goes to the main menu.</summary>
+        public bool MayLeave() => MayGo(true);
+
+        private bool MayGo(bool toMenu){
+            ToMenu = toMenu;
             if (_quitAnyway || !_ready) return true;
             QuitRefused = !SaveAll();
             return !QuitRefused;

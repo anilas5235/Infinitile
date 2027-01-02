@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Engine.Scripts.World;
 using Engine.Scripts.World.Saves;
@@ -17,6 +18,11 @@ namespace Saves{
     ///     A save that fails keeps everything here, and the next one writes it.
     /// </summary>
     public sealed class WorldSession{
+        /// <summary>The first part of the name of a folder that is being deleted: half a world is none.</summary>
+        internal const string Deleted = ".deleted-";
+
+        private const int LookPauseMs = 50;
+
         internal const string WorldName = "world.json", PlayerName = "player.json", SettingsName = "worldgen.json", MarksName = "marks.txt", LockName = "session.lock";
 
         /// <summary>The world of a player who has made none.</summary>
@@ -26,7 +32,9 @@ namespace Saves{
         public static WorldSession Current{ get; set; }
 
         /// <summary>The version of the running game.</summary>
-        private static string Version => VersionForTests ?? Application.version;
+        internal static string Version => VersionForTests ?? (_version ??= Application.version);
+
+        private static string _version; // Unity tells it to the main thread only; the list of worlds is read on another
 
         /// <summary>Tests only: another version than the running one; null again at the end.</summary>
         internal static string VersionForTests{ private get; set; }
@@ -59,7 +67,7 @@ namespace Saves{
         // ── Make, open ───────────────────────────────────────────────────────
 
         /// <summary>A new world in a folder of its own under <paramref name="saves" />. Nothing is on the disk before the first save.</summary>
-        internal static WorldSession Create(string saves, string name, int seed, string generator = WorldGenerators.Density){
+        internal static WorldSession Create(string saves, string name, int seed, string generator = WorldGenerators.Density, string seedText = null){
             string id, folder;
             do{
                 id = Guid.NewGuid().ToString("D");
@@ -73,6 +81,7 @@ namespace Saves{
                 created = SaveJson.Time(DateTime.UtcNow),
                 gameVersion = new WorldFile.Versions{ created = Version },
                 seed = seed,
+                seedText = seedText ?? "",
                 generator = new WorldFile.GeneratorStamp{ name = generator }
             });
         }
@@ -87,12 +96,12 @@ namespace Saves{
                 if (world == null)
                     throw new WorldNotOpenedException(read == ReadResult.Missing
                         ? $"There is no world in the folder {named}."
-                        : $"The world in the folder {named} is damaged and cannot be read.");
+                        : $"The world in the folder {named} is damaged and cannot be read."){ Reason = read == ReadResult.Missing ? WorldState.Unreadable : WorldState.Damaged };
                 if (world.generator.name != WorldGenerators.Density)
-                    throw new WorldNotOpenedException($"The world in the folder {named} needs the generator \"{world.generator.name}\", which this version of the game does not have."){ WayOut = "Play it with the version that made it" };
+                    throw new WorldNotOpenedException($"The world in the folder {named} needs the generator \"{world.generator.name}\", which this version of the game does not have."){ WayOut = "Play it with the version that made it", Reason = WorldState.OtherGenerator };
                 string saved = world.gameVersion.lastSaved;
                 if (SaveJson.IsNewer(saved, Version))
-                    throw new WorldNotOpenedException($"The world in the folder {named} was last saved by version {saved} of the game, and this is the older version {Version}."){ WayOut = $"Play it with version {saved} or a newer one" };
+                    throw new WorldNotOpenedException($"The world in the folder {named} was last saved by version {saved} of the game, and this is the older version {Version}."){ WayOut = $"Play it with version {saved} or a newer one", Reason = WorldState.Newer, NeedsVersion = saved };
                 WorldSession session = new(folder, world);
                 if (damaged) session._damaged.Add(Path.Combine(folder, WorldName));
                 string playerPath = Path.Combine(folder, PlayerName), marks = Path.Combine(folder, MarksName);
@@ -122,7 +131,7 @@ namespace Saves{
                 return read(named);
             }
             catch (NewerFormatException e){
-                throw new WorldNotOpenedException($"The world in the folder {named} was saved by a newer version of the game.", e){ WayOut = "Play it with that version" };
+                throw new WorldNotOpenedException($"The world in the folder {named} was saved by a newer version of the game.", e){ WayOut = "Play it with that version", Reason = WorldState.Newer };
             }
             catch (IOException e) when (SafeFile.IsHeld(e)){
                 throw new WorldNotOpenedException($"The world in the folder {named} is held by another program.", e){ WayOut = "Close that program and start the game again" };
@@ -184,7 +193,7 @@ namespace Saves{
         ///     When a world that cannot be read was played last, as far as its files tell: every save writes the player and then
         ///     the world's own file. Files whose time cannot be asked for count as new.
         /// </summary>
-        private static DateTime LastWritten(string folder){
+        internal static DateTime LastWritten(string folder){
             DateTime last = DateTime.MinValue;
             try{
                 foreach (string name in new[]{ WorldName, WorldName + SafeFile.Backup, PlayerName }){
@@ -200,8 +209,12 @@ namespace Saves{
         }
 
         /// <summary>Another game may have saved the world since it was picked, so it is read once nobody else can write it.</summary>
-        private static WorldSession OpenHeld(string folder, string name){
-            if (!TryTake(folder, out FileStream held)) throw new WorldNotOpenedException(InUse(name));
+        /// <param name="mustHold">A folder in which no lock file can be made is refused; else the first save says so.</param>
+        internal static WorldSession OpenHeld(string folder, string name, bool mustHold = false){
+            // Taking the lock makes the folder, and one that is gone must not come back empty
+            if (!Directory.Exists(folder)) throw new WorldNotOpenedException($"There is no world in the folder \"{Path.GetFileName(folder)}\".");
+            if (!TryTake(folder, out FileStream held)) throw new WorldNotOpenedException(InUse(name)){ Reason = WorldState.InUse };
+            if (mustHold && held == null) throw new WorldNotOpenedException(CannotWrite(folder)){ Reason = WorldState.Unreadable };
             try{
                 WorldSession session = Open(folder);
                 session._held = held;
@@ -214,15 +227,39 @@ namespace Saves{
         }
 
         internal static string InUse(string name){
-            return $"The world \"{name}\" is already open in another running game.";
+            return $"The world \"{name}\" is already open in another window of the game.";
         }
 
-        private static IEnumerable<string> Folders(string saves){
+        internal static string CannotWrite(string folder){
+            return $"Nothing can be written into \"{Path.GetDirectoryName(folder)}\".";
+        }
+
+        /// <summary>
+        ///     Whether a running game plays the world in this folder, without changing or making a file. Another game that asks for
+        ///     it at this moment tries twice (<see cref="TryTake" />).
+        /// </summary>
+        internal static bool IsPlayed(string folder){
+            string path = Path.Combine(folder, LockName);
+            if (!File.Exists(path)) return false;
+            try{
+                using FileStream file = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+                file.Lock(0, 1);
+                file.Unlock(0, 1);
+                return false;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException){
+                return SafeFile.IsHeld(e);
+            }
+        }
+
+        /// <summary>The folders that hold a world, by name.</summary>
+        internal static IEnumerable<string> Folders(string saves){
             if (!Directory.Exists(saves)) yield break;
             string[] folders = Directory.GetDirectories(saves);
             Array.Sort(folders, StringComparer.Ordinal);
             foreach (string folder in folders)
-                if (File.Exists(Path.Combine(folder, WorldName)) || File.Exists(Path.Combine(folder, WorldName + SafeFile.Backup))) yield return folder;
+                if (!Path.GetFileName(folder).StartsWith(Deleted, StringComparison.Ordinal) &&
+                    (File.Exists(Path.Combine(folder, WorldName)) || File.Exists(Path.Combine(folder, WorldName + SafeFile.Backup)))) yield return folder;
         }
 
         /// <summary>The name as part of a folder's name: small letters and digits, a dash for anything between.</summary>
@@ -248,6 +285,9 @@ namespace Saves{
 
         // ── While it is played ───────────────────────────────────────────────
 
+        /// <summary>Whether this game has the world; false too where no lock file could be made.</summary>
+        internal bool Held => _held != null;
+
         /// <summary>
         ///     Keeps the world for this game until <see cref="Release" />, so that two running games never write over each other.
         ///     False when another one has it. The system lets go of it when the game crashes. A folder that cannot be written does
@@ -264,6 +304,12 @@ namespace Saves{
         /// </summary>
         /// <returns>False when another game has it; true without <paramref name="held" /> when the file cannot be made.</returns>
         private static bool TryTake(string folder, out FileStream held){
+            if (TryTakeOnce(folder, out held)) return true;
+            Thread.Sleep(LookPauseMs); // another game's list may have looked at the lock just now
+            return TryTakeOnce(folder, out held);
+        }
+
+        private static bool TryTakeOnce(string folder, out FileStream held){
             held = null;
             FileStream file = null;
             try{
@@ -360,6 +406,22 @@ namespace Saves{
             return Problem == null;
         }
 
+        /// <summary>Gives the world another name on the disk and writes nothing else. Throws when it did not work.</summary>
+        internal void Rename(string name){
+            Finish();
+            string path = Path.Combine(Folder, WorldName), before = World.name;
+            World.name = name;
+            try{
+                byte[] bytes = new UTF8Encoding(false).GetBytes(World.ToJson());
+                SafeFile.Write(path, bytes, bytes.Length, _damaged.Contains(path));
+                _damaged.Remove(path);
+            }
+            catch{
+                World.name = before;
+                throw;
+            }
+        }
+
         /// <summary>Writes everything on another thread; <see cref="Finish" /> or the next <see cref="Poll" /> takes the outcome.</summary>
         internal void SaveInBackground(){
             if (Saving) return;
@@ -429,6 +491,12 @@ namespace Saves{
     /// <summary>A saved world that cannot be played, with a sentence for the player.</summary>
     public sealed class WorldNotOpenedException : Exception{
         public WorldNotOpenedException(string message, Exception inner = null) : base(message, inner){ }
+
+        /// <summary>The same as a state, for the list of worlds.</summary>
+        internal WorldState Reason{ get; set; } = WorldState.Unreadable;
+
+        /// <summary>The version of the game that last saved it, where that is why; null when nobody knows.</summary>
+        internal string NeedsVersion{ get; set; }
 
         /// <summary>What the player can do to play this world after all, without the full stop.</summary>
         internal string WayOut{ get; set; } = "Start the game again to try once more";

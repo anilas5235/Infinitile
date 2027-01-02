@@ -1,0 +1,159 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- The settings of the Esc menu and of the title. The document they are in brings the styles (Hud.uss). -->
+    <ui:VisualElement name="menu-settings-page" class="card">
+        <ui:VisualElement class="card__head">
+            <ui:Button name="settings-back" class="back">
+                <ui:VisualElement name="settings-back-icon" class="back__well" />
+                <ui:Label text="Back" class="back__text" />
+            </ui:Button>
+            <ui:Label text="Settings" class="card__title" />
+            <ui:VisualElement class="card__space" />
+            <ui:Button name="controls-overview" class="back back--wide">
+                <ui:VisualElement name="controls-overview-icon" class="apply__icon" />
+                <ui:Label text="Overview" class="back__text" />
+            </ui:Button>
+            <ui:Button name="controls-reset" class="back back--wide back--dark">
+                <ui:VisualElement name="controls-reset-icon" class="apply__icon" />
+                <ui:Label text="Reset controls" class="back__text" />
+            </ui:Button>
+        </ui:VisualElement>
+
+        <ui:VisualElement class="card__body">
+        <ui:VisualElement class="rail">
+            <ui:Button name="page-graphics" class="page">
+                <ui:VisualElement class="page__well" />
+                <ui:Label text="Graphics" class="page__text" />
+            </ui:Button>
+            <ui:Button name="page-controls" class="page">
+                <ui:VisualElement class="page__well" />
+                <ui:Label text="Controls" class="page__text" />
+            </ui:Button>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="controls-panel" class="list">
+            <ui:ScrollView name="controls-list" class="list__scroll hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="graphics-page" class="list">
+            <ui:ScrollView name="graphics-list" class="list__scroll hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false">
+            <ui:VisualElement class="kr kr--section kr--first"><ui:Label text="World" class="kr__section" /></ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Draw distance" class="kr__name" />
+                <ui:VisualElement name="menu-draw-distance" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menu-draw-line" class="kr kr--apply">
+                <ui:VisualElement class="kr__notes">
+                    <ui:VisualElement name="menu-warn" class="warn">
+                        <ui:VisualElement name="menu-warn-icon" class="warn__icon" />
+                        <ui:Label text="Builds the world again around you." class="warn__text" />
+                    </ui:VisualElement>
+                    <ui:Label name="menu-store-estimate" class="estimate" />
+                </ui:VisualElement>
+                <ui:Button name="menu-apply" class="apply">
+                    <ui:VisualElement name="menu-apply-icon" class="apply__icon" />
+                    <ui:Label text="Rebuild world" class="apply__text" />
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement class="kr kr--section"><ui:Label text="Display" class="kr__section" /></ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Window mode" class="kr__name" />
+                <ui:VisualElement name="menu-window-mode" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menu-monitor-line" class="kr">
+                <ui:Label text="Monitor" class="kr__name" />
+                <ui:VisualElement name="menu-monitor" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Resolution" class="kr__name" />
+                <ui:VisualElement name="menu-resolution" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement name="menu-screen-line" class="kr kr--apply">
+                <ui:VisualElement class="kr__notes" />
+                <ui:Button name="menu-screen-apply" class="apply">
+                    <ui:VisualElement name="menu-screen-apply-icon" class="apply__icon" />
+                    <ui:Label text="Change screen" class="apply__text" />
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="VSync" class="kr__name" />
+                <ui:Button name="menu-vsync" class="switch"><ui:VisualElement class="switch__knob" /></ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Frame rate" class="kr__name" />
+                <ui:VisualElement name="menu-frame-rate" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="HUD and text" class="kr__name" />
+                <ui:VisualElement name="menu-hud-size" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr kr--section"><ui:Label text="Video" class="kr__section" /></ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Field of view" class="kr__name" />
+                <ui:Label name="menu-fov-value" class="kr__value" /><ui:VisualElement name="menu-fov" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Brightness" class="kr__name" />
+                <ui:Label name="menu-brightness-value" class="kr__value" /><ui:VisualElement name="menu-brightness" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Textures" class="kr__name" />
+                <ui:VisualElement name="menu-texture-filter" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Anti-aliasing" class="kr__name" />
+                <ui:VisualElement name="menu-anti-aliasing" class="tiles kr__tiles" />
+            </ui:VisualElement>
+            <ui:VisualElement class="kr">
+                <ui:Label text="Wind" class="kr__name" />
+                <ui:Button name="menu-wind" class="switch"><ui:VisualElement class="switch__knob" /></ui:Button>
+            </ui:VisualElement>
+            </ui:ScrollView>
+        </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+
+    <ui:VisualElement name="menu-overview-page" class="card">
+        <ui:VisualElement class="card__head">
+            <ui:Button name="overview-back" class="back">
+                <ui:VisualElement name="overview-back-icon" class="back__well" />
+                <ui:Label text="Back" class="back__text" />
+            </ui:Button>
+            <ui:Label text="Controls overview" class="card__title" />
+        </ui:VisualElement>
+        <ui:VisualElement name="overview-board" class="board" picking-mode="Ignore" />
+        <ui:VisualElement class="below" picking-mode="Ignore">
+            <ui:VisualElement class="below__left" picking-mode="Ignore">
+                <ui:VisualElement name="overview-legend" class="legend" picking-mode="Ignore" />
+                <ui:VisualElement name="overview-other" picking-mode="Ignore">
+                    <ui:Label text="Other keys" class="card__section" />
+                    <ui:VisualElement name="overview-other-keys" class="chips" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="overview-mouse" class="om" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+
+    <!-- Over the whole menu while a field of the settings is open: its list, and a click beside it closes it -->
+    <ui:VisualElement name="choice-layer" class="choices">
+        <ui:ScrollView name="choice-list" class="choices__list hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
+    </ui:VisualElement>
+
+    <!-- Over the whole menu after a change of the screen that may leave no picture -->
+    <ui:VisualElement name="screen-ask" class="ask">
+        <ui:VisualElement class="ask__box">
+            <ui:Label text="Keep this picture?" class="ask__title" />
+            <ui:VisualElement class="ask__buttons">
+                <ui:Button name="screen-keep" class="apply">
+                    <ui:VisualElement name="screen-keep-icon" class="apply__icon" />
+                    <ui:Label text="Keep" class="apply__text" />
+                </ui:Button>
+                <ui:Button name="screen-back" class="back ask__back">
+                    <ui:Label name="screen-back-text" class="back__text" />
+                </ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+
+    <!-- Over the whole menu while a key is picked, so a click picks the button and presses nothing -->
+    <ui:VisualElement name="key-catcher" class="key-catcher" />
+</ui:UXML>

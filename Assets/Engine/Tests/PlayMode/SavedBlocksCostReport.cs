@@ -23,7 +23,7 @@ namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     What a save costs while the player flies and builds (<see cref="KeptChunks.StepSave" />, <see cref="SavedChunks" />), in a
     ///     saved world with a built place of 121 chunks that all change before every save. The player flies out and back,
-    ///     and edits something ten times a second; in half of the flights one save follows the other, which is far more than the
+    ///     and edits something ten times a second while the built place is loaded; in half of the flights one save follows the other, which is far more than the
     ///     game does, in the other half nothing is written. Order without, with, with, without, twice. Prints the frames of both, the
     ///     main thread's part of a save per frame, how long quitting waits and how long the game stands still when the player switches
     ///     to another program (DEC-1363), and what the main thread does when as many chunks as may be

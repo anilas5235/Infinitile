@@ -3,11 +3,12 @@ using Player;
 using Saves;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
     ///     What the HUD says when the world is not there: a page over everything when it could not be built
-    ///     (<see cref="WorldFailure" />), with Quit, and a line when the player is held longer than usual
+    ///     (<see cref="WorldFailure" />), with the way to the main menu, and a line when the player is held longer than usual
     ///     or when edits were lost or saved blocks turned out damaged.
     /// </summary>
     public partial class HudController{
@@ -15,8 +16,8 @@ namespace UI{
         internal float ShowLost = 10f; // seconds a line about lost or damaged blocks can be seen
 
         private VisualElement _failedPage;
-        private Button _failedQuit, _failedAnyway;
-        private Label _waiting;
+        private Button _failedLeave, _failedAnyway;
+        private Label _waiting, _failedAnywayText;
         private Notice _lost = Notice.None, _damaged = Notice.None;
         private float _lastWaiting;
         private bool _failedUnsaved; // the page says that the last save failed
@@ -29,11 +30,12 @@ namespace UI{
 
         private void BindStatus(){
             _failedPage = Root.Q("failed");
-            _failedQuit = PlainButton(Root.Q<Button>("failed-quit"));
-            _failedQuit.clicked += Quit;
+            _failedLeave = PlainButton(Root.Q<Button>("failed-leave"));
+            _failedLeave.clicked += LeaveToMenu;
             _failedAnyway = PlainButton(Root.Q<Button>("failed-anyway"));
             _failedAnyway.clicked += QuitAnyway;
-            AddGlyph("failed-quit-icon", GlyphKind.Exit, ExitRed);
+            AddGlyph(Root, "failed-leave-icon", GlyphKind.Exit, ExitRed);
+            _failedAnywayText = Root.Q<Label>("failed-anyway-text");
             _waiting = Root.Q<Label>("waiting");
             BindSaving();
             Show(_failedPage, false);
@@ -41,7 +43,7 @@ namespace UI{
         }
 
         private void UnbindStatus(){
-            if (_failedQuit != null) _failedQuit.clicked -= Quit;
+            if (_failedLeave != null) _failedLeave.clicked -= LeaveToMenu;
             if (_failedAnyway != null) _failedAnyway.clicked -= QuitAnyway;
             UnbindSaving();
         }
@@ -50,6 +52,7 @@ namespace UI{
         private bool ShowFailure(){
             if (!WorldFailure.Happened) return false;
             bool unsaved = WorldSaver.Instance && WorldSaver.Instance.QuitRefused; // the world failed while it was played
+            _failedAnywayText.text = AnywayText;
             if (_failedPage.style.display == DisplayStyle.Flex && unsaved == _failedUnsaved) return true;
             _failedUnsaved = unsaved;
             if (_menuOpen) SetMenu(false);
@@ -61,7 +64,7 @@ namespace UI{
             Show(_unsaved, false);
             Show(_failedPage, true);
             SetCursorFree(true);
-            _failedQuit.Focus();
+            _failedLeave.Focus();
             return true;
         }
 

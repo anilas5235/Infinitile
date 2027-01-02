@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     A keyboard and a mouse of the test in the hands of the game's player, whose own devices wait meanwhile. The keys go
+    ///     A keyboard and a mouse of the test in the hands of the game's player, whose own devices wait meanwhile; a menu without a player hears them too. The keys go
     ///     the way real ones go, through the actions and their bindings, with or without a window and focus.
     /// </summary>
     internal sealed class PlayerKeyboard : IDisposable{
@@ -23,9 +23,10 @@ namespace Engine.Tests.PlayMode{
             settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             _player = Object.FindFirstObjectByType<PlayerInput>();
-            _playersDevices = _player.devices.ToArray();
+            _playersDevices = _player ? _player.devices.ToArray() : Array.Empty<InputDevice>();
             Keys = InputSystem.AddDevice<Keyboard>();
             Mouse = InputSystem.AddDevice<Mouse>();
+            if (!_player) return;
             _player.ActivateInput();
             _player.SwitchCurrentControlScheme("Keyboard&Mouse", Keys, Mouse);
         }

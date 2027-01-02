@@ -865,6 +865,17 @@
     display: none;
 }
 
+/* The settings with their windows: as large as the menu, and the card in the middle of it */
+.settings {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
 .menu__dim {
     position: absolute;
     left: 0;
@@ -913,9 +924,21 @@
     -unity-text-align: middle-center;
 }
 
+.menu__where {
+    flex-direction: row;
+    align-items: flex-end;
+    margin: 0 0 22px 4px;
+}
+
+.menu__world {
+    padding: 0;
+    margin: 0 0 0 16px;
+    font-size: 22px;
+}
+
 .menu__paused {
     padding: 0;
-    margin: 0 0 22px 4px;
+    margin: 0;
     font-size: 22px;
     letter-spacing: 3px;
     color: rgb(242, 179, 61);
@@ -977,6 +1000,7 @@
 .big__well {
     width: 46px;
     height: 46px;
+    flex-shrink: 0;
     margin-right: 18px;
     border-radius: 9px;
     background-color: rgba(0, 0, 0, 0.18);
@@ -2310,4 +2334,23 @@
 
 .hud--large #menu-settings-page {
     max-height: 90%;
+}
+
+/* ── The keyboard's and the gamepad's focus ──────────────────────────── */
+
+/* as large as the list the focus is in, and what stands over is cut off */
+.focus-area {
+    position: absolute;
+    overflow: hidden;
+}
+
+.focus-ring {
+    position: absolute;
+    border-width: 3px;
+    border-color: rgb(244, 241, 234);
+    border-radius: 16px;
+}
+
+.focus-ring--dark {
+    border-color: rgb(28, 36, 50);
 }

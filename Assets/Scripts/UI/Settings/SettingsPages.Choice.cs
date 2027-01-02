@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
@@ -9,7 +10,7 @@ namespace UI{
     ///     There is one list for all fields; it lies over the page inside its card, below the field or above it. A click
     ///     beside it, the menu key or a gamepad's cancel closes it and picks nothing.
     /// </summary>
-    public partial class HudController{
+    internal sealed partial class SettingsPages{
         private const float ChoiceRow = 46f, ChoiceFrame = 16f; // an entry; the list's own padding and border
         private const float ChoiceGap = 6f, ChoiceEdge = 14f; // to the field; to the card's edge
         private const string Now = "NOW", Native = "NATIVE";
@@ -42,8 +43,8 @@ namespace UI{
         private int _choiceCancelled = -1;
 
         private void BindChoices(){
-            _choiceLayer = Root.Q("choice-layer");
-            _choiceList = Root.Q<ScrollView>("choice-list");
+            _choiceLayer = _root.Q("choice-layer");
+            _choiceList = _root.Q<ScrollView>("choice-list");
             _choiceLayer.RegisterCallback<PointerDownEvent>(ClickBesideChoices);
             _choiceLayer.RegisterCallback<NavigationMoveEvent>(WalkChoices, TrickleDown.TrickleDown);
             _choiceLayer.RegisterCallback<NavigationCancelEvent>(CancelChoices, TrickleDown.TrickleDown);
@@ -67,7 +68,7 @@ namespace UI{
             well.AddToClassList("field__glyph");
             well.Add(new HudGlyph(GlyphKind.Open, Paper));
             field.Block.Add(well);
-            VisualElement line = Root.Q(place);
+            VisualElement line = _root.Q(place);
             line.Clear();
             line.Add(field.Block);
             return field;
@@ -171,9 +172,7 @@ namespace UI{
             };
             int at = _choiceList.contentContainer.IndexOf(focus?.focusedElement as VisualElement) + step;
             if (step != 0 && at >= 0 && at < _choiceList.contentContainer.childCount){
-                VisualElement entry = _choiceList.contentContainer[at];
-                entry.Focus();
-                _choiceList.ScrollTo(entry);
+                _choiceList.contentContainer[at].Focus();
             }
 
             evt.StopImmediatePropagation();

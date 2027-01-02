@@ -1,27 +1,29 @@
 using Engine.Scripts.Screens;
 using Saves;
 using UnityEngine.UIElements;
+using static UI.MenuParts;
 
 namespace UI{
     /// <summary>
     ///     What the HUD says about a saved world that could not be written: a line at the top as long as that is so, and over the
-    ///     menu a question when the game was to end: try again, or quit without the last minutes. The menu key closes
-    ///     the question.
+    ///     menu a question when the player wanted out of it, to the main menu or out of the game: try again, or go without the
+    ///     last minutes. The menu key closes the question.
     /// </summary>
     public partial class HudController{
         private VisualElement _quitAsk;
         private Button _quitAgain, _quitAnyway;
-        private Label _unsaved;
+        private Label _unsaved, _quitAnywayText;
 
         private void BindSaving(){
             _unsaved = Root.Q<Label>("unsaved");
             _quitAsk = Root.Q("quit-ask");
             _quitAgain = PlainButton(Root.Q<Button>("quit-again"));
             _quitAnyway = PlainButton(Root.Q<Button>("quit-anyway"));
-            AddGlyph("quit-again-icon", GlyphKind.Reset, ApplyInk);
+            _quitAnywayText = Root.Q<Label>("quit-anyway-text");
+            AddGlyph(Root, "quit-again-icon", GlyphKind.Reset, ApplyInk);
             _quitAgain.clicked += QuitAgain;
             _quitAnyway.clicked += QuitAnyway;
-            _quitAsk.RegisterCallback<NavigationMoveEvent>(StayInQuitQuestion, TrickleDown.TrickleDown);
+            _quitAsk.RegisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
             Show(_unsaved, false);
             Show(_quitAsk, false);
         }
@@ -30,7 +32,7 @@ namespace UI{
             if (_quitAsk == null) return;
             _quitAgain.clicked -= QuitAgain;
             _quitAnyway.clicked -= QuitAnyway;
-            _quitAsk.UnregisterCallback<NavigationMoveEvent>(StayInQuitQuestion, TrickleDown.TrickleDown);
+            _quitAsk.UnregisterCallback<NavigationMoveEvent>(MenuFocus.WalkQuestion, TrickleDown.TrickleDown);
         }
 
         private bool QuitAsked => _quitAsk.style.display == DisplayStyle.Flex;
@@ -51,29 +53,30 @@ namespace UI{
             }
 
             if (!ask) return;
+            _quitAnywayText.text = AnywayText;
             Focusable focused = Root.focusController?.focusedElement;
             if (focused != _quitAgain && focused != _quitAnyway) _quitAgain.Focus();
         }
 
-        private static void QuitAgain(){
+        /// <summary>Asked for every frame: the window's own close button may come while the question about the menu stands.</summary>
+        private static string AnywayText => WorldSaver.Instance && WorldSaver.Instance.ToMenu ? "Leave anyway" : "Quit anyway";
+
+        /// <summary>Saves and goes to the main menu (DEC-1365); when it cannot be saved, the question comes instead.</summary>
+        private void LeaveToMenu(){
+            if (inventory) inventory.Save();
+            if (!WorldSaver.Instance || WorldSaver.Instance.MayLeave()) MenuScene.Load();
+        }
+
+        private void QuitAgain(){
             WorldSaver.Instance.KeepPlaying(); // asked anew when it fails again
-            Quit();
+            if (WorldSaver.Instance.ToMenu) LeaveToMenu();
+            else Quit();
         }
 
-        private static void QuitAnyway(){
+        private void QuitAnyway(){
             WorldSaver.Instance.QuitAnyway();
-            Quit();
-        }
-
-        private static void KeepPlaying(){
-            WorldSaver.Instance.KeepPlaying();
-        }
-
-        /// <summary>The two buttons are all there is while the question stands.</summary>
-        private void StayInQuitQuestion(NavigationMoveEvent evt){
-            (_quitAsk.focusController?.focusedElement == _quitAgain ? _quitAnyway : _quitAgain).Focus();
-            evt.StopImmediatePropagation();
-            _quitAsk.focusController?.IgnoreEvent(evt);
+            if (WorldSaver.Instance.ToMenu) MenuScene.Load();
+            else Quit();
         }
     }
 }

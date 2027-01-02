@@ -116,7 +116,9 @@ namespace Engine.Tests.PlayMode{
             yield return Tap(Keys.pKey);
             Assert.AreEqual(before, Table.Save(), "a key pressed after that is no pick");
             yield return Tap(Keys.escapeKey);
-            Assert.IsTrue(Shown("menu-main"), "Esc leads back again");
+            Assert.AreSame(Hud.Q("page-controls"), Hud.focusController.focusedElement, "Esc leads back again, first to the pages");
+            yield return Tap(Keys.escapeKey);
+            Assert.IsTrue(Shown("menu-main"));
         }
 
         [UnityTest]
@@ -292,7 +294,7 @@ namespace Engine.Tests.PlayMode{
                 yield return Frames(4);
                 Rect at = version.worldBound, all = Hud.worldBound;
                 Assert.IsTrue(at.width > 0f && at.xMin >= all.xMin && at.yMax <= all.yMax, $"{width} x {height}: at {at} on {all}");
-                Assert.IsFalse(at.Overlaps(Hud.Q("menu-quit").worldBound), $"{width} x {height}: below the buttons");
+                Assert.IsFalse(at.Overlaps(Hud.Q("menu-leave").worldBound), $"{width} x {height}: below the buttons");
             }
 
             Press(Hud.Q<Button>("menu-settings"));

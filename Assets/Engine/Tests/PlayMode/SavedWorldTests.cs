@@ -134,6 +134,42 @@ namespace Engine.Tests.PlayMode{
             Object.FindFirstObjectByType<HudController>().SetMenu(false);
         }
 
+        /// <summary>The way to the menu did not work, and then the player closes the window of the game: from then on the question is about that.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator ClosingTheGame_AfterLeavingFailed_IsNoWayToTheMenu(){
+            WorldSession session = WorldSession.Create(_saves, "Test", 7);
+            File.WriteAllText(_saves, "a file stands where the folder should be");
+            LogAssert.Expect(LogType.Error, new Regex("could not be saved"));
+            yield return LoadScene(session);
+            HudController hud = Object.FindFirstObjectByType<HudController>();
+            yield return WaitFor(() => Shown(hud.Root, "unsaved"), "no line about the failed save");
+            yield return PlayerFree();
+            LogAssert.ignoreFailingMessages = true; // every try says it in the log
+            hud.SetMenu(true);
+            hud.SendMessage("LeaveToMenu");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(Shown(hud.Root, "quit-ask"));
+            Label anyway = hud.Root.Q<Label>("quit-anyway-text");
+            Assert.AreEqual("Leave anyway", anyway.text);
+
+            Assert.IsFalse(WorldSaver.Instance.MayQuit(), "what the window's own button asks");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(Shown(hud.Root, "quit-ask"));
+            Assert.AreEqual("Quit anyway", anyway.text);
+            hud.SendMessage("LeaveToMenu");
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Leave anyway", anyway.text);
+
+            File.Delete(_saves);
+            WorldSaver.Instance.KeepPlaying();
+            hud.SetMenu(false);
+            LogAssert.ignoreFailingMessages = false;
+        }
+
         /// <summary>A world that cannot be opened gives the page with its sentence, not another world.</summary>
         [UnityTest]
         [Timeout(300000)]
