@@ -522,7 +522,9 @@ only unpacked and interpolated, so day and night never re-propagate anything.
   the two side neighbours and the diagonal, with rounding.
   - It skips opaque voxels (attenuation 15), and the diagonal too when both sides are opaque, so light never leaks
     through a closed corner.
-  - If every voxel is opaque, the corner gets the front voxel's light.
+  - If every voxel is opaque, the corner gets the brighter of the front voxel's own light and the brightest light round it, per
+    channel (DEC-1382). This is a wall behind slabs or stairs: their cells are opaque and hold no light, and the part of the wall
+    above a slab faded into black.
   - Inner and foliage quads use the voxel's own light; for an opaque voxel, the per-channel max of its six
     neighbours.
   - Above the world counts as air with sky 15.

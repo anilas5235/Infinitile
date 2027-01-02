@@ -81,7 +81,8 @@ namespace Engine.Tests.EditMode{
         // after it (same point counts)
         // Partition 3 re-recorded: a slab's top shows its tile as a block does, and the two planks have tiles of their own (same point counts; with the
         // old top and the old tiles the old hash came back)
-        [TestCase(3, 12167, 1254, 1716, 4027801934972135390UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: a face corner behind opaque slabs takes the light around them (DEC-1382; same point counts)
+        [TestCase(3, 12167, 1254, 1716, 11539887720568502476UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -859,6 +860,31 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A wall (a full block, or an upright slab) behind slabs that lie on the ground: at the wall's foot every cell of the corner
+        ///     is opaque and holds no light. The corner takes the light over the slab, or the wall fades into black above it.
+        /// </summary>
+        [TestCase("std:Stone", 0)]
+        [TestCase("std:PlanksOakSlab", (int)VoxelOrientation.SlabNegX)]
+        public void BuildPoints_WallBehindSlabs_IsLitDownToTheSlab(string wallName, int orientation){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort slab = registry.GetIdOrThrow("std:PlanksOakSlab"), stone = registry.GetIdOrThrow("std:Stone");
+            ushort wall = registry.VariantOf(registry.GetIdOrThrow(wallName), (byte)orientation);
+            List<(int, int, int, ushort)> blocks = new(), lights = new();
+            for (int z = -1; z <= 1; z++){
+                blocks.Add((0, 0, z, stone));
+                blocks.Add((0, 1, z, slab));
+                lights.Add((0, 2, z, 0x0F00));
+            }
+
+            blocks.Add((1, 1, 0, wall));
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid, lights.ToArray(), blocks.ToArray());
+            float x = points.Max(p => p.X);
+            RawPoint face = points.Single(p => p.X == x && registry.QuadArray[p.D & 0xFFFF].normal.x < -0.5f);
+            for (int corner = 0; corner < 4; corner++)
+                Assert.Greater(face.E >> 16 >> corner * 4 & 0xF, 0u, $"corner {corner} of the wall's west face is dark: {face.E >> 16:X4}");
+        }
+
+        /// <summary>
         ///     The voxels whose quads take different ways through <c>add_quads</c>, crowded among stone and water in cells
         ///     of random light: tilted quads (loose stones, crystal clusters), axis-parallel inner quads (tube worm, sponge),
         ///     self-lit ones without occlusion (gypsum), inset tops (slabs, stairs, snow layers), an inset underside (upper slabs),
@@ -890,10 +916,10 @@ namespace Engine.Tests.EditMode{
         ///     and those without a neighbour step the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
         ///     voxels added to the package do not change it. Re-recorded when a slab's top turned its tile to lie as a block's does (with the old
-        ///     top both were the old ones).
+        ///     top both were the old ones), and when a face corner behind opaque slabs took the light around them (DEC-1382).
         /// </summary>
-        [TestCase(1, 2541417022925728268UL)]
-        [TestCase(2, 10494538996572890997UL)]
+        [TestCase(1, 4399295402391255572UL)]
+        [TestCase(2, 2011246631610673782UL)]
         public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
             VoxelRegistry registry = _importer.VoxelRegistry;
             RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);

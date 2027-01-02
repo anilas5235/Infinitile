@@ -63,7 +63,7 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     Light at one face corner: per channel the rounded average over the front, the two side and the diagonal
         ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); the front voxel's light when
-        ///     every voxel is skipped.
+        ///     every voxel is skipped (the shader then also looks at the light around the front voxel).
         /// </summary>
         internal static ushort CornerLight(ushort front, bool frontOpaque, ushort sideA, bool sideAOpaque,
             ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque){
