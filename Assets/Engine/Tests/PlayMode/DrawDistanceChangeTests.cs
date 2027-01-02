@@ -7,6 +7,7 @@ using Engine.Scripts.Commands;
 using Engine.Scripts.Render;
 using Engine.Scripts.World;
 using NUnit.Framework;
+using UI;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -132,12 +133,12 @@ namespace Engine.Tests.PlayMode{
                 Assert.IsFalse(world.ChangeDrawDistance(bigger));
 
                 page.Open();
-                page.Send("PickDrawDistance", bigger);
+                page.Call("PickDrawDistance", bigger);
                 Assert.AreEqual($"Your graphics card does not have enough memory for draw distance {bigger}.", page.Line.text);
                 Assert.IsFalse(page.Apply.enabledSelf, "Apply is off");
-                page.Send("ApplyMenuDrawDistance");
+                page.Call("ApplyMenuDrawDistance");
                 Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
-                page.Send("PickDrawDistance", Smaller);
+                page.Call("PickDrawDistance", Smaller);
                 StringAssert.StartsWith("GPU interval store ", page.Line.text);
                 Assert.IsTrue(page.Apply.enabledSelf);
 
@@ -179,9 +180,9 @@ namespace Engine.Tests.PlayMode{
             world.DrawDistanceRebuilding += fail;
             try{
                 page.Open();
-                page.Send("PickDrawDistance", Smaller);
+                page.Call("PickDrawDistance", Smaller);
                 LogAssert.Expect(LogType.Error, new Regex("could not be built at draw distance 4, it is built at 6 again"));
-                page.Send("ApplyMenuDrawDistance");
+                page.Call("ApplyMenuDrawDistance");
                 Assert.IsTrue(failed);
                 Assert.AreEqual(original, world.DrawDistance);
                 Assert.AreEqual($"Draw distance {Smaller} did not work. It is {original} again.", page.Line.text);
@@ -195,8 +196,8 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(0, world.GetVoxel(stone));
 
                 stone = EditSomething(world, 1);
-                page.Send("PickDrawDistance", Smaller);
-                page.Send("ApplyMenuDrawDistance");
+                page.Call("PickDrawDistance", Smaller);
+                page.Call("ApplyMenuDrawDistance");
                 Assert.AreEqual(Smaller, world.DrawDistance);
                 Assert.AreEqual(Smaller, SavedDistance, "a change that worked is saved");
                 Assert.AreEqual(Smaller, VoxelWorld.RequestedDrawDistance);
@@ -254,7 +255,7 @@ namespace Engine.Tests.PlayMode{
 
         private const string SavedKey = "settings.drawDistance";
 
-        /// <summary>The settings page of the running game; the HUD is game code, so it is reached by name.</summary>
+        /// <summary>The settings page of the running game.</summary>
         private sealed class HudPage{
             private readonly UIDocument _document;
 
@@ -265,7 +266,13 @@ namespace Engine.Tests.PlayMode{
             internal Label Line => _document.rootVisualElement.Q<Label>("menu-store-estimate");
             internal Button Apply => _document.rootVisualElement.Q<Button>("menu-apply");
 
-            internal void Send(string message, object value = null) => _document.gameObject.SendMessage(message, value);
+            /// <summary>What a button of the settings does.</summary>
+            internal void Call(string method, params object[] values){
+                SettingsPages pages = PlayModeFixtures.GetPrivateField<SettingsPages>(_document.GetComponent<HudController>(), "_settings");
+                PlayModeFixtures.GetPrivateMethod(typeof(SettingsPages), method).Invoke(pages, values);
+            }
+
+            private void Send(string message, object value = null) => _document.gameObject.SendMessage(message, value);
 
             internal void Open(){
                 Send("SetMenu", true);
