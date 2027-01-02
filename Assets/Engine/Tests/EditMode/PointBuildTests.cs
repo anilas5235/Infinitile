@@ -615,8 +615,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(116, buffer.stride, "GPUVoxelDef stride");
-            const int words = 29, baseIdWord = 25;
+            Assert.AreEqual(120, buffer.stride, "GPUVoxelDef stride");
+            const int words = 30, baseIdWord = 25;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");
@@ -876,6 +876,34 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Slabs stand upright against a wall in a corner of a room: the floor beside them and the other wall take the light of the
+        ///     room, on the side the slabs leave open, and none through the wall they stand at.
+        /// </summary>
+        [Test]
+        public void BuildPoints_BesideUprightSlabs_TheLightComesFromTheirOpenSide([Values(0x0F00, 0)] int room){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort slab = registry.VariantOf(registry.GetIdOrThrow("std:PlanksOakSlab"), VoxelOrientation.SlabPosX), stone = registry.GetIdOrThrow("std:Stone");
+            List<(int, int, int, ushort)> blocks = new(), lights = new();
+            for (int z = -1; z <= 2; z++)
+            for (int y = 0; y <= 3; y++){
+                // Floor, wall with slabs at it, the other wall at z = -1, and full light behind and under all of it
+                lights.Add((-2, y, z, 0x0F00));
+                lights.Add((0, -1, z, 0x0F00));
+                blocks.Add((-1, y, z, stone));
+                blocks.Add((0, y, z, y == 0 || z == -1 ? stone : slab));
+                lights.Add((1, y, z, (ushort)room));
+            }
+
+            lights = lights.Distinct().ToList();
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid, lights.ToArray(), blocks.ToArray());
+            float wallX = points.Min(p => p.X) + 1f, backZ = points.Min(p => p.Z), floorY = points.Min(p => p.Y);
+            uint expected = room == 0 ? 0u : 0xFFFFu;
+            RawPoint floor = points.Single(p => p.X == wallX && p.Y == floorY && p.Z == backZ + 2f && registry.QuadArray[p.D & 0xFFFF].normal.y > 0.5f);
+            RawPoint back = points.Single(p => p.X == wallX && p.Y == floorY + 1f && p.Z == backZ && registry.QuadArray[p.D & 0xFFFF].normal.z > 0.5f);
+            Assert.AreEqual((expected, expected), (floor.E >> 16, back.E >> 16), "floor and back wall");
+        }
+
+        /// <summary>
         ///     The red corner light of a wall's west face behind a row of slabs on stone; <paramref name="over" />: the light in the cells
         ///     over the slabs, <paramref name="behind" />: in those west of them.
         /// </summary>
@@ -928,10 +956,10 @@ namespace Engine.Tests.EditMode{
         ///     and those without a neighbour step the ambient occlusion (DEC-1123): position, light, occlusion, caustics, glow and every other
         ///     point flag. The hash takes a quad by its corners and UVs, not by its index, and leaves the texture id out, so
         ///     voxels added to the package do not change it. Re-recorded when a slab's top turned its tile to lie as a block's does (with the old
-        ///     top both were the old ones), and when a face corner behind opaque slabs took the light over them (DEC-1382).
+        ///     top both were the old ones), and when a face corner behind opaque slabs took the light on their open side (DEC-1382).
         /// </summary>
-        [TestCase(1, 11099001627022600188UL)]
-        [TestCase(2, 3984310585153245645UL)]
+        [TestCase(1, 5894307387447352259UL)]
+        [TestCase(2, 7177516715657000099UL)]
         public void BuildPoints_ModelsAmongBlocks_MatchRecordedPoints(int seed, ulong hash){
             VoxelRegistry registry = _importer.VoxelRegistry;
             RawPoint[] points = BuildCrowd(registry, PathSample(registry), seed);

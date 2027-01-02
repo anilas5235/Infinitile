@@ -29,6 +29,7 @@ struct VoxelDef
     uint RandomOffset; // bits 0-1 VoxelRandomOffset (0 none, 1 sideways, 2 sideways and down), RANDOM_ROTATION_BIT a quarter turn, by a hash of the column
     uint InLiquid; // an in-liquid variant: the liquid it stands in, 0 = none
     uint Wind; // how a plant sways, 0 = it does not (VoxelGpuConstants.hlsl)
+    uint OpenSides; // a slab or stairs: bit dir (get_direction_offset) for each side the shape leaves open, 0 = other shape
 };
 
 struct VoxelQuad
@@ -319,11 +320,10 @@ uint pack_light(uint4 levels)
 
 // Light at one face corner: per channel the rounded average over the front voxel, the two side voxels and the
 // diagonal voxel touching the corner, skipping opaque ones. The diagonal is also skipped when both sides are
-// opaque (it is hidden behind them). With every voxel skipped the front voxel's light is used, for a side face the
-// brighter of it and the light one cell higher, over the front voxel (and beside that, towards the corner): a wall behind
-// a slab that lies on the ground, whose cell is opaque and holds no light, would fade into black above the slab. Only
-// if that cell is open, so nothing shines through; it lies inside the box, as the front voxel of a side face is level
-// with the partition.
+// opaque (it is hidden behind them). With every voxel skipped the front voxel's light is used, or the light on the side
+// it leaves open if that is brighter: a slab or stairs are opaque and hold no light, and a wall behind a slab on the
+// ground or the floor beside an upright one would fade into black. Only the side the shape leaves open counts, so nothing
+// shines through it, and only one in the plane of the face, so every voxel read lies inside the box.
 uint corner_light(int3 front, uint front_cell, int3 side_a, int3 side_b)
 {
     uint cell_a = get_voxel_safe(front + side_a);
@@ -343,14 +343,23 @@ uint corner_light(int3 front, uint front_cell, int3 side_a, int3 side_b)
     [branch]
     if (n == 0)
     {
-        int3 side = side_a + side_b;
-        uint above = get_voxel_safe(front + int3(0, 1, 0));
-        if (side.y == 0 || is_opaque(above)) return cell_light(front_cell);
-        sum = unpack_light(cell_light(above));
-        n = 1;
-        uint beside = get_voxel_safe(front + int3(side.x, 1, side.z));
-        if (!is_opaque(beside)) { sum += unpack_light(cell_light(beside)); n++; }
-        return pack_light(max(unpack_light(cell_light(front_cell)), (sum + n / 2) / n));
+        uint4 light = unpack_light(cell_light(front_cell));
+        uint open_sides = get_voxel_def(front_cell).OpenSides;
+        int3 corner = side_a + side_b;
+        for (uint dir = 0; dir < 6; dir++)
+        {
+            int3 way = get_direction_offset(dir);
+            if ((open_sides >> dir & 1u) == 0u || dot(way, corner) == 0) continue;
+            uint beyond = get_voxel_safe(front + way);
+            if (is_opaque(beyond)) continue;
+            sum = unpack_light(cell_light(beyond));
+            n = 1;
+            uint beside = get_voxel_safe(front + way + corner * (1 - abs(way))); // towards the corner
+            if (!is_opaque(beside)) { sum += unpack_light(cell_light(beside)); n++; }
+            light = max(light, (sum + n / 2) / n);
+        }
+
+        return pack_light(light);
     }
 
     return pack_light((sum + n / 2) / n);

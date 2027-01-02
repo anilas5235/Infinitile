@@ -63,12 +63,12 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     Light at one face corner: per channel the rounded average over the front, the two side and the diagonal
         ///     voxel, skipping opaque ones (the diagonal also when both sides are opaque); when every voxel is
-        ///     skipped the front voxel's light, for a side face the brighter of it and the average of the open voxels one cell higher:
-        ///     over the front and, if that one is open, beside it. As <c>corner_light</c> in PointBuilder.compute.
+        ///     skipped the front voxel's light or, if brighter, the average of the open voxels on the side the front voxel leaves open:
+        ///     the one there and, if that one is open, the one beside it towards the corner. As <c>corner_light</c> in PointBuilder.compute.
         /// </summary>
         internal static ushort CornerLight(ushort front, bool frontOpaque, ushort sideA, bool sideAOpaque,
-            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque, ushort above = 0, bool aboveOpaque = true,
-            ushort besideAbove = 0, bool besideAboveOpaque = true){
+            ushort sideB, bool sideBOpaque, ushort diagonal, bool diagonalOpaque, ushort beyond = 0, bool beyondOpaque = true,
+            ushort beside = 0, bool besideOpaque = true){
             bool openD = (!sideAOpaque || !sideBOpaque) && !diagonalOpaque;
             uint4 sum = 0;
             uint n = 0;
@@ -79,11 +79,11 @@ namespace Engine.Scripts.Render{
 
             uint4 least = 0;
             if (n == 0){
-                if (aboveOpaque) return front;
+                if (beyondOpaque) return front;
                 least = Unpack(front);
-                sum = Unpack(above);
+                sum = Unpack(beyond);
                 n = 1;
-                if (!besideAboveOpaque){ sum += Unpack(besideAbove); n++; }
+                if (!besideOpaque){ sum += Unpack(beside); n++; }
             }
 
             uint4 avg = math.max(least, (sum + n / 2) / n);

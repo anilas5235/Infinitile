@@ -47,6 +47,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         // The element boxes of each id's model, turned with the id (VoxelModel.TryGetElementBounds); PrepareTargets
         // keeps them when they make a real shape
         private readonly Dictionary<ushort, List<(float3 min, float3 max)>> _elementBoxes = new();
+        private byte[] _openSides = Array.Empty<byte>();
 
         /// <summary>The box of its own that stops the player, turned like the id (<see cref="Voxel.bodyFrom" />).</summary>
         private readonly Dictionary<ushort, CollisionBox> _bodyBoxes = new();
@@ -865,6 +866,39 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return (uint)kind | (uint)math.min(extra, WindPiecesMax) << WindExtraShift | (uint)stack << WindStackShift;
         }
 
+        /// <summary>The sides a slab or stairs leave open to the light, bit 0 … 5 for +x, −x, +y, −y, +z, −z; 0 for every other voxel.</summary>
+        internal uint OpenSides(ushort id){
+            return id < _openSides.Length ? _openSides[id] : 0u;
+        }
+
+        /// <summary>
+        ///     The sides an opaque solid shape of one or two boxes leaves open, where the smooth light of the faces next to it
+        ///     comes from: those the shape covers least (the top over a slab, the top and the front of stairs), bit 0 … 5 for
+        ///     +x, −x, +y, −y, +z, −z; 0 for a full block and every other voxel.
+        /// </summary>
+        private uint FindOpenSides(ushort id, Voxel.VoxelDef def){
+            if (def.MeshLayer != MeshLayer.Solid || def.LightAttenuation < VoxelLightLimits.MaxLevel || def.HidesNeighbourFaces ||
+                !_elementBoxes.TryGetValue(id, out List<(float3 min, float3 max)> boxes) || boxes.Count is 0 or > 2) return 0u;
+            const float eps = 1e-3f;
+            Span<float> covered = stackalloc float[6];
+            covered.Clear();
+            foreach ((float3 min, float3 max) in boxes)
+                for (int axis = 0; axis < 3; axis++){
+                    float3 size = max - min;
+                    float area = size[(axis + 1) % 3] * size[(axis + 2) % 3];
+                    if (max[axis] > 1f - eps) covered[2 * axis] += area;
+                    if (min[axis] < eps) covered[2 * axis + 1] += area;
+                }
+
+            float least = 1f;
+            foreach (float c in covered) least = math.min(least, c);
+            uint sides = 0u;
+            if (least < 1f - eps)
+                for (int dir = 0; dir < 6; dir++)
+                    if (covered[dir] < least + eps) sides |= 1u << dir;
+            return sides;
+        }
+
         private void PrepareRenderData(){
             int voxelCount = _voxelRenderDefRegistry.Count;
             VoxelRenderDefBuffer?.Dispose();
@@ -875,11 +909,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             _lightTable.Dispose();
             _lightTable = new VoxelLightTable(voxelCount, Allocator.Domain);
 
+            _openSides = new byte[voxelCount];
             for (int i = 0; i < voxelCount; i++){
                 bool registered = _voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def);
+                if (registered) _openSides[i] = (byte)FindOpenSides((ushort)i, def);
                 // An unregistered id blocks light like a solid block
                 byte attenuation = registered ? def.LightAttenuation : (byte)VoxelLightLimits.MaxLevel;
-                gpuVoxelDefData[i] = new GPUVoxelDef(def, attenuation, BaseOf((ushort)i), WindWord((ushort)i, def));
+                gpuVoxelDefData[i] = new GPUVoxelDef(def, attenuation, BaseOf((ushort)i), WindWord((ushort)i, def), _openSides[i]);
                 _lightTable.Set(i, attenuation, registered ? def.LightEmission : (ushort)0);
                 SetSkyFallRate(registered ? def.SkyFallRate : 1, attenuation, (ushort)i);
             }
@@ -1198,8 +1234,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint RandomOffset; // VoxelRandomOffset (bits 0-1), RandomRotationBit: the always-drawn quads shift and turn by a hash of the column
             private uint InLiquid; // an in-liquid variant's liquid, drawn around it and counted for faces and the surface; 0 = none
             private uint Wind; // how a plant sways (WindWord), 0 = it stands still
+            private uint OpenSides; // the sides a slab or stairs leave open, one bit each
 
-            public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId, uint wind){
+            public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId, uint wind, uint openSides){
                 MeshLayer = (uint)def.MeshLayer;
                 AlwaysRenderAllFaces = def.AlwaysRenderAllFaces ? 1u : 0u;
                 VolumeFog = def.VolumeFog;
@@ -1222,6 +1259,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 RandomOffset = (uint)def.RandomOffset | (def.RandomRotation ? (uint)RandomRotationBit : 0u);
                 InLiquid = def.InLiquid;
                 Wind = wind;
+                OpenSides = openSides;
             }
         }
     }

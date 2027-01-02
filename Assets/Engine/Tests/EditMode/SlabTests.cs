@@ -143,6 +143,31 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The smooth light beside a slab or stairs comes from the sides they leave open (bits +x, −x, +y, −y, +z, −z).</summary>
+        [Test]
+        public void OpenSides_AreWhereTheLightGetsIn(){
+            uint Open(ushort id) => _registry.OpenSides(id);
+            uint Bit(int3 side) => 1u << Array.IndexOf(new[]{ East, West, Up, Down, North, South }, side);
+            for (int i = 0; i < 6; i++){
+                byte turn = O.AtIndex(VoxelFacing.Slab, true, i);
+                Assert.AreEqual(Bit(O.SlabOpen(turn)), Open(Turned("PlanksOakSlab", turn)), $"slab {turn}");
+            }
+
+            foreach (bool upper in new[]{ false, true }){
+                uint open = 0u;
+                for (byte o = 0; o < 4; o++){
+                    uint sides = Open(Turned("PlanksOakStairs", O.Make(o, upper)));
+                    Assert.AreEqual(Bit(upper ? Down : Up), sides & (Bit(Up) | Bit(Down)), $"stairs {o} {upper}");
+                    Assert.AreEqual(2, math.countbits(sides), $"stairs {o} {upper}: and their front");
+                    open |= sides;
+                }
+
+                Assert.AreEqual(5, math.countbits(open), "each way has its own front");
+            }
+
+            Assert.AreEqual(0u, Open(Id("PlanksOak")) | Open(Id("Glass")) | Open(Id("SnowLayer")));
+        }
+
         [Test]
         public void IntoGrass_ASlabLies(){
             int3 cell = new(8, Ground + 1, 8);
