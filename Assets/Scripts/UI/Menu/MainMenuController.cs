@@ -81,6 +81,7 @@ namespace UI{
             _quit.clicked += Quit;
             BindWorlds();
             BindWindows();
+            ShowAsTyped(_root);
             _menuAction = HudInput.Map()?.FindAction("Menu");
             GameScreen.Switcher.Shown = true;
             GameSettings.ApplyAtStart();
@@ -110,6 +111,7 @@ namespace UI{
         private void Update(){
             if (_root == null) return;
             TakeWorlds();
+            if (!EnterHeld) _enterCounts = true;
             if (!WorldOpening.Covers) HandleKeys();
             _settings.Tick();
             _focus.Tick();
@@ -153,6 +155,7 @@ namespace UI{
 
         private void Go(Page page){
             _page = page;
+            Say(_gone, null);
             Show(_title, page == Page.Title);
             Show(_version, page == Page.Title);
             Show(_worldsPage, page == Page.Worlds);

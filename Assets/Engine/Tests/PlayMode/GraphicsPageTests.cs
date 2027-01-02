@@ -696,6 +696,7 @@ namespace Engine.Tests.PlayMode{
             int frameRate = Application.targetFrameRate, vSync = QualitySettings.vSyncCount;
             VoxelTextureFilterMode? textures = DataImporter.RequestedTextureFilterMode;
             foreach (string key in ResetKeys) PlayerPrefs.DeleteKey(key);
+            UI.GameSettings.ForgetPicks();
             try{
                 while (test.MoveNext()) yield return test.Current;
             }
@@ -704,6 +705,7 @@ namespace Engine.Tests.PlayMode{
                     if (players[i] is{ } value) PlayerPrefs.SetInt(ResetKeys[i], value);
                     else PlayerPrefs.DeleteKey(ResetKeys[i]);
                 PlayerPrefs.Save();
+                UI.GameSettings.ForgetPicks();
                 Application.targetFrameRate = frameRate;
                 QualitySettings.vSyncCount = vSync;
                 DataImporter.Instance.ChangeTextureFilterMode(VoxelWorld.Instance.Settings.Renderer.textureFilter.mode);

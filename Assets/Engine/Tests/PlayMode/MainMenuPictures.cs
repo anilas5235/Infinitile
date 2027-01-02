@@ -30,6 +30,14 @@ namespace Engine.Tests.PlayMode{
             yield return Save("worlds-empty"); // as after the last world was deleted
             Worlds();
             yield return Reload();
+            yield return OpenWorlds();
+            Directory.Delete(Directory.GetDirectories(Saves, "river-house-*")[0], true);
+            Menu.SendMessage("OnApplicationFocus", true);
+            yield return ListRead();
+            yield return Save("worlds-gone"); // another program took the picked world away
+            foreach (string folder in Directory.GetDirectories(Saves)) Directory.Delete(folder, true);
+            Worlds();
+            yield return Reload();
             foreach ((string name, int width, int height) in new[]{ ("hd", 1920, 1080), ("uhd", 3840, 2160), ("4-3", 1600, 1200), ("small", 1280, 720) }){
                 _prefix = name + "-";
                 Screen(width, height);

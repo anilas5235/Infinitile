@@ -59,6 +59,7 @@
             </ui:VisualElement>
             <ui:VisualElement class="worlds__body">
                 <ui:VisualElement class="worlds__well">
+                    <ui:Label name="worlds-gone" class="worlds__gone" />
                     <ui:ScrollView name="worlds-list" class="worlds__list hud-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" focusable="false" />
                     <ui:Label name="worlds-nothing" text="There is no world yet" class="worlds__nothing" />
                 </ui:VisualElement>

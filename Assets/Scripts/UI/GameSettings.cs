@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Render;
 using Engine.Scripts.Settings;
@@ -12,7 +13,7 @@ namespace UI{
     ///     The player's choices from the settings menu (draw distance, frame rate, VSync, textures, anti-aliasing, wind),
     ///     kept in PlayerPrefs between runs. The saved draw distance and texture mode are handed to the world before
     ///     the first scene builds it; the frame cap, the anti-aliasing and the wind are applied when the HUD or the title starts. A
-    ///     measurement run or a test (<see cref="AutomatedRun" />) ignores them all and keeps the shipped values.
+    ///     measurement run or a test (<see cref="AutomatedRun" />) ignores them all, keeps the shipped values and saves nothing.
     ///     Nothing here changes a settings asset: the anisotropic level stays the settings asset's, and the
     ///     anti-aliasing is the camera's post-process mode only, without MSAA (DEC-370).
     /// </summary>
@@ -71,20 +72,35 @@ namespace UI{
         private static VoxelEngineSettings Shipped => VoxelWorld.Instance ? VoxelWorld.Instance.Settings : WithoutWorld;
 
         private static AntiAliasing? _sceneAntiAliasing; // null until a choice replaces it
+        private static readonly Dictionary<string, int> _picked = new(); // since the start of the program
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ForgetLastSession(){
             _sceneAntiAliasing = null;
             WithoutWorld = null;
+            ForgetPicks();
+        }
+
+        /// <summary>A run starts with the shipped values again.</summary>
+        internal static void ForgetPicks() => _picked.Clear();
+
+        /// <summary>What is saved; in a measurement run or a test only what was picked in it, so that nothing of the player counts.</summary>
+        private static int Read(string key, int without) => AutomatedRun.Active ? _picked.GetValueOrDefault(key, without) : PlayerPrefs.GetInt(key, without);
+
+        /// <summary>Saves a choice, null for none; a run keeps it to itself, as it may be ended before it could put the player's back.</summary>
+        private static void Keep(string key, int? value){
+            if (value is{ } kept) _picked[key] = kept;
+            else _picked.Remove(key);
+            if (AutomatedRun.Active) return;
+            if (value is{ } saved) PlayerPrefs.SetInt(key, saved);
+            else PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.Save();
         }
 
         /// <summary>The saved draw distance in chunks; 0 when none is saved (the settings asset's applies).</summary>
         public static int DrawDistance{
-            get => PlayerPrefs.GetInt(DrawDistanceKey, 0);
-            set{
-                PlayerPrefs.SetInt(DrawDistanceKey, value);
-                PlayerPrefs.Save();
-            }
+            get => Read(DrawDistanceKey, 0);
+            set => Keep(DrawDistanceKey, value);
         }
 
         /// <summary>The draw distance of the running world, else the one the next world gets.</summary>
@@ -107,20 +123,14 @@ namespace UI{
 
         /// <summary>The saved frame cap in frames per second; 0 is no cap.</summary>
         public static int FrameRate{
-            get => Mathf.Max(PlayerPrefs.GetInt(FrameRateKey, DefaultFrameRate), 0);
-            set{
-                PlayerPrefs.SetInt(FrameRateKey, Mathf.Max(value, 0));
-                PlayerPrefs.Save();
-            }
+            get => Mathf.Max(Read(FrameRateKey, DefaultFrameRate), 0);
+            set => Keep(FrameRateKey, Mathf.Max(value, 0));
         }
 
         /// <summary>VSync on: the display's refresh rate caps the frames and the frame rate choice is not used.</summary>
         public static bool VSync{
-            get => PlayerPrefs.GetInt(VSyncKey, 0) != 0;
-            set{
-                PlayerPrefs.SetInt(VSyncKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            get => Read(VSyncKey, 0) != 0;
+            set => Keep(VSyncKey, value ? 1 : 0);
         }
 
         /// <summary>
@@ -129,16 +139,12 @@ namespace UI{
         /// </summary>
         public static VoxelTextureFilterMode? TextureMode{
             get{
-                int saved = PlayerPrefs.GetInt(TextureModeKey, -1);
+                int saved = Read(TextureModeKey, -1);
                 foreach ((string _, VoxelTextureFilterMode mode) in TextureModes)
                     if ((int)mode == saved) return mode;
                 return null;
             }
-            set{
-                if (value is{ } mode) PlayerPrefs.SetInt(TextureModeKey, (int)mode);
-                else PlayerPrefs.DeleteKey(TextureModeKey);
-                PlayerPrefs.Save();
-            }
+            set => Keep(TextureModeKey, (int?)value);
         }
 
         /// <summary>
@@ -147,25 +153,18 @@ namespace UI{
         /// </summary>
         public static AntiAliasing? SavedAntiAliasing{
             get{
-                int saved = PlayerPrefs.GetInt(AntiAliasingKey, -1);
+                int saved = Read(AntiAliasingKey, -1);
                 foreach ((string _, AntiAliasing mode) in AntiAliasingModes)
                     if ((int)mode == saved) return mode;
                 return null;
             }
-            set{
-                if (value is{ } mode) PlayerPrefs.SetInt(AntiAliasingKey, (int)mode);
-                else PlayerPrefs.DeleteKey(AntiAliasingKey);
-                PlayerPrefs.Save();
-            }
+            set => Keep(AntiAliasingKey, (int?)value);
         }
 
         /// <summary>Whether plants and leaves sway in the wind; on until the player switches it off.</summary>
         public static bool Wind{
-            get => PlayerPrefs.GetInt(WindKey, 1) != 0;
-            private set{
-                PlayerPrefs.SetInt(WindKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            get => Read(WindKey, 1) != 0;
+            private set => Keep(WindKey, value ? 1 : 0);
         }
 
         /// <summary>Saves the wind choice and switches the running world to it at once.</summary>
@@ -282,6 +281,7 @@ namespace UI{
         ///     and MSAA 4x. The shipped values then apply.
         /// </summary>
         private static void DropObsoleteVideoValues(){
+            if (AutomatedRun.Active) return;
             bool changed = false;
             if (PlayerPrefs.HasKey(ObsoleteAnisoLevelKey)){
                 PlayerPrefs.DeleteKey(ObsoleteAnisoLevelKey);

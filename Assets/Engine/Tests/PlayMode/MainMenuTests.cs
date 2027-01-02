@@ -138,6 +138,116 @@ namespace Engine.Tests.PlayMode{
             Assert.IsTrue(Shown("title-new"));
         }
 
+        /// <summary>The list is read again while a window is open, and its world is not in it any more: no other one takes its place.</summary>
+        [UnityTest]
+        public IEnumerator AWorldThatGoes_ClosesItsWindow_AndNoOtherIsTouched([Values("delete", "rename")] string what){
+            WorldSession first = Saved("First", Noon.AddDays(2)), second = Saved("Second", Noon.AddDays(1));
+            yield return Reload();
+            yield return OpenWorlds();
+            Press("world-" + what);
+            yield return Frames(3);
+            if (what == "rename") Root.Q<TextField>("rename-name").value = "Hill";
+            Directory.Delete(first.Folder, true);
+            Menu.SendMessage("OnApplicationFocus", true);
+            yield return ListRead();
+            Press(At(what + "-do"));
+            yield return ListRead();
+            Assert.IsTrue(Directory.Exists(second.Folder), "the other world is still there");
+            Assert.AreEqual("Second", WorldSession.Open(second.Folder).Name);
+            Assert.IsFalse(Shown("ask-" + what));
+            Assert.AreEqual("\"First\" is no longer there", Words("worlds-gone"));
+            Assert.IsTrue(Shown("worlds-gone"));
+            Assert.AreSame(Row("Second"), Root.focusController.focusedElement, "and not one of its buttons");
+
+            Press("world-" + what);
+            yield return Frames(3);
+            Assert.IsFalse(Shown("worlds-gone"), "said once");
+        }
+
+        /// <summary>The list on the screen does not know it yet when the button is pressed.</summary>
+        [UnityTest]
+        public IEnumerator AWorldThatIsGoneAlready_IsSaidAfterTheButton([Values("delete", "rename")] string what){
+            WorldSession first = Saved("First", Noon.AddDays(2)), second = Saved("Second", Noon.AddDays(1));
+            yield return Reload();
+            yield return OpenWorlds();
+            Press("world-" + what);
+            yield return Frames(3);
+            Directory.Delete(first.Folder, true);
+            Press(what + "-do");
+            yield return ListRead();
+            Assert.IsTrue(Directory.Exists(second.Folder));
+            Assert.IsFalse(Shown("ask-" + what));
+            Assert.AreEqual("\"First\" is no longer there", Words("worlds-gone"));
+        }
+
+        [UnityTest]
+        public IEnumerator AWorldThatGoes_WhileItIsAskedFor_LeadsToTheList(){
+            WorldSession first = Saved("First", Noon.AddDays(2)), second = Saved("Second", Noon.AddDays(1));
+            Change(first, "\"settingsHash\": \"[^\"]*\"", "\"settingsHash\": \"another\"");
+            yield return Reload();
+            Press("title-continue");
+            yield return Until(() => !WorldOpening.Covers, "the picture stays");
+            yield return Frames(3);
+            Assert.IsTrue(Shown("ask-check"));
+            Directory.Delete(first.Folder, true);
+            Menu.SendMessage("OnApplicationFocus", true);
+            yield return ListRead();
+            Press(At("check-play"));
+            yield return ListRead();
+            Assert.IsFalse(WorldOpening.Covers, "no other world opens");
+            Assert.IsFalse(Shown("ask-check"));
+            Assert.IsTrue(Shown("worlds"));
+            Assert.AreEqual("\"First\" is no longer there", Words("worlds-gone"));
+            Assert.AreEqual("Second", PickedName);
+            Assert.IsTrue(Directory.Exists(second.Folder));
+        }
+
+        // ── Names ────────────────────────────────────────────────────────────
+
+        /// <summary>A name is shown as it was typed, whatever it looks like: a part that nobody can see would be missing when it counts.</summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator NamesAndSeeds_AreNeverTakenForAStyle(){
+            const string name = "<alpha=#00>A", seed = "<size=0>7";
+            WorldSession saved = Saved(name, Noon);
+            Change(saved, "\"seedText\": \"[^\"]*\"", $"\"seedText\": \"{seed}\"");
+            Change(saved, "\"settingsHash\": \"[^\"]*\"", "\"settingsHash\": \"another\"");
+            yield return Reload();
+            AssertPlain("title", Root.Q("title"), name);
+            yield return OpenWorlds();
+            AssertPlain("list", Root.Q("worlds-list"), name);
+            AssertPlain("pane", Root.Q("worlds-pane"), name);
+            AssertPlain("seed", Root.Q("world-facts"), seed);
+            Press("world-delete");
+            yield return Frames(3);
+            AssertPlain("delete", Root.Q("ask-delete"), name);
+            Menu.Back();
+            Press("world-rename");
+            yield return Frames(3);
+            AssertPlain("rename", Root.Q("ask-rename"), name);
+            Menu.Back();
+            Assert.IsEmpty(Root.Query<TextElement>().Where(e => e.enableRichText && e.text.Length > 0).ToList().Select(e => $"{e.name} {e.text}"), "the whole menu");
+
+            Press("world-play");
+            yield return Until(() => !WorldOpening.Covers, "the picture stays");
+            yield return Frames(3);
+            Press("check-play");
+            yield return null;
+            AssertPlain("opening", Object.FindFirstObjectByType<WorldOpening>().GetComponent<UIDocument>().rootVisualElement, name);
+            yield return Playing();
+            HudController hud = Object.FindFirstObjectByType<HudController>();
+            hud.SetMenu(true);
+            yield return Frames(2);
+            AssertPlain("Esc menu", hud.Root, name);
+            Assert.IsFalse(hud.Root.Q<Label>("failed-reason").enableRichText, "a reason may have the name in it");
+        }
+
+        private static void AssertPlain(string where, VisualElement page, string text){
+            List<TextElement> shown = page.Query<TextElement>().Where(e => e.text.Contains(text)).ToList();
+            Assert.IsNotEmpty(shown, $"{where} shows it");
+            Assert.IsEmpty(shown.Where(e => e.enableRichText).Select(e => e.name), where);
+        }
+
         // ── Into a world and back ────────────────────────────────────────────
 
         [UnityTest]
@@ -317,7 +427,8 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         public IEnumerator SettingsWithoutAWorld_CountForTheNextOne(){
             string[] keys ={ "settings.drawDistance", "settings.textureFilter" };
-            int?[] players = keys.Select(key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : (int?)null).ToArray();
+            int[] Kept() => keys.Select(key => PlayerPrefs.GetInt(key, -1)).ToArray();
+            int[] players = Kept();
             int distance = VoxelWorld.RequestedDrawDistance;
             VoxelTextureFilterMode? textures = DataImporter.RequestedTextureFilterMode;
             try{
@@ -335,13 +446,11 @@ namespace Engine.Tests.PlayMode{
                     Press(tile);
                     Assert.IsTrue(tile.ClassListContains("t--on"), tile.text);
                     Assert.AreEqual(GameSettings.CurrentTextureMode, DataImporter.RequestedTextureFilterMode);
+                    CollectionAssert.AreEqual(players, Kept(), "nothing is saved for the player");
                 }
             }
             finally{
-                for (int i = 0; i < keys.Length; i++)
-                    if (players[i] is{ } value) PlayerPrefs.SetInt(keys[i], value);
-                    else PlayerPrefs.DeleteKey(keys[i]);
-                PlayerPrefs.Save();
+                GameSettings.ForgetPicks();
                 VoxelWorld.RequestedDrawDistance = distance;
                 DataImporter.RequestedTextureFilterMode = textures;
             }

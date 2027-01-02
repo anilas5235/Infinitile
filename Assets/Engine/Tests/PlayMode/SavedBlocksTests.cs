@@ -307,6 +307,14 @@ namespace Engine.Tests.PlayMode{
             yield return null;
             Assert.IsTrue(Shown(hud, "failed-anyway"));
             StringAssert.Contains("could not be saved", hud.Q<Label>("failed-reason").text);
+            Object.FindFirstObjectByType<HudController>().SendMessage("LeaveToMenu");
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Leave anyway", hud.Q<Label>("failed-anyway-text").text);
+            Assert.IsFalse(WorldSaver.Instance.MayQuit(), "what the window's own button asks");
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Quit anyway", hud.Q<Label>("failed-anyway-text").text);
             File.Delete(regions);
             Assert.IsTrue(WorldSaver.Instance.MayQuit(), WorldSaver.Instance.Problem);
             LogAssert.ignoreFailingMessages = false;

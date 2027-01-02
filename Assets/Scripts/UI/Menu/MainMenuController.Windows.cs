@@ -23,7 +23,8 @@ namespace UI{
         private Button _deleteCancel, _checkPlay;
         private VisualElement _before; // had the focus before the window came
         private TextField _typeHere;   // takes the focus and its text is marked, once it is drawn
-        private (string Folder, WorldCheck Check) _asked;
+        private (string Folder, WorldCheck Check) _asked; // the world the window is about; the list may have another one picked by now
+        private bool _enterCounts;     // the Enter that opened the window was let go of
         private bool _done;            // the window's button was pressed: a second press does nothing
 
         private bool Typing => _window != null && (_window == _newWindow || _window == _renameWindow);
@@ -40,10 +41,10 @@ namespace UI{
             AddGlyph(_root, "new-create-icon", GlyphKind.Check, ApplyInk);
 
             _renameWindow = Window("ask-rename");
-            _renameName = Field("rename-name", WorldFolders.LongestName, RenamePicked);
+            _renameName = Field("rename-name", WorldFolders.LongestName, Rename);
             _renameProblem = _root.Q<Label>("rename-problem");
             On("rename-cancel", CloseWindow);
-            On("rename-do", RenamePicked);
+            On("rename-do", Rename);
             AddGlyph(_root, "rename-do-icon", GlyphKind.Check, ApplyInk);
 
             _deleteWindow = Window("ask-delete");
@@ -51,7 +52,7 @@ namespace UI{
             _deleteText = _root.Q<Label>("delete-text");
             _deleteProblem = _root.Q<Label>("delete-problem");
             _deleteCancel = On("delete-cancel", CloseWindow);
-            On("delete-do", DeletePicked);
+            On("delete-do", Delete);
             AddGlyph(_root, "delete-do-icon", GlyphKind.Bin, Paper);
 
             _checkWindow = Window("ask-check");
@@ -79,7 +80,7 @@ namespace UI{
             return button;
         }
 
-        /// <summary>A line to type in; Enter does what the window's button does.</summary>
+        /// <summary>A line to type in; Enter does what the window's button does, but not the one that opened the window and is still held.</summary>
         private TextField Field(string name, int longest, Action enter){
             TextField field = _root.Q<TextField>(name);
             field.maxLength = longest;
@@ -88,16 +89,20 @@ namespace UI{
                 if (!key && evt.character is not ('\n' or '\r')) return;
                 evt.StopImmediatePropagation();
                 field.focusController?.IgnoreEvent(evt);
-                if (key && !evt.altKey) enter(); // with Alt it switches full screen
+                if (key && !evt.altKey && _enterCounts) enter(); // with Alt it switches full screen
             }, TrickleDown.TrickleDown);
             return field;
         }
 
-        private void OpenWindow(VisualElement window, TextField type, Button focus = null){
+        /// <param name="about">The world it is about, and what was found out of it; none for a new one.</param>
+        private void OpenWindow(VisualElement window, TextField type, Button focus = null, (string Folder, WorldCheck Check) about = default){
             CloseWindow();
             _before = _focus.Current;
             _window = window;
             _done = false;
+            _enterCounts = false;
+            _asked = about;
+            Say(_gone, null);
             _typeHere = type;
             _focus.Want(focus);
             Show(window, true);
@@ -134,6 +139,8 @@ namespace UI{
         /// <summary>Unity takes W, A, S and D for arrows as well; in a line of text they are letters.</summary>
         private static bool LetterHeld => Keyboard.current is{ } keys && (keys.wKey.isPressed || keys.aKey.isPressed || keys.sKey.isPressed || keys.dKey.isPressed);
 
+        private static bool EnterHeld => Keyboard.current is{ } keys && (keys.enterKey.isPressed || keys.numpadEnterKey.isPressed);
+
         private static void Say(Label problem, string why){
             problem.text = why ?? "";
             Show(problem, why != null);
@@ -166,10 +173,10 @@ namespace UI{
             if (Picked is not{ } world) return;
             _renameName.SetValueWithoutNotify(world.Name);
             Say(_renameProblem, null);
-            OpenWindow(_renameWindow, _renameName);
+            OpenWindow(_renameWindow, _renameName, about: (world.Folder, null));
         }
 
-        private void RenamePicked(){
+        private void Rename(){
             if (_window != _renameWindow) return;
             Change(_renameProblem, world => WorldFolders.Rename(world.Folder, _renameName.value));
         }
@@ -185,7 +192,7 @@ namespace UI{
                 _ => "Everything you built in it will be gone for good."
             };
             Say(_deleteProblem, null);
-            OpenWindow(_deleteWindow, null, _deleteCancel); // nobody deletes a world by pressing Enter twice
+            OpenWindow(_deleteWindow, null, _deleteCancel, (world.Folder, null)); // nobody deletes a world by pressing Enter twice
         }
 
         private static string Played(double seconds){
@@ -193,9 +200,9 @@ namespace UI{
             return char.ToLowerInvariant(time[0]) + time[1..];
         }
 
-        private void DeletePicked(){
+        private void Delete(){
             if (_window != _deleteWindow) return;
-            int at = _entries.FindIndex(world => world.Folder == _picked);
+            int at = _entries.FindIndex(world => world.Folder == _asked.Folder);
             if (!Change(_deleteProblem, world => WorldFolders.Delete(Folder, world.Folder))) return;
             _entries.RemoveAt(at);
             _picked = _entries.Count > 0 ? _entries[Mathf.Min(at, _entries.Count - 1)].Folder : null;
@@ -203,15 +210,16 @@ namespace UI{
             _focus.Want(FirstOf(Page.Worlds));
         }
 
-        /// <summary>Changes the picked world and reads the list again. False when it did not work: the window says why.</summary>
+        /// <summary>Changes the world of the window and reads the list again. False when it did not work: the window says why.</summary>
         private bool Change(Label problem, Action<WorldEntry> change){
-            if (Picked is not{ } world) return false;
+            if (_entries?.Find(entry => entry.Folder == _asked.Folder) is not{ } world) return false;
             try{
                 FinishReading();
                 change(world);
             }
             catch (WorldNotOpenedException e){
                 Say(problem, e.Message);
+                ReadWorlds(); // it may be gone
                 return false;
             }
 
@@ -224,7 +232,6 @@ namespace UI{
 
         /// <summary>Blocks are missing (DEC-1352), or new land will look different (DEC-1353), or both.</summary>
         private void AskCheck(string folder, WorldCheck check){
-            _asked = (folder, check);
             int missing = check.MissingVoxels.Count;
             _checkTitle.text = missing switch{
                 0 => "The terrain has changed",
@@ -243,7 +250,7 @@ namespace UI{
                                  " version of the game makes land in a new way. What you built stays, with the land around it. Where old and new land meet you may see a hard edge.";
             Show(_checkChanged, check.GeneratorChanged);
             _checkPlayText.text = missing > 0 ? "Play anyway" : "Play";
-            OpenWindow(_checkWindow, null, _checkPlay);
+            OpenWindow(_checkWindow, null, _checkPlay, (folder, check));
         }
 
         private void PlayAnyway(){

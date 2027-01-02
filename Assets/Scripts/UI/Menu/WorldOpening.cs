@@ -50,6 +50,7 @@ namespace UI{
             host.SetActive(true);
             VisualElement root = document.rootVisualElement;
             UseFont(root, font);
+            ShowAsTyped(root);
             root.Q<Label>("opening-name").text = world;
             root.Q<Label>("opening-what").text = what;
             BlockIcon icon = new();

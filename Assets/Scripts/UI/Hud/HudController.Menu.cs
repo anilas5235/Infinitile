@@ -96,7 +96,7 @@ namespace UI{
         /// <summary>The menu key: closes an open list, else back from the overview or the settings, else open or close the menu.</summary>
         private void MenuBack(){
             if (_settings.BackFromWindow()) return;
-            if (QuitAsked) KeepPlaying();
+            if (QuitAsked) WorldSaver.Instance.KeepPlaying();
             else if (!_menuOpen || !_settings.Back()) SetMenu(!_menuOpen);
         }
 

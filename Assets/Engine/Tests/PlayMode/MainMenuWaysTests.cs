@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Saves;
+using UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -254,6 +255,48 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
+        /// <summary>The system repeats a key that stays down, and a line of text hears that: the Enter that opened the window is not one for it.</summary>
+        [UnityTest]
+        public IEnumerator HeldEnter_OpensAWindow_AndDoesNothingInIt(){
+            Saved("World", Noon);
+            yield return Reload();
+            yield return OpenWorlds();
+            foreach ((string button, string window) in new[]{ ("worlds-new", "ask-new"), ("world-rename", "ask-rename"), ("world-delete", "ask-delete") }){
+                At(button).Focus();
+                Hold(Keys.enterKey);
+                yield return Until(() => Shown(window), window);
+                for (int i = 0; i < 20; i++){
+                    Return();
+                    yield return null;
+                    Assert.IsTrue(Shown(window) && !WorldOpening.Covers, $"{window}: held, {i}");
+                }
+
+                Hold();
+                yield return Frames(2);
+                if (window != "ask-rename"){
+                    yield return Tap(Keys.escapeKey);
+                    continue;
+                }
+
+                Hold(Keys.enterKey);
+                yield return null;
+                Return();
+                yield return ListRead();
+                Hold();
+                yield return Frames(2);
+                Assert.IsFalse(Shown(window), "pressed again it counts");
+            }
+
+            Assert.AreEqual(1, Directory.GetDirectories(Saves).Length);
+        }
+
+        /// <summary>What the system sends to the element with the focus, once for every repeat.</summary>
+        private void Return(){
+            using KeyDownEvent key = KeyDownEvent.GetPooled('\0', KeyCode.Return, EventModifiers.None);
+            key.target = Focused;
+            Focused?.SendEvent(key);
+        }
+
         /// <summary>Unity takes W, A, S and D for arrows too.</summary>
         [UnityTest]
         public IEnumerator Letters_StayInTheLineTheyAreTypedIn(){
@@ -280,7 +323,6 @@ namespace Engine.Tests.PlayMode{
             yield return Tap(Keys.rightArrowKey);
             Assert.IsTrue(Root.Q("menu-draw-distance").Contains(Focused), "the first row");
             yield return Tap(Keys.leftArrowKey);
-            if (Focused.ClassListContains("kr__reset")) yield return Tap(Keys.leftArrowKey); // the title shows the draw distance somebody saved here
             Assert.AreSame(At("page-graphics"), Focused);
             yield return Walk(Keys.downArrowKey, "page-controls");
             Assert.IsTrue(Shown("controls-list"));

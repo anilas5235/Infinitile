@@ -40,6 +40,7 @@ namespace Engine.Tests.PlayMode{
         [UnitySetUp]
         public IEnumerator SetUp(){
             AutomatedRun.Active = true;
+            GameSettings.ForgetPicks();
             PlayModeFixtures.SetAssetDrawDistance(Small);
             Saves = Path.Combine(Path.GetTempPath(), "infinitile-tests-" + Guid.NewGuid().ToString("N"));
             SaveFolder.ForTests = Saves;

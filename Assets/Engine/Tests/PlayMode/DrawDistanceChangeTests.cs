@@ -34,6 +34,7 @@ namespace Engine.Tests.PlayMode{
         public void TearDown(){
             VoxelWorldRenderer.MaxBufferBytesOverride = 0;
             VoxelWorld.RequestedDrawDistance = 0;
+            GameSettings.ForgetPicks();
         }
 
         [UnityTest]
@@ -121,7 +122,6 @@ namespace Engine.Tests.PlayMode{
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             int original = world.DrawDistance, bigger = original + 2;
-            int? saved = SavedDistance;
             yield return WaitUntilBuilt(world, renderer);
             ChunkManager chunks = world.ChunkManager;
             int3 cell = EditSomething(world);
@@ -137,7 +137,7 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual($"Your graphics card does not have enough memory for draw distance {bigger}.", page.Line.text);
                 Assert.IsFalse(page.Apply.enabledSelf, "Apply is off");
                 page.Call("ApplyMenuDrawDistance");
-                Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
+                Assert.AreEqual(0, GameSettings.DrawDistance, "not saved for the next start");
                 page.Call("PickDrawDistance", Smaller);
                 StringAssert.StartsWith("GPU interval store ", page.Line.text);
                 Assert.IsTrue(page.Apply.enabledSelf);
@@ -150,7 +150,6 @@ namespace Engine.Tests.PlayMode{
             }
             finally{
                 page.Close();
-                SavedDistance = saved;
                 CommandConsole.Active.Submit("undo");
             }
 
@@ -167,7 +166,6 @@ namespace Engine.Tests.PlayMode{
             VoxelWorld world = VoxelWorld.Instance;
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             int original = world.DrawDistance;
-            int? saved = SavedDistance;
             yield return WaitUntilBuilt(world, renderer);
             int3 stone = EditSomething(world);
             HudPage page = new();
@@ -186,7 +184,7 @@ namespace Engine.Tests.PlayMode{
                 Assert.IsTrue(failed);
                 Assert.AreEqual(original, world.DrawDistance);
                 Assert.AreEqual($"Draw distance {Smaller} did not work. It is {original} again.", page.Line.text);
-                Assert.AreEqual(saved, SavedDistance, "not saved for the next start");
+                Assert.AreEqual(0, GameSettings.DrawDistance, "not saved for the next start");
                 Assert.AreEqual(0, VoxelWorld.RequestedDrawDistance);
                 Assert.AreEqual(1, CommandConsole.Active.Undo.Count);
                 yield return WaitUntilBuilt(world, renderer);
@@ -199,7 +197,7 @@ namespace Engine.Tests.PlayMode{
                 page.Call("PickDrawDistance", Smaller);
                 page.Call("ApplyMenuDrawDistance");
                 Assert.AreEqual(Smaller, world.DrawDistance);
-                Assert.AreEqual(Smaller, SavedDistance, "a change that worked is saved");
+                Assert.AreEqual(Smaller, GameSettings.DrawDistance, "a change that worked is saved");
                 Assert.AreEqual(Smaller, VoxelWorld.RequestedDrawDistance);
                 yield return WaitUntilBuilt(world, renderer);
                 Assert.AreNotEqual(0, world.GetVoxel(stone));
@@ -209,7 +207,6 @@ namespace Engine.Tests.PlayMode{
             finally{
                 world.DrawDistanceRebuilding -= fail;
                 page.Close();
-                SavedDistance = saved;
                 if (world.DrawDistance != original) world.ChangeDrawDistance(original);
                 world.Regenerate(keepEdits: false); // the tests after this one find the generator's world
             }
@@ -242,18 +239,6 @@ namespace Engine.Tests.PlayMode{
             Assert.AreNotEqual(0, world.GetVoxel(cell));
             return cell;
         }
-
-        /// <summary>What the player has saved; put back after a test, null when nothing is saved.</summary>
-        private static int? SavedDistance{
-            get => PlayerPrefs.HasKey(SavedKey) ? PlayerPrefs.GetInt(SavedKey) : null;
-            set{
-                if (value is{ } distance) PlayerPrefs.SetInt(SavedKey, distance);
-                else PlayerPrefs.DeleteKey(SavedKey);
-                PlayerPrefs.Save();
-            }
-        }
-
-        private const string SavedKey = "settings.drawDistance";
 
         /// <summary>The settings page of the running game.</summary>
         private sealed class HudPage{

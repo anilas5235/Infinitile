@@ -68,6 +68,7 @@ namespace UI{
             _debugRight = Root.Q("debug-right");
             _hotbarArea = Root.Q("hotbar-area");
             UseFont(Root, displayFont);
+            ShowAsTyped(Root);
             if (displayFont) Root.Q("hotbar").style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(displayFont));
 
             // Unity's own graphics allocations (textures, meshes, buffers, render targets); in the Editor this

@@ -130,6 +130,15 @@
     flex-grow: 1;
 }
 
+.worlds__gone {
+    flex-shrink: 0;
+    padding: 0;
+    margin: 0 0 12px 4px;
+    font-size: 20px;
+    white-space: normal;
+    color: rgb(255, 190, 176);
+}
+
 .worlds__nothing {
     margin: auto;
     padding: 0;

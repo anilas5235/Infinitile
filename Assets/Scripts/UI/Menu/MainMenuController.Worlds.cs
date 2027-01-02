@@ -27,7 +27,7 @@ namespace UI{
         private ScrollView _list;
         private VisualElement _pane, _block, _facts, _actions;
         private BlockIcon _blockIcon;
-        private Label _worldName, _why, _nothing;
+        private Label _worldName, _why, _nothing, _gone;
         private Button _play, _rename, _delete, _new, _worldsBack;
 
         /// <summary>The folder with the worlds; null where this run keeps none.</summary>
@@ -44,6 +44,7 @@ namespace UI{
             _facts = _root.Q("world-facts");
             _why = _root.Q<Label>("world-why");
             _nothing = _root.Q<Label>("worlds-nothing");
+            _gone = _root.Q<Label>("worlds-gone");
             _actions = _root.Q("world-actions");
             _play = _root.Q<Button>("world-play");
             _rename = _root.Q<Button>("world-rename");
@@ -107,10 +108,26 @@ namespace UI{
 
             if (read.IsFaulted) Debug.LogException(read.Exception!.GetBaseException());
             bool first = _entries == null;
+            string on = _window != null && _asked.Folder != null ? _asked.Folder : _picked;
+            WorldEntry before = _entries?.Find(world => world.Folder == on);
             _entries = read.IsFaulted ? _entries ?? new List<WorldEntry>() : read.Result;
             if (_page == Page.Title && first) OpenTitle();
             else if (_page == Page.Title) RefreshTitle();
             else RefreshList();
+            if (before != null && !_entries.Exists(world => world.Folder == before.Folder)) SayGone(before);
+        }
+
+        /// <summary>
+        ///     The world the player was on has left the list, as another program took it away. A window about it closes, and the
+        ///     focus goes to the list and not to a button, where it would be one for another world.
+        /// </summary>
+        private void SayGone(WorldEntry gone){
+            bool asked = _window != null && _asked.Folder == gone.Folder;
+            if (asked) CloseWindow();
+            if (asked && _page == Page.Title) OpenWorlds();
+            if (_page != Page.Worlds) return;
+            if (_window == null) _focus.Want(FirstOf(Page.Worlds));
+            Say(_gone, $"\"{gone.Name}\" is no longer there");
         }
 
         /// <summary>Waits for a list that is being read, as it looks into the files that are to be changed now.</summary>
@@ -212,6 +229,7 @@ namespace UI{
         private void Pick(string folder){
             if (_picked == folder) return;
             _picked = folder;
+            Say(_gone, null);
             foreach ((WorldEntry world, Button row) in _rows) row.EnableInClassList("world--on", world.Folder == folder);
 
             RefreshPane();

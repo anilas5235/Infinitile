@@ -10,6 +10,7 @@ using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using Inventory;
 using NUnit.Framework;
+using UI;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -740,13 +741,9 @@ namespace Engine.Tests.PlayMode{
         /// <summary>
         ///     Presses the video tiles as the player does: Pixel and Sharp switch the voxel textures (the anisotropic
         ///     level stays the asset's), FXAA and SMAA the camera's anti-aliasing. Ends on the shipped Sharp and SMAA
-        ///     with MSAA off. The tiles save to PlayerPrefs, so the player's saved values are put back afterwards.
+        ///     with MSAA off.
         /// </summary>
         private static IEnumerator PressVideoTiles(VisualElement textureRow, VisualElement aaRow){
-            string[] keys = { "settings.textureFilter", "settings.antiAliasing" };
-            int?[] saved = new int?[keys.Length];
-            for (int i = 0; i < keys.Length; i++)
-                saved[i] = PlayerPrefs.HasKey(keys[i]) ? PlayerPrefs.GetInt(keys[i]) : null;
             VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
             VoxelTextureFilter shipped = VoxelWorld.Instance.Settings.Renderer.textureFilter;
             Camera cam = Camera.main;
@@ -776,10 +773,7 @@ namespace Engine.Tests.PlayMode{
                               asset.msaaSampleCount == 1, "the render pipeline asset keeps MSAA off");
             }
             finally{
-                for (int i = 0; i < keys.Length; i++)
-                    if (saved[i] is{ } value) PlayerPrefs.SetInt(keys[i], value);
-                    else PlayerPrefs.DeleteKey(keys[i]);
-                PlayerPrefs.Save();
+                GameSettings.ForgetPicks();
                 DataImporter.RequestedTextureFilterMode = null;
                 registry.SetTextureFilter(shipped);
             }

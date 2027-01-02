@@ -96,7 +96,7 @@ namespace UI{
         }
 
         public static Label Text(string text, string classes){
-            Label label = new(text){ pickingMode = PickingMode.Ignore };
+            Label label = new(text){ pickingMode = PickingMode.Ignore, enableRichText = false };
             foreach (string name in classes.Split(' ')) label.AddToClassList(name);
             return label;
         }
@@ -106,6 +106,14 @@ namespace UI{
             foreach (string name in classes.Split(' ')) box.AddToClassList(name);
             parent.Add(box);
             return box;
+        }
+
+        /// <summary>
+        ///     Every text below this element is shown letter by letter. Unity takes signs like <c>&lt;size=0&gt;</c> for a style, and a
+        ///     world with that in its name would have one that nobody can read.
+        /// </summary>
+        public static void ShowAsTyped(VisualElement root){
+            root.Query<TextElement>().ForEach(text => text.enableRichText = false);
         }
 
         public static void Show(VisualElement element, bool show){

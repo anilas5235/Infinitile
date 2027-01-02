@@ -17,7 +17,7 @@ namespace UI{
 
         private VisualElement _failedPage;
         private Button _failedLeave, _failedAnyway;
-        private Label _waiting;
+        private Label _waiting, _failedAnywayText;
         private Notice _lost = Notice.None, _damaged = Notice.None;
         private float _lastWaiting;
         private bool _failedUnsaved; // the page says that the last save failed
@@ -35,6 +35,7 @@ namespace UI{
             _failedAnyway = PlainButton(Root.Q<Button>("failed-anyway"));
             _failedAnyway.clicked += QuitAnyway;
             AddGlyph(Root, "failed-leave-icon", GlyphKind.Exit, ExitRed);
+            _failedAnywayText = Root.Q<Label>("failed-anyway-text");
             _waiting = Root.Q<Label>("waiting");
             BindSaving();
             Show(_failedPage, false);
@@ -51,13 +52,13 @@ namespace UI{
         private bool ShowFailure(){
             if (!WorldFailure.Happened) return false;
             bool unsaved = WorldSaver.Instance && WorldSaver.Instance.QuitRefused; // the world failed while it was played
+            _failedAnywayText.text = AnywayText;
             if (_failedPage.style.display == DisplayStyle.Flex && unsaved == _failedUnsaved) return true;
             _failedUnsaved = unsaved;
             if (_menuOpen) SetMenu(false);
             if (_consoleOpen) SetConsole(false);
             if (_invOpen) SetInventory(false);
             Root.Q<Label>("failed-reason").text = unsaved ? WorldFailure.Reason + "\nThe world could not be saved" : WorldFailure.Reason;
-            Root.Q<Label>("failed-anyway-text").text = AnywayText;
             Show(_failedAnyway, unsaved);
             Show(_waiting, false);
             Show(_unsaved, false);
