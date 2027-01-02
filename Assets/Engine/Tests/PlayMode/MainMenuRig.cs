@@ -166,6 +166,12 @@ namespace Engine.Tests.PlayMode{
             yield return Frames(2);
         }
 
+        /// <summary>This key is down from now on; without one, all are up.</summary>
+        protected void Hold(KeyControl key = null){
+            if (key == null) _keys.Hold();
+            else _keys.Hold(key);
+        }
+
         /// <summary>The key stays down until this is so; then it is let go of.</summary>
         protected IEnumerator Held(KeyControl key, Func<bool> done){
             _keys.Hold(key);

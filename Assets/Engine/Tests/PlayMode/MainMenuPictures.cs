@@ -65,7 +65,15 @@ namespace Engine.Tests.PlayMode{
                 yield return Frames(2);
             }
 
-            if (!all) yield break;
+            if (!all){
+                yield return Longest(Row("River house"), "worlds");
+                Menu.Back();
+                yield return Frames(2);
+                Press("title-settings");
+                yield return Pages(Root);
+                yield break;
+            }
+
             foreach (string world in new[]{ "Desert town", "Test flight", "Snow castle" }){
                 Row(world).Focus();
                 yield return Save("worlds-" + world.Replace(' ', '-').ToLowerInvariant());
@@ -96,10 +104,37 @@ namespace Engine.Tests.PlayMode{
             HudController hud = UnityEngine.Object.FindFirstObjectByType<HudController>();
             hud.SetMenu(true);
             yield return Save("pause");
+            _prefix += "pause-";
+            yield return Tap(Keys.downArrowKey);
+            yield return Save("keys");
+            yield return Tap(Keys.enterKey);
+            yield return Pages(hud.GetComponent<UIDocument>().rootVisualElement);
+            _prefix = _prefix.Replace("pause-", "");
             MenuScene.Load();
             yield return Frames(3);
             FindMenu();
             yield return Frames(3);
+        }
+
+        /// <summary>Both pages of the settings, on the way down with the key held, and at the end.</summary>
+        private IEnumerator Pages(VisualElement root){
+            foreach (string page in new[]{ "graphics", "controls" }){
+                yield return Frames(3);
+                Press(root.Q<Button>($"page-{page}"));
+                yield return Frames(3);
+                yield return Save(page);
+                yield return Longest(null, page);
+            }
+        }
+
+        private IEnumerator Longest(VisualElement from, string name){
+            from?.Focus();
+            Hold(Keys.downArrowKey);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Save(name + "-held");
+            yield return new WaitForSecondsRealtime(3f);
+            Hold();
+            yield return Save(name + "-end");
         }
 
         private void Worlds(){
