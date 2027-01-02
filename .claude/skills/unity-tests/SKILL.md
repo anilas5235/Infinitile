@@ -273,6 +273,18 @@ with Burst on and passes with Burst off. That points to stale Burst or a Burst-o
   game, a flag "button is held" needs a `ButtonCancel.Hook`, or it sticks after the window lost the focus.
 - A check of whole chunks looks at both sides of a chunk border.
 
+## What no test in the Editor shows
+
+- **Is a build on the disk when the game dies right after the player switched away?** `python Docs/Tools/save_kill_check.py --name <session>`,
+  about 5 min, no window. Run it after changes to `WorldSaver`, `SavedChunks` or `KeptChunks.Disk`.
+- **Something only the built game shows** (a fault the owner has there and no test has): look at a *copy* of the built game, without a new build. It is Mono, so
+  a small assembly of your own can be put into `Infinitile_Data/Managed`, with its name in `ScriptingAssemblies.json` (type 16) and
+  its start method in `RuntimeInitializeOnLoads.json` (loadTypes 0). It presses keys through `InputSystem.QueueStateEvent` on an added keyboard, takes pictures with
+  `ScreenCapture` and writes what has the focus. Set `AutomatedRun.Active`, pass `-saves <a copy of the worlds>`, and start it with `quiet_unity.QuietProcess`. A
+  changed `Game.Runtime.dll`, compiled against the same `Managed` folder, can be swapped in the same way.
+- **A menu test that only walks the rule of the code misses what the player sees:** Delete stood right of Rename, and only down led there. Ask from
+  the screen: what stands beside or below this, and does that key lead there (`MainMenuWaysTests.ButtonsSideBySide…`).
+
 ## Ad-hoc checks
 
 Anything that loops over the world goes into an EditMode test that prints with `TestContext.WriteLine`. Run it
